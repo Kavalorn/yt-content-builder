@@ -1,0 +1,604 @@
+import { Database } from "bun:sqlite";
+import {
+  DB_PATH,
+  defaultProfile,
+  PROFILE_KEYS,
+  STEP_KEYS,
+  type Profile,
+  type ProfileKey,
+  type StepKey,
+  type StepMode,
+} from "./config";
+
+/**
+ * Уся довговічна пам'ять пайплайну. Ключове тут не схема, а те, навіщо вона:
+ * прогін 20-хвилинного відео триває години, тож перезапуск сервера посеред
+ * озвучки не має коштувати нічого. Стан кроку живе в базі, артефакти — на диску,
+ * і крок сам вирішує, чи він уже зроблений.
+ */
+
+export type JobStatus =
+  | "pending"
+  | "running"
+  | "waiting"
+  | "done"
+  | "failed"
+  | "cancelled";
+
+export type StepStatus =
+  | "pending"
+  | "running"
+  /** Крок завершився, але його режим — з підтвердженням. */
+  | "waiting"
+  /** Крок не може працювати, поки людина щось не обере (наприклад, трек). */
+  | "awaiting_input"
+  | "done"
+  | "failed"
+  | "skipped";
+
+export type MusicMode = "pick" | "random" | "generate";
+
+/** Довільний стан, який кроки передають один одному. Пишеться в `jobs.state_json`. */
+export type JobState = {
+  /** Порядковий номер відео: `yt-video-<N>` у base_assets. */
+  videoNo?: number;
+  scriptPath?: string;
+  scriptChars?: number;
+  scriptBlocks?: number;
+  estimatedSec?: number;
+  /** Реальна тривалість озвучки — від неї рахується музика й композиція. */
+  voiceSec?: number;
+  voiceWav?: string;
+  toonPath?: string;
+  timelineCsv?: string;
+  musicWav?: string;
+  musicMp3?: string;
+  acts?: { id: number; start: number; end: number; text: string }[];
+  renderPath?: string;
+  renderFps?: number;
+  stills?: string[];
+};
+
+export type Job = {
+  id: string;
+  title: string;
+  description: string;
+  target_sec: number;
+  slug: string | null;
+  composition_id: string | null;
+  voice: string;
+  music_mode: MusicMode;
+  music_track: string | null;
+  music_duration_sec: number | null;
+  status: JobStatus;
+  state_json: string;
+  cost_usd: number;
+  error: string | null;
+  created_at: number;
+  updated_at: number;
+  /** Спільна сесія фази «сценарій»: ресёрч → текст → фактчек. */
+  script_session_id: string | null;
+  /** Спільна сесія фази «сцени»: план → каркас → акти → консолідація → лінт. */
+  scenes_session_id: string | null;
+  /** Перекриття моделей і рівнів міркування, задані в інтерфейсі. */
+  profiles_json: string;
+};
+
+/** Одне звернення до Claude Code — рядок обліку токенів. */
+export type ClaudeCall = {
+  id: number;
+  job_id: string;
+  step_key: string;
+  label: string;
+  session_id: string | null;
+  model: string | null;
+  ts: number;
+  duration_ms: number;
+  cost_usd: number;
+  num_turns: number;
+  in_tokens: number;
+  out_tokens: number;
+  cache_write: number;
+  cache_read: number;
+};
+
+export type JobStep = {
+  job_id: string;
+  key: StepKey;
+  idx: number;
+  mode: StepMode;
+  status: StepStatus;
+  interacted: number;
+  /** Крок перезапущено вручну — артефакти на диску не рахуються за готовність. */
+  redo: number;
+  started_at: number | null;
+  finished_at: number | null;
+  cost_usd: number;
+  artifacts_json: string;
+  error: string | null;
+};
+
+export type JobEvent = {
+  id: number;
+  job_id: string;
+  step_key: string | null;
+  ts: number;
+  level: string;
+  message: string;
+};
+
+export const db = new Database(DB_PATH, { create: true });
+
+db.exec("PRAGMA journal_mode = WAL");
+db.exec("PRAGMA foreign_keys = ON");
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS jobs (
+    id                 TEXT PRIMARY KEY,
+    title              TEXT NOT NULL,
+    description        TEXT NOT NULL DEFAULT '',
+    target_sec         INTEGER NOT NULL,
+    slug               TEXT,
+    composition_id     TEXT,
+    voice              TEXT NOT NULL,
+    research           INTEGER NOT NULL DEFAULT 1,
+    music_mode         TEXT NOT NULL DEFAULT 'pick',
+    music_track        TEXT,
+    music_duration_sec REAL,
+    status             TEXT NOT NULL DEFAULT 'pending',
+    state_json         TEXT NOT NULL DEFAULT '{}',
+    cost_usd           REAL NOT NULL DEFAULT 0,
+    error              TEXT,
+    created_at         INTEGER NOT NULL,
+    updated_at         INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS job_steps (
+    job_id         TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    key            TEXT NOT NULL,
+    idx            INTEGER NOT NULL,
+    mode           TEXT NOT NULL DEFAULT 'auto',
+    status         TEXT NOT NULL DEFAULT 'pending',
+    -- Людина вже щось відповіла на цьому кроці. Без цього прапорця крок, який
+    -- спинявся заради вибору треку, після вибору спинявся б удруге — вже заради
+    -- підтвердження того самого результату.
+    interacted     INTEGER NOT NULL DEFAULT 0,
+    started_at     INTEGER,
+    finished_at    INTEGER,
+    cost_usd       REAL NOT NULL DEFAULT 0,
+    artifacts_json TEXT NOT NULL DEFAULT '{}',
+    error          TEXT,
+    PRIMARY KEY (job_id, key)
+  );
+
+  CREATE TABLE IF NOT EXISTS events (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id   TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    step_key TEXT,
+    ts       INTEGER NOT NULL,
+    level    TEXT NOT NULL DEFAULT 'info',
+    message  TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS events_job_idx ON events(job_id, id);
+
+  -- Облік кожного звернення до Claude Code. Заведено не заради статистики:
+  -- без замірів «до» і «після» неможливо сказати, чи спільна сесія справді
+  -- економить, чи лише переклала ті самі токени з запису в читання.
+  CREATE TABLE IF NOT EXISTS claude_calls (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id      TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    step_key    TEXT NOT NULL,
+    label       TEXT NOT NULL,
+    session_id  TEXT,
+    model       TEXT,
+    ts          INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    cost_usd    REAL NOT NULL DEFAULT 0,
+    num_turns   INTEGER NOT NULL DEFAULT 0,
+    in_tokens   INTEGER NOT NULL DEFAULT 0,
+    out_tokens  INTEGER NOT NULL DEFAULT 0,
+    cache_write INTEGER NOT NULL DEFAULT 0,
+    cache_read  INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE INDEX IF NOT EXISTS calls_job_idx ON claude_calls(job_id, id);
+  CREATE INDEX IF NOT EXISTS calls_session_idx ON claude_calls(session_id);
+`);
+
+/**
+ * Догін схеми на живій базі: у ній уже лежать пройдені задачі, і зносити її
+ * заради трьох колонок нема сенсу. `ADD COLUMN` в SQLite дешевий, треба лише
+ * не намагатись додати те, що вже є.
+ */
+function addColumn(table: string, column: string, definition: string) {
+  const existing = db
+    .query<{ name: string }, []>(`PRAGMA table_info(${table})`)
+    .all()
+    .some((c) => c.name === column);
+  if (!existing) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+
+addColumn("jobs", "script_session_id", "TEXT");
+addColumn("jobs", "scenes_session_id", "TEXT");
+addColumn("jobs", "profiles_json", "TEXT NOT NULL DEFAULT '{}'");
+addColumn("job_steps", "redo", "INTEGER NOT NULL DEFAULT 0");
+
+const now = () => Date.now();
+
+// ── jobs ────────────────────────────────────────────────────────────────────
+
+export function createJob(input: {
+  id: string;
+  title: string;
+  description: string;
+  targetSec: number;
+  voice: string;
+  musicMode: MusicMode;
+  musicTrack: string | null;
+  musicDurationSec: number | null;
+  modes: Record<StepKey, StepMode>;
+  /** Перекриття моделей, обрані ще у формі створення. */
+  profiles?: ProfileOverrides;
+}): Job {
+  const ts = now();
+
+  db.transaction(() => {
+    db.query(
+      `INSERT INTO jobs (id, title, description, target_sec, voice,
+                         music_mode, music_track, music_duration_sec,
+                         profiles_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      input.id,
+      input.title,
+      input.description,
+      input.targetSec,
+      input.voice,
+      input.musicMode,
+      input.musicTrack,
+      input.musicDurationSec,
+      JSON.stringify(input.profiles ?? {}),
+      ts,
+      ts,
+    );
+
+    const insertStep = db.query(
+      `INSERT INTO job_steps (job_id, key, idx, mode) VALUES (?, ?, ?, ?)`,
+    );
+    STEP_KEYS.forEach((key, idx) => {
+      insertStep.run(input.id, key, idx, input.modes[key] ?? "auto");
+    });
+  })();
+
+  return getJob(input.id)!;
+}
+
+export function getJob(id: string): Job | null {
+  return db.query<Job, [string]>(`SELECT * FROM jobs WHERE id = ?`).get(id);
+}
+
+export function listJobs(): Job[] {
+  return db.query<Job, []>(`SELECT * FROM jobs ORDER BY created_at DESC`).all();
+}
+
+export function setJobStatus(id: string, status: JobStatus, error?: string | null) {
+  db.query(`UPDATE jobs SET status = ?, error = ?, updated_at = ? WHERE id = ?`).run(
+    status,
+    error ?? null,
+    now(),
+    id,
+  );
+}
+
+export function getState(id: string): JobState {
+  const row = db.query<{ state_json: string }, [string]>(
+    `SELECT state_json FROM jobs WHERE id = ?`,
+  ).get(id);
+  return row ? (JSON.parse(row.state_json) as JobState) : {};
+}
+
+/** Часткове злиття — кроки дописують свої поля, не знаючи про чужі. */
+export function patchState(id: string, patch: JobState): JobState {
+  const merged = { ...getState(id), ...patch };
+  db.query(`UPDATE jobs SET state_json = ?, updated_at = ? WHERE id = ?`).run(
+    JSON.stringify(merged),
+    now(),
+    id,
+  );
+  return merged;
+}
+
+export function patchJob(
+  id: string,
+  patch: Partial<
+    Pick<
+      Job,
+      | "slug"
+      | "composition_id"
+      | "music_mode"
+      | "music_track"
+      | "music_duration_sec"
+      | "script_session_id"
+      | "scenes_session_id"
+    >
+  >,
+) {
+  const keys = Object.keys(patch) as (keyof typeof patch)[];
+  if (keys.length === 0) return;
+  const sets = keys.map((k) => `${k} = ?`).join(", ");
+  db.query(`UPDATE jobs SET ${sets}, updated_at = ? WHERE id = ?`).run(
+    ...keys.map((k) => patch[k] as string | number | null),
+    now(),
+    id,
+  );
+}
+
+export function addCost(id: string, stepKey: StepKey, usd: number) {
+  if (!usd) return;
+  db.transaction(() => {
+    db.query(`UPDATE jobs SET cost_usd = cost_usd + ?, updated_at = ? WHERE id = ?`)
+      .run(usd, now(), id);
+    db.query(`UPDATE job_steps SET cost_usd = cost_usd + ? WHERE job_id = ? AND key = ?`)
+      .run(usd, id, stepKey);
+  })();
+}
+
+export function deleteJob(id: string) {
+  db.query(`DELETE FROM jobs WHERE id = ?`).run(id);
+}
+
+// ── профілі викликів ────────────────────────────────────────────────────────
+
+export type ProfileOverrides = Partial<Record<ProfileKey, Partial<Profile>>>;
+
+function readOverrides(jobId: string): ProfileOverrides {
+  const row = db
+    .query<{ profiles_json: string }, [string]>(
+      `SELECT profiles_json FROM jobs WHERE id = ?`,
+    )
+    .get(jobId);
+  if (!row) return {};
+  try {
+    return JSON.parse(row.profiles_json) as ProfileOverrides;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Яка модель і який рівень міркування піде на цей виклик.
+ *
+ * Конфіг задає основу, задача її перекриває. Порядок саме такий, а не навпаки:
+ * конфіг — це «як зазвичай», а перекриття в базі — свідоме рішення людини для
+ * конкретного відео, і воно має перемагати.
+ */
+export function resolveProfile(jobId: string, key: ProfileKey): Profile {
+  const base = defaultProfile(key);
+  const over = readOverrides(jobId)[key];
+  if (!over) return base;
+  return {
+    model: over.model ?? base.model,
+    effort: over.effort === undefined ? base.effort : over.effort,
+  };
+}
+
+/** Усі профілі задачі — для інтерфейсу, з уже застосованими перекриттями. */
+export function listProfiles(jobId: string): Record<string, Profile & { overridden: boolean }> {
+  const over = readOverrides(jobId);
+  const out: Record<string, Profile & { overridden: boolean }> = {};
+  for (const key of PROFILE_KEYS) {
+    out[key] = { ...resolveProfile(jobId, key), overridden: over[key] !== undefined };
+  }
+  return out;
+}
+
+/** Профілі з конфігу, без прив'язки до задачі — для форми створення. */
+export function defaultProfiles(): Record<string, Profile & { overridden: boolean }> {
+  const out: Record<string, Profile & { overridden: boolean }> = {};
+  for (const key of PROFILE_KEYS) out[key] = { ...defaultProfile(key), overridden: false };
+  return out;
+}
+
+export function setProfile(jobId: string, key: ProfileKey, patch: Partial<Profile>) {
+  const over = readOverrides(jobId);
+  over[key] = { ...over[key], ...patch };
+  db.query(`UPDATE jobs SET profiles_json = ?, updated_at = ? WHERE id = ?`)
+    .run(JSON.stringify(over), now(), jobId);
+}
+
+/** Скинути перекриття до того, що в конфігу. */
+export function clearProfile(jobId: string, key: ProfileKey) {
+  const over = readOverrides(jobId);
+  delete over[key];
+  db.query(`UPDATE jobs SET profiles_json = ?, updated_at = ? WHERE id = ?`)
+    .run(JSON.stringify(over), now(), jobId);
+}
+
+// ── сесії Claude ────────────────────────────────────────────────────────────
+
+export type SessionPhase = "script" | "scenes";
+
+const SESSION_COLUMN: Record<SessionPhase, "script_session_id" | "scenes_session_id"> = {
+  script: "script_session_id",
+  scenes: "scenes_session_id",
+};
+
+/**
+ * Завести сесію для виклику фази.
+ *
+ * Ідентифікатор вигадуємо самі й одразу пишемо в базу, ДО виклику: інакше
+ * падіння процесу лишило б на диску розмову, про яку ми більше ніколи не
+ * дізнаємось, а її треба вміти відкрити в переглядачі.
+ *
+ * Кожен виклик отримує свіжу сесію. Продовжувати нема чого: на фазу припадає
+ * рівно одне звернення, а на ручному перезапуску стара стрічка була б чистим
+ * збитком — заміряно, продовження коштує перезапису всього транскрипту.
+ */
+export function ensureSession(jobId: string, phase: SessionPhase): string {
+  const id = crypto.randomUUID();
+  db.query(`UPDATE jobs SET ${SESSION_COLUMN[phase]} = ?, updated_at = ? WHERE id = ?`)
+    .run(id, now(), jobId);
+  return id;
+}
+
+export function recordCall(call: Omit<ClaudeCall, "id" | "ts">) {
+  db.query(
+    `INSERT INTO claude_calls (job_id, step_key, label, session_id, model, ts,
+                               duration_ms, cost_usd, num_turns, in_tokens, out_tokens,
+                               cache_write, cache_read)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    call.job_id,
+    call.step_key,
+    call.label,
+    call.session_id,
+    call.model,
+    now(),
+    call.duration_ms,
+    call.cost_usd,
+    call.num_turns,
+    call.in_tokens,
+    call.out_tokens,
+    call.cache_write,
+    call.cache_read,
+  );
+}
+
+export function listCalls(jobId: string): ClaudeCall[] {
+  return db
+    .query<ClaudeCall, [string]>(`SELECT * FROM claude_calls WHERE job_id = ? ORDER BY id`)
+    .all(jobId);
+}
+
+/**
+ * Чи ця сесія взагалі наша. Єдиний захист ендпоінта перегляду: без нього
+ * `/api/sessions/<будь-що>` перетворюється на читання довільного файлу з ~/.claude.
+ */
+export function isKnownSession(sessionId: string): boolean {
+  const row = db
+    .query<{ n: number }, [string, string, string]>(
+      `SELECT (
+         (SELECT COUNT(*) FROM jobs WHERE script_session_id = ? OR scenes_session_id = ?) +
+         (SELECT COUNT(*) FROM claude_calls WHERE session_id = ?)
+       ) AS n`,
+    )
+    .get(sessionId, sessionId, sessionId);
+  return (row?.n ?? 0) > 0;
+}
+
+// ── steps ───────────────────────────────────────────────────────────────────
+
+export function listSteps(jobId: string): JobStep[] {
+  return db
+    .query<JobStep, [string]>(`SELECT * FROM job_steps WHERE job_id = ? ORDER BY idx`)
+    .all(jobId);
+}
+
+export function getStep(jobId: string, key: StepKey): JobStep | null {
+  return db
+    .query<JobStep, [string, string]>(
+      `SELECT * FROM job_steps WHERE job_id = ? AND key = ?`,
+    )
+    .get(jobId, key);
+}
+
+export function setStepStatus(
+  jobId: string,
+  key: StepKey,
+  status: StepStatus,
+  error?: string | null,
+) {
+  const ts = now();
+  const started = status === "running" ? ts : null;
+  const finished = status === "done" || status === "failed" || status === "skipped" ? ts : null;
+
+  db.query(
+    `UPDATE job_steps
+        SET status = ?,
+            error = ?,
+            started_at = COALESCE(?, started_at),
+            finished_at = ?
+      WHERE job_id = ? AND key = ?`,
+  ).run(status, error ?? null, started, finished, jobId, key);
+
+  db.query(`UPDATE jobs SET updated_at = ? WHERE id = ?`).run(ts, jobId);
+}
+
+export function setStepMode(jobId: string, key: StepKey, mode: StepMode) {
+  db.query(`UPDATE job_steps SET mode = ? WHERE job_id = ? AND key = ?`)
+    .run(mode, jobId, key);
+}
+
+export function setStepInteracted(jobId: string, key: StepKey, value = true) {
+  db.query(`UPDATE job_steps SET interacted = ? WHERE job_id = ? AND key = ?`)
+    .run(value ? 1 : 0, jobId, key);
+}
+
+export function setStepArtifacts(jobId: string, key: StepKey, artifacts: unknown) {
+  db.query(`UPDATE job_steps SET artifacts_json = ? WHERE job_id = ? AND key = ?`)
+    .run(JSON.stringify(artifacts), jobId, key);
+}
+
+
+/**
+ * Скидає крок і всі наступні — для «перезапустити з цього місця».
+ *
+ * `redo` тут обов'язковий. `isDone` дивиться на диск і пропускає крок, чиї
+ * артефакти на місці, — саме цим тримається відновлення після перезапуску
+ * сервера. Але людина, яка натиснула «Переписати», просить зробити заново
+ * попри те, що лежить на диску, і без цього прапорця кнопка мовчки нічого не
+ * робила б: сценарій на місці, отже крок «уже готовий».
+ */
+export function resetFrom(jobId: string, key: StepKey) {
+  const idx = STEP_KEYS.indexOf(key);
+  if (idx < 0) return;
+  db.query(
+    `UPDATE job_steps
+        SET status = 'pending', error = NULL, started_at = NULL, finished_at = NULL,
+            interacted = 0, redo = 1
+      WHERE job_id = ? AND idx >= ?`,
+  ).run(jobId, idx);
+}
+
+/** Прапорець одноразовий: наступний прохід уже має право пропускати готове. */
+export function clearRedo(jobId: string, key: StepKey) {
+  db.query(`UPDATE job_steps SET redo = 0 WHERE job_id = ? AND key = ?`).run(jobId, key);
+}
+
+// ── events ──────────────────────────────────────────────────────────────────
+
+export function addEvent(
+  jobId: string,
+  stepKey: string | null,
+  message: string,
+  level: "info" | "warn" | "error" | "debug" = "info",
+): JobEvent {
+  const ts = now();
+  const id = db
+    .query<{ id: number }, [string, string | null, number, string, string]>(
+      `INSERT INTO events (job_id, step_key, ts, level, message)
+       VALUES (?, ?, ?, ?, ?) RETURNING id`,
+    )
+    .get(jobId, stepKey, ts, level, message)!.id;
+
+  return { id, job_id: jobId, step_key: stepKey, ts, level, message };
+}
+
+/**
+ * Історія для щойно відкритої вкладки — саме ХВІСТ, а не початок.
+ *
+ * Обрізати з початку тут не можна: за один рендер набігає кілька тисяч подій, і
+ * ліміт з голови показував би перші дві тисячі рядків, а живий потік ішов би
+ * далі — стрічка назавжди застрягала б у минулому. Тому вибираємо з кінця й
+ * повертаємо в хронологічному порядку.
+ */
+export function listEvents(jobId: string, afterId = 0, limit = 2000): JobEvent[] {
+  return db
+    .query<JobEvent, [string, number, number]>(
+      `SELECT * FROM (
+         SELECT * FROM events WHERE job_id = ? AND id > ? ORDER BY id DESC LIMIT ?
+       ) ORDER BY id`,
+    )
+    .all(jobId, afterId, limit);
+}

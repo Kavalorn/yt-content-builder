@@ -1,0 +1,171 @@
+import { STEP_TITLES, type StepKey } from "../config";
+import {
+  addCost,
+  clearRedo,
+  getJob,
+  getState,
+  getStep,
+  patchState,
+  setJobStatus,
+  setStepArtifacts,
+  setStepStatus,
+} from "../db";
+import { publish, publishStateChange } from "../events";
+import { NeedsInput, type Step, type StepContext } from "./types";
+import { scriptStep } from "./steps/01-script";
+import { voiceStep } from "./steps/02-voice";
+import { musicStep } from "./steps/03-music";
+import { assetsStep } from "./steps/04-assets";
+import { scenesStep } from "./steps/05-scenes";
+import { renderStep } from "./steps/06-render";
+
+/**
+ * Конечний автомат пайплайну.
+ *
+ * Проходить кроки по черзі й на кожному питає не базу, а диск: `isDone` дивиться,
+ * чи артефакт уже лежить на місці. Через це перезапуск сервера посеред
+ * двогодинної озвучки не коштує нічого — крок, чий wav і .toon уже готові,
+ * просто пропускається.
+ *
+ * Пауза буває двох видів. Крок із режимом `confirm` спиняється ПІСЛЯ роботи, щоб
+ * людина глянула на результат. `NeedsInput` спиняє ДО роботи, коли без вибору
+ * людини робити нічого (наприклад, треба обрати трек). Прапорець `interacted`
+ * розрізняє їх: інакше крок вибору музики спинявся б двічі — спершу заради
+ * вибору, потім заради підтвердження вибраного.
+ */
+
+const STEPS: Step[] = [
+  scriptStep,
+  voiceStep,
+  musicStep,
+  assetsStep,
+  scenesStep,
+  renderStep,
+];
+
+type RunOutcome = "done" | "waiting" | "failed" | "cancelled";
+
+/**
+ * Прогрес приходить куди частіше, ніж його варто зберігати: Remotion звітує про
+ * кожен кадр, тобто про шість тисяч подій за один рендер. Тому в базу й у стрічку
+ * йде не більше одного оновлення на дві секунди — плюс завжди останнє, щоб
+ * завершений крок не лишався з написом «574 з 5966».
+ */
+const PROGRESS_INTERVAL_MS = 2000;
+
+function makeContext(jobId: string, key: StepKey, signal: AbortSignal): StepContext {
+  const job = getJob(jobId)!;
+  let lastProgressAt = 0;
+
+  return {
+    job,
+    jobId,
+    key,
+    signal,
+    state: getState(jobId),
+    patch(patch) {
+      this.state = patchState(jobId, patch);
+    },
+    log(message, level = "info") {
+      publish(jobId, key, message, level);
+    },
+    progress(p) {
+      const now = Date.now();
+      const last = p.total > 0 && p.done >= p.total;
+      if (!last && now - lastProgressAt < PROGRESS_INTERVAL_MS) return;
+      lastProgressAt = now;
+
+      const parts = [`${p.done}/${p.total}`];
+      if (p.message) parts.push(p.message);
+      if (p.etaSec !== undefined && p.etaSec > 0) {
+        parts.push(`лишилось ~${Math.round(p.etaSec / 60)} хв`);
+      }
+      publish(jobId, key, `▸ ${parts.join(" · ")}`, "progress" as "info");
+    },
+    cost(usd) {
+      addCost(jobId, key, usd);
+    },
+    setArtifacts(artifacts) {
+      setStepArtifacts(jobId, key, artifacts);
+    },
+  };
+}
+
+export async function runJob(jobId: string, signal: AbortSignal): Promise<RunOutcome> {
+  setJobStatus(jobId, "running");
+  publishStateChange(jobId);
+
+  for (const step of STEPS) {
+    if (signal.aborted) {
+      setJobStatus(jobId, "cancelled");
+      publishStateChange(jobId);
+      return "cancelled";
+    }
+
+    const record = getStep(jobId, step.key)!;
+    if (record.status === "done" || record.status === "skipped") continue;
+    if (record.status === "waiting" || record.status === "awaiting_input") {
+      // Чекаємо людину — задача не рухається, поки не натиснуть.
+      setJobStatus(jobId, "waiting");
+      publishStateChange(jobId);
+      return "waiting";
+    }
+
+    const title = STEP_TITLES[step.key];
+    const ctx = makeContext(jobId, step.key, signal);
+
+    setStepStatus(jobId, step.key, "running");
+    publishStateChange(jobId);
+
+    try {
+      // Ручний перезапуск переважує диск: `redo` виставляє `resetFrom`.
+      if (record.redo === 0 && (await step.isDone?.(ctx))) {
+        publish(jobId, step.key, `${title}: артефакти вже на місці, пропускаю`);
+      } else {
+        publish(jobId, step.key, `${title}: почав`);
+        await step.run(ctx);
+      }
+      clearRedo(jobId, step.key);
+    } catch (err) {
+      if (err instanceof NeedsInput) {
+        publish(jobId, step.key, `${title}: ${err.message}`, "warn");
+        setStepStatus(jobId, step.key, "awaiting_input");
+        setJobStatus(jobId, "waiting");
+        publishStateChange(jobId);
+        return "waiting";
+      }
+
+      if (signal.aborted) {
+        setStepStatus(jobId, step.key, "pending");
+        setJobStatus(jobId, "cancelled");
+        publishStateChange(jobId);
+        return "cancelled";
+      }
+
+      const message = (err as Error).message ?? String(err);
+      publish(jobId, step.key, `${title}: помилка — ${message}`, "error");
+      setStepStatus(jobId, step.key, "failed", message);
+      setJobStatus(jobId, "failed", message);
+      publishStateChange(jobId);
+      return "failed";
+    }
+
+    // Підтвердження просимо лише в того, хто ще нічого не відповідав на цьому кроці.
+    if (record.mode === "confirm" && record.interacted === 0) {
+      publish(jobId, step.key, `${title}: чекаю підтвердження`);
+      setStepStatus(jobId, step.key, "waiting");
+      setJobStatus(jobId, "waiting");
+      publishStateChange(jobId);
+      return "waiting";
+    }
+
+    setStepStatus(jobId, step.key, "done");
+    publish(jobId, step.key, `${title}: готово`);
+    publishStateChange(jobId);
+  }
+
+  setJobStatus(jobId, "done");
+  publish(jobId, null, "усі кроки пройдені");
+  publishStateChange(jobId);
+  return "done";
+}

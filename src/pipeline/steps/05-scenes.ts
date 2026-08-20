@@ -1,0 +1,184 @@
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { config, myVideo } from "../../config";
+import { parseTimelineCsv, type Act } from "../../parse/timings";
+import { run } from "../../runners/proc";
+import { scenesPrompt, type SceneBrief } from "../../prompts/scenes";
+import { callClaude } from "../claude";
+import { assetsDir, videoDirName } from "../naming";
+import type { Step, StepContext } from "../types";
+
+/**
+ * Крок 5: сцени Remotion. Один виклик Claude на все відео.
+ *
+ * Виклик пише timeline, Main, реєстрацію в Root і всі сцени, а лінт ганяє сам —
+ * це вимога промпту, а не окреме звернення. Ми після нього лише перевіряємо, що
+ * складається, і рендеримо по кадру на акт: це єдина точка, де за пару хвилин
+ * видно, що вийшло, перед рендером, який іде годину.
+ *
+ * Ознака готовності — саме кадри. Вони останні в ланцюжку, тож перезапуск
+ * сервера посеред роботи не оголосить крок зробленим, маючи на диску композицію
+ * без сцен. Це коштувало живого багу: Remotion падає цілком, `Root.tsx` збирає
+ * всі відео разом, і один відсутній файл сцени гасить решту композицій.
+ */
+
+const OUTRO_SEC = 7;
+
+async function brief(ctx: StepContext): Promise<SceneBrief> {
+  const videoNo = ctx.state.videoNo!;
+  const slug = ctx.job.slug!;
+  const dir = assetsDir(videoNo);
+
+  return {
+    title: ctx.job.title,
+    description: ctx.job.description,
+    slug,
+    compositionId: ctx.job.composition_id!,
+    videoDir: videoDirName(videoNo),
+    assetsDir: dir,
+    scriptPath: ctx.state.scriptPath!,
+    toonPath: path.join(dir, path.basename(ctx.state.toonPath ?? "")),
+    timelineCsvPath: path.join(dir, "timeline.csv"),
+    srcDir: path.join(myVideo.src, slug),
+    voiceStatic: `audio/${slug}-voice.wav`,
+    bedStatic: `audio/${slug}-bed.mp3`,
+    bedVolume: config.music.bedVolume,
+    voiceSec: ctx.state.voiceSec!,
+    outroSec: OUTRO_SEC,
+  };
+}
+
+async function readActs(b: SceneBrief): Promise<Act[]> {
+  const file = Bun.file(b.timelineCsvPath);
+  if (!(await file.exists())) return [];
+  return parseTimelineCsv(await file.text());
+}
+
+const stillPath = (slug: string, name: string) =>
+  path.join(myVideo.out, "stills", slug, `${name}.png`);
+
+const actStill = (slug: string, act: number) =>
+  stillPath(slug, `act-${String(act).padStart(2, "0")}`);
+
+async function lint(ctx: StepContext): Promise<{ ok: boolean; output: string }> {
+  const res = await run("npm", ["run", "lint"], {
+    cwd: myVideo.root,
+    shell: true,
+    signal: ctx.signal,
+    timeoutMs: 900_000,
+  });
+  return { ok: res.code === 0, output: `${res.stdout}\n${res.stderr}`.trim() };
+}
+
+export const scenesStep: Step = {
+  key: "scenes",
+
+  async isDone(ctx) {
+    const slug = ctx.job.slug;
+    if (!slug || ctx.state.videoNo === undefined) return false;
+
+    const csv = path.join(assetsDir(ctx.state.videoNo), "timeline.csv");
+    const file = Bun.file(csv);
+    if (!(await file.exists())) return false;
+
+    const acts = parseTimelineCsv(await file.text());
+    if (acts.length === 0) return false;
+
+    for (const act of acts) {
+      if (!(await Bun.file(actStill(slug, act.id)).exists())) return false;
+    }
+    // Кінцівка теж має кадр: вона не акт, і без цього єдиний шматок відео, який
+    // ніхто не бачив до рендеру, — саме вона.
+    return Bun.file(stillPath(slug, "outro")).exists();
+  },
+
+  async run(ctx) {
+    if (!ctx.state.voiceSec || !ctx.job.slug || !ctx.job.composition_id) {
+      throw new Error("немає озвучки або ідентифікатора — попередні кроки не завершились");
+    }
+
+    const b = await brief(ctx);
+    const acts = await readActs(b);
+    if (acts.length === 0) throw new Error(`не читається ${b.timelineCsvPath}`);
+
+    ctx.log(`${acts.length} актів, ${b.voiceSec.toFixed(1)} с озвучки`);
+
+    const mainPath = path.join(b.srcDir, "Main.tsx");
+    const total = 3;
+
+    if (!(await Bun.file(mainPath).exists())) {
+      ctx.progress({ done: 0, total, message: "будую композицію" });
+      await callClaude(ctx, "scenes", "scenes", {
+        prompt: scenesPrompt(b, acts),
+        profile: "scenes",
+        onTool: (name, input) => {
+          const f = input as { file_path?: string } | undefined;
+          if ((name === "Write" || name === "Edit") && f?.file_path) {
+            ctx.log(`${name}: ${path.basename(f.file_path)}`, "debug");
+          }
+        },
+      });
+
+      if (!(await Bun.file(mainPath).exists())) {
+        throw new Error(`не створено ${mainPath}`);
+      }
+    }
+
+    // Лінт агент ганяє сам — це вимога промпту. Тут ми лише переконуємось, що
+    // він справді зійшовся: рендер кадру на битому коді впаде однаково, але з
+    // повідомленням, у якому нічого не зрозуміло.
+    ctx.progress({ done: 1, total, message: "перевіряю типи" });
+    const checked = await lint(ctx);
+    if (!checked.ok) {
+      throw new Error(
+        "композиція не збирається:\n" + checked.output.split("\n").slice(-40).join("\n"),
+      );
+    }
+    ctx.log("lint пройшов");
+
+    const stillsDir = path.join(myVideo.out, "stills", b.slug);
+    await mkdir(stillsDir, { recursive: true });
+    const stills: string[] = [];
+
+    // Кінцівка йде останнім кадром. Вона не акт, тож у timeline.csv її нема, —
+    // і саме тому на ній горіло: композиція збиралась, кадри актів виходили, а
+    // кінцівку вперше бачив рендер, годину потому. Тут вона коштує двох хвилин.
+    const shots: { name: string; at: number }[] = [
+      // Секунда всередину акта: на самій межі часто ще йде поява попередньої сцени.
+      ...acts.map((a) => ({
+        name: `act-${String(a.id).padStart(2, "0")}`,
+        at: a.start + Math.min(2, (a.end - a.start) / 2),
+      })),
+      { name: "outro", at: b.voiceSec + Math.min(2, b.outroSec / 2) },
+    ];
+
+    for (const shot of shots) {
+      const file = stillPath(b.slug, shot.name);
+      const res = await run(
+        "npx",
+        ["remotion", "still", b.compositionId, file, "--frame", String(Math.round(shot.at * 30))],
+        { cwd: myVideo.root, shell: true, signal: ctx.signal, timeoutMs: 600_000 },
+      );
+      if (res.code === 0) {
+        stills.push(file);
+      } else {
+        // Кадр не вийшов — це не косметика, а зламаний рендер на цьому відрізку.
+        const tail = `${res.stderr || res.stdout}`.split("\n").slice(-20).join("\n");
+        throw new Error(
+          `кадр «${shot.name}» не рендериться, отже і відео не збереться:\n${tail}`,
+        );
+      }
+      ctx.progress({ done: 2, total, message: `кадри: ${stills.length}/${shots.length}` });
+    }
+
+    ctx.patch({ stills });
+    ctx.setArtifacts({
+      srcDir: b.srcDir,
+      compositionId: b.compositionId,
+      acts: acts.map((a) => ({ act: a.id, start: a.start, end: a.end })),
+      stills,
+    });
+
+    ctx.progress({ done: 3, total, message: "готово" });
+  },
+};

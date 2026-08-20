@@ -1,0 +1,52 @@
+{
+  "port": 4321,
+  "projects": {
+    "myVideo": "F:\\projects\\my-video",
+    "tts": "F:\\projects\\qwen3-tts",
+    "music": "F:\\projects\\Ace-Step1.5"
+  },
+  "python": {
+    "tts": "F:\\conda_envs\\qwen3-tts\\python.exe",
+    "music": "F:\\projects\\Ace-Step1.5\\.conda\\python.exe"
+  },
+  "claude": {
+    "bin": "claude",
+    "permissionMode": "bypassPermissions",
+    "models": {
+      "script": "sonnet",
+      "scenes": "sonnet"
+    },
+    "sessions": {
+      "enabled": true
+    },
+    "timeoutMs": 3600000,
+    "effort": {
+      "script": "medium",
+      "scenes": "medium"
+    }
+  },
+  "tts": {
+    "voice": "daniil",
+    "retries": 2
+  },
+  "music": {
+    "seedDurationSec": 240,
+    "bedVolume": 0.1,
+    "caption": "ambient electronic underscore, soft evolving synth pads, subtle low-passed pulse, no vocals, no lead melody, no drums fills, no drops, restrained dynamics, spacious mix, dark and calm, sits under a spoken voice",
+    "bpm": 72
+  },
+  "render": {
+    "concurrency": 8
+  },
+  "studio": {
+    "port": 3100
+  },
+  "defaultStepModes": {
+    "script": "confirm",
+    "voice": "auto",
+    "music": "confirm",
+    "assets": "auto",
+    "scenes": "confirm",
+    "render": "auto"
+  }
+}

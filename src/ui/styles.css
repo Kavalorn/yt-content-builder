@@ -1,0 +1,664 @@
+/* Палітра каналу з CLAUDE.md — щоб панель і відео виглядали як одне господарство. */
+:root {
+  --neon: #15f2d6;
+  --teal: #0f8a83;
+  --bg: #1a1e23;
+  --panel: #2a323a;
+  --text: #ffffff;
+  --muted: #a0aab2;
+  --warn: #f2b415;
+  --error: #ff5c5c;
+  --ok: #15f2d6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+
+a {
+  color: var(--neon);
+}
+
+.wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 20px 80px;
+}
+
+header.top {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+
+header.top h1 {
+  font-size: 20px;
+  margin: 0;
+  letter-spacing: 0.5px;
+}
+
+header.top h1 span {
+  color: var(--neon);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid #38424c;
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.card h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+
+label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 12px 0 4px;
+}
+
+input[type="text"],
+input[type="number"],
+textarea,
+select {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid #48535e;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font: inherit;
+}
+
+textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--neon);
+}
+
+button {
+  background: var(--neon);
+  color: #06231f;
+  border: 0;
+  border-radius: 6px;
+  padding: 9px 16px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.ghost {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid #48535e;
+  font-weight: 400;
+}
+
+button.ghost:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--muted);
+}
+
+button.small {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.spread {
+  justify-content: space-between;
+}
+
+.modes {
+  margin-top: 8px;
+  border-top: 1px solid #38424c;
+  padding-top: 8px;
+}
+
+.mode-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.toggle {
+  display: inline-flex;
+  border: 1px solid #48535e;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.toggle button {
+  background: transparent;
+  color: var(--muted);
+  border-radius: 0;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.toggle button.on {
+  background: var(--teal);
+  color: #fff;
+}
+
+.jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.job-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid #38424c;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.job-item.active {
+  border-color: var(--neon);
+}
+
+.job-item .t {
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.pills {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.pill {
+  width: 26px;
+  height: 4px;
+  border-radius: 2px;
+  background: #48535e;
+}
+
+.pill.done {
+  background: var(--ok);
+}
+.pill.running {
+  background: var(--warn);
+}
+.pill.waiting {
+  background: var(--teal);
+}
+.pill.failed {
+  background: var(--error);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.step {
+  border-top: 1px solid #38424c;
+  padding: 12px 0;
+}
+
+.step:first-of-type {
+  border-top: 0;
+}
+
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #48535e;
+  flex: none;
+}
+.dot.done {
+  background: var(--ok);
+}
+.dot.running {
+  background: var(--warn);
+  animation: pulse 1.2s infinite;
+}
+.dot.waiting,
+.dot.awaiting_input {
+  background: var(--teal);
+}
+.dot.failed {
+  background: var(--error);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.step-title {
+  font-weight: 600;
+  flex: 1;
+}
+
+.gate {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  background: #1f2a2b;
+}
+
+.err {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #3a2426;
+  color: #ffb4b4;
+  white-space: pre-wrap;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+
+.log {
+  margin-top: 16px;
+  background: #12161a;
+  border: 1px solid #38424c;
+  border-radius: 8px;
+  padding: 10px 12px;
+  height: 320px;
+  overflow-y: auto;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.log div {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log .warn {
+  color: var(--warn);
+}
+.log .error {
+  color: var(--error);
+}
+.log .debug {
+  color: #6c7a87;
+}
+.log .progress {
+  color: var(--neon);
+}
+
+.tracks {
+  max-height: 300px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  border-bottom: 1px solid #38424c;
+}
+
+.track .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track .len {
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--muted);
+}
+
+.track.fits .len {
+  color: var(--ok);
+}
+
+/* 16:9 плюс запас на панелі Studio — інакше таймлайн і контроли зрізаються. */
+.studio {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  min-height: 520px;
+  margin-top: 10px;
+  border: 1px solid #38424c;
+  border-radius: 8px;
+  background: #12161a;
+  display: block;
+}
+
+.stills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.stills img {
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid #38424c;
+  display: block;
+}
+
+pre.script {
+  max-height: 320px;
+  overflow-y: auto;
+  background: #12161a;
+  padding: 12px;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.stat {
+  display: inline-block;
+  margin-right: 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stat b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.banner {
+  background: #3a2426;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+/* ── сесії Claude ─────────────────────────────────────────────────────────── */
+
+.sessions {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #38424c;
+}
+
+.session-chip {
+  display: inline-block;
+  padding: 3px 9px;
+  border: 1px solid var(--teal);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.session-chip b {
+  color: var(--neon);
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-weight: 600;
+}
+
+.session-chip:hover {
+  border-color: var(--neon);
+}
+
+table.calls {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+table.calls th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+  padding: 4px 8px;
+  border-bottom: 1px solid #38424c;
+}
+
+table.calls td {
+  padding: 4px 8px;
+  border-bottom: 1px solid #232a31;
+}
+
+table.calls .num {
+  text-align: right;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+}
+
+table.calls tfoot td {
+  border-top: 1px solid #38424c;
+  border-bottom: none;
+  padding-top: 6px;
+  font-weight: 600;
+}
+
+.session-view {
+  margin-top: 12px;
+  border: 1px solid #38424c;
+  border-radius: 8px;
+  padding: 10px;
+  background: #12161a;
+}
+
+.session-view .entries {
+  max-height: 560px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+.entry {
+  border-left: 2px solid #38424c;
+  padding: 6px 0 6px 10px;
+  margin-bottom: 10px;
+}
+
+.entry.assistant {
+  border-left-color: var(--teal);
+}
+
+.entry.user {
+  border-left-color: #4a545e;
+}
+
+.entry-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.entry-role {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.entry-tools {
+  margin: 6px 0;
+}
+
+.entry-tools .tool {
+  font-size: 12px;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  padding: 2px 0;
+}
+
+.entry-tools .tool b {
+  color: var(--neon);
+  font-weight: 600;
+}
+
+pre.entry-text {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+/* ── живий рядок виклику ──────────────────────────────────────────────────── */
+
+.livebar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  background: #12161a;
+  font-size: 12px;
+}
+
+/* Пульс прив'язаний до стану: «думає» дихає повільно, «пише» — часто.
+   Стан видно краєм ока, не читаючи. */
+.livebar .pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--neon);
+  flex: none;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.livebar.thinking .pulse {
+  background: var(--warn);
+  animation-duration: 2.6s;
+}
+
+.livebar.writing .pulse {
+  animation-duration: 0.8s;
+}
+
+.livebar.tool .pulse {
+  background: var(--teal);
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+
+.livebar .live-what {
+  flex: 1 1 auto;
+  min-width: 160px;
+}
+
+.livebar .live-tool {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #232a31;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  color: var(--neon);
+}
+
+.livebar .live-model {
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  color: var(--muted);
+}
+
+.livebar .live-effort {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid #4a545e;
+  border-radius: 4px;
+  color: var(--warn);
+}
+
+.livebar .live-nums {
+  display: flex;
+  gap: 12px;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  color: var(--muted);
+}
+
+.livebar .live-nums .live-think {
+  color: var(--warn);
+}
+
+/* ── моделі й міркування ──────────────────────────────────────────────────── */
+
+.models {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #38424c;
+}
+
+.models .row {
+  align-items: flex-end;
+}
+
+.models label {
+  margin-top: 0;
+}

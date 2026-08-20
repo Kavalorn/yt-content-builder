@@ -1,0 +1,479 @@
+import path from "node:path";
+import { readdir } from "node:fs/promises";
+import index from "./ui/index.html";
+import { listTracks, markFitting } from "./catalog/music";
+import {
+  assertProjects,
+  config,
+  EFFORT_LEVELS,
+  musicProject,
+  myVideo,
+  PROFILE_KEYS,
+  PROFILE_TITLES,
+  type ProfileKey,
+  STEP_KEYS,
+  ttsProject,
+  type StepKey,
+  type StepMode,
+} from "./config";
+import {
+  clearProfile,
+  createJob,
+  defaultProfiles,
+  deleteJob,
+  getJob,
+  getState,
+  getStep,
+  isKnownSession,
+  listCalls,
+  listEvents,
+  listJobs,
+  listProfiles,
+  listSteps,
+  patchJob,
+  resetFrom,
+  setStepInteracted,
+  setProfile,
+  setStepMode,
+  setStepStatus,
+  type MusicMode,
+  type ProfileOverrides,
+} from "./db";
+import { publishStateChange, subscribe } from "./events";
+import { cancel, currentJob, enqueue, queued, resumeInterrupted } from "./queue";
+import { getLive } from "./live";
+import { locateSession, readSession } from "./sessions";
+import { startStudio, stopStudio, studioStatus, studioUrl } from "./studio";
+
+const json = (data: unknown, status = 200) =>
+  Response.json(data, { status });
+
+const bad = (message: string, status = 400) => json({ error: message }, status);
+
+/** Читати з диска дозволено лише всередині проєктів, якими керує оркестратор. */
+const READABLE_ROOTS = [myVideo.root, ttsProject.root, musicProject.root].map((p) =>
+  path.resolve(p).toLowerCase(),
+);
+
+function isReadable(file: string): boolean {
+  const resolved = path.resolve(file).toLowerCase();
+  return READABLE_ROOTS.some(
+    (root) => resolved === root || resolved.startsWith(root + path.sep),
+  );
+}
+
+/**
+ * Перекриття моделей із запиту.
+ *
+ * Повертає або готовий обʼєкт, або текст помилки. Перевірка одна на два входи —
+ * форму створення й панель у картці задачі: інакше у формі можна було б завести
+ * рівень міркування, який `claude --effort` не приймає, і дізнатись про це через
+ * годину, коли до цього виклику дійде черга.
+ */
+function sanitizeProfiles(
+  raw: unknown,
+): { ok: true; value: ProfileOverrides } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: {} };
+  if (typeof raw !== "object") return { ok: false, error: "профілі мають бути обʼєктом" };
+
+  const out: ProfileOverrides = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!PROFILE_KEYS.includes(key as ProfileKey)) {
+      return { ok: false, error: `невідомий вид виклику: ${key}` };
+    }
+    if (!value || typeof value !== "object") continue;
+
+    const { model, effort } = value as { model?: unknown; effort?: unknown };
+    const patch: { model?: string; effort?: string | null } = {};
+
+    if (typeof model === "string" && model.trim()) patch.model = model.trim();
+    if (effort !== undefined) {
+      if (effort === null || effort === "") patch.effort = null;
+      else if (typeof effort === "string" && EFFORT_LEVELS.includes(effort as never)) {
+        patch.effort = effort;
+      } else {
+        return {
+          ok: false,
+          error: `рівень міркування має бути одним із: ${EFFORT_LEVELS.join(", ")}`,
+        };
+      }
+    }
+
+    if (Object.keys(patch).length) out[key as ProfileKey] = patch;
+  }
+
+  return { ok: true, value: out };
+}
+
+function jobPayload(id: string) {
+  const job = getJob(id);
+  if (!job) return null;
+  return {
+    job: { ...job, state: getState(id) },
+    steps: listSteps(id).map((s) => ({
+      ...s,
+      artifacts: JSON.parse(s.artifacts_json) as unknown,
+    })),
+  };
+}
+
+const server = Bun.serve({
+  port: config.port,
+  idleTimeout: 0,
+
+  routes: {
+    "/": index,
+
+    "/api/health": () =>
+      json({
+        ok: true,
+        problems: assertProjects(),
+        running: currentJob(),
+        queued: queued(),
+      }),
+
+    /**
+     * Профілі за замовчуванням — для форми створення, коли задачі ще нема.
+     * Той самий формат, що й у `/api/jobs/:id/profiles`, щоб таблиця в
+     * інтерфейсі була одна на обидва місця.
+     */
+    "/api/profiles": () =>
+      json({
+        profiles: defaultProfiles(),
+        titles: PROFILE_TITLES,
+        efforts: EFFORT_LEVELS,
+      }),
+
+    "/api/voices": async () => {
+      try {
+        const names = await readdir(ttsProject.voices, { withFileTypes: true });
+        return json(names.filter((e) => e.isDirectory()).map((e) => e.name));
+      } catch {
+        return json([]);
+      }
+    },
+
+    "/api/tracks": async (req) => {
+      const needed = Number(new URL(req.url).searchParams.get("needed") ?? 0);
+      const tracks = await listTracks();
+      return json(needed > 0 ? markFitting(tracks, needed) : tracks);
+    },
+
+    "/api/jobs": {
+      GET: () =>
+        json(
+          listJobs().map((job) => ({
+            ...job,
+            steps: listSteps(job.id).map((s) => ({
+              key: s.key,
+              status: s.status,
+              mode: s.mode,
+            })),
+          })),
+        ),
+
+      POST: async (req) => {
+        const body = (await req.json()) as {
+          title?: string;
+          description?: string;
+          targetSec?: number;
+          voice?: string;
+          musicMode?: MusicMode;
+          musicTrack?: string | null;
+          musicDurationSec?: number | null;
+          modes?: Record<string, StepMode>;
+          profiles?: unknown;
+        };
+
+        if (!body.title?.trim()) return bad("потрібна назва");
+        const targetSec = Number(body.targetSec);
+        if (!Number.isFinite(targetSec) || targetSec < 30) {
+          return bad("тривалість має бути не менше 30 секунд");
+        }
+
+        const profiles = sanitizeProfiles(body.profiles);
+        if (!profiles.ok) return bad(profiles.error);
+
+        const modes = { ...config.defaultStepModes };
+        for (const key of STEP_KEYS) {
+          const mode = body.modes?.[key];
+          if (mode === "auto" || mode === "confirm") modes[key] = mode;
+        }
+
+        const job = createJob({
+          id: crypto.randomUUID(),
+          title: body.title.trim(),
+          description: (body.description ?? "").trim(),
+          targetSec: Math.round(targetSec),
+          voice: body.voice || config.tts.voice,
+          musicMode: body.musicMode ?? "pick",
+          musicTrack: body.musicTrack ?? null,
+          musicDurationSec: body.musicDurationSec ?? null,
+          modes,
+          profiles: profiles.value,
+        });
+
+        enqueue(job.id);
+        return json(jobPayload(job.id), 201);
+      },
+    },
+
+    "/api/jobs/:id": {
+      GET: (req) => {
+        const payload = jobPayload(req.params.id);
+        return payload ? json(payload) : bad("немає такої задачі", 404);
+      },
+      DELETE: (req) => {
+        cancel(req.params.id);
+        deleteJob(req.params.id);
+        return json({ ok: true });
+      },
+    },
+
+    /**
+     * Що модель робить прямо зараз. Потрібен окремо від SSE: вкладка може
+     * відкритись посеред годинного виклику, і тоді потоку ще нічого не було.
+     */
+    "/api/jobs/:id/live": (req) => {
+      if (!getJob(req.params.id)) return bad("немає такої задачі", 404);
+      return json(getLive(req.params.id));
+    },
+
+    "/api/jobs/:id/profiles": {
+      GET: (req) => {
+        if (!getJob(req.params.id)) return bad("немає такої задачі", 404);
+        return json({
+          profiles: listProfiles(req.params.id),
+          titles: PROFILE_TITLES,
+          efforts: EFFORT_LEVELS,
+        });
+      },
+
+      PATCH: async (req) => {
+        const jobId = req.params.id;
+        if (!getJob(jobId)) return bad("немає такої задачі", 404);
+
+        const body = (await req.json()) as {
+          model?: string;
+          effort?: string | null;
+          reset?: boolean;
+        };
+
+        // Вибір робиться один раз на все відео, тож одне значення лягає на всі
+        // види викликів. Окремо по видах нікому не потрібно — інтерфейс такого
+        // і не пропонує.
+        if (body.effort !== undefined && body.effort !== null) {
+          if (!EFFORT_LEVELS.includes(body.effort as never)) {
+            return bad(`рівень міркування має бути одним із: ${EFFORT_LEVELS.join(", ")}`);
+          }
+        }
+
+        for (const key of PROFILE_KEYS) {
+          if (body.reset) {
+            clearProfile(jobId, key);
+            continue;
+          }
+          const patch: { model?: string; effort?: string | null } = {};
+          if (typeof body.model === "string" && body.model.trim()) patch.model = body.model.trim();
+          if (body.effort !== undefined) patch.effort = body.effort;
+          if (Object.keys(patch).length) setProfile(jobId, key, patch);
+        }
+
+        publishStateChange(jobId);
+        return json({ profiles: listProfiles(jobId) });
+      },
+    },
+
+    "/api/jobs/:id/calls": (req) => {
+      if (!getJob(req.params.id)) return bad("немає такої задачі", 404);
+      return json(listCalls(req.params.id));
+    },
+
+    "/api/jobs/:id/events": (req) => {
+      const jobId = req.params.id;
+      if (!getJob(jobId)) return bad("немає такої задачі", 404);
+
+      const after = Number(new URL(req.url).searchParams.get("after") ?? 0);
+      let unsubscribe = () => {};
+
+      const stream = new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder();
+          const send = (event: unknown) => {
+            try {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+            } catch {
+              unsubscribe();
+            }
+          };
+
+          // Спершу історія з бази, потім жива стрічка: вкладка може відкритись
+          // посеред двогодинного кроку, і склеювати одне з одним має сервер.
+          for (const event of listEvents(jobId, after)) send(event);
+          unsubscribe = subscribe(jobId, send);
+
+          const ping = setInterval(() => send({ level: "ping", id: -1 }), 25_000);
+          req.signal.addEventListener("abort", () => {
+            clearInterval(ping);
+            unsubscribe();
+            try {
+              controller.close();
+            } catch {
+              /* вже закритий */
+            }
+          });
+        },
+        cancel() {
+          unsubscribe();
+        },
+      });
+
+      return new Response(stream, {
+        headers: {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+          connection: "keep-alive",
+        },
+      });
+    },
+
+    "/api/jobs/:id/approve": {
+      POST: async (req) => {
+        const jobId = req.params.id;
+        const body = (await req.json()) as {
+          step: StepKey;
+          musicTrack?: string;
+          musicMode?: MusicMode;
+          musicDurationSec?: number;
+        };
+
+        const step = getStep(jobId, body.step);
+        if (!step) return bad("немає такого кроку", 404);
+        if (step.status !== "waiting" && step.status !== "awaiting_input") {
+          return bad(`крок у стані «${step.status}», підтверджувати нічого`);
+        }
+
+        if (body.musicMode) patchJob(jobId, { music_mode: body.musicMode });
+        if (body.musicTrack) patchJob(jobId, { music_track: body.musicTrack });
+        if (body.musicDurationSec !== undefined) {
+          patchJob(jobId, { music_duration_sec: body.musicDurationSec });
+        }
+
+        setStepInteracted(jobId, body.step);
+
+        if (step.status === "awaiting_input") {
+          // Крок ще не працював — повертаємо його в чергу з відповіддю людини.
+          setStepStatus(jobId, body.step, "pending");
+        } else {
+          setStepStatus(jobId, body.step, "done");
+        }
+
+        enqueue(jobId);
+        return json(jobPayload(jobId));
+      },
+    },
+
+    "/api/jobs/:id/retry": {
+      POST: async (req) => {
+        const jobId = req.params.id;
+        const body = (await req.json()) as { step?: StepKey };
+        const from = body.step ?? "script";
+        if (!STEP_KEYS.includes(from)) return bad("невідомий крок");
+
+        resetFrom(jobId, from);
+        enqueue(jobId);
+        publishStateChange(jobId);
+        return json(jobPayload(jobId));
+      },
+    },
+
+    "/api/jobs/:id/cancel": {
+      POST: (req) => {
+        cancel(req.params.id);
+        return json(jobPayload(req.params.id));
+      },
+    },
+
+    "/api/jobs/:id/steps/:key": {
+      PATCH: async (req) => {
+        const key = req.params.key as StepKey;
+        if (!STEP_KEYS.includes(key)) return bad("невідомий крок");
+        const body = (await req.json()) as { mode?: StepMode };
+        if (body.mode !== "auto" && body.mode !== "confirm") return bad("режим auto або confirm");
+
+        setStepMode(req.params.id, key, body.mode);
+        publishStateChange(req.params.id);
+        return json(jobPayload(req.params.id));
+      },
+    },
+
+    "/api/studio": {
+      GET: async () => json(await studioStatus()),
+      POST: async (req) => {
+        const body = (await req.json().catch(() => ({}))) as { slug?: string };
+        try {
+          return json({ running: true, url: await startStudio(body.slug) });
+        } catch (err) {
+          return bad((err as Error).message, 409);
+        }
+      },
+      DELETE: () => {
+        stopStudio();
+        return json({ running: false, url: studioUrl() });
+      },
+    },
+
+    // Стрічки лежать у ~/.claude, а не в керованих проєктах, тож `isReadable`
+    // тут не годиться. Єдиний ключ — «цей ідентифікатор є в нашій базі»; без
+    // цієї перевірки ендпоінт читав би будь-який файл чужої сесії.
+    "/api/sessions/:sid": async (req) => {
+      const sid = req.params.sid;
+      if (!isKnownSession(sid)) return bad("невідома сесія", 403);
+
+      const params = new URL(req.url).searchParams;
+      const before = params.get("before");
+      const page = await readSession(sid, {
+        before: before === null ? undefined : Number(before),
+        limit: Number(params.get("limit") ?? 400),
+      });
+
+      return page ? json(page) : bad("стрічку не знайдено на диску", 404);
+    },
+
+    "/api/sessions/:sid/raw": async (req) => {
+      const sid = req.params.sid;
+      if (!isKnownSession(sid)) return bad("невідома сесія", 403);
+
+      const file = await locateSession(sid);
+      if (!file) return bad("стрічку не знайдено на диску", 404);
+      return new Response(Bun.file(file), {
+        headers: { "content-type": "application/x-ndjson" },
+      });
+    },
+
+    "/api/file": async (req) => {
+      const target = new URL(req.url).searchParams.get("path");
+      if (!target) return bad("потрібен параметр path");
+      if (!isReadable(target)) return bad("шлях поза межами керованих проєктів", 403);
+
+      const file = Bun.file(target);
+      if (!(await file.exists())) return bad("немає такого файлу", 404);
+      return new Response(file);
+    },
+  },
+
+  error(err) {
+    console.error(err);
+    return json({ error: err.message }, 500);
+  },
+});
+
+const problems = assertProjects();
+if (problems.length) {
+  console.error("⚠️  проблеми з оточенням:");
+  for (const p of problems) console.error("   " + p);
+}
+
+resumeInterrupted();
+
+console.log(`yt-content-builder → http://localhost:${server.port}`);
