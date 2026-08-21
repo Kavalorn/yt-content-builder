@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import type { MusicMode, StepKey, StepMode } from "@/shared/api";
 
 /**
@@ -12,6 +13,11 @@ import type { MusicMode, StepKey, StepMode } from "@/shared/api";
  * тут `null`, поки їх свідомо не змінили. Через це форма не має жодного
  * ефекту, який підтягує серверні дефолти в локальний стан і тим самим
  * перетворює їх на копію, що застаріває.
+ *
+ * Режими кроків — єдине, що переживає перезавантаження сторінки й очищення
+ * форми: хто раз попросив підтверджувати сценарій, просить це і на наступному
+ * відео. Решта полів навмисно не зберігається — опис старої задачі у формі
+ * нової тільки заважає.
  */
 
 export type Draft = {
@@ -42,9 +48,17 @@ type DraftStore = Draft & {
   reset: () => void;
 };
 
-export const useDraft = create<DraftStore>((set) => ({
-  ...EMPTY,
-  patch: (patch) => set(patch),
-  setStepMode: (key, mode) => set((s) => ({ modes: { ...s.modes, [key]: mode } })),
-  reset: () => set(EMPTY),
-}));
+export const useDraft = create<DraftStore>()(
+  persist(
+    (set) => ({
+      ...EMPTY,
+      patch: (patch) => set(patch),
+      setStepMode: (key, mode) => set((s) => ({ modes: { ...s.modes, [key]: mode } })),
+      reset: () => set((s) => ({ ...EMPTY, modes: s.modes })),
+    }),
+    {
+      name: "ycb.draft",
+      partialize: (s) => ({ modes: s.modes }),
+    },
+  ),
+);
