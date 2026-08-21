@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type { Track } from "@/shared/api";
+import type { MusicBench, Track } from "@/shared/api";
 
 /**
  * Що вже є на машині: голоси qwen3-tts і музичні підкладки.
  *
  * Обидва списки читаються з диска й змінюються хіба між прогонами, тож
- * перезапитувати їх немає сенсу — звідси довгий `staleTime`.
+ * перезапитувати їх немає сенсу — звідси довгий `staleTime`. Виняток —
+ * генерація треку: поки вона триває, стан опитується щосекунди, бо іншого
+ * джерела прогресу для неї немає.
  */
 
 export const useVoices = () =>
@@ -24,3 +26,86 @@ export const useTracks = (neededSec: number, enabled = true) =>
     enabled,
     staleTime: 5 * 60_000,
   });
+
+// ── відібрані наперед ───────────────────────────────────────────────────────
+
+/**
+ * Пул автовибору спільний на все господарство, а не на чернетку у формі: це
+ * властивість бібліотеки треків, і задача лише знімає з неї копію на старті.
+ */
+export const useTrackPool = () =>
+  useQuery({
+    queryKey: qk.pool,
+    queryFn: () => http.get<string[]>("/api/tracks/pool"),
+    staleTime: 60_000,
+  });
+
+export function useSaveTrackPool() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (tracks: string[]) => http.put<string[]>("/api/tracks/pool", { tracks }),
+    // Відповідь — уже звірений із диском список, тож кладемо її як є.
+    onSuccess: (pool) => client.setQueryData(qk.pool, pool),
+  });
+}
+
+// ── правки каталогу ─────────────────────────────────────────────────────────
+
+const refreshCatalog = (client: ReturnType<typeof useQueryClient>) => {
+  void client.invalidateQueries({ queryKey: ["tracks"] });
+};
+
+export function useRenameTrack() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ path, name }: { path: string; name: string }) =>
+      http.patch<{ ok: true; path: string }>("/api/tracks", { path, name }),
+    onSuccess: () => refreshCatalog(client),
+  });
+}
+
+export function useDeleteTrack() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (path: string) =>
+      http.del<{ ok: true; usedBy: number }>(`/api/tracks?path=${encodeURIComponent(path)}`),
+    onSuccess: () => refreshCatalog(client),
+  });
+}
+
+// ── генерація поза задачею ──────────────────────────────────────────────────
+
+export function useBench() {
+  return useQuery({
+    queryKey: qk.bench,
+    queryFn: () => http.get<MusicBench>("/api/tracks/bench"),
+    // Поки генерація йде — щосекунди; коли стоїть — раз на пів хвилини, щоб
+    // побачити прогін, запущений із сусідньої вкладки.
+    refetchInterval: (query) => (query.state.data?.running ? 1000 : 30_000),
+  });
+}
+
+export type GenerateInput = {
+  /** Порожнє поле означає «як у конфігу» — сервер підставить своє. */
+  name?: string;
+  prompt?: string;
+  durationSec: number;
+  bpm?: number;
+  vocal?: boolean;
+};
+
+export function useStartGeneration() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: GenerateInput) => http.post<MusicBench>("/api/tracks/bench", input),
+    onSuccess: (state) => client.setQueryData(qk.bench, state),
+  });
+}
+
+export function useCancelGeneration() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => http.del<MusicBench>("/api/tracks/bench"),
+    onSuccess: (state) => client.setQueryData(qk.bench, state),
+  });
+}

@@ -69,6 +69,8 @@ export type Job = {
   voice: string;
   music_mode: MusicMode;
   music_track: string | null;
+  /** Наперед відібрані треки (JSON-масив шляхів) — з них крок бере сам. */
+  music_pool_json: string;
   music_duration_sec: number | null;
   status: JobStatus;
   state_json: string;
@@ -204,6 +206,14 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS calls_job_idx ON claude_calls(job_id, id);
   CREATE INDEX IF NOT EXISTS calls_session_idx ON claude_calls(session_id);
+
+  -- Дрібні наскрізні налаштування, які не належать жодній задачі: наприклад
+  -- список підкладок, відібраних для автовибору. Конфіг для цього не годиться —
+  -- його правлять руками у файлі, а це змінюють з інтерфейсу.
+  CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
 `);
 
 /**
@@ -223,6 +233,7 @@ addColumn("jobs", "script_session_id", "TEXT");
 addColumn("jobs", "scenes_session_id", "TEXT");
 addColumn("jobs", "profiles_json", "TEXT NOT NULL DEFAULT '{}'");
 addColumn("job_steps", "redo", "INTEGER NOT NULL DEFAULT 0");
+addColumn("jobs", "music_pool_json", "TEXT NOT NULL DEFAULT '[]'");
 
 const now = () => Date.now();
 
@@ -236,6 +247,8 @@ export function createJob(input: {
   voice: string;
   musicMode: MusicMode;
   musicTrack: string | null;
+  /** Наперед відібрані треки: крок вибере з них сам, замість питати. */
+  musicPool?: string[];
   musicDurationSec: number | null;
   modes: Record<StepKey, StepMode>;
   /** Перекриття моделей, обрані ще у формі створення. */
@@ -246,9 +259,9 @@ export function createJob(input: {
   db.transaction(() => {
     db.query(
       `INSERT INTO jobs (id, title, description, target_sec, voice,
-                         music_mode, music_track, music_duration_sec,
+                         music_mode, music_track, music_pool_json, music_duration_sec,
                          profiles_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       input.id,
       input.title,
@@ -257,6 +270,7 @@ export function createJob(input: {
       input.voice,
       input.musicMode,
       input.musicTrack,
+      JSON.stringify(input.musicPool ?? []),
       input.musicDurationSec,
       JSON.stringify(input.profiles ?? {}),
       ts,
@@ -362,6 +376,103 @@ export function trackUsedByOthers(jobId: string, trackPath: string): boolean {
     )
     .get(jobId, trackPath);
   return (row?.n ?? 0) > 0;
+}
+
+/**
+ * Скільки задач посилається на трек і чи є серед них жива.
+ *
+ * Питання не академічне: перейменувати підкладку під ногами в задачі, що саме
+ * рендериться, означає віддати їй шлях, якого вже немає.
+ */
+export function trackUsage(): Map<string, { total: number; active: number }> {
+  const rows = db
+    .query<{ music_track: string; total: number; active: number }, []>(
+      `SELECT music_track,
+              COUNT(*) AS total,
+              SUM(status IN ('pending', 'running', 'waiting')) AS active
+         FROM jobs
+        WHERE music_track IS NOT NULL
+        GROUP BY music_track`,
+    )
+    .all();
+
+  return new Map(
+    rows.map((r) => [r.music_track.toLowerCase(), { total: r.total, active: r.active }]),
+  );
+}
+
+/**
+ * Перейменування треку в усіх слідах, які лишила база.
+ *
+ * Шлях лежить у трьох місцях: обраний трек задачі, її стан (звідти його бере
+ * розкладка ассетів) і пул, відібраний наперед. Оновити лише перший означало б
+ * лишити задачу з коректною карткою й битим станом.
+ */
+export function retargetTrack(oldPath: string, newPath: string) {
+  db.transaction(() => {
+    db.query(`UPDATE jobs SET music_track = ?, updated_at = ? WHERE music_track = ?`).run(
+      newPath,
+      now(),
+      oldPath,
+    );
+
+    // Шлях у стані й пулі лежить усередині JSON, де слеші вже екрановані, тож
+    // шукати його через LIKE марно — задач тут десятки, дешевше перебрати.
+    const rows = db
+      .query<{ id: string; state_json: string; music_pool_json: string }, []>(
+        `SELECT id, state_json, music_pool_json FROM jobs`,
+      )
+      .all();
+
+    for (const row of rows) {
+      const state = JSON.parse(row.state_json) as JobState;
+      if (state.musicWav === oldPath) state.musicWav = newPath;
+
+      let pool: string[] = [];
+      try {
+        const parsed = JSON.parse(row.music_pool_json || "[]");
+        if (Array.isArray(parsed)) pool = parsed.map((p) => (p === oldPath ? newPath : p));
+      } catch {
+        pool = [];
+      }
+
+      db.query(`UPDATE jobs SET state_json = ?, music_pool_json = ? WHERE id = ?`).run(
+        JSON.stringify(state),
+        JSON.stringify(pool),
+        row.id,
+      );
+    }
+  })();
+}
+
+// ── наскрізні налаштування ──────────────────────────────────────────────────
+
+export function getSetting(key: string): string | null {
+  return (
+    db.query<{ value: string }, [string]>(`SELECT value FROM settings WHERE key = ?`).get(key)
+      ?.value ?? null
+  );
+}
+
+export function setSetting(key: string, value: string) {
+  db.query(
+    `INSERT INTO settings (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  ).run(key, value);
+}
+
+/** Підкладки, відібрані для автовибору. Порожньо — крок питатиме щоразу. */
+export function musicPool(): string[] {
+  try {
+    const parsed = JSON.parse(getSetting("music_pool") ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setMusicPool(paths: string[]) {
+  setSetting("music_pool", JSON.stringify(paths));
 }
 
 // ── профілі викликів ────────────────────────────────────────────────────────

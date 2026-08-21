@@ -643,6 +643,113 @@ textarea.control {
   margin-top: 8px;
 }
 
+/* ───────────────────────────  програвач  ──────────────────────────── */
+
+/*
+ * Рідний віджет браузера тут не тримається: він приносить власний сірий фон і
+ * власні пропорції, а в рядку списку його повзунок стискається до двохсот
+ * пікселів на двадцять хвилин звуку. Тому — три елементи в ряд і смуга, що
+ * забирає всю вільну ширину.
+ */
+.aplayer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.aplayer audio {
+  display: none;
+}
+
+.aplayer-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--neon);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.aplayer-btn:hover {
+  border-color: var(--neon);
+}
+
+.aplayer.playing .aplayer-btn {
+  background: var(--neon);
+  border-color: var(--neon);
+  color: var(--bg);
+}
+
+/* Перші секунди великого файлу — це справді очікування, і його видно. */
+.aplayer.loading .aplayer-btn {
+  opacity: 0.55;
+}
+
+.seek {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  margin: 0;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--neon) var(--fill, 0%),
+    var(--line) var(--fill, 0%)
+  );
+  cursor: pointer;
+}
+
+.seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px rgba(21, 242, 214, 0.18);
+  transition: transform 0.12s ease;
+}
+
+.seek::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px rgba(21, 242, 214, 0.18);
+}
+
+.seek:hover::-webkit-slider-thumb {
+  transform: scale(1.3);
+}
+
+.seek:focus-visible {
+  outline: 1px solid var(--neon);
+  outline-offset: 5px;
+}
+
+.aplayer-time {
+  font: 11px var(--mono);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.aplayer-total {
+  color: var(--muted);
+}
+
 .player.video {
   border-radius: 6px;
 }
@@ -671,10 +778,10 @@ textarea.control {
 
 .track {
   display: grid;
-  grid-template-columns: auto 56px minmax(0, 1fr) 220px;
+  grid-template-columns: auto 56px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
+  gap: 6px 10px;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
   cursor: pointer;
@@ -684,31 +791,439 @@ textarea.control {
   border-color: var(--teal);
 }
 
-.track input {
-  width: auto;
+.track.picked {
+  background: rgba(255, 255, 255, 0.04);
 }
 
-.track-len {
-  color: var(--muted);
-  font-family: var(--mono);
+/* ───────────────────────  бібліотека підкладок  ──────────────────────── */
+
+.page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.page-head h2 {
+  font-size: 16px;
+}
+
+.crumb {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--neon);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.crumb:hover {
+  text-decoration: underline;
+}
+
+/*
+ * Назва кроку «музика» в блоці режимів — вхід у бібліотеку. Щоб це читалось як
+ * посилання, а не як зіпсований підпис, беремо ті самі прийоми, що й решта
+ * інтерактиву панелі: колір акценту й пунктир, який на наведенні стає суцільним.
+ */
+.step-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--neon);
+  font: inherit;
+  cursor: pointer;
+  border-bottom: 1px dashed rgba(21, 242, 214, 0.45);
+}
+
+.step-link:hover {
+  border-bottom-style: solid;
+}
+
+.step-link-mark {
+  color: var(--teal);
   font-size: 12px;
 }
 
-.track-name {
+.step-link:hover .step-link-mark {
+  color: var(--neon);
+}
+
+/*
+ * Пресети жанрів. Кнопка-таблетка, а не список: їх десяток, вибір робиться
+ * оком, і жоден із них не «правильний» — це заготовки, які далі правлять руками.
+ */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.chip:hover {
+  border-color: var(--teal);
+}
+
+.chip.on {
+  border-color: var(--neon);
+  background: rgba(21, 242, 214, 0.12);
+  color: var(--neon);
+}
+
+/* Варіанти жанру — той самий елемент, лише тихіший: це відтінок, а не вибір. */
+.chips-sub {
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+
+.chip-sub {
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.chip-sub:hover {
+  color: var(--text);
+}
+
+.chip-bpm {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.chip.on /* Варіанти жанру — той самий елемент, лише тихіший: це відтінок, а не вибір. */
+.chips-sub {
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+
+.chip-sub {
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.chip-sub:hover {
+  color: var(--text);
+}
+
+.chip-bpm {
+  color: var(--neon);
+}
+
+.forge-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--neon);
+  transition: width 0.4s ease;
+}
+
+.forge-log {
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 10px 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  font: 12px/1.6 var(--mono);
+}
+
+.pool-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.library {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/*
+ * Плеєр іде окремим рядком на всю ширину: у колонці на двісті пікселів
+ * повзунок такий короткий, що двадцятихвилинний трек ним не перемотати.
+ */
+.lib-row {
+  display: grid;
+  grid-template-columns: auto 52px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* Відібраний трек має бути видно з відстані — це головне, за чим сюди ходять. */
+.lib-row.picked {
+  border-color: var(--teal);
+  background: rgba(15, 138, 131, 0.12);
+}
+
+/*
+ * Видалення стоїть у правому верхньому куті, окремо від усього, чим у рядку
+ * користуються щодня: помилитись між «слухати» й «стерти» тут коштує файл на
+ * чотириста мегабайт. Місце задане явно — інакше на вузькому екрані, де колонок
+ * менше, воно з'їхало б у наступний рядок.
+ */
+.lib-kill {
+  grid-row: 1;
+  grid-column: -2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+}
+
+.lib-kill .btn-quiet {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  line-height: 0;
+}
+
+.lib-kill .btn-quiet:not(:disabled):hover {
+  background: rgba(255, 92, 92, 0.12);
+}
+
+/* Підтвердження — звичайні кнопки, квадрат тут ні до чого. */
+.lib-kill .btn-ghost,
+.lib-kill.confirming .btn-quiet {
+  width: auto;
+  height: auto;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.lib-kill .btn-quiet:not(:disabled):hover {
+  color: var(--error);
+}
+
+/*
+ * Верхній рядок картки: усе в ньому різного кегля — моноширинний час,
+ * назва, лічильник, хрестик, — тож вирівнюємо не за текстом, а за спільною
+ * висотою рядка. Інакше кожен елемент стоїть на своїй лінії й картка сиплеться.
+ */
+.lib-row .track-len,
+.lib-name {
+  min-height: 24px;
+  line-height: 24px;
+}
+
+.lib-pick,
+.lib-rename,
+.lib-actions,
+.lib-kill {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+}
+
+.lib-pick {
+  justify-content: center;
+}
+
+.lib-pick input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.lib-pick input:hover {
+  border-color: var(--teal);
+}
+
+.lib-pick input:checked {
+  background: var(--neon);
+  border-color: var(--neon);
+}
+
+/* Пташка — два бордюри, повернуті на сорок п'ять градусів: без svg і шрифтів. */
+.lib-pick input:checked::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  margin-top: -2px;
+  border-left: 2px solid var(--bg);
+  border-bottom: 2px solid var(--bg);
+  transform: rotate(-45deg);
+}
+
+.lib-pick input:focus-visible {
+  outline: 1px solid var(--neon);
+  outline-offset: 2px;
+}
+
+.lib-name {
+  background: none;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: text;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
 }
 
-.track-name .note {
+.lib-name:hover {
+  color: var(--neon);
+}
+
+.lib-name .note {
   margin: 0;
   display: inline;
 }
 
-.track audio {
-  height: 28px;
-  width: 100%;
+.lib-rename {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lib-audio {
+  grid-column: 1 / -1;
+}
+
+.lib-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lib-used {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.lib-caption {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lib-caption-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-caption-text.open {
+  white-space: normal;
+}
+
+.lib-caption-toggle {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -2px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lib-caption-toggle:hover {
+  color: var(--neon);
+}
+
+.lib-caption-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+.lib-caption-toggle.open svg {
+  transform: rotate(180deg);
+}
+
+.lib-row .alert,
+.lib-warn {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+}
+
+@media (max-width: 720px) {
+  .lib-row {
+    grid-template-columns: auto 52px minmax(0, 1fr) auto;
+  }
+
+  .lib-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
 }
 
 .preview {

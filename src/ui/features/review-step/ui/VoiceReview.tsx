@@ -1,7 +1,7 @@
 import type { Step } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
 import { fmt } from "@/shared/lib";
-import { Stat, Stats } from "@/shared/ui";
+import { AudioPlayer, Stat, Stats } from "@/shared/ui";
 import { artifactsOf, type VoiceArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
 
@@ -20,7 +20,9 @@ export function VoiceReview({ jobId, step }: { jobId: string; step: Step }) {
         )}
       </Stats>
 
-      {audio && <audio controls preload="none" className="player" src={fileUrl(audio)} />}
+      {audio && (
+        <AudioPlayer className="player" src={fileUrl(audio)} durationSec={a.durationSec ?? null} />
+      )}
 
       <ContinueBar jobId={jobId} step={step} />
     </>

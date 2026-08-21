@@ -49,6 +49,8 @@ export type Job = {
   voice: string;
   music_mode: MusicMode;
   music_track: string | null;
+  /** JSON-масив шляхів, відібраних наперед у формі створення. */
+  music_pool_json: string;
   music_duration_sec: number | null;
   status: JobStatus;
   cost_usd: number;
@@ -96,6 +98,23 @@ export type Track = {
   caption: string | null;
   bpm: number | null;
   fits?: boolean;
+  /** Скільки задач посилаються на трек і скільки з них зараз у роботі. */
+  usedBy?: number;
+  activeUse?: number;
+};
+
+/** Генерація підкладки поза задачею — стан єдиного прогону на сервері. */
+export type MusicBench = {
+  running: boolean;
+  name: string | null;
+  prompt: string | null;
+  targetSec: number | null;
+  startedAt: number | null;
+  finishedAt: number | null;
+  progress: { done: number; total: number; etaSec?: number; message?: string } | null;
+  log: { ts: number; level: string; message: string }[];
+  error: string | null;
+  result: { path: string; name: string; durationSec: number } | null;
 };
 
 export type LogEvent = {

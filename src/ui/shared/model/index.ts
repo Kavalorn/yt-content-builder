@@ -1,1 +1,1 @@
-export { useSelectedJobId, useWorkspace } from "./workspace";
+export { useSelectedJobId, useView, useWorkspace, type View } from "./workspace";

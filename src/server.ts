@@ -1,7 +1,8 @@
 import path from "node:path";
 import { readdir } from "node:fs/promises";
 import index from "./ui/index.html";
-import { listTracks, markFitting } from "./catalog/music";
+import { deleteTrack, listTracks, markFitting, renameTrack } from "./catalog/music";
+import { benchStatus, cancelGeneration, startGeneration } from "./catalog/bench";
 import {
   assertProjects,
   config,
@@ -30,8 +31,12 @@ import {
   listJobs,
   listProfiles,
   listSteps,
+  musicPool,
   patchJob,
   resetFrom,
+  retargetTrack,
+  setMusicPool,
+  trackUsage,
   setStepInteracted,
   setProfile,
   setStepMode,
@@ -106,6 +111,17 @@ function sanitizeProfiles(
   return { ok: true, value: out };
 }
 
+/** Лишає з переданих шляхів ті, що є в каталозі підкладок. */
+async function knownTracks(paths: unknown): Promise<string[]> {
+  if (!Array.isArray(paths) || paths.length === 0) return [];
+  const catalog = new Map((await listTracks()).map((t) => [t.path.toLowerCase(), t.path]));
+  const picked = paths
+    .filter((p): p is string => typeof p === "string")
+    .map((p) => catalog.get(p.toLowerCase()))
+    .filter((p): p is string => Boolean(p));
+  return [...new Set(picked)];
+}
+
 function jobPayload(id: string) {
   const job = getJob(id);
   if (!job) return null;
@@ -157,10 +173,99 @@ const server = Bun.serve({
       }
     },
 
-    "/api/tracks": async (req) => {
-      const needed = Number(new URL(req.url).searchParams.get("needed") ?? 0);
-      const tracks = await listTracks();
-      return json(needed > 0 ? markFitting(tracks, needed) : tracks);
+    /**
+     * Каталог підкладок. До кожного треку додається, скільки задач на нього
+     * посилаються: без цього видалення виглядало б безневинним рядком у списку.
+     */
+    "/api/tracks": {
+      GET: async (req) => {
+        const needed = Number(new URL(req.url).searchParams.get("needed") ?? 0);
+        const usage = trackUsage();
+        const tracks = (needed > 0 ? markFitting(await listTracks(), needed) : await listTracks()).map(
+          (t) => {
+            const used = usage.get(t.path.toLowerCase());
+            return { ...t, usedBy: used?.total ?? 0, activeUse: used?.active ?? 0 };
+          },
+        );
+        return json(tracks);
+      },
+
+      PATCH: async (req) => {
+        const body = (await req.json()) as { path?: string; name?: string };
+        if (!body.path || !body.name) return bad("потрібні шлях і нове ім'я");
+
+        const used = trackUsage().get(body.path.toLowerCase());
+        if (used?.active) return bad("трек зайнятий задачею, що в роботі");
+
+        try {
+          const to = await renameTrack(body.path, body.name);
+          retargetTrack(body.path, to);
+          setMusicPool(musicPool().map((p) => (p === body.path ? to : p)));
+          return json({ ok: true, path: to });
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+
+      DELETE: async (req) => {
+        const target = new URL(req.url).searchParams.get("path");
+        if (!target) return bad("потрібен шлях треку");
+
+        const used = trackUsage().get(target.toLowerCase());
+        if (used?.active) return bad("трек зайнятий задачею, що в роботі");
+
+        try {
+          await deleteTrack(target);
+          setMusicPool(musicPool().filter((p) => p !== target));
+          return json({ ok: true, usedBy: used?.total ?? 0 });
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+    },
+
+    /** Підкладки, відібрані для автовибору — одна на все господарство. */
+    "/api/tracks/pool": {
+      GET: () => json(musicPool()),
+      PUT: async (req) => {
+        const body = (await req.json()) as { tracks?: unknown };
+        const pool = await knownTracks(body.tracks);
+        setMusicPool(pool);
+        return json(pool);
+      },
+    },
+
+    /** Генерація треку поза задачею: старт, стан, зупинка. */
+    "/api/tracks/bench": {
+      GET: () => json(benchStatus()),
+
+      POST: async (req) => {
+        const body = (await req.json()) as {
+          name?: string;
+          prompt?: string;
+          durationSec?: number;
+          bpm?: number;
+          vocal?: boolean;
+        };
+        try {
+          return json(
+            await startGeneration({
+              name: body.name,
+              prompt: body.prompt,
+              durationSec: Number(body.durationSec),
+              bpm: body.bpm,
+              vocal: body.vocal,
+            }),
+          );
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+
+      DELETE: () => {
+        cancelGeneration();
+        return json(benchStatus());
+      },
     },
 
     "/api/jobs": {
@@ -184,6 +289,7 @@ const server = Bun.serve({
           voice?: string;
           musicMode?: MusicMode;
           musicTrack?: string | null;
+          musicTracks?: string[];
           musicDurationSec?: number | null;
           modes?: Record<string, StepMode>;
           profiles?: unknown;
@@ -204,6 +310,13 @@ const server = Bun.serve({
           if (mode === "auto" || mode === "confirm") modes[key] = mode;
         }
 
+        // Пул звіряється з каталогом: у базу має лягти лише те, що справді
+        // лежить на диску, — далі цей шлях піде просто в ffmpeg. Форма його не
+        // передає: типово задача успадковує те, що відібрано на сторінці музики.
+        const pool = body.musicTracks
+          ? await knownTracks(body.musicTracks)
+          : await knownTracks(musicPool());
+
         const job = createJob({
           id: crypto.randomUUID(),
           title: body.title.trim(),
@@ -212,6 +325,7 @@ const server = Bun.serve({
           voice: body.voice || config.tts.voice,
           musicMode: body.musicMode ?? "pick",
           musicTrack: body.musicTrack ?? null,
+          musicPool: pool,
           musicDurationSec: body.musicDurationSec ?? null,
           modes,
           profiles: profiles.value,

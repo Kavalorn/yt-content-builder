@@ -9,7 +9,9 @@
 export const qk = {
   health: ["health"] as const,
   voices: ["voices"] as const,
-  tracks: (neededSec: number) => ["tracks", neededSec] as const,
+  tracks: (neededSec: number) => ["tracks", "list", neededSec] as const,
+  pool: ["tracks", "pool"] as const,
+  bench: ["tracks", "bench"] as const,
   studio: ["studio"] as const,
 
   jobs: ["jobs"] as const,

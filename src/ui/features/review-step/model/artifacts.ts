@@ -30,7 +30,12 @@ export type MusicArtifacts = {
   mode?: string;
   neededSec?: number;
   chosen?: string;
+  track?: Track;
   tracks?: Track[];
+  /** Що було відібрано наперед — заповнюється, коли крок усе одно спинився. */
+  pool?: string[];
+  /** Трек узято з наперед відібраних, а не обрано вручну. */
+  fromPool?: boolean;
   caption?: string;
   durationSec?: number;
 };

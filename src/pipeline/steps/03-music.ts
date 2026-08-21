@@ -1,6 +1,6 @@
 import { config, musicProject } from "../../config";
 import { patchJob } from "../../db";
-import { listTracks, markFitting, pickRandomFitting } from "../../catalog/music";
+import { listTracks, markFitting, pickFromPool, pickRandomFitting } from "../../catalog/music";
 import { runPython } from "../../runners/python";
 import { videoDirName } from "../naming";
 import { NeedsInput, type Step } from "../types";
@@ -8,13 +8,25 @@ import { NeedsInput, type Step } from "../types";
 /**
  * Крок 3: музична підкладка.
  *
- * Три режими. `pick` — узяти готовий трек: крок зупиняється й віддає в UI каталог
- * із позначкою, які треки перекривають озвучку. `random` — випадковий із тих, що
+ * Три режими. `pick` — узяти готовий трек: якщо його ще не обрано, крок дивиться
+ * в наперед відібраний пул задачі й бере звідти придатний, а коли пул порожній
+ * (чи ніщо в ньому не перекриває озвучку) — зупиняється й віддає в UI каталог
+ * із позначкою, які треки підходять. `random` — випадковий із тих, що
  * перекривають. `generate` — свій трек рівно під довжину начитки.
  *
  * Цей крок навмисно стоїть після озвучки, а не перед: цільова довжина підкладки —
  * це фактична тривалість голосу, а вона відома лише коли аудіо вже склеєне.
  */
+
+/** Пул лежить у базі як JSON — биті дані не мають валити крок. */
+function musicPool(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 /** Опис підкладки береться з конфігу: третій виклик ЛЛМ заради цього не потрібен. */
 const bedDescription = () => ({ caption: config.music.caption, bpm: config.music.bpm });
@@ -33,8 +45,35 @@ export const musicStep: Step = {
 
     if (ctx.job.music_mode === "pick") {
       if (!ctx.job.music_track) {
-        const tracks = markFitting(await listTracks(), neededSec);
-        ctx.setArtifacts({ mode: "pick", neededSec, tracks });
+        const pool = musicPool(ctx.job.music_pool_json);
+        const tracks = await listTracks();
+        const preselected = pickFromPool(tracks, pool, neededSec);
+
+        if (preselected) {
+          patchJob(ctx.jobId, { music_track: preselected.path });
+          ctx.patch({ musicWav: preselected.path });
+          ctx.setArtifacts({
+            mode: "pick",
+            neededSec,
+            chosen: preselected.path,
+            track: preselected,
+            fromPool: true,
+          });
+          ctx.log(
+            `з відібраних наперед беру ${preselected.name} (${preselected.durationSec} с)`,
+          );
+          return;
+        }
+
+        if (pool.length > 0) {
+          ctx.log(
+            `жоден із ${pool.length} відібраних треків не перекриває ` +
+              `${Math.round(neededSec)} с — питаю`,
+            "warn",
+          );
+        }
+
+        ctx.setArtifacts({ mode: "pick", neededSec, tracks: markFitting(tracks, neededSec), pool });
         throw new NeedsInput("оберіть трек у списку");
       }
       const chosen = ctx.job.music_track;

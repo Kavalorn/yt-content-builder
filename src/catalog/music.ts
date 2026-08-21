@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { readdir, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 import { musicProject } from "../config";
 
@@ -147,4 +147,76 @@ export function pickRandomFitting(tracks: Track[], neededSec: number): Track | n
   const fitting = tracks.filter((t) => (t.durationSec ?? 0) >= neededSec);
   if (fitting.length === 0) return null;
   return fitting[Math.floor(Math.random() * fitting.length)]!;
+}
+
+/**
+ * Вибір із наперед відібраних треків.
+ *
+ * Пул задають у формі створення, коли довжина озвучки ще невідома, тож
+ * придатність тут перевіряється вдруге — уже під фактичний голос. Якщо жоден
+ * із відібраних не перекриває начитку, повертається `null`: краще спитати
+ * людину, ніж мовчки покласти під сорок хвилин трек на три.
+ */
+export function pickFromPool(
+  tracks: Track[],
+  pool: string[],
+  neededSec: number,
+): Track | null {
+  if (pool.length === 0) return null;
+  const wanted = new Set(pool.map((p) => p.toLowerCase()));
+  const mine = tracks.filter((t) => wanted.has(t.path.toLowerCase()));
+  return pickRandomFitting(mine, neededSec);
+}
+
+// ── правки каталогу ─────────────────────────────────────────────────────────
+
+/**
+ * Ім'я треку — це ім'я файлу, тож перевірка тут не формальність.
+ *
+ * Пропускаємо букви, цифри й трійку розділювачів: усе інше або зламає шлях
+ * (слеші, двокрапка), або зробить файл невидимим для `listTracks` (крапка на
+ * початку, чуже розширення).
+ */
+export function validTrackName(name: string): string | null {
+  const trimmed = name.trim().replace(/\.wav$/i, "");
+  if (!trimmed) return null;
+  if (trimmed.length > 80) return null;
+  if (!/^[\p{L}\p{N} _.-]+$/u.test(trimmed)) return null;
+  if (trimmed.startsWith(".") || trimmed.includes("..")) return null;
+  return trimmed;
+}
+
+/** Чи лежить файл у каталозі підкладок — правки поза ним заборонені. */
+export function insideOutputs(file: string): boolean {
+  const dir = path.resolve(musicProject.outputs).toLowerCase();
+  const resolved = path.resolve(file).toLowerCase();
+  return path.dirname(resolved) === dir && resolved.endsWith(".wav");
+}
+
+const sidecarOf = (wav: string) => wav.replace(/\.wav$/i, ".meta.json");
+
+export async function renameTrack(from: string, name: string): Promise<string> {
+  if (!insideOutputs(from)) throw new Error("цей файл не з каталогу підкладок");
+  const clean = validTrackName(name);
+  if (!clean) throw new Error("ім'я має бути з букв, цифр, пробілів, крапок або дефісів");
+
+  const to = path.join(musicProject.outputs, `${clean}.wav`);
+  if (to.toLowerCase() === from.toLowerCase()) return from;
+  if (await Bun.file(to).exists()) throw new Error(`трек із таким іменем уже є: ${clean}`);
+  if (!(await Bun.file(from).exists())) throw new Error("файлу вже немає на диску");
+
+  await rename(from, to);
+  // Сайдкар необов'язковий: половина каталогу лежить без нього ще з ручних прогонів.
+  if (await Bun.file(sidecarOf(from)).exists()) {
+    await rename(sidecarOf(from), sidecarOf(to)).catch(() => {});
+  }
+
+  return to;
+}
+
+export async function deleteTrack(file: string) {
+  if (!insideOutputs(file)) throw new Error("цей файл не з каталогу підкладок");
+  if (!(await Bun.file(file).exists())) throw new Error("файлу вже немає на диску");
+  await unlink(file);
+  await unlink(sidecarOf(file)).catch(() => {});
 }

@@ -1,4 +1,5 @@
 export { Alert, ErrorNote } from "./Alert";
+export { AudioPlayer } from "./AudioPlayer";
 export { Button } from "./Button";
 export { Card } from "./Card";
 export { CopyChip } from "./CopyChip";

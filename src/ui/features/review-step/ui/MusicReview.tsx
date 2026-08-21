@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Job, Step } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
 import { cx } from "@/shared/lib";
-import { Button, ErrorNote, Note, Stat, Stats } from "@/shared/ui";
+import { AudioPlayer, Button, ErrorNote, Note, Stat, Stats } from "@/shared/ui";
 import { useTracks } from "@/entities/catalog";
 import { useApproveStep } from "@/entities/job";
 import { artifactsOf, type MusicArtifacts } from "../model/artifacts";
@@ -19,7 +19,7 @@ export function MusicReview({ job, step }: { job: Job; step: Step }) {
   const needed = a.neededSec ?? job.state.voiceSec ?? 0;
 
   if (step.status === "awaiting_input") {
-    return <TrackChoice jobId={job.id} neededSec={needed} />;
+    return <TrackChoice jobId={job.id} neededSec={needed} pool={a.pool ?? []} />;
   }
 
   return (
@@ -30,13 +30,28 @@ export function MusicReview({ job, step }: { job: Job; step: Step }) {
           <Stat label="довжина">{Math.round(a.durationSec)} с</Stat>
         </Stats>
       )}
-      {a.chosen && <audio controls preload="none" className="player" src={fileUrl(a.chosen)} />}
+      {a.chosen && (
+        <AudioPlayer
+          className="player"
+          src={fileUrl(a.chosen)}
+          durationSec={a.durationSec ?? a.track?.durationSec ?? null}
+        />
+      )}
       <ContinueBar jobId={job.id} step={step} />
     </>
   );
 }
 
-function TrackChoice({ jobId, neededSec }: { jobId: string; neededSec: number }) {
+function TrackChoice({
+  jobId,
+  neededSec,
+  pool,
+}: {
+  jobId: string;
+  neededSec: number;
+  /** Відібране у формі. Непорожнє тут означає, що ніщо з нього не підійшло. */
+  pool: string[];
+}) {
   // Вибір, який ще не відправили, нікого поза цим списком не стосується.
   const [picked, setPicked] = useState<string | null>(null);
   const { data: tracks = [] } = useTracks(neededSec);
@@ -50,9 +65,19 @@ function TrackChoice({ jobId, neededSec }: { jobId: string; neededSec: number })
         Потрібно перекрити <b>{seconds} с</b> озвучки. Підходящі за довжиною підсвічені.
       </Note>
 
+      {pool.length > 0 && (
+        <Note>
+          Жоден із {pool.length} відібраних наперед треків не перекриває озвучку — вони
+          позначені в списку.
+        </Note>
+      )}
+
       <div className="tracks">
         {tracks.map((track) => (
-          <label className={cx("track", track.fits && "fits")} key={track.path}>
+          <label
+            className={cx("track", track.fits && "fits", pool.includes(track.path) && "picked")}
+            key={track.path}
+          >
             <input
               type="radio"
               name="track"
@@ -66,7 +91,7 @@ function TrackChoice({ jobId, neededSec }: { jobId: string; neededSec: number })
               {track.name}
               {track.caption && <span className="note"> — {track.caption.slice(0, 60)}</span>}
             </span>
-            <audio controls preload="none" src={fileUrl(track.path)} />
+            <AudioPlayer src={fileUrl(track.path)} durationSec={track.durationSec} />
           </label>
         ))}
       </div>

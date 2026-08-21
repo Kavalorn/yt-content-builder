@@ -1,7 +1,7 @@
 import type { MusicMode } from "@/shared/api";
 import { Button, ErrorNote, Field, Note, Row, SegmentedControl, Select, TextArea, TextInput } from "@/shared/ui";
 import { useWorkspace } from "@/shared/model";
-import { useVoices } from "@/entities/catalog";
+import { useTrackPool, useVoices } from "@/entities/catalog";
 import { useCreateJob } from "@/entities/job";
 import { ModelPicker } from "@/entities/profile";
 import { defaultChoice, useDefaults } from "@/entities/settings";
@@ -9,7 +9,7 @@ import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
 import { useDraft } from "../model/draft-store";
 
 const MUSIC_OPTIONS: { value: MusicMode; label: string }[] = [
-  { value: "pick", label: "обрати трек зі списку" },
+  { value: "pick", label: "готовий трек із каталогу" },
   { value: "random", label: "випадковий, що підходить за довжиною" },
   { value: "generate", label: "згенерувати під довжину озвучки" },
 ];
@@ -22,8 +22,10 @@ const MODE_OPTIONS = [
 export function CreateJobForm() {
   const draft = useDraft();
   const select = useWorkspace((s) => s.select);
+  const show = useWorkspace((s) => s.show);
   const { data: defaults } = useDefaults();
   const { data: voices = [] } = useVoices();
+  const { data: pool = [] } = useTrackPool();
   const create = useCreateJob();
 
   // Усе, чого людина не чіпала, показується як є на сервері.
@@ -100,7 +102,16 @@ export function CreateJobForm() {
         </Field>
       </Row>
 
-      <Field label="Музична підкладка">
+      <Field
+        label="Музична підкладка"
+        hint={
+          draft.musicMode === "pick"
+            ? pool.length > 0
+              ? `${pool.length} відібрано для автовибору`
+              : "нічого не відібрано — крок спитає"
+            : undefined
+        }
+      >
         <Select
           value={draft.musicMode}
           onChange={(e) => draft.patch({ musicMode: e.target.value as MusicMode })}
@@ -124,7 +135,16 @@ export function CreateJobForm() {
         <span className="field-label">Режим кроків</span>
         {STEP_ORDER.map((key) => (
           <div className="modes-row" key={key}>
-            <span>{STEP_TITLES[key]}</span>
+            {/* Музика — єдиний крок із власним господарством на диску, тож із
+                його назви ведемо в бібліотеку підкладок. */}
+            {key === "music" ? (
+              <button className="step-link" onClick={() => show("music")}>
+                {STEP_TITLES[key]}
+                <span className="step-link-mark">♪</span>
+              </button>
+            ) : (
+              <span>{STEP_TITLES[key]}</span>
+            )}
             <SegmentedControl
               value={modeOf(key)}
               options={MODE_OPTIONS}
