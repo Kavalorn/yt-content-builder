@@ -42,6 +42,7 @@ import {
 import { publishStateChange, subscribe } from "./events";
 import { cancel, currentJob, enqueue, queued, resumeInterrupted } from "./queue";
 import { getLive } from "./live";
+import { planPurge, purgeJob } from "./purge";
 import { locateSession, readSession } from "./sessions";
 import { startStudio, stopStudio, studioStatus, studioUrl } from "./studio";
 
@@ -133,15 +134,18 @@ const server = Bun.serve({
       }),
 
     /**
-     * Профілі за замовчуванням — для форми створення, коли задачі ще нема.
-     * Той самий формат, що й у `/api/jobs/:id/profiles`, щоб таблиця в
-     * інтерфейсі була одна на обидва місця.
+     * Усе, з чим форма створення відкривається, коли задачі ще нема: моделі,
+     * рівні міркування, режими кроків і голос. Один ендпоінт замість
+     * дублювання цих значень в інтерфейсі — інакше зміна `config.json`
+     * розходилась би з формою мовчки.
      */
-    "/api/profiles": () =>
+    "/api/defaults": () =>
       json({
         profiles: defaultProfiles(),
         titles: PROFILE_TITLES,
         efforts: EFFORT_LEVELS,
+        stepModes: config.defaultStepModes,
+        voice: config.tts.voice,
       }),
 
     "/api/voices": async () => {
@@ -223,11 +227,35 @@ const server = Bun.serve({
         const payload = jobPayload(req.params.id);
         return payload ? json(payload) : bad("немає такої задачі", 404);
       },
-      DELETE: (req) => {
-        cancel(req.params.id);
-        deleteJob(req.params.id);
-        return json({ ok: true });
+
+      /**
+       * `?purge=1` прибирає й файли. Поки задача в роботі, це заборонено: крок
+       * рендеру пише в ті самі теки, і видалення з-під нього дало б наполовину
+       * стертий результат замість чистого.
+       */
+      DELETE: async (req) => {
+        const id = req.params.id;
+        const job = getJob(id);
+        if (!job) return bad("немає такої задачі", 404);
+
+        const purge = new URL(req.url).searchParams.get("purge") === "1";
+        if (purge && currentJob() === id) {
+          return bad("задача працює — спершу зупиніть її", 409);
+        }
+
+        cancel(id);
+        const result = purge ? await purgeJob(job) : null;
+        deleteJob(id);
+
+        return json({ ok: true, purge: result });
       },
+    },
+
+    /** Що саме зникне з диска — щоб питання «Ви впевнені?» було предметним. */
+    "/api/jobs/:id/purge": async (req) => {
+      const job = getJob(req.params.id);
+      if (!job) return bad("немає такої задачі", 404);
+      return json({ ...(await planPurge(job)), running: currentJob() === job.id });
     },
 
     /**

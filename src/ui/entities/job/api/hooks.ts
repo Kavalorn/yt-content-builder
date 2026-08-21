@@ -1,0 +1,98 @@
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { qk } from "@/shared/api";
+import type { JobDetail, StepKey, StepMode } from "@/shared/api";
+import { jobApi, type ApproveInput, type CreateJobInput } from "./endpoints";
+
+/**
+ * Задачі як серверний стан.
+ *
+ * Опитування тут майже нема: детальна картка приходить із SSE — потік сам
+ * інвалідує кеш, коли на сервері щось змінилось. Періодично оновлюється лише
+ * список: нову задачу могли створити в сусідній вкладці, а події поточної
+ * задачі про неї не скажуть.
+ */
+
+export const useHealth = () =>
+  useQuery({ queryKey: qk.health, queryFn: jobApi.health, staleTime: 60_000 });
+
+export const useJobs = () =>
+  useQuery({ queryKey: qk.jobs, queryFn: jobApi.list, refetchInterval: 5000 });
+
+export const useJob = (id: string | null) =>
+  useQuery({
+    queryKey: qk.jobDetail(id ?? ""),
+    queryFn: () => jobApi.detail(id!),
+    enabled: id !== null,
+    staleTime: Infinity,
+  });
+
+/** Відповідь мутації — уже свіжа картка, тож кладемо її в кеш без зайвого запиту. */
+function absorb(client: QueryClient, detail: JobDetail) {
+  client.setQueryData(qk.jobDetail(detail.job.id), detail);
+  void client.invalidateQueries({ queryKey: qk.jobs });
+  return detail;
+}
+
+export function useCreateJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateJobInput) => jobApi.create(input),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+export function useApproveStep(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ApproveInput) => jobApi.approve(jobId, input),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+export function useRetryStep(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (step: StepKey) => jobApi.retry(jobId, step),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+export function useCancelJob(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => jobApi.cancel(jobId),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/** Що саме зникне з диска — питається перед видаленням, а не після. */
+export const usePurgePlan = (jobId: string) =>
+  useQuery({
+    queryKey: qk.jobPurge(jobId),
+    queryFn: () => jobApi.purgePlan(jobId),
+    // План рахується обходом диска й застаріває від будь-якого кроку, тож
+    // жодного кешу: питання ставиться рідко, а відповідь має бути свіжою.
+    staleTime: 0,
+    gcTime: 0,
+  });
+
+export function useDeleteJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ jobId, purge }: { jobId: string; purge: boolean }) =>
+      jobApi.remove(jobId, purge),
+    onSuccess: (_res, { jobId }) => {
+      client.removeQueries({ queryKey: qk.job(jobId) });
+      void client.invalidateQueries({ queryKey: qk.jobs });
+    },
+  });
+}
+
+export function useSetStepMode(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ step, mode }: { step: StepKey; mode: StepMode }) =>
+      jobApi.setStepMode(jobId, step, mode),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}

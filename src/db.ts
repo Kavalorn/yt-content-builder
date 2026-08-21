@@ -348,6 +348,22 @@ export function deleteJob(id: string) {
   db.query(`DELETE FROM jobs WHERE id = ?`).run(id);
 }
 
+/**
+ * Чи тримається за цей файл ще хтось.
+ *
+ * Каталог підкладок у Ace-Step спільний: трек, згенерований під одне відео,
+ * наступне могло просто обрати зі списку. Видалити його разом із першою
+ * задачею означало б забрати звук у другої.
+ */
+export function trackUsedByOthers(jobId: string, trackPath: string): boolean {
+  const row = db
+    .query<{ n: number }, [string, string]>(
+      `SELECT COUNT(*) AS n FROM jobs WHERE id != ? AND music_track = ?`,
+    )
+    .get(jobId, trackPath);
+  return (row?.n ?? 0) > 0;
+}
+
 // ── профілі викликів ────────────────────────────────────────────────────────
 
 export type ProfileOverrides = Partial<Record<ProfileKey, Partial<Profile>>>;

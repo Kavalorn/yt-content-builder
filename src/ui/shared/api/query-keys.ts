@@ -1,0 +1,25 @@
+/**
+ * Ключі кешу в одному місці.
+ *
+ * Інвалідація б'є по префіксу: `qk.job(id)` накриває і картку, і виклики, і
+ * профілі цієї задачі. Розкидані по компонентах масиви рано чи пізно
+ * розходяться на один символ, і тоді екран просто не оновлюється.
+ */
+
+export const qk = {
+  health: ["health"] as const,
+  voices: ["voices"] as const,
+  tracks: (neededSec: number) => ["tracks", neededSec] as const,
+  studio: ["studio"] as const,
+
+  jobs: ["jobs"] as const,
+  job: (id: string) => ["job", id] as const,
+  jobDetail: (id: string) => ["job", id, "detail"] as const,
+  jobCalls: (id: string) => ["job", id, "calls"] as const,
+  jobLive: (id: string) => ["job", id, "live"] as const,
+  jobProfiles: (id: string) => ["job", id, "profiles"] as const,
+  jobPurge: (id: string) => ["job", id, "purge"] as const,
+
+  defaults: ["defaults"] as const,
+  session: (sid: string) => ["session", sid] as const,
+};
