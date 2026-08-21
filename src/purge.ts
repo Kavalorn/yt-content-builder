@@ -130,6 +130,11 @@ async function candidates(
       path: path.join(myVideo.publicAudio, `${slug}-bed.mp3`),
     });
     list.push({ label: "кадри", path: path.join(myVideo.out, "stills", slug) });
+    list.push({
+      label: "матеріали мініатюри",
+      path: path.join(myVideo.root, "public", "thumb", slug),
+    });
+    list.push({ label: "мініатюри", path: path.join(myVideo.out, "thumbs", slug) });
     list.push({ label: "рендер", path: path.join(myVideo.out, `${slug}.mp4`) });
     list.push({ label: SCENES_LABEL, path: path.join(myVideo.src, slug) });
   }

@@ -8,7 +8,14 @@ import path from "node:path";
  * через дві години озвучки.
  */
 
-export type StepKey = "script" | "voice" | "music" | "assets" | "scenes" | "render";
+export type StepKey =
+  | "script"
+  | "voice"
+  | "music"
+  | "assets"
+  | "scenes"
+  | "render"
+  | "thumb";
 
 export const STEP_KEYS: StepKey[] = [
   "script",
@@ -17,6 +24,9 @@ export const STEP_KEYS: StepKey[] = [
   "assets",
   "scenes",
   "render",
+  // Мініатюра йде після рендеру: вона нічого не додає до відео, зате може взяти
+  // з нього кадр, і не тримає багатогодинний конвеєр заради картинки.
+  "thumb",
 ];
 
 export const STEP_TITLES: Record<StepKey, string> = {
@@ -26,21 +36,23 @@ export const STEP_TITLES: Record<StepKey, string> = {
   assets: "Розкладка ассетів",
   scenes: "Сцени Remotion",
   render: "Рендер",
+  thumb: "Мініатюра",
 };
 
 export type StepMode = "auto" | "confirm";
 
 /**
- * Два звернення до Claude на все відео — текст для озвучки й сцени Remotion.
- * Решта кроків детермінована.
+ * Звернення до Claude: текст для озвучки, сцени Remotion і — на вимогу —
+ * варіанти заголовка мініатюри. Решта кроків детермінована.
  */
-export const PROFILE_KEYS = ["script", "scenes"] as const;
+export const PROFILE_KEYS = ["script", "scenes", "thumb"] as const;
 
 export type ProfileKey = (typeof PROFILE_KEYS)[number];
 
 export const PROFILE_TITLES: Record<ProfileKey, string> = {
   script: "Сценарій",
   scenes: "Сцени",
+  thumb: "Заголовок мініатюри",
 };
 
 /** Рівні міркування, які приймає `claude --effort`. */
@@ -74,6 +86,8 @@ export type Config = {
     bpm: number;
   };
   render: { concurrency: number };
+  /** Мініатюра: скільки варіантів макета малювати за один прогін. */
+  thumb: { variants: number };
   studio: { port: number };
   defaultStepModes: Record<StepKey, StepMode>;
 };

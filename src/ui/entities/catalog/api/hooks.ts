@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type { MusicBench, Track } from "@/shared/api";
+import type { MusicBench, ThumbBench, Track } from "@/shared/api";
 
 /**
  * Що вже є на машині: голоси qwen3-tts і музичні підкладки.
@@ -107,5 +107,43 @@ export function useCancelGeneration() {
   return useMutation({
     mutationFn: () => http.del<MusicBench>("/api/tracks/bench"),
     onSuccess: (state) => client.setQueryData(qk.bench, state),
+  });
+}
+
+// ── пісочниця мініатюр ──────────────────────────────────────────────────────
+
+export function useThumbBench() {
+  return useQuery({
+    queryKey: qk.thumbBench,
+    queryFn: () => http.get<ThumbBench>("/api/thumbs/bench"),
+    // Поки прогін іде — щосекунди; коли стоїть — раз на пів хвилини, щоб
+    // побачити прогін, запущений із сусідньої вкладки.
+    refetchInterval: (query) => (query.state.data?.running ? 1000 : 30_000),
+  });
+}
+
+export type ThumbTestInput = {
+  title?: string;
+  subtitle?: string | null;
+  badge?: string | null;
+  notes?: string;
+  variants?: number;
+  /** `render` бере вже написану композицію й лише перерендерює кадри. */
+  stage?: "design" | "render";
+};
+
+export function useStartThumbTest() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ThumbTestInput) => http.post<ThumbBench>("/api/thumbs/bench", input),
+    onSuccess: (state) => client.setQueryData(qk.thumbBench, state),
+  });
+}
+
+export function useCancelThumbTest() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => http.del<ThumbBench>("/api/thumbs/bench"),
+    onSuccess: (state) => client.setQueryData(qk.thumbBench, state),
   });
 }

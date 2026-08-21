@@ -18,6 +18,7 @@ import { musicStep } from "./steps/03-music";
 import { assetsStep } from "./steps/04-assets";
 import { scenesStep } from "./steps/05-scenes";
 import { renderStep } from "./steps/06-render";
+import { thumbStep } from "./steps/07-thumb";
 
 /**
  * Конечний автомат пайплайну.
@@ -41,6 +42,7 @@ const STEPS: Step[] = [
   assetsStep,
   scenesStep,
   renderStep,
+  thumbStep,
 ];
 
 type RunOutcome = "done" | "waiting" | "failed" | "cancelled";
@@ -102,7 +104,13 @@ export async function runJob(jobId: string, signal: AbortSignal): Promise<RunOut
       return "cancelled";
     }
 
-    const record = getStep(jobId, step.key)!;
+    const record = getStep(jobId, step.key);
+    // Крок, заведений після створення задачі. Догін у `db.ts` це лікує, але
+    // страховка лишається: новий ключ не має валити двогодинний прогін.
+    if (!record) {
+      publish(jobId, step.key, `крок «${step.key}» не заведено в цій задачі — пропускаю`, "warn");
+      continue;
+    }
     if (record.status === "done" || record.status === "skipped") continue;
     if (record.status === "waiting" || record.status === "awaiting_input") {
       // Чекаємо людину — задача не рухається, поки не натиснуть.

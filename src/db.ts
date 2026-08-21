@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import {
+  config,
   DB_PATH,
   defaultProfile,
   PROFILE_KEYS,
@@ -57,6 +58,23 @@ export type JobState = {
   renderPath?: string;
   renderFps?: number;
   stills?: string[];
+
+  // ── мініатюра ────────────────────────────────────────────────────────────
+  /** Заголовок на мініатюрі. Порожньо — береться назва задачі. */
+  thumbTitle?: string;
+  thumbSubtitle?: string | null;
+  thumbBadge?: string | null;
+  /** Побажання до макета — з ними Клод перемальовує композицію. */
+  thumbNotes?: string;
+  thumbCandidates?: string[];
+  thumbPick?: number;
+  thumbPath?: string;
+  thumbJpg?: string;
+  /** Мініатюру вставили руками — крок її не перемальовує, поки не попросять. */
+  thumbCustom?: boolean;
+  /** `compose` — перезібрати лише композицію, не чіпаючи відеокарту. */
+  thumbStage?: "all" | "compose";
+  thumbSuggestions?: string[];
 };
 
 export type Job = {
@@ -234,6 +252,38 @@ addColumn("jobs", "scenes_session_id", "TEXT");
 addColumn("jobs", "profiles_json", "TEXT NOT NULL DEFAULT '{}'");
 addColumn("job_steps", "redo", "INTEGER NOT NULL DEFAULT 0");
 addColumn("jobs", "music_pool_json", "TEXT NOT NULL DEFAULT '[]'");
+
+/**
+ * Догін кроків на живих задачах.
+ *
+ * `job_steps` заповнюється один раз, у `createJob`. Список кроків росте, і в
+ * задачі, створеній до появи нового ключа, рядка просто немає — а цикл прогону
+ * бере його як обов'язковий. Тобто будь-який повторний запуск старої задачі
+ * спотикався б на порожньому рядку. `INSERT OR IGNORE` по первинному ключу
+ * робить догін ідемпотентним: на другому старті сервера це нуль записів.
+ *
+ * Заразом вирівнюється `idx`: за ним іде і порядок у картці, і каскад
+ * `resetFrom`, який шукає позицію в `STEP_KEYS`. Розійтись їм не можна.
+ */
+function backfillSteps() {
+  db.transaction(() => {
+    const insert = db.query(
+      `INSERT OR IGNORE INTO job_steps (job_id, key, idx, mode, status)
+       VALUES (?, ?, ?, ?, 'pending')`,
+    );
+    const jobs = db.query<{ id: string }, []>(`SELECT id FROM jobs`).all();
+    for (const { id } of jobs) {
+      STEP_KEYS.forEach((key, idx) => {
+        insert.run(id, key, idx, config.defaultStepModes[key] ?? "auto");
+      });
+    }
+
+    const setIdx = db.query(`UPDATE job_steps SET idx = ? WHERE key = ? AND idx != ?`);
+    STEP_KEYS.forEach((key, idx) => setIdx.run(idx, key, idx));
+  })();
+}
+
+backfillSteps();
 
 const now = () => Date.now();
 
@@ -474,6 +524,7 @@ export function musicPool(): string[] {
 export function setMusicPool(paths: string[]) {
   setSetting("music_pool", JSON.stringify(paths));
 }
+
 
 // ── профілі викликів ────────────────────────────────────────────────────────
 

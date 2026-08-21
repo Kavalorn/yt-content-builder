@@ -641,6 +641,7 @@ textarea.control {
 .player {
   width: 100%;
   margin-top: 8px;
+  margin-bottom: 8px;
 }
 
 /* ───────────────────────────  програвач  ──────────────────────────── */
@@ -1226,6 +1227,129 @@ textarea.control {
   }
 }
 
+/* ───────────────────────────  мініатюра  ──────────────────────────── */
+
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+/* Кандидат — кнопка, а не картинка: вибір робиться кліком по самому кадру. */
+.thumb-shot {
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  overflow: hidden;
+  cursor: pointer;
+  line-height: 0;
+  transition: border-color 0.15s ease;
+}
+
+.thumb-shot:hover {
+  border-color: var(--teal);
+}
+
+.thumb-shot.picked {
+  border-color: var(--neon);
+}
+
+.thumb-shot img {
+  width: 100%;
+  display: block;
+}
+
+/* ────────────────────────  пісочниця мініатюр  ───────────────────────── */
+
+/*
+ * Кандидати показуються на всю ширину колонки, а не карточками в ряд:
+ * мініатюра або читається зі стрічки, або ні, і зменшена вчетверо картинка
+ * про це не скаже.
+ */
+.candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.candidate img {
+  width: 100%;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.candidate-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  min-height: 28px;
+}
+
+.candidate-foot .note {
+  margin: 0;
+}
+
+/*
+ * Той самий кадр у справжніх розмірах стрічки. Це не прикраса: макет, який на
+ * весь екран виглядає стильно, у стрічці часто перетворюється на сіру пляму, і
+ * побачити це треба тут, а не після публікації.
+ */
+/*
+ * Своє зображення. Рідний `<input type="file">` не стилізується, тож ховаємо
+ * його всередині label — клік по всій плашці однаково відкриває діалог.
+ */
+.upload {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.upload:hover {
+  border-color: var(--teal);
+  color: var(--neon);
+}
+
+.upload.busy {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.upload input {
+  display: none;
+}
+
+.upload .note {
+  margin: 0;
+}
+
+.candidate.custom img {
+  border-color: var(--neon);
+}
+
+.candidate-sizes {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.candidate-sizes img {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  display: block;
+}
+
 .preview {
   margin-top: 12px;
 }
@@ -1411,4 +1535,8 @@ textarea.control {
   text-align: right;
   color: var(--muted);
   font-family: var(--mono);
+}
+
+.mb-2 {
+  margin-bottom: 8px;
 }

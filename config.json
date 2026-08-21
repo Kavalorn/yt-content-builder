@@ -14,7 +14,8 @@
     "permissionMode": "bypassPermissions",
     "models": {
       "script": "sonnet",
-      "scenes": "sonnet"
+      "scenes": "sonnet",
+      "thumb": "haiku"
     },
     "sessions": {
       "enabled": true
@@ -38,6 +39,9 @@
   "render": {
     "concurrency": 8
   },
+  "thumb": {
+    "variants": 3
+  },
   "studio": {
     "port": 3100
   },
@@ -47,6 +51,7 @@
     "music": "confirm",
     "assets": "auto",
     "scenes": "confirm",
-    "render": "auto"
+    "render": "auto",
+    "thumb": "confirm"
   }
 }

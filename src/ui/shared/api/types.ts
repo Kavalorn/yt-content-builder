@@ -6,7 +6,14 @@
  * збиратись.
  */
 
-export type StepKey = "script" | "voice" | "music" | "assets" | "scenes" | "render";
+export type StepKey =
+  | "script"
+  | "voice"
+  | "music"
+  | "assets"
+  | "scenes"
+  | "render"
+  | "thumb";
 export type StepMode = "auto" | "confirm";
 export type MusicMode = "pick" | "random" | "generate";
 
@@ -37,6 +44,11 @@ export type JobState = {
   renderPath?: string;
   stills?: string[];
   acts?: { id: number; start: number; end: number; text: string }[];
+  thumbTitle?: string;
+  thumbPath?: string;
+  thumbCandidates?: string[];
+  thumbPick?: number;
+  thumbSuggestions?: string[];
 };
 
 export type Job = {
@@ -101,6 +113,23 @@ export type Track = {
   /** Скільки задач посилаються на трек і скільки з них зараз у роботі. */
   usedBy?: number;
   activeUse?: number;
+};
+
+/** Пісочниця мініатюр: той самий ланцюг, що в кроці, тільки без задачі. */
+export type ThumbBench = {
+  running: boolean;
+  startedAt: number | null;
+  finishedAt: number | null;
+  progress: { done: number; total: number; etaSec?: number; message?: string } | null;
+  log: { ts: number; level: string; message: string }[];
+  error: string | null;
+  title: string | null;
+  subtitle: string | null;
+  badge: string | null;
+  notes: string | null;
+  candidates: string[];
+  /** Чи є вже написана композиція — від цього залежить, що можна натиснути. */
+  drawn: boolean;
 };
 
 /** Генерація підкладки поза задачею — стан єдиного прогону на сервері. */

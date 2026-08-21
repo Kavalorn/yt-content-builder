@@ -259,16 +259,15 @@ function BenchView({
           />
         </>
       )}
-
-      {bench.running ? (
-        <Button variant="ghost" block disabled={cancelling} onClick={onCancel}>
-          Зупинити
-        </Button>
-      ) : (
-        <Button block onClick={onDismiss}>
-          Згенерувати ще
-        </Button>
-      )}
+        {bench.running ? (
+          <Button variant="ghost" block disabled={cancelling} onClick={onCancel}>
+            Зупинити
+          </Button>
+        ) : (
+          <Button block onClick={onDismiss}>
+            Згенерувати ще
+          </Button>
+        )}
     </>
   );
 }

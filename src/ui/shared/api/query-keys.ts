@@ -12,6 +12,8 @@ export const qk = {
   tracks: (neededSec: number) => ["tracks", "list", neededSec] as const,
   pool: ["tracks", "pool"] as const,
   bench: ["tracks", "bench"] as const,
+
+  thumbBench: ["thumbs", "bench"] as const,
   studio: ["studio"] as const,
 
   jobs: ["jobs"] as const,

@@ -14,6 +14,7 @@ export const STEP_ORDER: readonly StepKey[] = [
   "assets",
   "scenes",
   "render",
+  "thumb",
 ] as const;
 
 export const STEP_TITLES: Record<StepKey, string> = {
@@ -23,6 +24,7 @@ export const STEP_TITLES: Record<StepKey, string> = {
   assets: "Розкладка ассетів",
   scenes: "Сцени Remotion",
   render: "Рендер",
+  thumb: "Мініатюра",
 };
 
 const STATUS_LABELS: Record<StepStatus, string> = {

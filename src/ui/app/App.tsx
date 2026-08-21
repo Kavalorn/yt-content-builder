@@ -1,6 +1,7 @@
 import { useView } from "@/shared/model";
 import { DashboardPage } from "@/pages/dashboard";
 import { MusicPage } from "@/pages/music";
+import { ThumbnailPage } from "@/pages/thumbnail";
 import { QueryProvider } from "./providers/QueryProvider";
 
 export function App() {
@@ -16,7 +17,9 @@ export function App() {
           <span className="note">сценарій → озвучка → музика → сцени → рендер</span>
         </header>
 
-        {view === "music" ? <MusicPage /> : <DashboardPage />}
+        {view === "music" && <MusicPage />}
+        {view === "thumbs" && <ThumbnailPage />}
+        {view === "jobs" && <DashboardPage />}
       </div>
     </QueryProvider>
   );

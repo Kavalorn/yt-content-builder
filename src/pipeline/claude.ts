@@ -1,4 +1,4 @@
-import { config, myVideo, sessionsOn, type ProfileKey } from "../config";
+import { config, defaultProfile, myVideo, sessionsOn, type ProfileKey } from "../config";
 import { ensureSession, recordCall, resolveProfile, type SessionPhase } from "../db";
 import { publishLive } from "../events";
 import { clearLive, setLive, type LiveCall } from "../live";
@@ -23,20 +23,34 @@ type CallOptions = Omit<ClaudeOptions, "sessionId" | "cwd" | "signal" | "model" 
   profile: ProfileKey;
 };
 
+/**
+ * Виклику потрібні чотири поля з чотирнадцяти, і саме тому тип звужений: так
+ * той самий виклик робиться і з кроку, і з HTTP-маршруту — наприклад, коли з
+ * панелі мініатюри просять варіанти заголовка поза прогоном.
+ *
+ * `jobId: null` означає «задачі немає» — так працює пісочниця мініатюр. Це не
+ * дрібниця: облік викликів лежить у таблиці з зовнішнім ключем на `jobs`, і
+ * вигаданий ідентифікатор валив прогін уже ПІСЛЯ того, як модель відпрацювала.
+ */
+export type ClaudeCtx = Pick<StepContext, "key" | "signal" | "cost"> & {
+  jobId: string | null;
+};
+
 export async function callClaude(
-  ctx: StepContext,
+  ctx: ClaudeCtx,
   label: string,
   phase: SessionPhase | null,
   opts: CallOptions,
 ): Promise<ClaudeResult<string>> {
   const { profile: profileKey, ...rest } = opts;
-  const profile = resolveProfile(ctx.jobId, profileKey);
-  const sessionId = phase && sessionsOn() ? ensureSession(ctx.jobId, phase) : undefined;
+  const jobId = ctx.jobId;
+  const profile = jobId ? resolveProfile(jobId, profileKey) : defaultProfile(profileKey);
+  const sessionId = jobId && phase && sessionsOn() ? ensureSession(jobId, phase) : undefined;
 
   // Знімок заводиться до старту процесу: перші півхвилини `claude` тільки
   // піднімається, і саме тоді найважливіше бачити, що щось відбувається.
   const snapshot: LiveCall = {
-    jobId: ctx.jobId,
+    jobId: jobId ?? "",
     stepKey: ctx.key,
     label,
     model: profile.model,
@@ -48,8 +62,11 @@ export async function callClaude(
     turns: 0,
     usage: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, thinking: 0 },
   };
-  setLive(snapshot);
-  publishLive(ctx.jobId, snapshot);
+  // Жива стрічка теж прив'язана до задачі — без неї показувати нема кому.
+  if (jobId) {
+    setLive(snapshot);
+    publishLive(jobId, snapshot);
+  }
 
   try {
     const res = await runClaude({
@@ -70,30 +87,36 @@ export async function callClaude(
           turns: live.turns,
           usage: live.usage,
         });
-        setLive(snapshot);
-        publishLive(ctx.jobId, snapshot);
+        if (jobId) {
+          setLive(snapshot);
+          publishLive(jobId, snapshot);
+        }
       },
     });
 
-    recordCall({
-      job_id: ctx.jobId,
-      step_key: ctx.key,
-      label,
-      session_id: res.sessionId ?? sessionId ?? null,
-      model: res.model ?? profile.model,
-      duration_ms: res.durationMs,
-      cost_usd: res.costUsd,
-      num_turns: res.numTurns,
-      in_tokens: res.usage.input,
-      out_tokens: res.usage.output,
-      cache_write: res.usage.cacheWrite,
-      cache_read: res.usage.cacheRead,
-    });
+    if (jobId) {
+      recordCall({
+        job_id: jobId,
+        step_key: ctx.key,
+        label,
+        session_id: res.sessionId ?? sessionId ?? null,
+        model: res.model ?? profile.model,
+        duration_ms: res.durationMs,
+        cost_usd: res.costUsd,
+        num_turns: res.numTurns,
+        in_tokens: res.usage.input,
+        out_tokens: res.usage.output,
+        cache_write: res.usage.cacheWrite,
+        cache_read: res.usage.cacheRead,
+      });
+    }
 
     ctx.cost(res.costUsd);
     return res;
   } finally {
-    clearLive(ctx.jobId);
-    publishLive(ctx.jobId, null);
+    if (jobId) {
+      clearLive(jobId);
+      publishLive(jobId, null);
+    }
   }
 }

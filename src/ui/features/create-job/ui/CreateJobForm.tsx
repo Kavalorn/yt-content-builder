@@ -135,12 +135,15 @@ export function CreateJobForm() {
         <span className="field-label">Режим кроків</span>
         {STEP_ORDER.map((key) => (
           <div className="modes-row" key={key}>
-            {/* Музика — єдиний крок із власним господарством на диску, тож із
-                його назви ведемо в бібліотеку підкладок. */}
-            {key === "music" ? (
-              <button className="step-link" onClick={() => show("music")}>
+            {/* Два кроки мають власне господарство на диску — підкладки й фони
+                мініатюр. Із їхніх назв ведемо в бібліотеки. */}
+            {key === "music" || key === "thumb" ? (
+              <button
+                className="step-link"
+                onClick={() => show(key === "music" ? "music" : "thumbs")}
+              >
                 {STEP_TITLES[key]}
-                <span className="step-link-mark">♪</span>
+                <span className="step-link-mark">{key === "music" ? "♪" : "▣"}</span>
               </button>
             ) : (
               <span>{STEP_TITLES[key]}</span>

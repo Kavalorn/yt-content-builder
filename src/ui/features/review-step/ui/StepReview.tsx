@@ -5,6 +5,7 @@ import { artifactsOf, type AssetsArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
 import { MusicReview } from "./MusicReview";
 import { RenderReview } from "./RenderReview";
+import { ThumbReview } from "./ThumbReview";
 import { ScenesReview } from "./ScenesReview";
 import { ScriptReview } from "./ScriptReview";
 import { VoiceReview } from "./VoiceReview";
@@ -44,5 +45,7 @@ export function StepReview({ job, step }: { job: Job; step: Step }) {
       return <ScenesReview job={job} step={step} />;
     case "render":
       return <RenderReview jobId={job.id} step={step} />;
+    case "thumb":
+      return <ThumbReview job={job} step={step} />;
   }
 }

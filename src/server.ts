@@ -1,8 +1,14 @@
 import path from "node:path";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import index from "./ui/index.html";
 import { deleteTrack, listTracks, markFitting, renameTrack } from "./catalog/music";
 import { benchStatus, cancelGeneration, startGeneration } from "./catalog/bench";
+import {
+  cancelThumbTest,
+  startThumbTest,
+  thumbBenchSnapshot,
+  thumbBenchStatus,
+} from "./catalog/thumb-bench";
 import {
   assertProjects,
   config,
@@ -18,6 +24,7 @@ import {
   type StepMode,
 } from "./config";
 import {
+  addCost,
   clearProfile,
   createJob,
   defaultProfiles,
@@ -25,6 +32,7 @@ import {
   getJob,
   getState,
   getStep,
+  patchState,
   isKnownSession,
   listCalls,
   listEvents,
@@ -37,15 +45,23 @@ import {
   retargetTrack,
   setMusicPool,
   trackUsage,
+  setStepArtifacts,
   setStepInteracted,
   setProfile,
   setStepMode,
   setStepStatus,
+  type JobState,
   type MusicMode,
   type ProfileOverrides,
 } from "./db";
 import { publishStateChange, subscribe } from "./events";
 import { cancel, currentJob, enqueue, queued, resumeInterrupted } from "./queue";
+import {
+  installCustomThumb,
+  promotePick,
+  suggestTitles,
+  thumbPaths,
+} from "./pipeline/thumb";
 import { getLive } from "./live";
 import { planPurge, purgeJob } from "./purge";
 import { locateSession, readSession } from "./sessions";
@@ -57,6 +73,9 @@ const json = (data: unknown, status = 200) =>
 const bad = (message: string, status = 400) => json({ error: message }, status);
 
 /** Читати з диска дозволено лише всередині проєктів, якими керує оркестратор. */
+/** Що приймається як своя мініатюра. */
+const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp"];
+
 const READABLE_ROOTS = [myVideo.root, ttsProject.root, musicProject.root].map((p) =>
   path.resolve(p).toLowerCase(),
 );
@@ -221,6 +240,37 @@ const server = Bun.serve({
         } catch (error) {
           return bad(error instanceof Error ? error.message : String(error));
         }
+      },
+    },
+
+    /**
+     * Пісочниця мініатюр: той самий ланцюг, що в кроці 7, але без задачі.
+     *
+     * `stage: "render"` перерендерює кадри з уже написаної композиції — це
+     * секунди й жодного виклику моделі; без нього Клод малює наново.
+     */
+    "/api/thumbs/bench": {
+      GET: async () => json(await thumbBenchSnapshot()),
+
+      POST: async (req) => {
+        const body = (await req.json()) as {
+          title?: string;
+          subtitle?: string | null;
+          badge?: string | null;
+          notes?: string;
+          variants?: number;
+          stage?: "design" | "render";
+        };
+        try {
+          return json(await startThumbTest(body));
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+
+      DELETE: () => {
+        cancelThumbTest();
+        return json(thumbBenchStatus());
       },
     },
 
@@ -411,6 +461,10 @@ const server = Bun.serve({
         }
 
         for (const key of PROFILE_KEYS) {
+          // Заголовок мініатюри — три рядки по п'ять слів. Спільний перемикач
+          // моделі задуманий для двох довгих викликів; тягнути під нього ще й
+          // це означало б платити за opus за назву картинки.
+          if (key === "thumb") continue;
           if (body.reset) {
             clearProfile(jobId, key);
             continue;
@@ -521,9 +575,187 @@ const server = Bun.serve({
         const body = (await req.json()) as { step?: StepKey };
         const from = body.step ?? "script";
         if (!STEP_KEYS.includes(from)) return bad("невідомий крок");
+        // Без цієї перевірки неіснуючий id доходив до черги, а та писала подію
+        // на порожній job_id — і сервер падав на зовнішньому ключі.
+        if (!getJob(jobId)) return bad("немає такої задачі", 404);
 
         resetFrom(jobId, from);
         enqueue(jobId);
+        publishStateChange(jobId);
+        return json(jobPayload(jobId));
+      },
+    },
+
+    /**
+     * Правка мініатюри.
+     *
+     * Окремо від `/approve` навмисно: той знімає паузу кроку, а тут ідеться про
+     * зміст. Дешеві дії робляться на місці, дорогі — через чергу, бо відеокарта
+     * одна й серіалізує її саме черга.
+     */
+    "/api/jobs/:id/thumb": {
+      POST: async (req) => {
+        const jobId = req.params.id;
+        const job = getJob(jobId);
+        if (!job) return bad("немає такої задачі", 404);
+        if (!getStep(jobId, "thumb")) return bad("крок не заведено в цій задачі", 404);
+
+        const body = (await req.json()) as {
+          title?: string;
+          subtitle?: string | null;
+          badge?: string | null;
+          pick?: number;
+          /** Побажання до макета — з ними Клод перемальовує композицію. */
+          notes?: string;
+          action?: "save" | "recompose" | "redraw" | "suggest";
+        };
+        const action = body.action ?? "save";
+
+        // Скидати крок під задачею, яка саме працює, означало б переписати
+        // рядки з-під прогону — а `enqueue` для неї все одно порожній.
+        if (action !== "save" && currentJob() === jobId) {
+          return bad("задача працює — дочекайтесь або зупиніть її", 409);
+        }
+
+        const state = getState(jobId);
+        const patch: JobState = {};
+
+        if (body.title !== undefined) {
+          const title = body.title.trim();
+          if (!title || title.length > 120) return bad("заголовок має бути від 1 до 120 символів");
+          patch.thumbTitle = title;
+        }
+        if (body.subtitle !== undefined) patch.thumbSubtitle = body.subtitle?.trim() || null;
+        if (body.badge !== undefined) patch.thumbBadge = body.badge?.trim() || null;
+        if (body.notes !== undefined) patch.thumbNotes = body.notes?.trim() || undefined;
+
+        if (body.pick !== undefined) {
+          const total = state.thumbCandidates?.length ?? 0;
+          if (!Number.isInteger(body.pick) || body.pick < 0 || body.pick >= total) {
+            return bad("немає такого кандидата");
+          }
+          patch.thumbPick = body.pick;
+        }
+
+        if (action === "suggest") {
+          try {
+            const titles = await suggestTitles(
+              {
+                jobId,
+                key: "thumb",
+                signal: AbortSignal.timeout(300_000),
+                cost: (usd) => addCost(jobId, "thumb", usd),
+              },
+              {
+                title: job.title,
+                description: job.description,
+                scriptPath: state.scriptPath,
+                current: state.thumbTitle ?? job.title,
+              },
+            );
+            patch.thumbSuggestions = titles;
+          } catch (error) {
+            return bad(error instanceof Error ? error.message : String(error));
+          }
+        }
+
+        const next = patchState(jobId, patch);
+
+        if (action === "recompose" || action === "redraw") {
+          // `compose` не чіпає Клода й перерендерює лише кадри — саме цим
+          // правка заголовка коштує секунди, а не виклик моделі.
+          patchState(jobId, { thumbStage: action === "recompose" ? "compose" : "all", thumbCustom: false });
+          resetFrom(jobId, "thumb");
+          enqueue(jobId);
+        } else if (patch.thumbPick !== undefined && next.thumbCandidates?.[patch.thumbPick]) {
+          // Кандидати вже на диску: підміна обраного — це копія файлу.
+          const chosen = next.thumbCandidates[patch.thumbPick]!;
+          if (!job.slug) return bad("у задачі ще немає slug — крок 1 не завершився");
+          try {
+            const { png, jpg } = await promotePick(thumbPaths(job.slug).outDir, chosen);
+            patchState(jobId, { thumbPath: png, thumbJpg: jpg });
+          } catch (error) {
+            return bad(error instanceof Error ? error.message : String(error));
+          }
+        }
+
+        // Панель малює артефакти кроку, а не стан, тож їх треба оновити разом.
+        const step = getStep(jobId, "thumb");
+        if (step) {
+          const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
+          const fresh = getState(jobId);
+          setStepArtifacts(jobId, "thumb", {
+            ...artifacts,
+            title: fresh.thumbTitle ?? job.title,
+            subtitle: fresh.thumbSubtitle ?? null,
+            badge: fresh.thumbBadge ?? null,
+            pick: fresh.thumbPick ?? 0,
+            path: fresh.thumbPath ?? null,
+            jpg: fresh.thumbJpg ?? null,
+            suggestions: fresh.thumbSuggestions ?? [],
+          });
+        }
+
+        publishStateChange(jobId);
+        return json(jobPayload(jobId));
+      },
+    },
+
+    /**
+     * Своя мініатюра: файл із комп'ютера замість намальованої.
+     *
+     * Приходить multipart — це єдине місце в API, куди їде не JSON. Далі все як
+     * завжди: той самий `thumb.png` у тій самій теці, тож решта пайплайну про
+     * різницю не знає. Крок після цього не перемальовує нічого, поки не
+     * натиснуть «перемалювати» явно.
+     */
+    "/api/jobs/:id/thumb/upload": {
+      POST: async (req) => {
+        const jobId = req.params.id;
+        const job = getJob(jobId);
+        if (!job) return bad("немає такої задачі", 404);
+        if (!job.slug) return bad("у задачі ще немає slug — крок 1 не завершився");
+        if (currentJob() === jobId) return bad("задача працює — дочекайтесь або зупиніть її", 409);
+
+        const form = await req.formData().catch(() => null);
+        const file = form?.get("file");
+        if (!(file instanceof File)) return bad("потрібен файл у полі file");
+
+        const ext = path.extname(file.name).toLowerCase();
+        if (!IMAGE_EXTS.includes(ext)) {
+          return bad(`картинка має бути ${IMAGE_EXTS.join(", ")}`);
+        }
+        if (file.size > 25_000_000) return bad("файл більший за 25 МБ");
+
+        const paths = thumbPaths(job.slug);
+        // Оригінал лягає поруч: із нього перескладають, якщо зіпсували кадр.
+        const source = path.join(paths.outDir, `upload${ext}`);
+
+        try {
+          await mkdir(paths.outDir, { recursive: true });
+          await Bun.write(source, file);
+          const { png, jpg } = await installCustomThumb(paths.outDir, source);
+          patchState(jobId, { thumbPath: png, thumbJpg: jpg, thumbCustom: true });
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+
+        const step = getStep(jobId, "thumb");
+        if (step) {
+          const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
+          const fresh = getState(jobId);
+          setStepArtifacts(jobId, "thumb", {
+            ...artifacts,
+            custom: true,
+            source,
+            path: fresh.thumbPath ?? null,
+            jpg: fresh.thumbJpg ?? null,
+          });
+          // Крок міг узагалі не доходити до роботи — тепер його результат є,
+          // і лишається тільки підтвердити.
+          if (step.status !== "done") setStepStatus(jobId, "thumb", "waiting");
+        }
+
         publishStateChange(jobId);
         return json(jobPayload(jobId));
       },

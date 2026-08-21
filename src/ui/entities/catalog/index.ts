@@ -1,5 +1,8 @@
 export {
   useBench,
+  useCancelThumbTest,
+  useStartThumbTest,
+  useThumbBench,
   useCancelGeneration,
   useDeleteTrack,
   useRenameTrack,
@@ -9,4 +12,5 @@ export {
   useTracks,
   useVoices,
   type GenerateInput,
+  type ThumbTestInput,
 } from "./api/hooks";

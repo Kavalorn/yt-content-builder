@@ -59,4 +59,22 @@ export type RenderArtifacts = {
   fps?: number | null;
 };
 
+export type ThumbArtifacts = {
+  title?: string;
+  subtitle?: string | null;
+  badge?: string | null;
+  candidates?: string[];
+  pick?: number;
+  path?: string | null;
+  jpg?: string | null;
+  /** Файл композиції, яку написав Клод. */
+  component?: string;
+  /** Мініатюру вставили руками — намальованих кандидатів може й не бути. */
+  custom?: boolean;
+  source?: string;
+  composition?: string;
+  suggestions?: string[];
+  dir?: string;
+};
+
 export const artifactsOf = <T>(step: Step): T => step.artifacts as T;

@@ -17,9 +17,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  // FormData сам виставляє свій content-type із межею частин; підмінити його на
+  // json означало б віддати серверу тіло, яке він не розбере.
+  const isForm = init?.body instanceof FormData;
+
   const res = await fetch(url, {
     ...init,
-    headers: init?.body ? { "content-type": "application/json" } : undefined,
+    headers: init?.body && !isForm ? { "content-type": "application/json" } : undefined,
   });
 
   const payload: unknown = await res.json().catch(() => null);
@@ -42,6 +46,12 @@ export const http = {
   patch: <T>(url: string, body: unknown) =>
     request<T>(url, { method: "PATCH", body: JSON.stringify(body) }),
   del: <T>(url: string) => request<T>(url, { method: "DELETE" }),
+  /** Єдиний вхід, куди їде не JSON, — своя мініатюра. */
+  upload: <T>(url: string, file: File) => {
+    const body = new FormData();
+    body.set("file", file);
+    return request<T>(url, { method: "POST", body });
+  },
 };
 
 /** Файли з керованих проєктів ходять окремим ендпоінтом — він єдиний знає корені. */
