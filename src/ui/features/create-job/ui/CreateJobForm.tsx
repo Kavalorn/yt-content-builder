@@ -21,7 +21,7 @@ const MODE_OPTIONS = [
 
 export function CreateJobForm() {
   const draft = useDraft();
-  const select = useWorkspace((s) => s.select);
+  const open = useWorkspace((s) => s.open);
   const show = useWorkspace((s) => s.show);
   const { data: defaults } = useDefaults();
   const { data: voices = [] } = useVoices();
@@ -41,6 +41,7 @@ export function CreateJobForm() {
       {
         title: draft.title.trim(),
         description: draft.description.trim(),
+        refs: draft.refs.split("\n"),
         targetSec: Math.round(draft.minutes * 60),
         voice,
         musicMode: draft.musicMode,
@@ -55,7 +56,7 @@ export function CreateJobForm() {
       {
         onSuccess: (detail) => {
           draft.reset();
-          select(detail.job.id);
+          open(detail.job.id);
         },
       },
     );
@@ -76,6 +77,20 @@ export function CreateJobForm() {
           value={draft.description}
           onChange={(e) => draft.patch({ description: e.target.value })}
           placeholder="Порівняння локальних моделей озвучки на довгих текстах: що ламається на сороковій хвилині і чому демо по десять секунд нічого не доводять."
+        />
+      </Field>
+
+      <Field
+        label="Референси — звідки брати факти"
+        hint="Одне посилання в рядок. Після посилання можна дописати, що саме звідти взяти. Порожньо — модель пише з пам'яті."
+      >
+        <TextArea
+          value={draft.refs}
+          onChange={(e) => draft.patch({ refs: e.target.value })}
+          placeholder={
+            "https://example.com/benchmark — цифри по VRAM\nhttps://example.com/post — історія з релізом"
+          }
+          rows={3}
         />
       </Field>
 
@@ -128,6 +143,8 @@ export function CreateJobForm() {
         model={model}
         effort={effort}
         efforts={defaults?.efforts ?? []}
+        models={defaults?.models ?? []}
+        pricedAt={defaults?.pricedAt}
         onChange={(next) => draft.patch(next)}
       />
 

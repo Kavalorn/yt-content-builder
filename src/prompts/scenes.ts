@@ -121,3 +121,45 @@ Finally, run \`npm run lint\` yourself and keep fixing until it passes. Fix the 
 the types: no \`any\`, no ts-ignore, and do not delete a scene to make an error go away.
 The composition has to build — a still frame gets rendered from it the moment you finish.`;
 }
+
+/**
+ * Промпт лагодження композиції.
+ *
+ * Потрібен через те, що звернення до моделі буває обірване: скінчився ліміт
+ * сесії, впав процес, людина зупинила прогін. Файли лишаються наполовину
+ * написаними — timeline посилається на сцену, якої вже немає під тим ім'ям,
+ * у щойно створеному акті висить невикористана змінна.
+ *
+ * Просити переписати все наново тут не можна: годину роботи вже зроблено, і
+ * більшість файлів у порядку. Тому це виклик рівно про те, що не сходиться, з
+ * доказом — виводом лінта.
+ */
+export function scenesRepairPrompt(b: SceneBrief, problem: string): string {
+  return `The Remotion composition in ${b.srcDir} does not build. Fix it.
+
+\`npm run lint\` (eslint + tsc over the whole repository) reports:
+"""
+${problem}
+"""
+
+A previous run may have been cut off in the middle — by a session limit, a crash or a
+stop — so expect half-finished work rather than a clean codebase: a file that imports a
+module nobody created, a scene renamed on one side of the import only, a variable left
+over from an edit that never finished.
+
+Read CLAUDE.md first, then ${b.timelineCsvPath} and the files the errors point at.
+
+Rules for this pass:
+- FIX, do not rewrite. Most of this composition is finished and correct; the work already
+  done cost an hour. Change what the errors name and what those changes force.
+- If an import points at a module that does not exist, decide which side is right — the
+  file may have been renamed, or never written. If the scene is genuinely missing, write
+  it, matching the neighbouring acts in structure and style.
+- The composition must cover the whole timeline: every act in ${b.timelineCsvPath} plus
+  the ${b.outroSec}s outro, with no gaps and no overlaps.
+- Never silence an error instead of fixing it: no \`any\`, no ts-ignore, no eslint-disable,
+  no deleting a variable that something actually needs.
+
+Finally run \`npm run lint\` and keep going until it passes. A still gets rendered from this
+composition the second you stop.`;
+}

@@ -25,6 +25,18 @@ export function useJobStream(jobId: string) {
 
     const source = new EventSource(`/api/jobs/${jobId}/events`);
 
+    /*
+     * Кожне підключення — привід перечитати картку.
+     *
+     * Стан кроку приходить подією, а подія, що припала на мить обриву, не
+     * приходить ніколи: `useJob` не опитує сервер, тож картка лишалась би зі
+     * старим станом до кінця життя вкладки. Саме так крок, який давно спинився
+     * і чекає на людину, показувався як «працює».
+     */
+    source.onopen = () => {
+      void client.invalidateQueries({ queryKey: qk.jobDetail(jobId) });
+    };
+
     source.onmessage = (message) => {
       const event = JSON.parse(message.data) as LogEvent;
 
@@ -46,7 +58,8 @@ export function useJobStream(jobId: string) {
     };
 
     source.onerror = () => {
-      /* EventSource перепідключається сам */
+      // EventSource перепідключається сам і шле `Last-Event-ID`, тож сервер
+      // віддасть рівно те, що ми пропустили, — без дублів і без дірок.
     };
 
     return () => source.close();

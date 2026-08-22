@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type { Profile, StepKey, StepMode } from "@/shared/api";
+import type { ModelInfo, Profile, StepKey, StepMode } from "@/shared/api";
 
 /**
  * Значення за замовчуванням із config.json.
@@ -14,6 +14,8 @@ export type Defaults = {
   profiles: Record<string, Profile>;
   titles: Record<string, string>;
   efforts: string[];
+  models: ModelInfo[];
+  pricedAt: string;
   stepModes: Record<StepKey, StepMode>;
   voice: string;
 };

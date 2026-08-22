@@ -1,6 +1,8 @@
 export {
+  GATED_STEPS,
   hasResult,
   isBlocked,
+  isStartGate,
   STEP_ORDER,
   STEP_TITLES,
   stepStatusLabel,

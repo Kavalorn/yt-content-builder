@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { config, ttsProject } from "../../config";
 import { patchJob } from "../../db";
+import { refsOf } from "../../refs";
 import { runPython } from "../../runners/python";
 import { callClaude } from "../claude";
 import { scriptPrompt, type ScriptBrief } from "../../prompts/script";
@@ -81,12 +82,14 @@ export const scriptStep: Step = {
       ctx.log(`slug: ${slug}, композиція: ${compositionId}`);
     }
 
+    const refs = refsOf(ctx.job.refs_json);
     const b: ScriptBrief = {
       title: ctx.job.title,
       description: ctx.job.description,
       targetSec: ctx.job.target_sec,
       videoDir: videoDirName(videoNo),
       assetsDir: assetsDir(videoNo),
+      refs,
     };
     const scriptPath = path.join(b.assetsDir, "script-en.md");
     const project = videoDirName(videoNo);
@@ -94,11 +97,40 @@ export const scriptStep: Step = {
     await mkdir(b.assetsDir, { recursive: true });
     ctx.log(`відео ${project}, ціль ${ctx.job.target_sec} с`);
 
+    if (refs.length > 0) ctx.log(`джерел: ${refs.length}`);
+
+    /*
+     * Що модель справді відкрила. Список джерел у промпті — це прохання, а не
+     * факт: сторінка могла не віддатись, і без цього рядка різниця між
+     * «прочитано» і «вигадано» лишалась би невидимою до перегляду відео.
+     */
+    const read = new Set<string>();
+    const trace = (name: string, input: unknown) => {
+      if (name !== "WebFetch" && name !== "WebSearch") return;
+      const url = (input as { url?: string; query?: string } | undefined)?.url;
+      const what = url ?? (input as { query?: string } | undefined)?.query;
+      if (!what || read.has(what)) return;
+      read.add(what);
+      ctx.log(`${name === "WebFetch" ? "читаю" : "шукаю"}: ${what}`, "debug");
+    };
+
     ctx.progress({ done: 0, total: 2, message: "пишу текст" });
     await callClaude(ctx, "script", "script", {
       prompt: scriptPrompt(b),
       profile: "script",
+      onTool: trace,
     });
+
+    // Мовчазний недобір джерел: половина списку лишилась непрочитаною.
+    const missed = refs.filter((r) => ![...read].some((u) => u.startsWith(r.url)));
+    if (missed.length > 0) {
+      ctx.log(
+        `не відкрито ${missed.length} з ${refs.length} джерел: ${missed
+          .map((r) => r.url)
+          .join(", ")}`,
+        "warn",
+      );
+    }
 
     if (!(await Bun.file(scriptPath).exists())) {
       throw new Error(`claude не створив ${scriptPath}`);
@@ -132,6 +164,8 @@ export const scriptStep: Step = {
 
     ctx.setArtifacts({
       scriptPath,
+      refs,
+      refsRead: refs.filter((r) => [...read].some((u) => u.startsWith(r.url))).map((r) => r.url),
       chars: check.chars,
       blocks: blocks.length,
       chunks: check.chunks,

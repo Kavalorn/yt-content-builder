@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
 import type { ClaudeCall, LiveCall } from "@/shared/api";
@@ -25,7 +26,19 @@ export const useLiveCall = (jobId: string) =>
   });
 
 /** Точка, куди потік кладе знімки: єдиний, хто пише в кеш живого виклику. */
+/**
+ * Куди складати знімок поточного виклику.
+ *
+ * `useCallback` тут не оптимізація, а виправлення: функція йде в залежності
+ * ефекту, що тримає SSE-підписку. Нова функція на кожен рендер означала нову
+ * підписку на кожен рендер — журнал очищався й наповнювався заново по десять
+ * разів на хвилину, а події, що приходили в мить перепідключення, губились
+ * назавжди. Саме через це картка інколи назавжди лишалась зі старим станом.
+ */
 export function useLiveCallSink(jobId: string) {
   const client = useQueryClient();
-  return (live: LiveCall | null) => client.setQueryData(qk.jobLive(jobId), live);
+  return useCallback(
+    (live: LiveCall | null) => client.setQueryData(qk.jobLive(jobId), live),
+    [client, jobId],
+  );
 }

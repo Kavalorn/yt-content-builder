@@ -18,6 +18,7 @@ import {
   PROFILE_KEYS,
   PROFILE_TITLES,
   type ProfileKey,
+  GATED_STEPS,
   STEP_KEYS,
   ttsProject,
   type StepKey,
@@ -47,14 +48,18 @@ import {
   trackUsage,
   setStepArtifacts,
   setStepInteracted,
+  setStepStarted,
   setProfile,
   setStepMode,
   setStepStatus,
+  type Job,
   type JobState,
   type MusicMode,
   type ProfileOverrides,
 } from "./db";
 import { publishStateChange, subscribe } from "./events";
+import { parseRefs, refsOf } from "./refs";
+import { MODELS, PRICED_AT } from "./models";
 import { cancel, currentJob, enqueue, queued, resumeInterrupted } from "./queue";
 import {
   installCustomThumb,
@@ -62,7 +67,22 @@ import {
   suggestTitles,
   thumbPaths,
 } from "./pipeline/thumb";
+import {
+  cardOf,
+  cardPatch,
+  cardProblems,
+  sanitizeCard,
+  suggestCard,
+} from "./pipeline/publish";
+import {
+  authUrl,
+  completeAuth,
+  disconnect as disconnectYouTube,
+  refreshChannel,
+  youtubeStatus,
+} from "./youtube";
 import { getLive } from "./live";
+import { estimate, estimateJob } from "./stats";
 import { planPurge, purgeJob } from "./purge";
 import { locateSession, readSession } from "./sessions";
 import { startStudio, stopStudio, studioStatus, studioUrl } from "./studio";
@@ -71,6 +91,36 @@ const json = (data: unknown, status = 200) =>
   Response.json(data, { status });
 
 const bad = (message: string, status = 400) => json({ error: message }, status);
+
+/**
+ * Сторінка, якою закінчується згода Google.
+ *
+ * Єдиний HTML, який сервер малює сам. Вкладку відкривала людина, і закривати її
+ * теж має вона — але лише тоді, коли встигла прочитати, чим усе скінчилось,
+ * тому автозакриття лише на вдалому підключенні.
+ */
+function authPage(message: string, ok: boolean): Response {
+  const body = `<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><title>${ok ? "Канал підключено" : "Не вийшло"}</title>
+<style>
+  body { margin:0; height:100vh; display:grid; place-items:center; background:#1a1e23; color:#fff;
+         font:15px/1.6 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
+  .box { max-width:520px; padding:28px 32px; border:1px solid #38424c; border-radius:10px;
+         background:#2a323a; text-align:center; }
+  b { color:${ok ? "#15f2d6" : "#ff5c5c"}; display:block; margin-bottom:8px; font-size:18px; }
+  span { color:#a0aab2; font-size:13px; }
+</style></head>
+<body><div class="box"><b>${ok ? "Готово" : "Не вийшло"}</b>${message}<br><span>${
+    ok ? "Вкладка закриється сама." : "Закрийте вкладку й спробуйте ще раз."
+  }</span></div>
+${ok ? "<script>setTimeout(() => window.close(), 2500)</script>" : ""}
+</body></html>`;
+
+  return new Response(body, {
+    status: ok ? 200 : 400,
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+}
 
 /** Читати з диска дозволено лише всередині проєктів, якими керує оркестратор. */
 /** Що приймається як своя мініатюра. */
@@ -144,12 +194,77 @@ async function knownTracks(paths: unknown): Promise<string[]> {
 function jobPayload(id: string) {
   const job = getJob(id);
   if (!job) return null;
+
+  const steps = listSteps(id);
+  const state = getState(id);
+  // Пройдене не входить у «лишилось» — саме ця різниця й цікавить того, хто
+  // дивиться на картку посеред прогону.
+  const done = new Set(steps.filter((s) => s.status === "done" || s.status === "skipped").map((s) => s.key));
+
   return {
-    job: { ...job, state: getState(id) },
-    steps: listSteps(id).map((s) => ({
+    job: { ...job, state, refs: refsOf(job.refs_json) },
+    steps: steps.map((s) => ({
       ...s,
       artifacts: JSON.parse(s.artifacts_json) as unknown,
     })),
+    estimate: estimateJob(job, state, done),
+  };
+}
+
+/**
+ * Рядок списку задач.
+ *
+ * Список задач — головний екран, і питання до нього не «в якому статусі
+ * задача», а «що це за відео і чи воно вже на каналі». Ні на одне з них назва
+ * не відповідає: мініатюра лежить у стані, факт вивантаження — теж, а те, коли
+ * відео стане публічним, знає лише `publishAt`.
+ *
+ * Прогноз рахується тільки для живих задач: у завершеної «лишилось» — нуль за
+ * визначенням, а кожен виклик обходить усі минулі прогони.
+ */
+function jobSummary(job: Job) {
+  const state = JSON.parse(job.state_json) as JobState;
+  const steps = listSteps(job.id);
+  const done = new Set(
+    steps.filter((s) => s.status === "done" || s.status === "skipped").map((s) => s.key),
+  );
+  const live = job.status === "pending" || job.status === "running" || job.status === "waiting";
+
+  return {
+    id: job.id,
+    title: job.title,
+    status: job.status,
+    target_sec: job.target_sec,
+    cost_usd: job.cost_usd,
+    created_at: job.created_at,
+    error: job.error,
+    /** Фактична довжина відео. З'являється після озвучки, до неї — ціль. */
+    durationSec: state.voiceSec ?? null,
+    /** Готова мініатюра, а поки її немає — обраний кандидат. */
+    thumb:
+      state.thumbJpg ??
+      state.thumbPath ??
+      state.thumbCandidates?.[state.thumbPick ?? 0] ??
+      null,
+    /*
+     * Ключ кешу для картинки: шлях до мініатюри сталий, а файл за ним
+     * перемальовується. Поки крок не завершився, годиться будь-яка правка
+     * задачі — кандидати саме зараз і змінюються; після завершення ключ
+     * застигає, і браузер більше не перезавантажує ту саму картинку.
+     */
+    thumbAt: steps.find((s) => s.key === "thumb")?.finished_at ?? job.updated_at,
+    leftSec: live ? estimateJob(job, state, done).leftSec : null,
+    publish: {
+      videoId: state.publishVideoId ?? null,
+      url: state.publishUrl ?? null,
+      /** Приватність, з якою відео насправді лягло на канал. */
+      privacy: state.publishStatus ?? null,
+      publishedAt: state.publishedAt ?? null,
+      /** ISO-час відкладеної публікації — коли відео саме стане публічним. */
+      scheduledAt: state.publishAt ?? null,
+      thumbOk: state.publishThumbOk ?? false,
+    },
+    steps: steps.map((s) => ({ key: s.key, status: s.status, mode: s.mode })),
   };
 }
 
@@ -179,9 +294,31 @@ const server = Bun.serve({
         profiles: defaultProfiles(),
         titles: PROFILE_TITLES,
         efforts: EFFORT_LEVELS,
+        models: MODELS,
+        pricedAt: PRICED_AT,
         stepModes: config.defaultStepModes,
         voice: config.tts.voice,
       }),
+
+    /**
+     * Скільки це триватиме — за власними минулими прогонами.
+     *
+     * Форма створення питає до появи задачі, тож довжина й режим музики
+     * приходять параметрами. Без них ендпоінт віддає ту саму таблицю для
+     * хвилинного відео — тобто просто швидкість кроків.
+     */
+    "/api/stats": (req) => {
+      const params = new URL(req.url).searchParams;
+      const targetSec = Number(params.get("targetSec") ?? 60);
+      const musicMode = (params.get("musicMode") ?? "pick") as MusicMode;
+
+      return json(
+        estimate({
+          videoSec: Number.isFinite(targetSec) && targetSec > 0 ? targetSec : 60,
+          musicMode,
+        }),
+      );
+    },
 
     "/api/voices": async () => {
       try {
@@ -318,18 +455,205 @@ const server = Bun.serve({
       },
     },
 
+    /**
+     * Канал: стан підключення, згода й від'єднання.
+     *
+     * Ендпоінт стану навмисно не ходить у мережу — він малює екран і має
+     * відповідати навіть без інтернету. Ім'я каналу береться з того, що
+     * зберегли при підключенні; оновити його можна явно, через POST.
+     */
+    "/api/youtube": {
+      GET: async () => json(await youtubeStatus()),
+
+      POST: async () => {
+        try {
+          const channel = await refreshChannel();
+          return json({ ...(await youtubeStatus()), channel });
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+
+      DELETE: async () => {
+        disconnectYouTube();
+        return json(await youtubeStatus());
+      },
+    },
+
+    /** Посилання на згоду Google. Відкривається у вкладці, а не редиректом. */
+    "/api/youtube/auth": {
+      POST: async () => {
+        try {
+          return json({ url: await authUrl() });
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+    },
+
+    /**
+     * Сюди Google повертає людину після згоди.
+     *
+     * Відповідь — сторінка, а не JSON: її читає браузер, а не наш клієнт.
+     * Вкладка закривається сама, і панель бачить підключення наступним же
+     * опитуванням стану.
+     */
+    "/api/youtube/callback": async (req) => {
+      const params = new URL(req.url).searchParams;
+      const error = params.get("error");
+      const code = params.get("code");
+
+      if (error) return authPage(`Google відмовив: ${error}`, false);
+      if (!code) return authPage("Google не передав коду згоди", false);
+
+      try {
+        const channel = await completeAuth(code, params.get("state"));
+        return authPage(channel ? `Канал «${channel.title}» підключено` : "Канал підключено", true);
+      } catch (err) {
+        return authPage(err instanceof Error ? err.message : String(err), false);
+      }
+    },
+
+    /**
+     * Картка відео перед публікацією.
+     *
+     * Окремо від `/approve` з тієї ж причини, що й мініатюра: той знімає паузу
+     * кроку, а тут ідеться про зміст. `publish` — єдина дія, після якої щось
+     * незворотно поїде на канал, і вона лише виставляє одноразовий дозвіл;
+     * вантажить сам крок, у черзі, з прогресом і можливістю зупинити.
+     */
+    "/api/jobs/:id/publish": {
+      POST: async (req) => {
+        const jobId = req.params.id;
+        const job = getJob(jobId);
+        if (!job) return bad("немає такої задачі", 404);
+
+        const step = getStep(jobId, "publish");
+        if (!step) return bad("крок не заведено в цій задачі", 404);
+
+        const body = (await req.json()) as {
+          title?: string;
+          description?: string;
+          tags?: string[] | string;
+          privacy?: string;
+          publishAt?: string | null;
+          categoryId?: string;
+          madeForKids?: boolean;
+          action?: "save" | "describe" | "retitle" | "publish" | "again";
+        };
+        const action = body.action ?? "save";
+
+        if (action !== "save" && currentJob() === jobId) {
+          return bad("задача працює — дочекайтесь або зупиніть її", 409);
+        }
+
+        const state = getState(jobId);
+        const sane = sanitizeCard(body, cardOf(job, state));
+        if (!sane.ok) return bad(sane.error);
+
+        const patch: JobState = cardPatch(sane.value);
+
+        /*
+         * Опис і назви розділені навмисно.
+         *
+         * Опис із розділами модель пише краще за людину, і його підставляють
+         * одразу. Назву — ні: її видно в стрічці поруч із мініатюрою, вона
+         * коштує переглядів, і підмінювати її мовчки не можна. Тому назви лише
+         * пропонуються, а вибирає людина.
+         */
+        if (action === "describe" || action === "retitle") {
+          try {
+            const ideas = await suggestCard(
+              {
+                jobId,
+                key: "publish",
+                signal: AbortSignal.timeout(600_000),
+                cost: (usd) => addCost(jobId, "publish", usd),
+              },
+              { job, state, card: sane.value },
+            );
+            patch.publishTitleIdeas = ideas.titles;
+            if (action === "describe") {
+              if (ideas.description) patch.publishDescription = ideas.description;
+              if (ideas.tags.length) patch.publishTags = ideas.tags;
+            }
+          } catch (error) {
+            return bad(error instanceof Error ? error.message : String(error));
+          }
+        }
+
+        if (action === "publish") {
+          if (state.publishVideoId) return bad("це відео вже на каналі", 409);
+          if (step.status === "running") return bad("крок саме працює", 409);
+          if (!state.renderPath) return bad("немає готового відео — крок 6 не завершився");
+
+          const status = await youtubeStatus();
+          if (!status.connected) return bad("канал не підключено", 409);
+
+          patch.publishConfirmed = true;
+        }
+
+        if (action === "again") {
+          // Слід публікації стирається повністю: інакше `isDone` вважав би крок
+          // зробленим і панель більше ніколи не показала б перевірку.
+          patch.publishVideoId = undefined;
+          patch.publishUrl = undefined;
+          patch.publishedAt = undefined;
+          patch.publishStatus = undefined;
+          patch.publishThumbOk = undefined;
+          patch.publishConfirmed = false;
+        }
+
+        patchState(jobId, patch);
+
+        // Панель малює артефакти кроку, а не стан, тож їх треба оновити разом.
+        const fresh = getState(jobId);
+        const card = cardOf(job, fresh);
+        const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
+
+        if (action === "again") {
+          // Панель відрізняє «вже на каналі» від «ще ні» саме за цими полями.
+          // Крок перезапише артефакти за секунду, але до того панель показувала
+          // б посилання на відео, яке ми щойно погодились залити наново.
+          for (const key of [
+            "videoId",
+            "url",
+            "studioUrl",
+            "publishedAt",
+            "privacyStatus",
+            "scheduledAt",
+            "uploadStatus",
+            "thumbOk",
+          ]) {
+            delete artifacts[key];
+          }
+        }
+
+        setStepArtifacts(jobId, "publish", {
+          ...artifacts,
+          card,
+          titleIdeas: fresh.publishTitleIdeas ?? [],
+          problems: cardProblems(card),
+        });
+
+        if (action === "publish") {
+          // `interacted` тут навмисно не чіпаємо: у режимі «підтвердити» крок
+          // має спинитись ще раз ПІСЛЯ вивантаження — показати, що саме лягло
+          // на канал, і з яким доступом.
+          setStepStatus(jobId, "publish", "pending");
+          enqueue(jobId);
+        } else if (action === "again") {
+          resetFrom(jobId, "publish");
+          enqueue(jobId);
+        }
+
+        publishStateChange(jobId);
+        return json(jobPayload(jobId));
+      },
+    },
+
     "/api/jobs": {
-      GET: () =>
-        json(
-          listJobs().map((job) => ({
-            ...job,
-            steps: listSteps(job.id).map((s) => ({
-              key: s.key,
-              status: s.status,
-              mode: s.mode,
-            })),
-          })),
-        ),
+      GET: () => json(listJobs().map(jobSummary)),
 
       POST: async (req) => {
         const body = (await req.json()) as {
@@ -341,6 +665,7 @@ const server = Bun.serve({
           musicTrack?: string | null;
           musicTracks?: string[];
           musicDurationSec?: number | null;
+          refs?: string[];
           modes?: Record<string, StepMode>;
           profiles?: unknown;
         };
@@ -353,6 +678,11 @@ const server = Bun.serve({
 
         const profiles = sanitizeProfiles(body.profiles);
         if (!profiles.ok) return bad(profiles.error);
+
+        // Одруківка в посиланні має спинити створення, а не тихо зникнути:
+        // інакше про неї дізнаються з тексту, написаного по решті джерел.
+        const refs = parseRefs(body.refs);
+        if (!refs.ok) return bad(refs.error);
 
         const modes = { ...config.defaultStepModes };
         for (const key of STEP_KEYS) {
@@ -377,6 +707,7 @@ const server = Bun.serve({
           musicTrack: body.musicTrack ?? null,
           musicPool: pool,
           musicDurationSec: body.musicDurationSec ?? null,
+          refs: refs.value,
           modes,
           profiles: profiles.value,
         });
@@ -438,6 +769,8 @@ const server = Bun.serve({
           profiles: listProfiles(req.params.id),
           titles: PROFILE_TITLES,
           efforts: EFFORT_LEVELS,
+          models: MODELS,
+          pricedAt: PRICED_AT,
         });
       },
 
@@ -489,15 +822,27 @@ const server = Bun.serve({
       const jobId = req.params.id;
       if (!getJob(jobId)) return bad("немає такої задачі", 404);
 
-      const after = Number(new URL(req.url).searchParams.get("after") ?? 0);
+      /*
+       * Звідки продовжити стрічку.
+       *
+       * `Last-Event-ID` браузер шле сам, коли EventSource перепідключається
+       * після обриву, — але тільки якщо ми нумерували події. Доти кожен обрив
+       * означав або дубль усієї історії в журналі, або дірку в ньому.
+       */
+      const resume = Number(req.headers.get("last-event-id") ?? 0);
+      const after = resume || Number(new URL(req.url).searchParams.get("after") ?? 0);
       let unsubscribe = () => {};
 
       const stream = new ReadableStream({
         start(controller) {
           const encoder = new TextEncoder();
           const send = (event: unknown) => {
+            // Пінг і живі знімки виклику номера не мають: продовжувати з них
+            // нема чого, а збити ними лічильник відновлення легко.
+            const id = (event as { id?: number }).id;
+            const line = id !== undefined && id > 0 ? `id: ${id}\n` : "";
             try {
-              controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+              controller.enqueue(encoder.encode(`${line}data: ${JSON.stringify(event)}\n\n`));
             } catch {
               unsubscribe();
             }
@@ -555,12 +900,29 @@ const server = Bun.serve({
           patchJob(jobId, { music_duration_sec: body.musicDurationSec });
         }
 
-        setStepInteracted(jobId, body.step);
+        /*
+         * Дві різні згоди приходять одним маршрутом, і плутати їх не можна.
+         *
+         * «Запускай» — це дозвіл на роботу дорогого кроку, який ще нічого не
+         * робив. «Бачив, іди далі» — згода з тим, що вийшло. Якби перша
+         * виставляла `interacted`, крок після рендеру більше не спинявся б, і
+         * подивитись на відео не дали б.
+         */
+        const startGate =
+          step.status === "awaiting_input" &&
+          GATED_STEPS.includes(body.step) &&
+          step.mode === "confirm" &&
+          step.started_ok === 0;
 
-        if (step.status === "awaiting_input") {
+        if (startGate) {
+          setStepStarted(jobId, body.step);
+          setStepStatus(jobId, body.step, "pending");
+        } else if (step.status === "awaiting_input") {
           // Крок ще не працював — повертаємо його в чергу з відповіддю людини.
+          setStepInteracted(jobId, body.step);
           setStepStatus(jobId, body.step, "pending");
         } else {
+          setStepInteracted(jobId, body.step);
           setStepStatus(jobId, body.step, "done");
         }
 

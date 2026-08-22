@@ -20,6 +20,8 @@ export function ModelTuner({ jobId }: { jobId: string }) {
         model={current.model}
         effort={current.effort}
         efforts={data.efforts}
+        models={data.models}
+        pricedAt={data.pricedAt}
         disabled={update.isPending}
         onChange={(next) => update.mutate(next)}
       />

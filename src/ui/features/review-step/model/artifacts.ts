@@ -1,4 +1,4 @@
-import type { Step, Track } from "@/shared/api";
+import type { Reference, Step, Track, VideoCard } from "@/shared/api";
 
 /**
  * Артефакти кроків.
@@ -10,6 +10,9 @@ import type { Step, Track } from "@/shared/api";
 
 export type ScriptArtifacts = {
   scriptPath?: string;
+  refs?: Reference[];
+  /** Ті з джерел, які модель справді відкрила. */
+  refsRead?: string[];
   chars?: number;
   blocks?: number;
   chunks?: number;
@@ -75,6 +78,33 @@ export type ThumbArtifacts = {
   composition?: string;
   suggestions?: string[];
   dir?: string;
+};
+
+/**
+ * Публікація. Тут два стани в одному типі: до вивантаження — те, що поїде
+ * (`card`, `video`, `thumb`), після — те, що вже на каналі (`videoId`, `url`).
+ * Розрізняє їх наявність `videoId`, і саме за ним панель вирішує, що малювати.
+ */
+export type PublishArtifacts = {
+  video?: { path: string; bytes: number; durationSec: number | null };
+  thumb?: { path: string | null; jpg: string | null; ready: boolean };
+  card?: VideoCard;
+  channel?: { id: string; title: string; url: string } | null;
+  connected?: boolean;
+  configured?: boolean;
+  authProblem?: string | null;
+  /** Назви, які запропонувала модель. */
+  titleIdeas?: string[];
+  /** Чому картку не можна вивантажити просто зараз. */
+  problems?: string[];
+  videoId?: string;
+  url?: string;
+  studioUrl?: string;
+  publishedAt?: number;
+  privacyStatus?: string;
+  scheduledAt?: string | null;
+  uploadStatus?: string | null;
+  thumbOk?: boolean;
 };
 
 export const artifactsOf = <T>(step: Step): T => step.artifacts as T;

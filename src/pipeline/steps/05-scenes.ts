@@ -3,7 +3,8 @@ import path from "node:path";
 import { config, myVideo } from "../../config";
 import { parseTimelineCsv, type Act } from "../../parse/timings";
 import { run } from "../../runners/proc";
-import { scenesPrompt, type SceneBrief } from "../../prompts/scenes";
+import { scenesPrompt, scenesRepairPrompt, type SceneBrief } from "../../prompts/scenes";
+import { LimitError } from "../../runners/claude";
 import { callClaude } from "../claude";
 import { assetsDir, videoDirName } from "../naming";
 import type { Step, StepContext } from "../types";
@@ -106,17 +107,19 @@ export const scenesStep: Step = {
     const mainPath = path.join(b.srcDir, "Main.tsx");
     const total = 3;
 
+    const trace = (name: string, input: unknown) => {
+      const f = input as { file_path?: string } | undefined;
+      if ((name === "Write" || name === "Edit") && f?.file_path) {
+        ctx.log(`${name}: ${path.basename(f.file_path)}`, "debug");
+      }
+    };
+
     if (!(await Bun.file(mainPath).exists())) {
       ctx.progress({ done: 0, total, message: "будую композицію" });
       await callClaude(ctx, "scenes", "scenes", {
         prompt: scenesPrompt(b, acts),
         profile: "scenes",
-        onTool: (name, input) => {
-          const f = input as { file_path?: string } | undefined;
-          if ((name === "Write" || name === "Edit") && f?.file_path) {
-            ctx.log(`${name}: ${path.basename(f.file_path)}`, "debug");
-          }
-        },
+        onTool: trace,
       });
 
       if (!(await Bun.file(mainPath).exists())) {
@@ -124,17 +127,61 @@ export const scenesStep: Step = {
       }
     }
 
-    // Лінт агент ганяє сам — це вимога промпту. Тут ми лише переконуємось, що
-    // він справді зійшовся: рендер кадру на битому коді впаде однаково, але з
-    // повідомленням, у якому нічого не зрозуміло.
-    ctx.progress({ done: 1, total, message: "перевіряю типи" });
-    const checked = await lint(ctx);
-    if (!checked.ok) {
-      throw new Error(
-        "композиція не збирається:\n" + checked.output.split("\n").slice(-40).join("\n"),
+    /*
+     * Лінт агент ганяє сам — це вимога промпту. Але наявність `Main.tsx` не
+     * означає, що робота дійшла до кінця: виклик буває обірваний посеред
+     * редагування — скінчився ліміт сесії, впав процес, зупинили прогін. На
+     * диску тоді лишається timeline, який імпортує сцену під старим ім'ям, і
+     * акт із недописаною змінною.
+     *
+     * Раніше це був глухий кут: `Main.tsx` на місці, отже модель більше не
+     * кличемо; лінт падає, крок падає — і так на кожному перезапуску, вічно.
+     * Тому зламану композицію віддаємо назад моделі разом із виводом лінта.
+     * Спроби рахуємо: якщо два звернення поспіль не зійшлися, справа не в
+     * дрібниці, і далі це вже спалювання грошей.
+     */
+    const REPAIRS = 2;
+
+    for (let attempt = 0; ; attempt++) {
+      ctx.progress({ done: 1, total, message: "перевіряю типи" });
+      const checked = await lint(ctx);
+
+      if (checked.ok) {
+        ctx.log(attempt === 0 ? "lint пройшов" : `lint пройшов після ${attempt} лагоджень`);
+        break;
+      }
+
+      const tail = checked.output.split("\n").slice(-40).join("\n");
+
+      if (attempt >= REPAIRS) {
+        throw new Error(`композиція не збирається після ${REPAIRS} спроб полагодити:\n${tail}`);
+      }
+
+      ctx.log(
+        `композиція не збирається — прошу полагодити (спроба ${attempt + 1} з ${REPAIRS})`,
+        "warn",
       );
+      ctx.log(tail, "debug");
+
+      try {
+        await callClaude(ctx, "scenes-repair", "scenes", {
+          prompt: scenesRepairPrompt(b, tail),
+          profile: "scenes",
+          onTool: trace,
+        });
+      } catch (error) {
+        // Ліміт — не поламаний код, і лагодити тут нічого. Кажемо про це прямо,
+        // щоб людина не шукала помилку в композиції.
+        if (error instanceof LimitError) {
+          throw new Error(
+            `ліміт моделі вичерпано, композиція лишилась недобудованою: ${error.message}. ` +
+              "Перезапустіть крок, коли ліміт відновиться — недороблене доробиться, " +
+              "заново все не переписуватиметься.",
+          );
+        }
+        throw error;
+      }
     }
-    ctx.log("lint пройшов");
 
     const stillsDir = path.join(myVideo.out, "stills", b.slug);
     await mkdir(stillsDir, { recursive: true });

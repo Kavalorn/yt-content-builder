@@ -24,6 +24,8 @@ import type { MusicMode, StepKey, StepMode } from "@/shared/api";
 export type Draft = {
   title: string;
   description: string;
+  /** Посилання на джерела, як їх набрали: одне в рядок. */
+  refs: string;
   minutes: number;
   voice: string | null;
   musicMode: MusicMode;
@@ -35,6 +37,7 @@ export type Draft = {
 const EMPTY: Draft = {
   title: "",
   description: "",
+  refs: "",
   minutes: 20,
   voice: null,
   musicMode: "pick",

@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { qk } from "@/shared/api";
 import type { JobDetail, StepKey, StepMode } from "@/shared/api";
-import { jobApi, type ApproveInput, type CreateJobInput, type ThumbInput } from "./endpoints";
+import {
+  jobApi,
+  type ApproveInput,
+  type CreateJobInput,
+  type PublishInput,
+  type ThumbInput,
+} from "./endpoints";
 
 /**
  * Задачі як серверний стан.
@@ -53,6 +59,15 @@ export function useThumb(jobId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: ThumbInput) => jobApi.thumb(jobId, input),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/** Картка відео: збереження, підказки від моделі й сама публікація. */
+export function usePublish(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: PublishInput) => jobApi.publish(jobId, input),
     onSuccess: (detail) => absorb(client, detail),
   });
 }

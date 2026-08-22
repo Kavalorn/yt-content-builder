@@ -1,6 +1,6 @@
 import type { Step } from "@/shared/api";
 import { useFileText } from "@/shared/api";
-import { fmt } from "@/shared/lib";
+import { cx, fmt } from "@/shared/lib";
 import { Button, Note, Stat, Stats } from "@/shared/ui";
 import { useRetryStep } from "@/entities/job";
 import { artifactsOf, type ScriptArtifacts } from "../model/artifacts";
@@ -34,6 +34,26 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
           {drift !== 0 && ` (${drift > 0 ? "+" : ""}${drift}%)`}
         </Stat>
       </Stats>
+
+      {a.refs && a.refs.length > 0 && (
+        <div className="refs">
+          <span className="field-label">Джерела</span>
+          {a.refs.map((ref) => {
+            const read = a.refsRead?.some((u) => u.startsWith(ref.url)) ?? false;
+            return (
+              <div className={cx("ref", read ? "read" : "missed")} key={ref.url}>
+                <a href={ref.url} target="_blank" rel="noreferrer" title={ref.url}>
+                  {ref.url}
+                </a>
+                {ref.note && <i>{ref.note}</i>}
+                {/* Прочитане й непрочитане розрізняються за слідом виклику
+                    WebFetch у журналі, а не за обіцянкою в промпті. */}
+                <b>{read ? "прочитано" : "не відкрито"}</b>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {text && <pre className="script">{text}</pre>}
 

@@ -1,9 +1,11 @@
 import type { Job, Step } from "@/shared/api";
 import { Note } from "@/shared/ui";
-import { hasResult, isBlocked } from "@/entities/step";
+import { hasResult, isBlocked, isStartGate } from "@/entities/step";
 import { artifactsOf, type AssetsArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
+import { StartBar } from "./StartBar";
 import { MusicReview } from "./MusicReview";
+import { PublishReview } from "./PublishReview";
 import { RenderReview } from "./RenderReview";
 import { ThumbReview } from "./ThumbReview";
 import { ScenesReview } from "./ScenesReview";
@@ -17,9 +19,34 @@ import { VoiceReview } from "./VoiceReview";
  * тим, як пустити пайплайн далі. `awaiting_input` — крок ще нічого не робив,
  * бо без відповіді людини не має що робити; зараз це тільки вибір треку.
  */
-export function StepReview({ job, step }: { job: Job; step: Step }) {
+export function StepReview({
+  job,
+  step,
+  estimateSec,
+}: {
+  job: Job;
+  step: Step;
+  estimateSec?: number | null;
+}) {
+  // Дозвіл на запуск питається до роботи, тож жодна панель результату тут ще
+  // не має що показати.
+  if (isStartGate(step)) {
+    return <StartBar jobId={job.id} step={step} estimateSec={estimateSec} />;
+  }
+
   if (step.key === "voice" && step.status === "running") {
     return <Note>Це найдовший крок: близько чотирьох секунд генерації на кожну секунду звуку.</Note>;
+  }
+
+  if (step.key === "publish" && step.status === "running") {
+    return <Note>Вивантажую на канал — скільки мегабайтів пішло, видно в стрічці нижче.</Note>;
+  }
+
+  // Публікація показує панель і після зриву: там видно, що саме не поїхало, і
+  // звідти ж можна повернутись до перевірки. Решта кроків обходиться кнопкою
+  // «перезапустити» в шапці.
+  if (step.key === "publish" && step.status === "failed") {
+    return <PublishReview job={job} step={step} />;
   }
 
   if (!hasResult(step.status) && !isBlocked(step.status)) return null;
@@ -47,5 +74,7 @@ export function StepReview({ job, step }: { job: Job; step: Step }) {
       return <RenderReview jobId={job.id} step={step} />;
     case "thumb":
       return <ThumbReview job={job} step={step} />;
+    case "publish":
+      return <PublishReview job={job} step={step} />;
   }
 }

@@ -1,4 +1,4 @@
-import { STEP_TITLES, type StepKey } from "../config";
+import { GATED_STEPS, STEP_TITLES, type StepKey } from "../config";
 import {
   addCost,
   clearRedo,
@@ -19,6 +19,7 @@ import { assetsStep } from "./steps/04-assets";
 import { scenesStep } from "./steps/05-scenes";
 import { renderStep } from "./steps/06-render";
 import { thumbStep } from "./steps/07-thumb";
+import { publishStep } from "./steps/08-publish";
 
 /**
  * Конечний автомат пайплайну.
@@ -43,6 +44,7 @@ const STEPS: Step[] = [
   scenesStep,
   renderStep,
   thumbStep,
+  publishStep,
 ];
 
 type RunOutcome = "done" | "waiting" | "failed" | "cancelled";
@@ -122,12 +124,32 @@ export async function runJob(jobId: string, signal: AbortSignal): Promise<RunOut
     const title = STEP_TITLES[step.key];
     const ctx = makeContext(jobId, step.key, signal);
 
+    // Ручний перезапуск переважує диск: `redo` виставляє `resetFrom`.
+    const alreadyDone = record.redo === 0 && Boolean(await step.isDone?.(ctx));
+
+    /*
+     * Дозвіл на ЗАПУСК дорогого кроку.
+     *
+     * Питати про рендер після рендеру пізно: година відеокарти вже витрачена.
+     * Тому кроки зі списку `GATED_STEPS` у режимі «підтвердити» спиняються ще
+     * до роботи — і спиняються ще раз після неї, вже щоб показати результат.
+     *
+     * Перевірка йде після `isDone`: просити дозвіл на роботу, якої не буде,
+     * означало б смикати людину заради рядка «артефакти вже на місці».
+     */
+    if (!alreadyDone && GATED_STEPS.includes(step.key) && record.mode === "confirm" && record.started_ok === 0) {
+      publish(jobId, step.key, `${title}: чекаю дозволу на запуск`);
+      setStepStatus(jobId, step.key, "awaiting_input");
+      setJobStatus(jobId, "waiting");
+      publishStateChange(jobId);
+      return "waiting";
+    }
+
     setStepStatus(jobId, step.key, "running");
     publishStateChange(jobId);
 
     try {
-      // Ручний перезапуск переважує диск: `redo` виставляє `resetFrom`.
-      if (record.redo === 0 && (await step.isDone?.(ctx))) {
+      if (alreadyDone) {
         publish(jobId, step.key, `${title}: артефакти вже на місці, пропускаю`);
       } else {
         publish(jobId, step.key, `${title}: почав`);

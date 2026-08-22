@@ -14,13 +14,13 @@ import { ThumbCandidates } from "@/widgets/thumb-candidates";
  * Композицію пише Клод, малює Remotion — генерації картинок у цьому ланцюзі немає.
  */
 export function ThumbnailPage() {
-  const show = useWorkspace((s) => s.show);
+  const back = useWorkspace((s) => s.back);
 
   return (
     <>
       <div className="page-head">
-        <button className="crumb" onClick={() => show("jobs")}>
-          ← до задач
+        <button className="crumb" onClick={back}>
+          ← назад
         </button>
         <h2>Мініатюри</h2>
         <span className="note">пісочниця: те саме, що крок 7, тільки без задачі</span>

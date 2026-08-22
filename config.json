@@ -15,7 +15,8 @@
     "models": {
       "script": "sonnet",
       "scenes": "sonnet",
-      "thumb": "haiku"
+      "thumb": "haiku",
+      "publish": "sonnet"
     },
     "sessions": {
       "enabled": true
@@ -42,6 +43,13 @@
   "thumb": {
     "variants": 3
   },
+  "youtube": {
+    "credentialsFile": ".secrets/youtube-client.json",
+    "redirectUri": "",
+    "categoryId": "28",
+    "language": "uk",
+    "privacy": "private"
+  },
   "studio": {
     "port": 3100
   },
@@ -52,6 +60,7 @@
     "assets": "auto",
     "scenes": "confirm",
     "render": "auto",
-    "thumb": "confirm"
+    "thumb": "confirm",
+    "publish": "confirm"
   }
 }

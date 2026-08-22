@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { Reference } from "../refs";
 
 /**
  * Промпт єдиного виклику, який пише текст для озвучки.
@@ -28,6 +29,8 @@ export type ScriptBrief = {
   targetSec: number;
   videoDir: string;
   assetsDir: string;
+  /** Джерела, які дала людина. Порожньо — модель пише з пам'яті. */
+  refs: Reference[];
 };
 
 function blockPlan(targetSec: number) {
@@ -44,6 +47,53 @@ function blockPlan(targetSec: number) {
   return { chars, blocks, perBlock: Math.round(chars / blocks) };
 }
 
+/**
+ * Що робити з посиланнями.
+ *
+ * Сам по собі список адрес у промпті нічого не означає: модель однаково може
+ * не піти по них, піти по одному з трьох або переказати статтю замість того,
+ * щоб написати сценарій. Тому тут не список, а інструкція — прочитати ВСЕ до
+ * того, як писати; брати факти, а не структуру; не читати адреси вголос (текст
+ * іде в озвучку); і чесно сказати, якщо сторінка не відкрилась, замість того
+ * щоб вигадати, що на ній було.
+ *
+ * Останнє — головне. Мовчазна вигадка на місці недоступного джерела гірша за
+ * відсутнє джерело: її не видно ні в логах, ні в тексті.
+ */
+function sourcesBlock(refs: Reference[]): string {
+  if (refs.length === 0) return "";
+
+  const list = refs
+    .map((r, i) => `${i + 1}. ${r.url}${r.note ? ` — ${r.note}` : ""}`)
+    .join("\n");
+
+  return `
+SOURCES — ${refs.length} link(s) the author picked for this video:
+
+${list}
+
+Read every single one with WebFetch BEFORE you write a line of the script. These are
+the factual base: names, numbers, dates, mechanisms and concrete examples come from
+here, not from memory.
+
+- They are raw material, not an outline. Do not walk through them in order and do not
+  reproduce their structure — the video is built by the brief above and the rules in
+  CLAUDE.md.
+- Never copy sentences. Rewrite everything in the voice CLAUDE.md asks for.
+- Do not read URLs, domains or citation formalities out loud: this text is spoken by a
+  TTS model. "A benchmark published last year" is speakable; "arxiv dot org slash abs"
+  is not.
+- Where a note is given next to a link, that note is what the author wants from that
+  page. Follow it.
+- If a page does not load or has nothing usable, say so explicitly in your final report
+  and continue with the rest. NEVER invent what an unreachable page said.
+- If a source contradicts what you remember, the source wins unless it is plainly
+  wrong. If two sources contradict each other, prefer the more specific and more recent
+  one, and mention the disagreement in the script only when it changes the point.
+- A fact that is in none of the sources and that you are not certain of does not go in.
+`;
+}
+
 export function scriptPrompt(b: ScriptBrief): string {
   const { chars, blocks, perBlock } = blockPlan(b.targetSec);
   const scriptPath = path.join(b.assetsDir, "script-en.md");
@@ -55,8 +105,10 @@ BRIEF: ${b.description}
 TARGET LENGTH: ${Math.round(b.targetSec / 60)} minutes (${b.targetSec} seconds)
 
 Read CLAUDE.md in this repository first and follow its rules — especially rules 4, 12
-and 14. Use what you know; do not invent specific figures you are not sure of.
-
+and 14. ${
+    b.refs.length > 0 ? "Build every fact on the sources below." : "Use what you know."
+  } Do not invent specific figures you are not sure of.
+${sourcesBlock(b.refs)}
 Write the result to ${scriptPath}.
 
 FORMAT — this is fed straight into a TTS model, so the file is a performance score,
@@ -88,5 +140,7 @@ CONTENT:
 - Exactly one call to subscribe, once, somewhere natural in the middle. Not at the start.
 - No filler. If a sentence does not carry information or tension, cut it.
 
-Write the file and then report the total character count and the count for each block.`;
+Write the file and then report the total character count and the count for each block${
+    b.refs.length > 0 ? ", plus which sources you actually used and which failed to load" : ""
+  }.`;
 }

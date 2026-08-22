@@ -1,4 +1,4 @@
-export type { ApproveInput, CreateJobInput, ThumbInput } from "./api/endpoints";
+export type { ApproveInput, CreateJobInput, PublishInput, ThumbInput } from "./api/endpoints";
 export { jobApi } from "./api/endpoints";
 export {
   useApproveStep,
@@ -8,11 +8,14 @@ export {
   useHealth,
   useJob,
   useJobs,
+  usePublish,
   usePurgePlan,
   useRetryStep,
   useSetStepMode,
   useThumb,
   useUploadThumb,
 } from "./api/hooks";
+export { isOnChannel, publishLine } from "./model/publish";
+export type { PublishLine, PublishTone } from "./model/publish";
 export { isLive, jobStatusLabel } from "./model/status";
 export { JobCard } from "./ui/JobCard";

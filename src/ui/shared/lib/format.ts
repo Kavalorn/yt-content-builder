@@ -30,16 +30,57 @@ export function elapsed(ms: number): string {
   return `${Math.floor(sec / 60)} хв`;
 }
 
-/** Те саме, але з секундами — для виклику, що йде прямо зараз. */
+/**
+ * Те саме, але з секундами — для роботи, що йде прямо зараз.
+ *
+ * Секунди тут не прикраса: перші пів хвилини кроку — це єдиний знак, що
+ * процес узагалі стартував, а рендер і озвучка йдуть годинами, тож після
+ * шістдесяти хвилин лічильник переходить на години.
+ */
 export function stopwatch(ms: number): string {
   const sec = Math.max(0, Math.round(ms / 1000));
   if (sec < 60) return `${sec} с`;
-  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+
+  const minutes = Math.floor(sec / 60);
+  const rest = String(sec % 60).padStart(2, "0");
+  if (minutes < 60) return `${minutes}:${rest}`;
+
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${rest}`;
+}
+
+/**
+ * Тривалість для читання, не для звірки з таймером: «2 год 15 хв», «9 хв».
+ *
+ * Використовується для прогнозів, а прогноз із точністю до секунди —
+ * самообман: вибірка з десяти прогонів дає розкид у хвилини.
+ */
+export function span(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s} с`;
+
+  const minutes = Math.round(s / 60);
+  if (minutes < 60) return `${minutes} хв`;
+
+  const rest = minutes % 60;
+  return rest ? `${Math.floor(minutes / 60)} год ${rest} хв` : `${Math.floor(minutes / 60)} год`;
 }
 
 export const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} МБ`;
 
 export const time = (ts: number) => new Date(ts).toLocaleTimeString("uk-UA");
+
+/** `22 серп.` — дата в списку, де рік однаковий у всіх рядків. */
+export const day = (ts: number) =>
+  new Date(ts).toLocaleDateString("uk-UA", { day: "numeric", month: "short" });
+
+/** `22 серп., 14:30` — там, де година має значення: відкладена публікація. */
+export const stamp = (ts: number) =>
+  new Date(ts).toLocaleString("uk-UA", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 /** `claude-sonnet-4-5-20250929` → `sonnet-4-5`. */
 export const shortModel = (model: string | null | undefined) =>

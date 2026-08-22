@@ -2,3 +2,6 @@ node_modules
 # Оточення генератора мініатюр: ставиться `uv sync --frozen` з uv.lock
 tools/*/.venv/
 tools/*/__pycache__/
+
+# Секрети: client_secret Google лежить поруч із конфігом, але не в git
+.secrets/

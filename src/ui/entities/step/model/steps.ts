@@ -15,6 +15,7 @@ export const STEP_ORDER: readonly StepKey[] = [
   "scenes",
   "render",
   "thumb",
+  "publish",
 ] as const;
 
 export const STEP_TITLES: Record<StepKey, string> = {
@@ -25,6 +26,7 @@ export const STEP_TITLES: Record<StepKey, string> = {
   scenes: "Сцени Remotion",
   render: "Рендер",
   thumb: "Мініатюра",
+  publish: "Публікація",
 };
 
 const STATUS_LABELS: Record<StepStatus, string> = {
@@ -41,6 +43,27 @@ export const stepStatusLabel = (status: StepStatus) => STATUS_LABELS[status] ?? 
 
 /** Крок відпрацював і показує результат — байдуже, з паузою чи без. */
 export const hasResult = (status: StepStatus) => status === "waiting" || status === "done";
+
+/**
+ * Кроки, які в режимі «підтвердити» питають ДО роботи.
+ *
+ * Список має збігатися з `GATED_STEPS` на сервері: там він вирішує, коли
+ * спинити конвеєр, тут — коли намалювати кнопку запуску.
+ */
+export const GATED_STEPS: readonly StepKey[] = ["render", "thumb"] as const;
+
+/**
+ * Крок стоїть перед роботою й чекає дозволу її почати.
+ *
+ * Відрізняється від паузи після роботи тим, що показувати нічого: результату
+ * ще немає, є тільки ціна запуску.
+ */
+export const isStartGate = (step: {
+  key: StepKey;
+  status: StepStatus;
+  started_ok: number;
+}): boolean =>
+  step.status === "awaiting_input" && step.started_ok === 0 && GATED_STEPS.includes(step.key);
 
 /** Крок стоїть і чекає людину. */
 export const isBlocked = (status: StepStatus) =>

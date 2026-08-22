@@ -13,7 +13,8 @@ export type StepKey =
   | "assets"
   | "scenes"
   | "render"
-  | "thumb";
+  | "thumb"
+  | "publish";
 export type StepMode = "auto" | "confirm";
 export type MusicMode = "pick" | "random" | "generate";
 
@@ -49,12 +50,50 @@ export type JobState = {
   thumbCandidates?: string[];
   thumbPick?: number;
   thumbSuggestions?: string[];
+  publishVideoId?: string;
+  publishUrl?: string;
+  publishedAt?: number;
+  publishStatus?: string;
+};
+
+/** Приватність на каналі. `private` — свідомий типовий вибір. */
+export type Privacy = "private" | "unlisted" | "public";
+
+/** Картка відео: те, що людина бачить перед публікацією, і те, що поїде. */
+export type VideoCard = {
+  title: string;
+  description: string;
+  tags: string[];
+  privacy: Privacy;
+  publishAt: string | null;
+  categoryId: string;
+  madeForKids: boolean;
+};
+
+/** Стан підключення каналу. Мережу цей ендпоінт не чіпає. */
+export type YouTubeStatus = {
+  configured: boolean;
+  connected: boolean;
+  channel: { id: string; title: string; url: string } | null;
+  redirectUri: string;
+  credentialsFile: string;
+  scopes: string[];
+  connectedAt: number | null;
+  problem: string | null;
+};
+
+/** Джерело, з якого пишеться текст: адреса й побажання до неї. */
+export type Reference = {
+  url: string;
+  note: string;
 };
 
 export type Job = {
   id: string;
   title: string;
   description: string;
+  /** Посилання, задані при створенні. Крок сценарію читає саме їх. */
+  refs: Reference[];
   target_sec: number;
   slug: string | null;
   composition_id: string | null;
@@ -73,12 +112,35 @@ export type Job = {
   scenes_session_id: string | null;
 };
 
+/** Доля відео на каналі — рівно те, що видно ззовні оркестратора. */
+export type JobPublish = {
+  videoId: string | null;
+  url: string | null;
+  /** Приватність, з якою відео лягло на канал. */
+  privacy: Privacy | null;
+  publishedAt: number | null;
+  /** ISO-час відкладеної публікації: коли воно саме стане публічним. */
+  scheduledAt: string | null;
+  /** Мініатюра доїхала окремим запитом — він міг і впасти. */
+  thumbOk: boolean;
+};
+
 export type JobSummary = {
   id: string;
   title: string;
   status: JobStatus;
   target_sec: number;
   cost_usd: number;
+  created_at: number;
+  error: string | null;
+  /** Фактична довжина відео; `null` — озвучки ще не було. */
+  durationSec: number | null;
+  thumb: string | null;
+  /** Ключ кешу для мініатюри: шлях сталий, а файл за ним перемальовується. */
+  thumbAt: number;
+  /** Прогноз залишку роботи; `null` — задача не жива або рахувати нема з чого. */
+  leftSec: number | null;
+  publish: JobPublish;
   steps: { key: StepKey; status: StepStatus; mode: StepMode }[];
 };
 
@@ -89,12 +151,35 @@ export type Step = {
   interacted: number;
   started_at: number | null;
   finished_at: number | null;
+  /** Скільки крок реально працював. Паузу на підтвердження сюди не рахують. */
+  worked_ms: number;
+  /** Людина дозволила запуск дорогого кроку. Не те саме, що згода з результатом. */
+  started_ok: number;
   cost_usd: number;
   error: string | null;
   artifacts: Record<string, unknown>;
 };
 
-export type JobDetail = { job: Job; steps: Step[] };
+/** Швидкість кроку за минулими прогонами й прогноз для конкретної задачі. */
+export type StepStat = {
+  key: StepKey;
+  runs: number;
+  medianSec: number | null;
+  minSec: number | null;
+  maxSec: number | null;
+  /** Секунд роботи на хвилину готового відео. `null` — крок не масштабується. */
+  perMinute: number | null;
+  estimateSec: number | null;
+};
+
+export type Estimate = {
+  steps: StepStat[];
+  totalSec: number | null;
+  /** Скільки лишилось: тільки кроки, які ще не зроблені. */
+  leftSec: number | null;
+};
+
+export type JobDetail = { job: Job; steps: Step[]; estimate: Estimate };
 
 export type Health = {
   ok: boolean;
@@ -194,10 +279,24 @@ export type LiveCall = {
 
 export type Profile = { model: string; effort: string | null; overridden: boolean };
 
+/** Що це за модель: сила, призначення й ціна за мільйон токенів. */
+export type ModelInfo = {
+  id: string;
+  title: string;
+  power: number;
+  rank: string;
+  purpose: string;
+  price: { input: number; output: number; cacheRead: number };
+  contextK: number;
+};
+
 export type ProfilesPayload = {
   profiles: Record<string, Profile>;
   titles: Record<string, string>;
   efforts: string[];
+  models: ModelInfo[];
+  /** Коли прайс звірено — ціни живуть у коді, а не приходять від Anthropic. */
+  pricedAt: string;
 };
 
 export type SessionTool = { name: string; brief: string };

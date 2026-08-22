@@ -10,15 +10,32 @@
 
 :root {
   --neon: #15f2d6;
+  --neon-dim: rgba(21, 242, 214, 0.12);
   --teal: #0f8a83;
-  --bg: #1a1e23;
-  --panel: #2a323a;
-  --line: #38424c;
-  --text: #ffffff;
-  --muted: #a0aab2;
+
+  /*
+   * Чотири рівні глибини, і порядок тут не косметичний. Досі картка задачі була
+   * ТЕМНІША за панель, на якій лежала, — тобто підняте виглядало як заглиблене.
+   * Тепер: тло < панель < підняте, а вкладені поля й журнали — нижче панелі.
+   */
+  --bg: #171b20;
+  --panel: #232b33;
+  --raise: #2b343d;
+  --sunken: #1b2127;
+
+  --line: #333d47;
+  --line-soft: #2a333b;
+
+  --text: #e9eef2;
+  --muted: #98a4ae;
+  /* Текст поверх неону: чорний по такому яскравому — єдине, що читається. */
+  --ink: #0d1013;
   --warn: #f2b415;
   --error: #ff5c5c;
-  --radius: 10px;
+
+  --radius: 12px;
+  --r-sm: 8px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -20px rgba(0, 0, 0, 0.9);
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
@@ -29,8 +46,62 @@
 body {
   margin: 0;
   background: var(--bg);
+  /*
+   * Ледь помітне світіння вгорі. Рівний темний прямокутник на весь екран
+   * виглядає не стримано, а вимкнено; півпроцента неону дають глибину, якої
+   * не помічають — і саме тому вона працює.
+   */
+  background-image: radial-gradient(
+    900px 420px at 50% -160px,
+    rgba(21, 242, 214, 0.06),
+    transparent 70%
+  );
+  background-attachment: fixed;
   color: var(--text);
-  font: 14px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  font: 14px/1.55 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * Клавіатурний фокус. Був невидимий: рідну рамку браузера збивали власні
+ * стилі кнопок, а нічого замість неї не з'явилось.
+ */
+:focus-visible {
+  outline: 2px solid var(--neon);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: rgba(21, 242, 214, 0.26);
+  color: #fff;
+}
+
+/* Смуги прокрутки: рідні світлі в темному вікні видно за кілометр. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3d4853 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #3d4853;
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4d5a66;
+  background-clip: content-box;
 }
 
 h1,
@@ -63,17 +134,25 @@ pre {
   padding: 24px 20px 80px;
 }
 
+/*
+ * Назва ліворуч, розділи праворуч, під ними лінія. Порожнеча між ними тоді
+ * читається як поле шапки, а не як щось, що не долізло: без лінії два блоки
+ * просто висіли б у повітрі на різних краях.
+ */
 .masthead {
   display: flex;
   align-items: baseline;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 24px;
+  margin-bottom: 22px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
 }
 
 .masthead h1 {
-  font-size: 20px;
-  letter-spacing: 0.5px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
 }
 
 .masthead h1 span {
@@ -106,7 +185,11 @@ pre {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: 18px;
+  /* Світла волосина згори — так панель має край, а не просто інший колір. */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.045),
+    var(--shadow);
 }
 
 .card-head {
@@ -114,13 +197,16 @@ pre {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 15px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-soft);
 }
 
 .card-head h2 {
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 1.1px;
   color: var(--muted);
 }
 
@@ -155,29 +241,46 @@ pre {
 
 .btn {
   border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 9px 14px;
+  border-radius: var(--r-sm);
+  padding: 9px 15px;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
   transition:
-    background 0.12s,
-    border-color 0.12s,
-    color 0.12s;
+    background 0.14s,
+    border-color 0.14s,
+    color 0.14s,
+    box-shadow 0.14s,
+    transform 0.08s;
+}
+
+.btn:not(:disabled):active {
+  transform: translateY(1px);
 }
 
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: default;
 }
 
+/*
+ * Головна дія світиться власним кольором. Неон — це підсвітка, а не фарба:
+ * пласка заливка на ньому виглядає наліпкою, тому градієнт і м'яка тінь того ж
+ * тону під кнопкою.
+ */
 .btn-primary {
-  background: var(--neon);
-  color: #0d1013;
+  background: linear-gradient(180deg, #3df8e0, var(--neon));
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 18px -10px rgba(21, 242, 214, 0.9);
 }
 
 .btn-primary:not(:disabled):hover {
-  background: #4df6e2;
+  filter: brightness(1.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 8px 22px -10px rgba(21, 242, 214, 1);
 }
 
 .btn-ghost {
@@ -188,6 +291,7 @@ pre {
 
 .btn-ghost:not(:disabled):hover {
   border-color: var(--teal);
+  background: var(--neon-dim);
   color: var(--neon);
 }
 
@@ -237,17 +341,30 @@ pre {
 
 .control {
   width: 100%;
-  background: #1f252b;
+  background: var(--sunken);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 9px 10px;
+  border-radius: var(--r-sm);
+  padding: 9px 11px;
   color: var(--text);
   font: inherit;
+  transition:
+    border-color 0.14s,
+    box-shadow 0.14s;
 }
 
+.control::placeholder {
+  color: #6c7883;
+}
+
+.control:hover:not(:focus) {
+  border-color: #414c57;
+}
+
+/* Кільце замість самої лише зміни рамки: видно з півметра, а не з тридцяти сантиметрів. */
 .control:focus {
   outline: none;
   border-color: var(--teal);
+  box-shadow: 0 0 0 3px var(--neon-dim);
 }
 
 textarea.control {
@@ -270,12 +387,14 @@ textarea.control {
 .stat b {
   color: var(--text);
   font-weight: 600;
+  /* Цифри однакової ширини: інакше лічильники стрибають на кожному оновленні. */
+  font-variant-numeric: tabular-nums;
 }
 
 .alert {
   margin: 10px 0;
-  padding: 10px 12px;
-  border-radius: 6px;
+  padding: 11px 13px;
+  border-radius: var(--r-sm);
   border-left: 3px solid var(--error);
   background: #3a2529;
   color: #ffd9d9;
@@ -302,7 +421,8 @@ textarea.control {
 .segmented {
   display: inline-flex;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
+  background: var(--sunken);
   overflow: hidden;
 }
 
@@ -312,17 +432,29 @@ textarea.control {
   padding: 4px 10px;
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
 
+.segmented button:hover:not(.on) {
+  color: var(--text);
+}
+
+/*
+ * Обраний режим підсвічений, але не залитий: цей перемикач стоїть у кожному з
+ * восьми кроків, і суцільна бірюза вісім разів на екрані перетягувала увагу на
+ * себе — хоча він лише каже, чи спинятись перед наступним кроком.
+ */
 .segmented button.on {
-  background: var(--teal);
-  color: #0d1013;
+  background: rgba(15, 138, 131, 0.34);
+  color: var(--neon);
 }
 
 .chip {
-  background: #1f252b;
+  background: var(--sunken);
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 3px 11px;
@@ -343,8 +475,9 @@ textarea.control {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #4a555f;
+  background: #404b55;
   flex: none;
+  transition: background 0.2s;
 }
 
 .dot.running {
@@ -365,47 +498,294 @@ textarea.control {
   background: var(--error);
 }
 
-.jobs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/*
+ * Задачі — сітка на всю ширину, а не колонка в бічній смузі. Мінімум у 300
+ * пікселів узятий із самої картки: у вужчу назва відео не влазить і обрізається
+ * на третьому слові, а саме за назвою задачу й шукають.
+ */
+.job-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+  align-items: start;
 }
 
 .job-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 3px;
   width: 100%;
   text-align: left;
-  background: #232a31;
+  background: var(--raise);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 12px;
+  border-radius: var(--r-sm);
   color: inherit;
   font: inherit;
   cursor: pointer;
+  overflow: hidden;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.12s;
+}
+
+/*
+ * Смужка стану на лівому ребрі. Шість крапок пайплайну внизу картки кажуть, ДЕ
+ * саме задача, але щоб побачити «ця впала» серед дюжини, доводилось читати
+ * підпис у кожній. Колір по ребру відповідає на це поглядом.
+ */
+.job-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  /* Вище за кадр і за розтягнуте посилання: смужка йде на всю висоту картки. */
+  z-index: 3;
+  width: 3px;
+  background: #3c4650;
+  pointer-events: none;
+}
+
+.job-card.s-running::before {
+  background: var(--neon);
+}
+
+.job-card.s-waiting::before {
+  background: var(--warn);
+}
+
+.job-card.s-failed::before {
+  background: var(--error);
+}
+
+.job-card.s-done::before {
+  background: var(--teal);
 }
 
 .job-card:hover {
   border-color: var(--teal);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px -16px rgba(0, 0, 0, 0.9);
 }
 
 .job-card.active {
   border-color: var(--neon);
+  background: linear-gradient(180deg, rgba(21, 242, 214, 0.07), transparent 60%), var(--raise);
 }
 
-.job-card-title {
+/*
+ * Кадр відео. Пропорція прибита до 16:9 — рівно та, в якій мініатюра поїде на
+ * канал, тож у списку вона виглядає так само, як виглядатиме там.
+ */
+.job-shot {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--sunken);
+  border-bottom: 1px solid var(--line-soft);
+  overflow: hidden;
+}
+
+.job-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.job-shot-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  /* Косі смуги — щоб порожній кадр читався як «ще нема», а не як чорний. */
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.02) 0 8px,
+    transparent 8px 16px
+  );
+}
+
+/* Де саме конвеєр. Поверх кадру, бо це стан САМЕ ЦЬОГО відео. */
+.job-stage {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(12, 15, 18, 0.82);
+  backdrop-filter: blur(4px);
+  font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.job-card .note {
+.job-stage i {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.job-stage.st-running {
+  color: var(--neon);
+}
+
+.job-stage.st-waiting,
+.job-stage.st-awaiting_input {
+  color: var(--warn);
+}
+
+.job-stage.st-failed {
+  color: var(--error);
+}
+
+/* Довжина — у тому ж кутку, що й у плеєрі: там її й шукають очима. */
+.job-len {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(12, 15, 18, 0.86);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* Єдине справжнє посилання на картці — тому воно й лежить вище розтяжки. */
+.job-yt {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 2;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(12, 15, 18, 0.86);
+  border: 1px solid var(--teal);
+  color: var(--neon);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.job-yt:hover {
+  background: var(--teal);
+  color: var(--ink);
+}
+
+.job-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px 11px 14px;
+  min-width: 0;
+}
+
+/*
+ * Назва — вона ж кнопка відкриття, і псевдоелемент розтягує її на всю картку.
+ * Так уся картка клікається, лишаючись однією ціллю для клавіатури, а не
+ * трьома вкладеними.
+ */
+.job-open {
+  background: none;
+  border: 0;
+  padding: 0;
   margin: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.job-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.job-open:focus-visible {
+  outline: none;
+}
+
+.job-card:focus-within {
+  border-color: var(--neon);
+}
+
+/* Стан на каналі — головний рядок картки після назви. */
+.job-pub {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  /*
+   * Два рядки заброньовано завжди. Подробиця є не в кожної задачі, і без
+   * броні картки в одному ряду закінчуються на різній висоті — сітка
+   * розсипається на око там, де дані просто різні.
+   */
+  min-height: 35px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.job-pub b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-pub i {
+  font-style: normal;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-pub.t-on-air b {
+  color: var(--neon);
+}
+
+/* На каналі, але ще не на очах: вивантажено ≠ опубліковано. */
+.job-pub.t-planned b {
+  color: #6fd8cf;
+}
+
+.job-pub.t-waiting b {
+  color: var(--warn);
+}
+
+.job-pub.t-bad b {
+  color: var(--error);
+}
+
+.job-pub.t-idle b {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Вада, а не подробиця: мініатюра не доїхала, вивантаження впало. */
+.job-pub i.flaw {
+  color: var(--warn);
+}
+
+.job-meta {
+  color: var(--muted);
+  font-size: 11.5px;
 }
 
 .job-card-pipeline {
   display: flex;
   gap: 4px;
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 /* живий виклик */
@@ -419,7 +799,7 @@ textarea.control {
   padding: 8px 12px;
   border: 1px solid var(--teal);
   border-radius: 8px;
-  background: #21313a;
+  background: rgba(15, 138, 131, 0.12);
   font-size: 12px;
 }
 
@@ -503,7 +883,7 @@ textarea.control {
 
 .calls td {
   padding: 4px 6px;
-  border-bottom: 1px solid #313a43;
+  border-bottom: 1px solid var(--line);
 }
 
 .calls .num {
@@ -537,7 +917,7 @@ textarea.control {
   border-left-width: 3px;
   border-radius: 6px;
   padding: 8px 10px;
-  background: #232a31;
+  background: var(--raise);
 }
 
 .entry-user {
@@ -587,7 +967,7 @@ textarea.control {
   margin-top: 6px;
   white-space: pre-wrap;
   word-break: break-word;
-  color: #dbe2e8;
+  color: var(--text);
 }
 
 /* ─────────────────────────────  фічі  ─────────────────────────────── */
@@ -609,12 +989,306 @@ textarea.control {
   margin: 12px 0;
 }
 
+/*
+ * Вибір моделі. Три слова у випадному списку не казали ні що сильніше, ні що
+ * дорожче, — а різниця між крайніми п'ятикратна на кожному токені. Тому рядок,
+ * а не пункт списку: смужка сили, псевдонім, для чого, ціна.
+ *
+ * Порядок зверху вниз — від найсильнішої до найдешевшої. Це та сама вісь, що й
+ * ціна, і саме тому список не треба читати цілком, щоб зрозуміти, куди рухатись.
+ */
+.models {
+  display: block;
+}
+
+.model {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.14s,
+    border-color 0.14s,
+    color 0.14s;
+}
+
+.model:not(:disabled):hover {
+  background: var(--sunken);
+  color: var(--text);
+}
+
+.model.on {
+  border-color: var(--teal);
+  background: var(--neon-dim);
+  color: var(--text);
+}
+
+.model:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/*
+ * Сила — заповненими клітинками. Порожні мусять бути помітно тьмянішими за
+ * повні: однаковим кольором «три з трьох» і «одна з трьох» відрізняються лише
+ * формою значка, а на дванадцяти пікселях цього не видно.
+ */
+.model-power {
+  font-family: var(--mono);
+  letter-spacing: 1px;
+  color: #3f4954;
+}
+
+.model-power i {
+  font-style: normal;
+  color: #7d8b97;
+}
+
+.model.on .model-power i {
+  color: var(--neon);
+}
+
+.model.on .model-power {
+  color: var(--teal);
+}
+
+.model b {
+  font-weight: 700;
+  min-width: 54px;
+}
+
+.model.on b {
+  color: var(--neon);
+}
+
+.model-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  min-width: 62px;
+}
+
+.model-what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-price {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+@media (max-width: 620px) {
+  .model {
+    flex-wrap: wrap;
+  }
+
+  .model-what {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}
+
+/*
+ * Джерела сценарію. «Прочитано» тут не прикраса: список у промпті — прохання,
+ * а не факт, і сторінка могла не віддатись. Різницю видно з журналу викликів,
+ * тож вона й стоїть поруч із адресою.
+ */
+.refs {
+  margin: 12px 0;
+}
+
+.ref {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.ref:last-child {
+  border-bottom: 0;
+}
+
+.ref a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 46%;
+}
+
+.ref i {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-style: normal;
+  color: var(--muted);
+}
+
+.ref b {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.ref.read b {
+  color: var(--teal);
+}
+
+.ref.missed b {
+  color: var(--warn);
+}
+
+/*
+ * Глибина міркування — та сама смуга, що в `/effort` у Claude Code: волосина
+ * від «швидше» до «розумніше», трикутник на поточній поділці, назви рівнів під
+ * нею. Моноширинний шрифт тут не прикраса: назви мають стояти стовпчиками над
+ * своїми поділками, а не плисти.
+ */
+.effort {
+  margin-bottom: 16px;
+}
+
+.effort-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 1px;
+  color: var(--muted);
+  font: 11px var(--mono);
+}
+
+.effort-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.effort-range::-webkit-slider-runnable-track {
+  height: 18px;
+  background: linear-gradient(#48545f, #48545f) 0 8px / 100% 1px no-repeat;
+}
+
+/* Вістрям у волосину — трикутник показує поділку, а не затуляє її. */
+.effort-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 9px;
+  margin-top: 8px;
+  background: var(--neon);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.effort-range::-moz-range-track {
+  height: 1px;
+  background: #48545f;
+}
+
+.effort-range::-moz-range-thumb {
+  width: 13px;
+  height: 9px;
+  border: 0;
+  border-radius: 0;
+  background: var(--neon);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.effort-range:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/*
+ * Фокус показує сама смуга. Загальна рамка навколо поля заходила на підписи
+ * зверху й знизу — на вісімнадцяти пікселях висоти вона читалась як помилка
+ * верстки, а не як «сюди зараз друкують».
+ */
+.effort-range:focus-visible {
+  outline: none;
+}
+
+.effort-range:focus-visible::-webkit-slider-runnable-track {
+  background-image: linear-gradient(var(--neon), var(--neon));
+}
+
+.effort-range:focus-visible::-moz-range-track {
+  background: var(--neon);
+}
+
+.effort-levels {
+  display: flex;
+  justify-content: space-between;
+}
+
+.effort-level {
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 12px var(--mono);
+  cursor: pointer;
+  transition: color 0.14s;
+}
+
+.effort-level.on {
+  color: var(--neon);
+  font-weight: 700;
+}
+
+.effort-level:not(:disabled):hover {
+  color: var(--text);
+}
+
+.effort-level:disabled {
+  cursor: default;
+}
+
+/*
+ * Панель, якою знімають паузу кроку. Була пунктирною рамкою навколо всього —
+ * а панелі вкладаються одна в одну (правка мініатюри тримає всередині кнопку
+ * «продовжити»), і три пунктири один в одному виглядали як помилка верстки.
+ * Тепер рамку тримає лише зовнішня, а вкладена — просто відступ.
+ */
 .continue {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px dashed var(--teal);
-  border-radius: 8px;
-  background: #21313a;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--teal);
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+}
+
+.continue .continue {
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
 .continue .row {
@@ -631,11 +1305,11 @@ textarea.control {
   overflow-y: auto;
   margin-top: 10px;
   padding: 10px;
-  background: #1f252b;
+  background: var(--sunken);
   border: 1px solid var(--line);
   border-radius: 6px;
   white-space: pre-wrap;
-  color: #dbe2e8;
+  color: var(--text);
 }
 
 .player {
@@ -752,7 +1426,9 @@ textarea.control {
 }
 
 .player.video {
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: #0d1114;
 }
 
 .stills {
@@ -804,10 +1480,13 @@ textarea.control {
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 16px;
+  min-height: 34px;
 }
 
 .page-head h2 {
-  font-size: 16px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
 }
 
 .crumb {
@@ -884,8 +1563,16 @@ textarea.control {
     color 0.15s ease;
 }
 
+.chip {
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    color 0.15s;
+}
+
 .chip:hover {
   border-color: var(--teal);
+  color: var(--text);
 }
 
 .chip.on {
@@ -917,24 +1604,8 @@ textarea.control {
   color: var(--muted);
 }
 
-.chip.on /* Варіанти жанру — той самий елемент, лише тихіший: це відтінок, а не вибір. */
-.chips-sub {
-  margin-top: 6px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
-}
-
-.chip-sub {
-  padding: 3px 8px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.chip-sub:hover {
-  color: var(--text);
-}
-
-.chip-bpm {
+/* Обраний пресет підсвічує й свою позначку темпу — решта лишається тихою. */
+.chip.on .chip-bpm {
   color: var(--neon);
 }
 
@@ -1384,12 +2055,49 @@ textarea.control {
 }
 
 .pipeline {
-  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
 }
 
+/*
+ * Крок — окремий блок, а не рядок під лінійкою.
+ *
+ * Досі вісім кроків із плеєрами, сценарієм і панелями правок ішли одним
+ * полотном, розділені волосинками: очима зачепитись не було за що, і вся
+ * сторінка читалась як суцільна стіна. Тепер у кожного своя рамка, а стан
+ * задає її колір — видно, де конвеєр стоїть, не читаючи підписів.
+ */
 .step {
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
+  padding: 14px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.014);
+  transition:
+    border-color 0.2s,
+    opacity 0.2s;
+}
+
+.step.st-running {
+  border-color: var(--teal);
+  background: rgba(21, 242, 214, 0.045);
+}
+
+.step.st-waiting,
+.step.st-awaiting_input {
+  border-color: rgba(242, 180, 21, 0.42);
+  background: rgba(242, 180, 21, 0.035);
+}
+
+.step.st-failed {
+  border-color: rgba(255, 92, 92, 0.45);
+}
+
+/* Те, до чого ще не дійшло, притишене: інакше вісім однакових блоків важать однаково. */
+.step.st-pending,
+.step.st-skipped {
+  opacity: 0.6;
 }
 
 .step-head {
@@ -1412,11 +2120,13 @@ textarea.control {
   max-height: 320px;
   overflow-y: auto;
   margin-top: 16px;
-  padding: 10px;
-  background: #14181c;
+  padding: 12px;
+  background: var(--sunken);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  font: 12px/1.55 var(--mono);
+  border-radius: var(--r-sm);
+  /* Ледь глибша тінь усередині: стрічка подій лежить НИЖЧЕ панелі, не на ній. */
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.35);
+  font: 12px/1.6 var(--mono);
 }
 
 .log .note {
@@ -1509,7 +2219,7 @@ textarea.control {
   gap: 10px;
   align-items: baseline;
   padding: 6px 10px;
-  border-bottom: 1px solid #313a43;
+  border-bottom: 1px solid var(--line);
   font-size: 12px;
 }
 
@@ -1539,4 +2249,364 @@ textarea.control {
 
 .mb-2 {
   margin-bottom: 8px;
+}
+/* ──────────────────────────  публікація  ─────────────────────────── */
+
+/*
+ * Канал стоїть над карткою, а не в налаштуваннях: каналів у людини кілька, а
+ * помилка тут не виправляється — відео вже на чужому каналі й уже з посиланням.
+ */
+.channel-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  background: rgba(21, 242, 214, 0.06);
+}
+
+.channel-bar.off {
+  border-color: var(--line);
+  background: none;
+}
+
+.channel-bar > div:first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.channel-bar b {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.channel-bar .note {
+  margin: 0;
+}
+
+.channel-bar .alert {
+  flex-basis: 100%;
+}
+
+/*
+ * Відео й мініатюра поруч: питання цього екрана — «що саме поїде», і відповідь
+ * на нього візуальна. На вузькому екрані вони стають одне під одним, бо
+ * мініатюра, стиснута до третини колонки, вже нічого не доводить.
+ */
+.publish-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 900px) {
+  .publish-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.publish-preview .stats {
+  margin-top: 6px;
+}
+
+.publish-thumb {
+  width: 100%;
+  display: block;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.publish-thumb.empty {
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Опис довгий за задумом: у ньому живуть розділи з таймкодами. */
+.publish-description {
+  min-height: 190px;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/*
+ * Прапорець «для дітей». Рідний чекбокс не стилізується, тож малюємо його
+ * самі — тією ж пташкою з двох бордюрів, що й у каталозі підкладок.
+ */
+.tick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tick-row .note {
+  margin: 0;
+}
+
+.tick input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.tick input:hover {
+  border-color: var(--teal);
+}
+
+.tick input:checked {
+  background: var(--neon);
+  border-color: var(--neon);
+}
+
+.tick input:checked::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  margin-top: -2px;
+  border: 2px solid var(--bg);
+  border-top: 0;
+  border-right: 0;
+  transform: rotate(-45deg);
+}
+
+/* Уже на каналі: мініатюра плюс те, що з нею сталось. */
+.published {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 720px) {
+  .published {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.published b {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.published .row {
+  margin-top: 8px;
+  gap: 14px;
+}
+
+.modal .publish-thumb {
+  margin-bottom: 12px;
+}
+
+/* У картці на дошці смужка каналу — єдиний вміст, і нижній відступ їй зайвий. */
+.card > .channel-bar:only-child {
+  margin-bottom: 0;
+}
+
+/* ──────────────────────────  навігація  ──────────────────────────── */
+
+/*
+ * Розділи в шапці. З'явились разом зі списком задач на власному екрані: доти
+ * єдиним входом у бібліотеку музики й пісочницю мініатюр було посилання
+ * всередині форми створення — тобто про них знав лише той, хто вже знав.
+ */
+.nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.nav button {
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.nav button:hover {
+  color: var(--text);
+  border-color: var(--line);
+}
+
+.nav button.on {
+  color: var(--neon);
+  border-color: var(--neon);
+  background: rgba(21, 242, 214, 0.1);
+}
+
+/* Дія сторінки — праворуч у її шапці: «Нове відео» на списку задач. */
+.head-action {
+  margin-left: auto;
+}
+
+.page-foot {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.page-foot .channel-bar {
+  margin-bottom: 0;
+}
+
+/*
+ * Сторінка на одну колонку. Форма створення на всю ширину екрана розтягнула б
+ * поле «Назва» на півтора метра; звужена й прибита до лівого краю — висіла б з
+ * порожнечею праворуч. Тому колонка вужча й посередині: так порожнеча стає
+ * полями сторінки, а не діркою в макеті.
+ */
+.page-narrow {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ───────────────────────────  час кроків  ─────────────────────────── */
+
+/*
+ * Час стоїть окремим елементом, а не всередині сірого підпису: поки крок іде,
+ * це єдине число на екрані, що змінюється, і воно має читатись з першого
+ * погляду. Моноширинний — щоб секунди не смикали сусідів на кожному тіку.
+ */
+.step-time {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.step-time.on {
+  color: var(--neon);
+}
+
+/* Йде помітно довше, ніж виходило раніше, — не помилка, але варто знати. */
+.step-time.on.over {
+  color: var(--warn);
+}
+
+.step-time.ahead {
+  opacity: 0.75;
+}
+
+/* Очікуваний час — приглушений супутник поточного, не рівний йому. */
+.step-time i {
+  font-style: normal;
+  color: var(--muted);
+}
+
+/* ──────────────────────────  таблиця часу  ────────────────────────── */
+
+.times {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.times th {
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
+  text-align: left;
+}
+
+.times td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.times .num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Крок, який жодного разу не дійшов до кінця: рядок є, числа немає. */
+.times tr.unknown td {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.times tfoot td {
+  padding-top: 8px;
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.times tfoot .num {
+  color: var(--neon);
+}
+
+/*
+ * Дозвіл на запуск. Тут немає що показувати — роботи ще не було, — тому
+ * блок тихіший за панель результату, а ціна стоїть на самій кнопці.
+ */
+.continue.start-gate {
+  border-left-color: var(--warn);
+}
+
+.continue.start-gate .note {
+  margin-bottom: 10px;
+}
+
+/* Кнопки, що звертаються до моделі, — окремим рядом, а не поруч із «зберегти». */
+.row.wand {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  flex-wrap: wrap;
+}
+
+/*
+ * Поля в один ряд вирівнюються за верхнім краєм.
+ *
+ * `.row` центрує вміст, і сусід поля з підказкою під ним з'їжджав униз рівно
+ * на висоту тієї підказки — два однакові поля стояли на різних рівнях без
+ * жодної на те причини.
+ */
+.row > .field {
+  align-self: flex-start;
+  margin-top: 0;
+}
+
+.row:has(> .field) {
+  align-items: flex-start;
+  margin-top: 12px;
 }

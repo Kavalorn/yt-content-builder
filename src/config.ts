@@ -15,7 +15,8 @@ export type StepKey =
   | "assets"
   | "scenes"
   | "render"
-  | "thumb";
+  | "thumb"
+  | "publish";
 
 export const STEP_KEYS: StepKey[] = [
   "script",
@@ -27,6 +28,9 @@ export const STEP_KEYS: StepKey[] = [
   // Мініатюра йде після рендеру: вона нічого не додає до відео, зате може взяти
   // з нього кадр, і не тримає багатогодинний конвеєр заради картинки.
   "thumb",
+  // Публікація — остання й єдина незворотна: усе інше живе на диску й
+  // переробляється, а завантажене на канал уже побачили.
+  "publish",
 ];
 
 export const STEP_TITLES: Record<StepKey, string> = {
@@ -37,15 +41,26 @@ export const STEP_TITLES: Record<StepKey, string> = {
   scenes: "Сцени Remotion",
   render: "Рендер",
   thumb: "Мініатюра",
+  publish: "Публікація",
 };
 
 export type StepMode = "auto" | "confirm";
 
 /**
- * Звернення до Claude: текст для озвучки, сцени Remotion і — на вимогу —
- * варіанти заголовка мініатюри. Решта кроків детермінована.
+ * Кроки, які в режимі «підтвердити» питають ДО роботи, а не тільки після.
+ *
+ * Підтвердження після роботи означає «подивись, що вийшло», і для сценарію це
+ * саме те, що треба. Для рендера — ні: він годину тримає відеокарту, і питати
+ * про нього постфактум пізно. Публікації тут немає, бо вона й так не робить
+ * нічого без окремого дозволу — це її власний механізм, а не режим кроку.
  */
-export const PROFILE_KEYS = ["script", "scenes", "thumb"] as const;
+export const GATED_STEPS: StepKey[] = ["render", "thumb"];
+
+/**
+ * Звернення до Claude: текст для озвучки, сцени Remotion і — на вимогу —
+ * заголовок мініатюри та опис для каналу. Решта кроків детермінована.
+ */
+export const PROFILE_KEYS = ["script", "scenes", "thumb", "publish"] as const;
 
 export type ProfileKey = (typeof PROFILE_KEYS)[number];
 
@@ -53,6 +68,7 @@ export const PROFILE_TITLES: Record<ProfileKey, string> = {
   script: "Сценарій",
   scenes: "Сцени",
   thumb: "Заголовок мініатюри",
+  publish: "Опис для YouTube",
 };
 
 /** Рівні міркування, які приймає `claude --effort`. */
@@ -88,6 +104,22 @@ export type Config = {
   render: { concurrency: number };
   /** Мініатюра: скільки варіантів макета малювати за один прогін. */
   thumb: { variants: number };
+  /**
+   * Канал. Тут лише те, що не є секретом: сам client_secret лежить окремим
+   * файлом поза git, бо цей конфіг у git якраз є.
+   */
+  youtube: {
+    /** Файл із консолі Google Cloud. Відносний шлях рахується від кореня проєкту. */
+    credentialsFile: string;
+    /** Має збігатись із записаним у консолі. Порожньо — береться з порту сервера. */
+    redirectUri: string;
+    /** Категорія YouTube за замовчуванням: 28 — «Наука і технології». */
+    categoryId: string;
+    /** Мова відео: йде в defaultLanguage і defaultAudioLanguage. */
+    language: string;
+    /** Приватність за замовчуванням. Свідомо `private`. */
+    privacy: "private" | "unlisted" | "public";
+  };
   studio: { port: number };
   defaultStepModes: Record<StepKey, StepMode>;
 };

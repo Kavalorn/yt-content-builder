@@ -11,13 +11,13 @@ import { TrackLibrary } from "@/widgets/track-library";
  * ними логічніше окремо від створення нової.
  */
 export function MusicPage() {
-  const show = useWorkspace((s) => s.show);
+  const back = useWorkspace((s) => s.back);
 
   return (
     <>
       <div className="page-head">
-        <button className="crumb" onClick={() => show("jobs")}>
-          ← до задач
+        <button className="crumb" onClick={back}>
+          ← назад
         </button>
         <h2>Музична бібліотека</h2>
         <span className="note">Ace-Step · outputs</span>

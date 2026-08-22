@@ -1,4 +1,4 @@
-import { listJobs, setJobStatus } from "./db";
+import { closeInterruptedSteps, listJobs, setJobStatus } from "./db";
 import { publish, publishStateChange } from "./events";
 import { runJob } from "./pipeline/run";
 
@@ -82,6 +82,10 @@ async function pump() {
  * розберуться, що вже зроблено, за артефактами на диску.
  */
 export function resumeInterrupted() {
+  // Спершу дорахувати те, що вбитий процес не встиг записати, — інакше час
+  // перерваного кроку зникне, а лічильник у картці піде з нуля.
+  closeInterruptedSteps();
+
   for (const job of listJobs()) {
     if (job.status === "running" || job.status === "pending") {
       publish(job.id, null, "сервер перезапустився — продовжую з першого незавершеного кроку");

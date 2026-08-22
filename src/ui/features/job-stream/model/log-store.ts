@@ -26,7 +26,15 @@ export const useLogStore = create<LogState>((set) => ({
 
   append: (jobId, event) =>
     set((state) => {
-      const next = [...(state.byJob[jobId] ?? EMPTY), event];
+      const current = state.byJob[jobId] ?? EMPTY;
+
+      // Події приходять за зростанням id, а після обриву звʼязку сервер віддає
+      // хвіст наново. Без цієї перевірки та сама година прогону лягала в
+      // стрічку вдруге.
+      const last = current[current.length - 1];
+      if (last && event.id <= last.id) return state;
+
+      const next = [...current, event];
       return {
         byJob: {
           ...state.byJob,

@@ -144,6 +144,28 @@ function errorTextOf(event: ClaudeEvent): string {
   return String(event.result ?? "claude повернув помилку");
 }
 
+/**
+ * Скінчився ліміт, а не зламався код.
+ *
+ * Різниця не косметична. Помилку композиції має сенс віддати моделі на
+ * лагодження, а впертий у ліміт виклик не полагодить ніхто: до вказаної години
+ * кожна наступна спроба поверне те саме, тільки згорить решта прогону. Тому це
+ * окремий тип — крок його впізнає й не витрачає на нього спроби.
+ */
+export class LimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LimitError";
+  }
+}
+
+const LIMIT_MARKERS = ["session limit", "usage limit", "rate limit", "quota", "resets "];
+
+export const isLimit = (text: string): boolean => {
+  const lower = text.toLowerCase();
+  return LIMIT_MARKERS.some((marker) => lower.includes(marker));
+};
+
 /** Частота живих оновлень: смисл у тому, щоб бачити рух, а не кожну дельту. */
 const LIVE_INTERVAL_MS = 500;
 
@@ -282,7 +304,11 @@ export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<strin
 
   const done = final as ClaudeEvent;
   // Помилка приходить у потоці, а не кодом виходу: він тут нульовий.
-  if (done.is_error) throw new ProcError(errorTextOf(done), res.code, res.stderr);
+  if (done.is_error) {
+    const text = errorTextOf(done);
+    if (isLimit(text)) throw new LimitError(text);
+    throw new ProcError(text, res.code, res.stderr);
+  }
 
   return {
     result: String(done.result ?? ""),

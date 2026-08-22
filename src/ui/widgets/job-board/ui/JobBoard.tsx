@@ -37,11 +37,11 @@ export function JobBoard({ jobId }: { jobId: string }) {
     );
   }
 
-  const { job, steps } = data;
+  const { job, steps, estimate } = data;
 
   return (
     <Card>
-      <JobHeader job={job} />
+      <JobHeader job={job} estimate={estimate} />
 
       {job.error && <Alert>{job.error}</Alert>}
 
@@ -49,7 +49,7 @@ export function JobBoard({ jobId }: { jobId: string }) {
       <TokenReport job={job} />
       <ModelTuner jobId={job.id} />
 
-      <JobPipeline job={job} steps={steps} />
+      <JobPipeline job={job} steps={steps} estimate={estimate} />
       <JobLog jobId={job.id} />
     </Card>
   );

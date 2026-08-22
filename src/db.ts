@@ -10,6 +10,7 @@ import {
   type StepKey,
   type StepMode,
 } from "./config";
+import type { Reference } from "./refs";
 
 /**
  * Уся довговічна пам'ять пайплайну. Ключове тут не схема, а те, навіщо вона:
@@ -75,6 +76,34 @@ export type JobState = {
   /** `compose` — перезібрати лише композицію, не чіпаючи відеокарту. */
   thumbStage?: "all" | "compose";
   thumbSuggestions?: string[];
+
+  // ── публікація ───────────────────────────────────────────────────────────
+  /** Назва на каналі. Порожньо — береться назва задачі. */
+  publishTitle?: string;
+  publishDescription?: string;
+  publishTags?: string[];
+  publishPrivacy?: "private" | "unlisted" | "public";
+  /** ISO-час відкладеної публікації; разом із ним відео вантажиться прихованим. */
+  publishAt?: string | null;
+  publishCategoryId?: string;
+  publishMadeForKids?: boolean;
+  /**
+   * Людина побачила, що саме поїде, і натиснула «Опублікувати».
+   *
+   * Прапорець одноразовий і знімається одразу після вивантаження. Без нього
+   * крок нічого не робить — саме це не дає конвеєру залити відео на канал без
+   * людини, у якому б режимі крок не стояв.
+   */
+  publishConfirmed?: boolean;
+  /** Назви, які запропонувала модель, — показуються як варіанти під полем. */
+  publishTitleIdeas?: string[];
+  publishVideoId?: string;
+  publishUrl?: string;
+  publishedAt?: number;
+  /** Приватність, з якою відео насправді лягло на канал. */
+  publishStatus?: string;
+  /** Чи доїхала мініатюра — окремий запит після відео, і він може впасти сам. */
+  publishThumbOk?: boolean;
 };
 
 export type Job = {
@@ -89,6 +118,8 @@ export type Job = {
   music_track: string | null;
   /** Наперед відібрані треки (JSON-масив шляхів) — з них крок бере сам. */
   music_pool_json: string;
+  /** Джерела для сценарію (JSON-масив `{url, note}`), задані при створенні. */
+  refs_json: string;
   music_duration_sec: number | null;
   status: JobStatus;
   state_json: string;
@@ -131,8 +162,28 @@ export type JobStep = {
   interacted: number;
   /** Крок перезапущено вручну — артефакти на диску не рахуються за готовність. */
   redo: number;
+  /**
+   * Людина дозволила ЗАПУСК цього кроку.
+   *
+   * Не те саме, що `interacted`: той означає «результат бачив і згоден», а це —
+   * «починай». Дорогі кроки питають двічі й про різне: рендер годину займає
+   * відеокарту, і питати про нього після того, як він відпрацював, пізно.
+   */
+  started_ok: number;
   started_at: number | null;
   finished_at: number | null;
+  /**
+   * Скільки крок реально ПРАЦЮВАВ, у мілісекундах.
+   *
+   * Не те саме, що `finished_at - started_at`. Крок із підтвердженням
+   * закінчується не тоді, коли зробив роботу, а тоді, коли людина натиснула
+   * «продовжити», — і різниця між цим буває нічною. У картці такий крок
+   * показував «959 хв», хоч працював чотири.
+   *
+   * Тому час накопичується при кожному виході зі стану `running`: у сумі
+   * виходить робота, а не очікування, і повторні спроби додаються до неї.
+   */
+  worked_ms: number;
   cost_usd: number;
   artifacts_json: string;
   error: string | null;
@@ -252,6 +303,26 @@ addColumn("jobs", "scenes_session_id", "TEXT");
 addColumn("jobs", "profiles_json", "TEXT NOT NULL DEFAULT '{}'");
 addColumn("job_steps", "redo", "INTEGER NOT NULL DEFAULT 0");
 addColumn("jobs", "music_pool_json", "TEXT NOT NULL DEFAULT '[]'");
+addColumn("job_steps", "worked_ms", "INTEGER NOT NULL DEFAULT 0");
+addColumn("job_steps", "started_ok", "INTEGER NOT NULL DEFAULT 0");
+addColumn("jobs", "refs_json", "TEXT NOT NULL DEFAULT '[]'");
+
+/**
+ * Догін часу роботи на вже пройдених кроках.
+ *
+ * Іншого джерела для них немає, тож беремо різницю міток — з поправкою на те,
+ * що в кроках із підтвердженням у неї входить і час, поки людина дивилась на
+ * результат. Статистика рахує медіану саме тому: один такий рядок не має
+ * права зсунути оцінку.
+ */
+db.exec(`
+  UPDATE job_steps
+     SET worked_ms = finished_at - started_at
+   WHERE worked_ms = 0
+     AND started_at IS NOT NULL
+     AND finished_at IS NOT NULL
+     AND finished_at > started_at
+`);
 
 /**
  * Догін кроків на живих задачах.
@@ -300,6 +371,8 @@ export function createJob(input: {
   /** Наперед відібрані треки: крок вибере з них сам, замість питати. */
   musicPool?: string[];
   musicDurationSec: number | null;
+  /** Посилання, з яких писати текст. Порожньо — модель пише з пам'яті. */
+  refs?: Reference[];
   modes: Record<StepKey, StepMode>;
   /** Перекриття моделей, обрані ще у формі створення. */
   profiles?: ProfileOverrides;
@@ -310,8 +383,8 @@ export function createJob(input: {
     db.query(
       `INSERT INTO jobs (id, title, description, target_sec, voice,
                          music_mode, music_track, music_pool_json, music_duration_sec,
-                         profiles_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                         refs_json, profiles_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       input.id,
       input.title,
@@ -322,6 +395,7 @@ export function createJob(input: {
       input.musicTrack,
       JSON.stringify(input.musicPool ?? []),
       input.musicDurationSec,
+      JSON.stringify(input.refs ?? []),
       JSON.stringify(input.profiles ?? {}),
       ts,
       ts,
@@ -691,6 +765,15 @@ export function setStepStatus(
   const started = status === "running" ? ts : null;
   const finished = status === "done" || status === "failed" || status === "skipped" ? ts : null;
 
+  // Вихід із роботи — єдиний момент, коли відомо, скільки її було. Пауза на
+  // підтвердження сюди не входить: у `waiting` крок уже нічого не робить.
+  db.query(
+    `UPDATE job_steps
+        SET worked_ms = worked_ms + (? - started_at)
+      WHERE job_id = ? AND key = ?
+        AND status = 'running' AND ? != 'running' AND started_at IS NOT NULL`,
+  ).run(ts, jobId, key, status);
+
   db.query(
     `UPDATE job_steps
         SET status = ?,
@@ -710,6 +793,12 @@ export function setStepMode(jobId: string, key: StepKey, mode: StepMode) {
 
 export function setStepInteracted(jobId: string, key: StepKey, value = true) {
   db.query(`UPDATE job_steps SET interacted = ? WHERE job_id = ? AND key = ?`)
+    .run(value ? 1 : 0, jobId, key);
+}
+
+/** Дозвіл на запуск дорогого кроку. Одноразовий: `resetFrom` його знімає. */
+export function setStepStarted(jobId: string, key: StepKey, value = true) {
+  db.query(`UPDATE job_steps SET started_ok = ? WHERE job_id = ? AND key = ?`)
     .run(value ? 1 : 0, jobId, key);
 }
 
@@ -734,9 +823,35 @@ export function resetFrom(jobId: string, key: StepKey) {
   db.query(
     `UPDATE job_steps
         SET status = 'pending', error = NULL, started_at = NULL, finished_at = NULL,
-            interacted = 0, redo = 1
+            worked_ms = 0, interacted = 0, started_ok = 0, redo = 1
       WHERE job_id = ? AND idx >= ?`,
   ).run(jobId, idx);
+}
+
+/**
+ * Закрити облік кроків, які лишились «у роботі» після падіння сервера.
+ *
+ * Час кроку накопичується при виході зі стану `running`, а вбитий процес нікуди
+ * не виходить: рядок так і лежить у `running`, і наступний запуск просто
+ * перезаписує `started_at`. Через це лічильник після перезапуску починався з
+ * нуля, а година, яку крок уже відпрацював, зникала з обліку — і зі статистики
+ * теж.
+ *
+ * Скільки він устиг, знаємо з останньої його події: кроки пишуть у стрічку
+ * постійно, і остання позначка — це момент, коли він ще був живий. Час, поки
+ * сервер лежав, у роботу не зараховується.
+ */
+export function closeInterruptedSteps() {
+  db.exec(`
+    UPDATE job_steps
+       SET worked_ms = worked_ms + MAX(0, COALESCE(
+             (SELECT MAX(e.ts) FROM events e
+               WHERE e.job_id = job_steps.job_id AND e.step_key = job_steps.key),
+             (SELECT j.updated_at FROM jobs j WHERE j.id = job_steps.job_id),
+             started_at
+           ) - started_at)
+     WHERE status = 'running' AND started_at IS NOT NULL
+  `);
 }
 
 /** Прапорець одноразовий: наступний прохід уже має право пропускати готове. */

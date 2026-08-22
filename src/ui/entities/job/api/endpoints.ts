@@ -1,6 +1,7 @@
 import { http } from "@/shared/api";
 import type {
   Health,
+  Privacy,
   JobDetail,
   JobSummary,
   MusicMode,
@@ -13,6 +14,8 @@ import type {
 export type CreateJobInput = {
   title: string;
   description: string;
+  /** Джерела для сценарію: рядки з формою «посилання [що звідти взяти]». */
+  refs?: string[];
   targetSec: number;
   voice: string;
   musicMode: MusicMode;
@@ -37,6 +40,21 @@ export type ThumbInput = {
   action?: "save" | "recompose" | "redraw" | "suggest";
 };
 
+/**
+ * Картка відео. `publish` — єдина дія, після якої щось поїде на канал, і вона
+ * лише виставляє дозвіл: вантажить крок, у черзі, з прогресом.
+ */
+export type PublishInput = {
+  title?: string;
+  description?: string;
+  tags?: string[];
+  privacy?: Privacy;
+  publishAt?: string | null;
+  categoryId?: string;
+  madeForKids?: boolean;
+  action?: "save" | "describe" | "retitle" | "publish" | "again";
+};
+
 export const jobApi = {
   health: () => http.get<Health>("/api/health"),
   list: () => http.get<JobSummary[]>("/api/jobs"),
@@ -48,6 +66,8 @@ export const jobApi = {
     http.post<JobDetail>(`/api/jobs/${id}/thumb`, input),
   uploadThumb: (id: string, file: File) =>
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/upload`, file),
+  publish: (id: string, input: PublishInput) =>
+    http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
   retry: (id: string, step: StepKey) => http.post<JobDetail>(`/api/jobs/${id}/retry`, { step }),
   cancel: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/cancel`),
   purgePlan: (id: string) => http.get<PurgePlan>(`/api/jobs/${id}/purge`),
