@@ -16,6 +16,8 @@ export {
   useUploadThumb,
 } from "./api/hooks";
 export { isOnChannel, publishLine } from "./model/publish";
+export { dayKey, planned, slotOf } from "./model/schedule";
+export type { Planned, Slot, SlotKind } from "./model/schedule";
 export type { PublishLine, PublishTone } from "./model/publish";
 export { isLive, jobStatusLabel } from "./model/status";
 export { JobCard } from "./ui/JobCard";

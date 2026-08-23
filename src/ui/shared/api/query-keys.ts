@@ -27,5 +27,6 @@ export const qk = {
   jobPurge: (id: string) => ["job", id, "purge"] as const,
 
   defaults: ["defaults"] as const,
+  settings: ["settings"] as const,
   session: (sid: string) => ["session", sid] as const,
 };

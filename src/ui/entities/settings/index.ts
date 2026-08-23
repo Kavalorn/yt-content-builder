@@ -1,1 +1,9 @@
-export { defaultChoice, useDefaults, type Defaults } from "./api/hooks";
+export {
+  defaultChoice,
+  useDefaults,
+  useSaveSettings,
+  useSettings,
+  type AppSettings,
+  type Defaults,
+  type Limited,
+} from "./api/hooks";

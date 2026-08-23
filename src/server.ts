@@ -60,6 +60,7 @@ import {
 import { publishStateChange, subscribe } from "./events";
 import { parseRefs, refsOf } from "./refs";
 import { MODELS, PRICED_AT } from "./models";
+import { autoResume, setAutoResume, waiting, watchLimits } from "./limits";
 import { cancel, currentJob, enqueue, queued, resumeInterrupted } from "./queue";
 import {
   installCustomThumb,
@@ -299,6 +300,24 @@ const server = Bun.serve({
         stepModes: config.defaultStepModes,
         voice: config.tts.voice,
       }),
+
+    /**
+     * Наскрізні налаштування — те, що правиться з інтерфейсу, а не в конфігу.
+     *
+     * Разом зі значенням віддаємо список задач, які саме зараз стоять через
+     * ліміт: галочка без цього списку — обіцянка, яку нічим перевірити.
+     */
+    "/api/settings": {
+      GET: () => json({ autoResumeOnLimit: autoResume(), limited: waiting() }),
+
+      PATCH: async (req) => {
+        const body = (await req.json()) as { autoResumeOnLimit?: unknown };
+        if (typeof body.autoResumeOnLimit === "boolean") {
+          setAutoResume(body.autoResumeOnLimit);
+        }
+        return json({ autoResumeOnLimit: autoResume(), limited: waiting() });
+      },
+    },
 
     /**
      * Скільки це триватиме — за власними минулими прогонами.
@@ -1211,5 +1230,6 @@ if (problems.length) {
 }
 
 resumeInterrupted();
+watchLimits();
 
 console.log(`yt-content-builder → http://localhost:${server.port}`);

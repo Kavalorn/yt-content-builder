@@ -1,0 +1,194 @@
+import { getSetting, getState, listJobs, patchState, setSetting } from "./db";
+import { publish, publishStateChange } from "./events";
+import { currentJob, enqueue } from "./queue";
+
+/**
+ * Продовження після ліміту моделі.
+ *
+ * Ліміт — не помилка конвеєра, а пауза: за годину-другу він відпускає, і
+ * задача може йти далі з того самого кроку. Досі вона просто лишалась
+ * упалою, і про це дізнавались уранці, коли відео мало вже бути на каналі.
+ *
+ * СТЕЖИМО РЕТРАЄМ, А НЕ ОПИТУВАННЯМ. Спокуса зробити «монітор» — раз на п'ять
+ * хвилин смикати модель дешевим запитом і дивитись, чи відповість. Але виклик,
+ * що впирається в ліміт, коштує НУЛЬ: він падає до того, як щось порахують.
+ * Тобто найдешевша перевірка — це сама спроба продовжити. Тому тут немає
+ * жодного зайвого звернення: дочекались години, спробували крок; не пустило —
+ * чекаємо далі, з довшою паузою.
+ *
+ * ЧАС ВІДНОВЛЕННЯ беремо з тексту помилки, якщо він там є. Формат цього тексту
+ * ніде не обіцяний, тож розбір навмисно всеїдний, а на випадок, коли не
+ * розпізналось нічого, є проста драбинка пауз.
+ */
+
+const KEY = "auto_resume_on_limit";
+
+/** Як часто дивимось, чи комусь пора. Дешево: це запит до власної бази. */
+const TICK_MS = 60_000;
+
+/** Драбинка пауз, якщо в помилці не було години відновлення. */
+const WAITS_MIN = [15, 30, 60, 120];
+
+/** Скільки разів пробуємо, перш ніж лишити задачу впалою по-справжньому. */
+const TRIES_MAX = 8;
+
+/** Запас після часу відновлення: межа рахується не за нашим годинником. */
+const SLACK_MS = 60_000;
+
+export const autoResume = (): boolean => getSetting(KEY) === "1";
+
+export const setAutoResume = (on: boolean) => setSetting(KEY, on ? "1" : "0");
+
+/**
+ * Коли ліміт відпустить, за текстом помилки.
+ *
+ * Порядок спроб — від найнадійнішого до найзагальнішого: мітка часу, яку не
+ * треба тлумачити; ISO-дата; година на кшталт «resets 3pm»; і нарешті «try
+ * again in 45 minutes». Усе, що не розпізналось, — `null`, і це нормально.
+ */
+export function parseResetAt(text: string, now = Date.now()): number | null {
+  // `usage limit reached|1787412345` — секунди епохи одразу після труби.
+  const stamp = /\|\s*(\d{10,13})\b/.exec(text);
+  if (stamp) {
+    const raw = Number(stamp[1]);
+    const ms = raw > 1e12 ? raw : raw * 1000;
+    if (ms > now) return ms;
+  }
+
+  const iso = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?/.exec(text);
+  if (iso) {
+    const ms = Date.parse(iso[0]);
+    if (Number.isFinite(ms) && ms > now) return ms;
+  }
+
+  // «resets at 3pm», «resets 15:00», «will reset at 3:30 pm».
+  const clock = /reset[s]?(?:\s+at)?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(text);
+  if (clock) {
+    let hour = Number(clock[1]);
+    const minute = Number(clock[2] ?? 0);
+    const half = clock[3]?.toLowerCase();
+
+    if (half === "pm" && hour < 12) hour += 12;
+    if (half === "am" && hour === 12) hour = 0;
+
+    if (hour <= 23 && minute <= 59) {
+      const at = new Date(now);
+      at.setHours(hour, minute, 0, 0);
+      // Названа година вже минула — значить, ідеться про завтра.
+      if (at.getTime() <= now) at.setDate(at.getDate() + 1);
+      return at.getTime();
+    }
+  }
+
+  // «try again in 45 minutes», «in 2 hours».
+  const wait = /in\s+(\d{1,3})\s*(second|minute|hour)s?/i.exec(text);
+  if (wait) {
+    const n = Number(wait[1]);
+    const unit = wait[2]!.toLowerCase();
+    const ms = unit === "hour" ? n * 3600_000 : unit === "minute" ? n * 60_000 : n * 1000;
+    if (ms > 0) return now + ms;
+  }
+
+  return null;
+}
+
+/**
+ * Позначити задачу як таку, що впала через ліміт.
+ *
+ * Викликається з пайплайну в момент падіння. Сам факт запам'ятовується завжди,
+ * навіть коли автопродовження вимкнене: галочку вмикають і після того, як усе
+ * стало, і тоді ці задачі мають підхопитись.
+ */
+export function markLimited(jobId: string, message: string): number {
+  const state = getState(jobId);
+  const tries = (state.limitTries ?? 0) + 1;
+  const parsed = parseResetAt(message);
+
+  const fallback = WAITS_MIN[Math.min(tries - 1, WAITS_MIN.length - 1)]! * 60_000;
+  const retryAt = parsed !== null ? parsed + SLACK_MS : Date.now() + fallback;
+
+  patchState(jobId, {
+    limitedAt: Date.now(),
+    limitRetryAt: retryAt,
+    limitTries: tries,
+    limitMessage: message.slice(0, 400),
+  });
+
+  return retryAt;
+}
+
+/** Крок пройшов — ліміт більше ні до чого. */
+export function clearLimit(jobId: string) {
+  const state = getState(jobId);
+  if (state.limitedAt === undefined && state.limitRetryAt === undefined) return;
+  patchState(jobId, {
+    limitedAt: undefined,
+    limitRetryAt: undefined,
+    limitTries: undefined,
+    limitMessage: undefined,
+  });
+}
+
+export type Waiting = {
+  id: string;
+  title: string;
+  retryAt: number;
+  tries: number;
+  /** Спроби вичерпано — далі задача сама не піде. */
+  exhausted: boolean;
+  message: string | null;
+};
+
+/** Задачі, які стоять через ліміт, — для інтерфейсу й для самого чергування. */
+export function waiting(): Waiting[] {
+  const out: Waiting[] = [];
+
+  for (const job of listJobs()) {
+    if (job.status !== "failed") continue;
+    const state = getState(job.id);
+    if (!state.limitRetryAt) continue;
+
+    out.push({
+      id: job.id,
+      title: job.title,
+      retryAt: state.limitRetryAt,
+      tries: state.limitTries ?? 1,
+      exhausted: (state.limitTries ?? 1) > TRIES_MAX,
+      message: state.limitMessage ?? null,
+    });
+  }
+
+  return out.sort((a, b) => a.retryAt - b.retryAt);
+}
+
+/** Кому саме пора — і чи не вичерпав він спроби. */
+function due(now: number): Waiting[] {
+  return waiting().filter((w) => w.retryAt <= now && !w.exhausted);
+}
+
+let timer: ReturnType<typeof setInterval> | null = null;
+
+function tick() {
+  if (!autoResume()) return;
+  // Черга послідовна: поки щось іде, підкидати туди ще одну задачу немає сенсу.
+  if (currentJob() !== null) return;
+
+  const now = Date.now();
+  for (const job of due(now)) {
+    // Мітку знімаємо ДО постановки в чергу: якщо крок знову впаде на ліміті,
+    // `markLimited` поставить нову годину, а стара не має за це чіплятись.
+    patchState(job.id, { limitRetryAt: undefined });
+    publish(job.id, null, `ліміт мав уже відпустити — пробую далі (спроба ${job.tries})`);
+    publishStateChange(job.id);
+    enqueue(job.id);
+    // По одній за раз: черга однопотокова, решта дочекається наступного тику.
+    return;
+  }
+}
+
+export function watchLimits() {
+  if (timer) return;
+  timer = setInterval(tick, TICK_MS);
+  // Тік не має тримати процес живим сам по собі.
+  timer.unref?.();
+}

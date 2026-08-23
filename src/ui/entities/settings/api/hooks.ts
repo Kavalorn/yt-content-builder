@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
 import type { ModelInfo, Profile, StepKey, StepMode } from "@/shared/api";
 
@@ -26,6 +26,43 @@ export const useDefaults = () =>
     queryFn: () => http.get<Defaults>("/api/defaults"),
     staleTime: Infinity,
   });
+
+/** Задача, що стоїть через вичерпаний ліміт моделі. */
+export type Limited = {
+  id: string;
+  title: string;
+  retryAt: number;
+  tries: number;
+  exhausted: boolean;
+  message: string | null;
+};
+
+export type AppSettings = {
+  autoResumeOnLimit: boolean;
+  limited: Limited[];
+};
+
+/**
+ * Наскрізні налаштування.
+ *
+ * Оновлюються самі: список тих, хто чекає на ліміт, живий — година настає без
+ * участі людини, і сторінка має це показати, а не залишитись зі знімком.
+ */
+export const useSettings = () =>
+  useQuery({
+    queryKey: qk.settings,
+    queryFn: () => http.get<AppSettings>("/api/settings"),
+    refetchInterval: 15_000,
+  });
+
+export function useSaveSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Partial<Pick<AppSettings, "autoResumeOnLimit">>) =>
+      http.patch<AppSettings>("/api/settings", patch),
+    onSuccess: (next) => client.setQueryData(qk.settings, next),
+  });
+}
 
 /** Модель і глибина однакові для всіх видів викликів — беремо перше значення. */
 export function defaultChoice(defaults: Defaults | undefined) {

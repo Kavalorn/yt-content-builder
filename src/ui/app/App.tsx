@@ -1,22 +1,26 @@
 import { cx } from "@/shared/lib";
 import { useView, useWorkspace, type View } from "@/shared/model";
 import { JobPage } from "@/pages/job";
+import { CalendarPage } from "@/pages/calendar";
 import { JobsPage } from "@/pages/jobs";
 import { MusicPage } from "@/pages/music";
 import { NewJobPage } from "@/pages/new-job";
+import { SettingsPage } from "@/pages/settings";
 import { ThumbnailPage } from "@/pages/thumbnail";
 import { EnvBanner } from "@/widgets/env-banner";
 import { QueryProvider } from "./providers/QueryProvider";
 
 /**
- * Чотири розділи, які людина відкриває сама. Сторінки задачі й створення в
+ * Розділи, які людина відкриває сама. Сторінки задачі й створення в
  * навігації немає навмисно: у першу заходять із списку, у другу — кнопкою
  * звідти ж, і обидві мають зрозумілий шлях назад.
  */
 const NAV: { view: View; label: string }[] = [
   { view: "queue", label: "Задачі" },
+  { view: "calendar", label: "Календар" },
   { view: "thumbs", label: "Мініатюри" },
   { view: "music", label: "Музика" },
+  { view: "settings", label: "Налаштування" },
 ];
 
 export function App() {
@@ -51,10 +55,12 @@ export function App() {
         <EnvBanner />
 
         {view === "queue" && <JobsPage />}
+        {view === "calendar" && <CalendarPage />}
         {view === "job" && <JobPage />}
         {view === "new" && <NewJobPage />}
         {view === "music" && <MusicPage />}
         {view === "thumbs" && <ThumbnailPage />}
+        {view === "settings" && <SettingsPage />}
       </div>
     </QueryProvider>
   );

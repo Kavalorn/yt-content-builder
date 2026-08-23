@@ -788,6 +788,311 @@ textarea.control {
   margin-top: 3px;
 }
 
+/* ───────────────────────────  налаштування  ────────────────────────────── */
+
+/*
+ * Хто саме стоїть через ліміт. Без цього списку галочка — обіцянка, яку нічим
+ * перевірити: година настає без участі людини, і єдиний спосіб побачити, що
+ * механізм живий, — бачити чергу тих, кого він підніме.
+ */
+/* Пояснення на всю ширину екрана не читається — рядок довший за очі. */
+.wide-note {
+  max-width: 78ch;
+}
+
+.limited {
+  margin-top: 20px;
+}
+
+.limited-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.limited-row:hover {
+  background: var(--panel);
+}
+
+.limited-when {
+  min-width: 148px;
+  color: var(--warn);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.limited-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.limited-row .note {
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* ─────────────────────────  календар публікацій  ───────────────────────── */
+
+/*
+ * Три види дат розрізняються кольором, і різниця не косметична: «вийшло» —
+ * факт, «заплановано» — обіцянка YouTube, «прогноз» — наша оцінка. Прогноз
+ * тому й пунктирний: суцільна рамка робила б із припущення домовленість.
+ */
+.cal-nav {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+/* Стрілки місяців: у них треба влучати мишею, тому вони більші за текст. */
+.cal-nav .crumb {
+  padding: 0 8px;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.cal-nav .crumb:hover {
+  color: var(--neon);
+  text-decoration: none;
+}
+
+.cal-month {
+  min-width: 130px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.cal-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.cal-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-left: 8px;
+}
+
+.cal-legend i:first-child {
+  margin-left: 0;
+}
+
+.cal-legend .k-published {
+  background: var(--teal);
+}
+
+.cal-legend .k-scheduled {
+  background: var(--neon);
+}
+
+.cal-legend .k-forecast {
+  border: 1px dashed var(--muted);
+}
+
+.cal-week,
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cal-week {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 92px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+}
+
+/*
+ * Дні сусідніх місяців потрібні для рівних тижнів, але не для читання. Рамку
+ * лишаємо: без неї перший ряд розсипається на окремі острівці й перестає
+ * читатись як тиждень.
+ */
+.cal-day.off {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--line-soft);
+}
+
+.cal-day.off .cal-num {
+  opacity: 0.35;
+}
+
+.cal-day.weekend {
+  background: var(--sunken);
+}
+
+.cal-day.today {
+  border-color: var(--neon);
+}
+
+.cal-num {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.cal-day.today .cal-num {
+  color: var(--neon);
+  font-weight: 700;
+}
+
+.cal-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 3px 4px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--raise);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.cal-item:hover {
+  border-color: var(--teal);
+}
+
+.cal-item img,
+.cal-nothumb {
+  width: 26px;
+  height: 15px;
+  flex: none;
+  border-radius: 2px;
+  object-fit: cover;
+  background: var(--sunken);
+}
+
+.cal-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-item.k-published {
+  border-left: 3px solid var(--teal);
+}
+
+.cal-item.k-scheduled {
+  border-left: 3px solid var(--neon);
+}
+
+.cal-item.k-forecast {
+  border: 1px dashed #4c5763;
+  background: transparent;
+  color: var(--muted);
+}
+
+.cal-next-head {
+  margin-top: 26px;
+}
+
+.cal-next {
+  display: flex;
+  flex-direction: column;
+}
+
+.cal-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.cal-row:hover {
+  background: var(--panel);
+}
+
+.cal-when {
+  min-width: 132px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.cal-when.k-published {
+  color: var(--teal);
+}
+
+.cal-when.k-scheduled {
+  color: var(--neon);
+}
+
+.cal-when.k-forecast {
+  color: var(--muted);
+}
+
+.cal-row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.cal-row .note {
+  margin: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .cal-day {
+    min-height: 66px;
+  }
+
+  .cal-title,
+  .cal-row .note {
+    display: none;
+  }
+}
+
 /* живий виклик */
 
 .live {

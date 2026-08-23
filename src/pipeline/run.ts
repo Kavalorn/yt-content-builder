@@ -11,6 +11,8 @@ import {
   setStepStatus,
 } from "../db";
 import { publish, publishStateChange } from "../events";
+import { autoResume, clearLimit, markLimited } from "../limits";
+import { isLimit, LimitError } from "../runners/claude";
 import { NeedsInput, type Step, type StepContext } from "./types";
 import { scriptStep } from "./steps/01-script";
 import { voiceStep } from "./steps/02-voice";
@@ -156,6 +158,8 @@ export async function runJob(jobId: string, signal: AbortSignal): Promise<RunOut
         await step.run(ctx);
       }
       clearRedo(jobId, step.key);
+      // Крок пройшов — минулий ліміт більше нічого не означає.
+      clearLimit(jobId);
     } catch (err) {
       if (err instanceof NeedsInput) {
         publish(jobId, step.key, `${title}: ${err.message}`, "warn");
@@ -173,7 +177,31 @@ export async function runJob(jobId: string, signal: AbortSignal): Promise<RunOut
       }
 
       const message = (err as Error).message ?? String(err);
-      publish(jobId, step.key, `${title}: помилка — ${message}`, "error");
+
+      /*
+       * Ліміт моделі — не поломка, а пауза. Задача однаково лишається впалою і
+       * видимою, але з міткою «коли пробувати далі»: за нею вартовий підніме її
+       * з ЦЬОГО ж кроку, коли ліміт відпустить.
+       *
+       * Мітку ставимо незалежно від галочки: її вмикають і після того, як усе
+       * стало, і тоді ці задачі мають підхопитись без ручного перезапуску.
+       */
+      const limited = err instanceof LimitError || isLimit(message);
+      if (limited) {
+        const retryAt = markLimited(jobId, message);
+        const when = new Date(retryAt).toLocaleTimeString("uk-UA");
+        publish(
+          jobId,
+          step.key,
+          autoResume()
+            ? `${title}: ліміт моделі — спробую далі після ${when}`
+            : `${title}: ліміт моделі. Автопродовження вимкнене — увімкніть його в налаштуваннях`,
+          "warn",
+        );
+      } else {
+        publish(jobId, step.key, `${title}: помилка — ${message}`, "error");
+      }
+
       setStepStatus(jobId, step.key, "failed", message);
       setJobStatus(jobId, "failed", message);
       publishStateChange(jobId);
