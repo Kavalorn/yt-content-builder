@@ -6,6 +6,7 @@ import {
   type ApproveInput,
   type CreateJobInput,
   type PublishInput,
+  type ScenesFixInput,
   type ThumbInput,
 } from "./endpoints";
 
@@ -59,6 +60,20 @@ export function useThumb(jobId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: ThumbInput) => jobApi.thumb(jobId, input),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/**
+ * Правка композиції словами.
+ *
+ * Повертає задачу в чергу з цього ж кроку — тож відповідь уже містить крок у
+ * стані «у черзі», і кнопка гасне сама, без окремого прапорця.
+ */
+export function useFixScenes(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ScenesFixInput) => jobApi.fixScenes(jobId, input),
     onSuccess: (detail) => absorb(client, detail),
   });
 }

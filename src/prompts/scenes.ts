@@ -34,14 +34,18 @@ export type SceneBrief = {
   outroSec: number;
 };
 
-export function scenesPrompt(b: SceneBrief, acts: Act[]): string {
-  const rows = acts
+/** Акти списком — межі з реальної озвучки й початок начитки, щоб було видно, який де. */
+const actRows = (acts: Act[]): string =>
+  acts
     .map(
       (a) =>
         `  Act ${a.id}: ${a.start.toFixed(2)}–${a.end.toFixed(2)}s ` +
         `(${(a.end - a.start).toFixed(0)}s) — ${a.text.slice(0, 100)}…`,
     )
     .join("\n");
+
+export function scenesPrompt(b: SceneBrief, acts: Act[]): string {
+  const rows = actRows(acts);
 
   return `Build the complete Remotion composition for a ${Math.round(b.voiceSec / 60)}-minute
 video. The narration is already recorded; you are making the picture for it.
@@ -162,4 +166,62 @@ Rules for this pass:
 
 Finally run \`npm run lint\` and keep going until it passes. A still gets rendered from this
 composition the second you stop.`;
+}
+
+/**
+ * Промпт правки руками.
+ *
+ * Не те саме, що лагодження: там композиція не збиралась, і доказом був вивід
+ * лінта. Тут вона збирається, кадри відрендерені, людина їх подивилась — і
+ * бачить одне конкретне місце, яке треба поправити. Тому головне в цьому
+ * промпті не «що зробити», а «чого НЕ чіпати»: решту композиції вже прийняли,
+ * і будь-яке непрохане покращення тут — це регрес.
+ *
+ * Слова людини йдуть дослівно, у лапках. Переказувати їх своїми — означає
+ * втратити те єдине, заради чого цей виклик існує.
+ */
+export function scenesFixPrompt(b: SceneBrief, acts: Act[], request: string): string {
+  return `The Remotion composition in ${b.srcDir} is finished and it builds: \`npm run lint\` passes
+and a still frame has been rendered out of every act. Someone has now watched those frames
+and the preview, and asks for one thing to be changed.
+
+Their words, verbatim:
+"""
+${request}
+"""
+
+The acts, so that "act 3" means exactly one thing:
+
+${actRows(acts)}
+
+Read CLAUDE.md first — it is the constitution of this repository, not a suggestion. Then open
+src/${b.slug}/timeline.ts and the scene files the request is about: they are
+src/${b.slug}/scenes/ActN<Name>.tsx, one file per act. The narration is in ${b.scriptPath},
+the act boundaries in ${b.timelineCsvPath}, the sentence and word timings in ${b.toonPath}.
+
+Rules for this pass:
+- Change what was asked and what that change forces — nothing else. Everything else in this
+  composition has already been looked at and accepted by a person, so an improvement nobody
+  asked for is a regression here.
+- If the request does not say exactly where, find the place yourself: read the scenes of the
+  act it names and match them against the narration.
+- If it cannot be done as literally stated — it contradicts CLAUDE.md, or the thing it names
+  is not there — do the nearest thing that honours the intent and say so in your final
+  message. Do not do nothing, and do not do something else silently.
+- Act boundaries in ${b.timelineCsvPath} are fixed: they come from the real audio. Scene
+  boundaries inside an act may move, but they stay on sentence starts from ${b.toonPath},
+  and the composition still has to cover the whole timeline — every act plus the
+  ${b.outroSec}s outro, no gaps and no overlaps. AUDIO_DURATION stays
+  ${b.voiceSec.toFixed(2)} and OUTRO_DURATION stays ${b.outroSec}.
+- Nothing on screen may load a file off disk: there is no public/resources/${b.videoDir}/
+  folder, so Logo, PhotoPlate, SourceFrame, QuoteBlock and VramFormula remain off limits.
+  Everything is drawn in code.
+- Before using anything from src/shared/, open the file and read the actual signature.
+- Never silence an error instead of fixing it: no \`any\`, no ts-ignore, no eslint-disable,
+  and never delete a scene to make an error go away.
+- If this changes something CLAUDE.md records about this video — the colour logic, the act
+  list — update that entry too.
+
+Then run \`npm run lint\` yourself and keep going until it passes. Stills get re-rendered from
+this composition the second you stop, and the person who asked is waiting to look at them.`;
 }

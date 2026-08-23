@@ -40,6 +40,9 @@ export type ThumbInput = {
   action?: "save" | "recompose" | "redraw" | "suggest";
 };
 
+/** Правка композиції: одне місце, назване словами, замість переписування з нуля. */
+export type ScenesFixInput = { notes: string };
+
 /**
  * Картка відео. `publish` — єдина дія, після якої щось поїде на канал, і вона
  * лише виставляє дозвіл: вантажить крок, у черзі, з прогресом.
@@ -64,6 +67,8 @@ export const jobApi = {
     http.post<JobDetail>(`/api/jobs/${id}/approve`, input),
   thumb: (id: string, input: ThumbInput) =>
     http.post<JobDetail>(`/api/jobs/${id}/thumb`, input),
+  fixScenes: (id: string, input: ScenesFixInput) =>
+    http.post<JobDetail>(`/api/jobs/${id}/scenes`, input),
   uploadThumb: (id: string, file: File) =>
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/upload`, file),
   publish: (id: string, input: PublishInput) =>

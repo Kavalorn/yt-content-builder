@@ -1,10 +1,17 @@
-export type { ApproveInput, CreateJobInput, PublishInput, ThumbInput } from "./api/endpoints";
+export type {
+  ApproveInput,
+  CreateJobInput,
+  PublishInput,
+  ScenesFixInput,
+  ThumbInput,
+} from "./api/endpoints";
 export { jobApi } from "./api/endpoints";
 export {
   useApproveStep,
   useCancelJob,
   useCreateJob,
   useDeleteJob,
+  useFixScenes,
   useHealth,
   useJob,
   useJobs,

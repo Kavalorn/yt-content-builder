@@ -980,6 +980,51 @@ const server = Bun.serve({
     },
 
     /**
+     * Правка композиції словами.
+     *
+     * Окремо від `/retry` навмисно, і це головне в цьому маршруті. «Переписати»
+     * викидає годину роботи й дає інше відео; тут ідеться про одне місце — «в
+     * акті 3 підпис налазить на графік», — і решта композиції лишається тією
+     * самою, яку вже подивились.
+     */
+    "/api/jobs/:id/scenes": {
+      POST: async (req) => {
+        const jobId = req.params.id;
+        const job = getJob(jobId);
+        if (!job) return bad("немає такої задачі", 404);
+        if (!getStep(jobId, "scenes")) return bad("крок не заведено в цій задачі", 404);
+        if (currentJob() === jobId) return bad("задача працює — дочекайтесь або зупиніть її", 409);
+
+        const body = (await req.json()) as { notes?: unknown };
+        const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+        if (!notes) return bad("напишіть, що саме виправити");
+        if (notes.length > 4000) return bad("правка довша за 4000 символів — розбийте на кілька");
+
+        // Та сама перевірка, за якою крок вирішує, будувати чи правити: поки
+        // композиції немає, правити нічого, і виклик пішов би в порожнечу.
+        const main = job.slug ? path.join(myVideo.src, job.slug, "Main.tsx") : null;
+        if (!main || !(await Bun.file(main).exists())) {
+          return bad("композиції ще немає — спершу пройдіть крок «Сцени Remotion»", 409);
+        }
+
+        patchState(jobId, { scenesFix: notes });
+
+        /*
+         * Після правки крок спиняється на кадрах — навіть якщо стояв на «авто».
+         *
+         * Просити правку означає збиратись подивитись на результат. Без цього
+         * конвеєр пішов би просто на рендер, і те, що вийшло, людина побачила б
+         * уперше через годину, вже всередині готового відео.
+         */
+        setStepMode(jobId, "scenes", "confirm");
+        resetFrom(jobId, "scenes");
+        enqueue(jobId);
+        publishStateChange(jobId);
+        return json(jobPayload(jobId));
+      },
+    },
+
+    /**
      * Правка мініатюри.
      *
      * Окремо від `/approve` навмисно: той знімає паузу кроку, а тут ідеться про

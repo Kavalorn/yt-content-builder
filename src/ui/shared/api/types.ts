@@ -45,6 +45,8 @@ export type JobState = {
   renderPath?: string;
   stills?: string[];
   acts?: { id: number; start: number; end: number; text: string }[];
+  /** Правка композиції, яку ще не внесли, — крок візьме її наступним заходом. */
+  scenesFix?: string;
   thumbTitle?: string;
   thumbPath?: string;
   thumbCandidates?: string[];

@@ -3,7 +3,12 @@ import path from "node:path";
 import { config, myVideo } from "../../config";
 import { parseTimelineCsv, type Act } from "../../parse/timings";
 import { run } from "../../runners/proc";
-import { scenesPrompt, scenesRepairPrompt, type SceneBrief } from "../../prompts/scenes";
+import {
+  scenesFixPrompt,
+  scenesPrompt,
+  scenesRepairPrompt,
+  type SceneBrief,
+} from "../../prompts/scenes";
 import { LimitError } from "../../runners/claude";
 import { callClaude } from "../claude";
 import { assetsDir, videoDirName } from "../naming";
@@ -114,7 +119,9 @@ export const scenesStep: Step = {
       }
     };
 
-    if (!(await Bun.file(mainPath).exists())) {
+    const built = await Bun.file(mainPath).exists();
+
+    if (!built) {
       ctx.progress({ done: 0, total, message: "будую композицію" });
       await callClaude(ctx, "scenes", "scenes", {
         prompt: scenesPrompt(b, acts),
@@ -125,6 +132,40 @@ export const scenesStep: Step = {
       if (!(await Bun.file(mainPath).exists())) {
         throw new Error(`не створено ${mainPath}`);
       }
+    }
+
+    /*
+     * Правка, замовлена словами: «в акті 3 підпис налазить на графік».
+     *
+     * Це не перезапуск кроку. Композиція збирається, кадри людина подивилась —
+     * і бачить одне місце, яке треба поправити. Переписувати заради нього все
+     * означало б викинути годину роботи й отримати нове відео замість
+     * виправленого, тож модель дістає рівно ці слова й нічого більше.
+     *
+     * Знімаємо замовлення ЛИШЕ після вдалого виклику. Ліміт посеред правки
+     * лишає її на місці: крок після відновлення почнеться спочатку, і без цього
+     * він перевірив би типи, відрендерив кадри й оголосив зроблене готовим —
+     * тільки правки в ньому не було б.
+     */
+    const fix = ctx.state.scenesFix?.trim();
+
+    if (fix && !built) {
+      ctx.log("композицію щойно написано наново — правка з минулого разу вже ні про що", "warn");
+      ctx.patch({ scenesFix: undefined });
+    } else if (fix) {
+      ctx.progress({ done: 0, total, message: "вношу правку" });
+      ctx.log(`правка: ${fix}`);
+
+      await callClaude(ctx, "scenes-fix", "scenes", {
+        prompt: scenesFixPrompt(b, acts, fix),
+        profile: "scenes",
+        onTool: trace,
+      });
+
+      ctx.patch({
+        scenesFix: undefined,
+        scenesFixLog: [...(ctx.state.scenesFixLog ?? []), { at: Date.now(), text: fix }].slice(-20),
+      });
     }
 
     /*
@@ -224,6 +265,9 @@ export const scenesStep: Step = {
       compositionId: b.compositionId,
       acts: acts.map((a) => ({ act: a.id, start: a.start, end: a.end })),
       stills,
+      // Панель малює артефакти, а не стан: без цього список внесених правок
+      // зникав би з екрана рівно тоді, коли крок їх вносить.
+      fixes: ctx.state.scenesFixLog ?? [],
     });
 
     ctx.progress({ done: 3, total, message: "готово" });
