@@ -41,9 +41,10 @@ export type ClaudeUsage = {
  * `--include-partial-messages`. Потрібен тому, що один виклик на крок «сцени»
  * іде годину, і без цього на екрані годину нічого не відбувається.
  *
- * Тексту міркувань тут немає навмисно: `thinking_delta.thinking` приходить
- * порожнім рядком, модель віддає лише `estimated_tokens`. Тому «думає» — це
- * стан і лічильник, а не вміст.
+ * Тексту міркувань тут немає: «думає» — це стан і лічильник. Сам текст думки
+ * від старших моделей і не приходить (у `thinking_delta.thinking` порожній
+ * рядок), а від haiku приходить, але в журналі він і не потрібен — туди йде
+ * сказане вголос, через `onText`.
  */
 export type ClaudeLive = {
   model: string | null;
@@ -229,8 +230,9 @@ export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<strin
     if (type === "content_block_delta") {
       const delta = (event.delta ?? {}) as Record<string, unknown>;
       if (delta.type === "thinking_delta") {
-        // Самого тексту міркувань тут немає — приходить порожній рядок.
-        // Єдине, що модель віддає, це оцінка обсягу.
+        // Беремо лише оцінку обсягу. Текст думки тут інколи є — haiku шле його
+        // дослівно, opus і sonnet шифрують, — але нам він не потрібен: у
+        // журнал іде сказане вголос, а не чернетка.
         live.phase = "thinking";
         live.usage.thinking = Math.max(
           live.usage.thinking,

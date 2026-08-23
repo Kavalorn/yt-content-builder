@@ -199,6 +199,14 @@ export type JobStep = {
   error: string | null;
 };
 
+/**
+ * Рівень рядка журналу.
+ *
+ * `talk` — репліки самої моделі: пишуться, лише коли ввімкнена галочка біля
+ * журналу, і стоять окремо, бо їх на порядок більше, ніж усього іншого разом.
+ */
+export type LogLevel = "info" | "warn" | "error" | "debug" | "talk";
+
 export type JobEvent = {
   id: number;
   job_id: string;
@@ -875,7 +883,7 @@ export function addEvent(
   jobId: string,
   stepKey: string | null,
   message: string,
-  level: "info" | "warn" | "error" | "debug" = "info",
+  level: LogLevel = "info",
 ): JobEvent {
   const ts = now();
   const id = db

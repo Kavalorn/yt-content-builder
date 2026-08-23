@@ -1,8 +1,9 @@
 import { config, defaultProfile, myVideo, sessionsOn, type ProfileKey } from "../config";
 import { ensureSession, recordCall, resolveProfile, type SessionPhase } from "../db";
-import { publishLive } from "../events";
+import { publish, publishLive } from "../events";
 import { clearLive, setLive, type LiveCall } from "../live";
 import { runClaude, type ClaudeOptions, type ClaudeResult } from "../runners/claude";
+import { talkLine, talkOn } from "../talk";
 import type { StepContext } from "./types";
 
 /**
@@ -42,7 +43,7 @@ export async function callClaude(
   phase: SessionPhase | null,
   opts: CallOptions,
 ): Promise<ClaudeResult<string>> {
-  const { profile: profileKey, ...rest } = opts;
+  const { profile: profileKey, onText, ...rest } = opts;
   const jobId = ctx.jobId;
   const profile = jobId ? resolveProfile(jobId, profileKey) : defaultProfile(profileKey);
   const sessionId = jobId && phase && sessionsOn() ? ensureSession(jobId, phase) : undefined;
@@ -68,6 +69,19 @@ export async function callClaude(
     publishLive(jobId, snapshot);
   }
 
+  /*
+   * Те, що модель проговорює по ходу, — окремим рядком журналу.
+   *
+   * Галочку читаємо на кожній репліці, а не один раз на старті: крок іде
+   * годину, і вмикають це саме тоді, коли починають підозрювати, що модель
+   * пішла не туди. Читання дешеве — це власна база.
+   */
+  const say = (text: string) => {
+    if (!jobId || !talkOn()) return;
+    const line = talkLine(text);
+    if (line) publish(jobId, ctx.key, line, "talk");
+  };
+
   try {
     const res = await runClaude({
       ...rest,
@@ -77,6 +91,10 @@ export async function callClaude(
       signal: ctx.signal,
       sessionId,
       timeoutMs: opts.timeoutMs ?? config.claude.timeoutMs,
+      onText: (text) => {
+        onText?.(text);
+        say(text);
+      },
       onLive: (live) => {
         Object.assign(snapshot, {
           // Модель беремо з потоку: конфіг каже «sonnet», а відповідає

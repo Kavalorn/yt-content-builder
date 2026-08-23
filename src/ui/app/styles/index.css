@@ -2421,10 +2421,86 @@ textarea.control {
   font-weight: 600;
 }
 
+/*
+ * Шапка журналу. Галочка реплік стоїть саме тут, а не в налаштуваннях: її
+ * вмикають посеред кроку, який затягнувся, — тобто дивлячись у журнал.
+ */
+.log-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.log-head .field-label,
+.log-head .tick-row {
+  margin: 0;
+}
+
+/* Підпис ліворуч, керування — праворуч, скільки б його не стало. */
+.log-head .field-label {
+  margin-right: auto;
+}
+
+/*
+ * Кнопка-іконка. Слово «розгорнути» поруч із галочкою читалось як друга дія
+ * над тим самим — а це не дія над журналом, а спосіб на нього дивитись.
+ */
+.log-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color 0.14s,
+    border-color 0.14s,
+    background 0.14s;
+}
+
+.log-btn:hover {
+  border-color: var(--teal);
+  background: var(--neon-dim);
+  color: var(--neon);
+}
+
+/*
+ * Журнал на весь екран.
+ *
+ * Триста двадцять пікселів — це вісім рядків, і на них добре видно, що крок
+ * іде, але не видно, ЩО саме в ньому відбувається: коли модель проговорює
+ * кожен свій крок, вікно прокручується швидше, ніж читається. Тому та сама
+ * розмітка, тільки на все вікно, — нижче плашок, щоб діалог поверх лишався
+ * зверху.
+ */
+.log-full {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 24px 24px;
+  background: var(--bg);
+}
+
+.log-full .log-head {
+  margin-top: 0;
+}
+
+.log-full .log {
+  flex: 1;
+  max-height: none;
+}
+
 .log {
   max-height: 320px;
   overflow-y: auto;
-  margin-top: 16px;
+  margin-top: 8px;
   padding: 12px;
   background: var(--sunken);
   border: 1px solid var(--line);
@@ -2449,6 +2525,16 @@ textarea.control {
 
 .log-line.debug {
   color: #7c8894;
+}
+
+/*
+ * Репліки моделі. Їх на порядок більше, ніж усього іншого в журналі, тож колір
+ * приглушений і курсив: очі мають чіплятись за рядки кроків, а сказане
+ * моделлю — читатись тоді, коли його шукають.
+ */
+.log-line.talk {
+  color: #7fa8a3;
+  font-style: italic;
 }
 
 .log-line.warn {

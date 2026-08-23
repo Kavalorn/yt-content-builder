@@ -61,6 +61,7 @@ import { publishStateChange, subscribe } from "./events";
 import { parseRefs, refsOf } from "./refs";
 import { MODELS, PRICED_AT } from "./models";
 import { autoResume, setAutoResume, waiting, watchLimits } from "./limits";
+import { setTalk, talkOn } from "./talk";
 import { cancel, currentJob, enqueue, queued, resumeInterrupted } from "./queue";
 import {
   installCustomThumb,
@@ -269,6 +270,13 @@ function jobSummary(job: Job) {
   };
 }
 
+/** Наскрізні налаштування — однакові й на читання, і у відповідь на правку. */
+const settings = () => ({
+  autoResumeOnLimit: autoResume(),
+  logTalk: talkOn(),
+  limited: waiting(),
+});
+
 const server = Bun.serve({
   port: config.port,
   idleTimeout: 0,
@@ -308,14 +316,18 @@ const server = Bun.serve({
      * ліміт: галочка без цього списку — обіцянка, яку нічим перевірити.
      */
     "/api/settings": {
-      GET: () => json({ autoResumeOnLimit: autoResume(), limited: waiting() }),
+      GET: () => json(settings()),
 
       PATCH: async (req) => {
-        const body = (await req.json()) as { autoResumeOnLimit?: unknown };
+        const body = (await req.json()) as {
+          autoResumeOnLimit?: unknown;
+          logTalk?: unknown;
+        };
         if (typeof body.autoResumeOnLimit === "boolean") {
           setAutoResume(body.autoResumeOnLimit);
         }
-        return json({ autoResumeOnLimit: autoResume(), limited: waiting() });
+        if (typeof body.logTalk === "boolean") setTalk(body.logTalk);
+        return json(settings());
       },
     },
 

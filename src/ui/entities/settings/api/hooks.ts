@@ -39,6 +39,8 @@ export type Limited = {
 
 export type AppSettings = {
   autoResumeOnLimit: boolean;
+  /** Чи писати в журнал те, що модель проговорює по ходу кроку. */
+  logTalk: boolean;
   limited: Limited[];
 };
 
@@ -58,7 +60,7 @@ export const useSettings = () =>
 export function useSaveSettings() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (patch: Partial<Pick<AppSettings, "autoResumeOnLimit">>) =>
+    mutationFn: (patch: Partial<Pick<AppSettings, "autoResumeOnLimit" | "logTalk">>) =>
       http.patch<AppSettings>("/api/settings", patch),
     onSuccess: (next) => client.setQueryData(qk.settings, next),
   });

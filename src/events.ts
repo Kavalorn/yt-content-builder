@@ -1,4 +1,4 @@
-import { addEvent, type JobEvent } from "./db";
+import { addEvent, type JobEvent, type LogLevel } from "./db";
 import type { LiveCall } from "./live";
 
 /**
@@ -32,7 +32,7 @@ export function publish(
   jobId: string,
   stepKey: string | null,
   message: string,
-  level: "info" | "warn" | "error" | "debug" = "info",
+  level: LogLevel = "info",
 ): JobEvent {
   const event = addEvent(jobId, stepKey, message, level);
   for (const listener of listeners.get(jobId) ?? []) {
