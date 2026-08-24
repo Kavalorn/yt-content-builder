@@ -3,7 +3,7 @@ import { fmt } from "@/shared/lib";
 import { useWorkspace } from "@/shared/model";
 import { Button, ErrorNote, Note } from "@/shared/ui";
 import { planned, publishLine, useJobs } from "@/entities/job";
-import { PublishCalendar } from "@/widgets/publish-calendar";
+import { PublishCalendar, YouTubeLink } from "@/widgets/publish-calendar";
 
 /**
  * Календар публікацій.
@@ -114,13 +114,17 @@ export function CalendarPage() {
             const said = slot.kind === "scheduled" ? (line.hint ?? line.label) : line.label;
 
             return (
-              <button type="button" className="cal-row" key={job.id} onClick={() => open(job.id)}>
-                <span className={`cal-when k-${slot.kind}`}>
-                  {slot.exact ? fmt.stamp(slot.at) : `≈ ${fmt.stamp(slot.at)}`}
-                </span>
-                <span className="cal-row-title">{job.title}</span>
-                <span className="note">{said}</span>
-              </button>
+              <div className="cal-row" key={job.id}>
+                <button type="button" className="cal-row-main" onClick={() => open(job.id)}>
+                  <span className={`cal-when k-${slot.kind}`}>
+                    {slot.exact ? fmt.stamp(slot.at) : `≈ ${fmt.stamp(slot.at)}`}
+                  </span>
+                  <span className="cal-row-title">{job.title}</span>
+                  <span className="note">{said}</span>
+                </button>
+
+                <YouTubeLink job={job} />
+              </div>
             );
           })}
         </div>

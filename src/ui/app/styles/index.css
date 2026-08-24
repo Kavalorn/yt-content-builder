@@ -989,23 +989,36 @@ textarea.control {
 .cal-item {
   display: flex;
   align-items: center;
-  gap: 5px;
   width: 100%;
-  padding: 3px 4px;
   border: 1px solid transparent;
   border-radius: 5px;
   background: var(--raise);
   color: var(--text);
-  font: inherit;
   font-size: 11px;
   line-height: 1.25;
-  text-align: left;
-  cursor: pointer;
   min-width: 0;
+  overflow: hidden;
 }
 
 .cal-item:hover {
   border-color: var(--teal);
+}
+
+/* Плитка веде в картку задачі, пігулка поруч — на саме відео. */
+.cal-item-open {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .cal-item img,
@@ -1038,6 +1051,67 @@ textarea.control {
   color: var(--muted);
 }
 
+/*
+ * «Воно вже на каналі» — квадратна кнопка поруч із плиткою.
+ *
+ * Квадрат тут не смак, а сусідство: у клітинці вона стоїть впритул до
+ * прямокутної мініатюри, і круг серед прямокутників читається як окремий
+ * об'єкт, що важливіший за них. Радіус той самий, що в мініатюри, розмір —
+ * рівно її висота, тож рядок лишається рядком.
+ *
+ * Спокійна в спокої і яскрава під курсором: у сітці таких кнопок може бути
+ * десяток, і всі одразу неоновими вони перетворюють місяць на гірлянду.
+ */
+.cal-yt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--sunken);
+  color: var(--neon);
+  text-decoration: none;
+  transition:
+    background 0.14s,
+    border-color 0.14s,
+    color 0.14s;
+}
+
+/* Поки на плитку не навели, кнопка не сперечається з мініатюрою за увагу. */
+.cal-item:hover .cal-yt,
+.cal-row:hover .cal-yt {
+  border-color: var(--teal);
+}
+
+.cal-yt:hover {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: var(--ink);
+}
+
+.cal-yt:focus-visible {
+  outline: none;
+  border-color: var(--neon);
+  box-shadow: 0 0 0 3px var(--neon-dim);
+}
+
+/* У рядку «Найближчі» тісноти немає — там кнопка завбільшки з палець. */
+.cal-row .cal-yt {
+  width: 26px;
+  height: 26px;
+  margin-right: 10px;
+  border-radius: var(--r-sm);
+}
+
+.cal-row .cal-yt svg {
+  width: 15px;
+  height: 15px;
+}
+
 .cal-next-head {
   margin-top: 26px;
 }
@@ -1049,23 +1123,31 @@ textarea.control {
 
 .cal-row {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  padding: 8px 10px;
-  border: 0;
   border-bottom: 1px solid var(--line-soft);
   border-radius: var(--r-sm);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
   min-width: 0;
 }
 
 .cal-row:hover {
   background: var(--panel);
+}
+
+.cal-row-main {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .cal-when {

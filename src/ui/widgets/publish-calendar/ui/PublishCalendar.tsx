@@ -12,6 +12,10 @@ import { dayKey, type Planned } from "@/entities/job";
  *
  * Порожні дні лишаються порожніми навмисно. Календар публікацій цінний саме
  * прогалинами: видно, де на каналі тиша.
+ *
+ * У клітинки два різні дотики, і плутати їх не можна: сама плитка веде в
+ * картку задачі, а пігулка збоку — на саме відео. Питання «що там із цим
+ * відео» і «покажи його» — різні, і з календаря частіше друге.
  */
 
 const WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
@@ -85,25 +89,66 @@ export function PublishCalendar({
               <span className="cal-num">{date.getDate()}</span>
 
               {list.map(({ job, slot }) => (
-                <button
-                  type="button"
-                  key={job.id}
-                  className={cx("cal-item", `k-${slot.kind}`)}
-                  onClick={() => onPick(job)}
-                  title={`${job.title} — ${new Date(slot.at).toLocaleString("uk-UA")}`}
-                >
-                  {job.thumb ? (
-                    <img src={`${fileUrl(job.thumb)}&v=${job.thumbAt}`} alt="" loading="lazy" />
-                  ) : (
-                    <span className="cal-nothumb" />
-                  )}
-                  <span className="cal-title">{job.title}</span>
-                </button>
+                <div key={job.id} className={cx("cal-item", `k-${slot.kind}`)}>
+                  <button
+                    type="button"
+                    className="cal-item-open"
+                    onClick={() => onPick(job)}
+                    title={`${job.title} — ${new Date(slot.at).toLocaleString("uk-UA")}`}
+                  >
+                    {job.thumb ? (
+                      <img src={`${fileUrl(job.thumb)}&v=${job.thumbAt}`} alt="" loading="lazy" />
+                    ) : (
+                      <span className="cal-nothumb" />
+                    )}
+                    <span className="cal-title">{job.title}</span>
+                  </button>
+
+                  <YouTubeLink job={job} />
+                </div>
               ))}
             </div>
           );
         })}
       </div>
     </div>
+  );
+}
+
+/**
+ * Посилання на саме відео — якщо воно вже на каналі.
+ *
+ * `url` є в усього, що доїхало до YouTube, зокрема й у відкладеного: воно там
+ * лежить приватним до призначеної години. Тому підпис розрізняє ці два випадки —
+ * інакше посилання, яке відкриває «нічого» для всіх, крім власника каналу,
+ * виглядало б поламаним.
+ *
+ * Квадрат, а не пігулка: поруч із прямокутною мініатюрою в тісній клітинці
+ * кругле око чіпляє першим, хоч головне тут — саме відео. Іконка замість «▶»
+ * тому, що гліф у різних шрифтах різного розміру й сидить не по центру рядка,
+ * а тут усе міряється пікселями. Підпису немає, тож `aria-label` обов'язковий:
+ * без нього це посилання нікуди — і для читалки, і для підказки браузера.
+ */
+export function YouTubeLink({ job }: { job: JobSummary }) {
+  if (!job.publish.url) return null;
+
+  const shown = job.publish.privacy === "public" || job.publish.privacy === "unlisted";
+  const label = shown
+    ? "відкрити на YouTube"
+    : "відкрити на YouTube — поки видно лише вам";
+
+  return (
+    <a
+      className="cal-yt"
+      href={job.publish.url}
+      target="_blank"
+      rel="noreferrer"
+      title={label}
+      aria-label={label}
+    >
+      <svg viewBox="0 0 14 14" width="11" height="11" aria-hidden>
+        <path d="M4.4 2.6 11.2 7 4.4 11.4Z" fill="currentColor" />
+      </svg>
+    </a>
   );
 }

@@ -1,1 +1,1 @@
-export { PublishCalendar } from "./ui/PublishCalendar";
+export { PublishCalendar, YouTubeLink } from "./ui/PublishCalendar";
