@@ -1,5 +1,5 @@
 import { Card } from "@/shared/ui";
-import { useWorkspace } from "@/shared/model";
+import { useGoBack } from "@/shared/lib";
 import { ThumbForge } from "@/features/generate-thumb";
 import { ThumbCandidates } from "@/widgets/thumb-candidates";
 
@@ -14,7 +14,7 @@ import { ThumbCandidates } from "@/widgets/thumb-candidates";
  * Композицію пише Клод, малює Remotion — генерації картинок у цьому ланцюзі немає.
  */
 export function ThumbnailPage() {
-  const back = useWorkspace((s) => s.back);
+  const back = useGoBack();
 
   return (
     <>

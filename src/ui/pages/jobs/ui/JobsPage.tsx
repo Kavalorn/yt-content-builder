@@ -1,5 +1,4 @@
-import { Button } from "@/shared/ui";
-import { useWorkspace } from "@/shared/model";
+import { Link } from "@tanstack/react-router";
 import { ChannelBar } from "@/entities/youtube";
 import { isOnChannel, useJobs } from "@/entities/job";
 import { JobQueue } from "@/widgets/job-queue";
@@ -16,7 +15,6 @@ import { JobQueue } from "@/widgets/job-queue";
  * який канал налаштований оркестратор, корисно постійно.
  */
 export function JobsPage() {
-  const show = useWorkspace((s) => s.show);
   const { data: jobs } = useJobs();
 
   const active = jobs?.filter((j) => j.status === "running" || j.status === "waiting").length ?? 0;
@@ -33,9 +31,9 @@ export function JobsPage() {
             {onAir > 0 && ` · ${onAir} на каналі`}
           </span>
         )}
-        <Button className="head-action" onClick={() => show("new")}>
+        <Link className="btn btn-primary head-action" to="/new">
           Нове відео
-        </Button>
+        </Link>
       </div>
 
       <JobQueue />

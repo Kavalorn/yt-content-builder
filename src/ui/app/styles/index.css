@@ -259,6 +259,18 @@ pre {
     transform 0.08s;
 }
 
+/*
+ * Кнопка, яка насправді веде на адресу: «Нове відео» — це перехід, і воно має
+ * відкриватись у сусідній вкладці середньою кнопкою, як усяке посилання.
+ * Вигляд той самий, різниця лише в тому, що посилання не вміє бути блоковим
+ * саме собою й підкреслює себе.
+ */
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .btn:not(:disabled):active {
   transform: translateY(1px);
 }
@@ -585,11 +597,6 @@ textarea.control {
   box-shadow: 0 10px 22px -16px rgba(0, 0, 0, 0.9);
 }
 
-.job-card.active {
-  border-color: var(--neon);
-  background: linear-gradient(180deg, rgba(21, 242, 214, 0.07), transparent 60%), var(--raise);
-}
-
 /*
  * Кадр відео. Пропорція прибита до 16:9 — рівно та, в якій мініатюра поїде на
  * канал, тож у списку вона виглядає так само, як виглядатиме там.
@@ -661,6 +668,25 @@ textarea.control {
   color: var(--error);
 }
 
+/* Задача стоїть у черзі: замість крапки кроку — номер, бо крок ще не почався. */
+.job-stage.st-queued {
+  color: var(--muted);
+}
+
+.job-place {
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--teal, #1f6f66);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
 /* Довжина — у тому ж кутку, що й у плеєрі: там її й шукають очима. */
 .job-len {
   position: absolute;
@@ -714,6 +740,7 @@ textarea.control {
   margin: 0;
   color: inherit;
   font: inherit;
+  text-decoration: none;
   font-weight: 600;
   line-height: 1.35;
   text-align: left;
@@ -1843,8 +1870,19 @@ textarea.control {
   margin-top: 10px;
 }
 
+/* Плитка веде на повний кадр, тож посилання має бути самою плиткою, а не рядком у ній. */
+.stills a {
+  display: block;
+}
+
 .stills img {
+  display: block;
   width: 100%;
+  /* Місце під кадр відоме до того, як він приїде: інакше панель стрибає, поки
+     вантажаться шістнадцять плиток. */
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--line);
   border-radius: 6px;
   border: 1px solid var(--line);
 }
@@ -1928,6 +1966,8 @@ textarea.control {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+  /* «Назад» буває і кнопкою (крок назад в історії), і посиланням (на список). */
+  text-decoration: none;
 }
 
 .crumb:hover {
@@ -3019,8 +3059,10 @@ textarea.control {
   margin-left: auto;
 }
 
-.nav button {
+/* Розділи стали посиланнями — те саме на вигляд, але з адресою під курсором. */
+.nav a {
   padding: 5px 12px;
+  text-decoration: none;
   border: 1px solid transparent;
   border-radius: 999px;
   background: none;
@@ -3034,12 +3076,12 @@ textarea.control {
     background 0.15s ease;
 }
 
-.nav button:hover {
+.nav a:hover {
   color: var(--text);
   border-color: var(--line);
 }
 
-.nav button.on {
+.nav a.on {
   color: var(--neon);
   border-color: var(--neon);
   background: rgba(21, 242, 214, 0.1);

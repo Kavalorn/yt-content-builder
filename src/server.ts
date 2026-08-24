@@ -59,11 +59,12 @@ import {
   type ScriptMode,
 } from "./db";
 import { publishStateChange, subscribe } from "./events";
+import { preview, previewWidth } from "./previews";
 import { parseRefs, refsOf } from "./refs";
 import { MODELS, PRICED_AT } from "./models";
 import { autoResume, setAutoResume, waiting, watchLimits } from "./limits";
 import { setTalk, talkOn } from "./talk";
-import { cancel, currentJob, enqueue, queued, resumeInterrupted } from "./queue";
+import { cancel, currentJob, enqueue, isRunning, queued, resumeInterrupted, slotOf } from "./queue";
 import {
   installCustomThumb,
   promotePick,
@@ -216,6 +217,8 @@ function jobPayload(id: string) {
       artifacts: JSON.parse(s.artifacts_json) as unknown,
     })),
     estimate: estimateJob(job, state, done),
+    /** Смуга й місце в ній; `null` — задача не стоїть у жодній черзі. */
+    queue: slotOf(id),
   };
 }
 
@@ -273,6 +276,12 @@ function jobSummary(job: Job) {
       thumbOk: state.publishThumbOk ?? false,
     },
     steps: steps.map((s) => ({ key: s.key, status: s.status, mode: s.mode })),
+    /*
+     * Місце в черзі. Статус `pending` сам по собі каже лише «колись піде», і на
+     * трьох відео поспіль це однаково нічого не пояснює: смуг три, і «у черзі»
+     * в кожній означає різне очікування.
+     */
+    queue: slotOf(job.id),
   };
 }
 
@@ -288,7 +297,22 @@ const server = Bun.serve({
   idleTimeout: 0,
 
   routes: {
+    /*
+     * Одна сторінка на всі адреси.
+     *
+     * Екран тепер живе в адресі (`/jobs/<id>`, `/calendar`), а маршрути
+     * розбирає браузер. Але відкривають ці адреси й напряму — посиланням із
+     * сусідньої вкладки або перезавантаженням, — і тоді за них питають сервер.
+     * Тому будь-який шлях, крім API, віддає ту саму сторінку: далі вона сама
+     * розбереться, що показати.
+     *
+     * Явні маршрути точніші за зірочку, тож `/api/...` сюди не потрапляє; а
+     * `/api/*` стоїть окремо, щоб помилка в адресі ендпоінта поверталась
+     * помилкою, а не сторінкою застосунку, яку ніхто не збирався читати.
+     */
     "/": index,
+    "/*": index,
+    "/api/*": () => bad("невідомий ендпоінт", 404),
 
     "/api/health": () =>
       json({
@@ -599,7 +623,7 @@ const server = Bun.serve({
         };
         const action = body.action ?? "save";
 
-        if (action !== "save" && currentJob() === jobId) {
+        if (action !== "save" && isRunning(jobId)) {
           return bad("задача працює — дочекайтесь або зупиніть її", 409);
         }
 
@@ -804,7 +828,7 @@ const server = Bun.serve({
         if (!job) return bad("немає такої задачі", 404);
 
         const purge = new URL(req.url).searchParams.get("purge") === "1";
-        if (purge && currentJob() === id) {
+        if (purge && isRunning(id)) {
           return bad("задача працює — спершу зупиніть її", 409);
         }
 
@@ -820,7 +844,7 @@ const server = Bun.serve({
     "/api/jobs/:id/purge": async (req) => {
       const job = getJob(req.params.id);
       if (!job) return bad("немає такої задачі", 404);
-      return json({ ...(await planPurge(job)), running: currentJob() === job.id });
+      return json({ ...(await planPurge(job)), running: isRunning(job.id) });
     },
 
     /**
@@ -918,9 +942,27 @@ const server = Bun.serve({
             }
           };
 
-          // Спершу історія з бази, потім жива стрічка: вкладка може відкритись
-          // посеред двогодинного кроку, і склеювати одне з одним має сервер.
-          for (const event of listEvents(jobId, after)) send(event);
+          /*
+           * Спершу історія з бази, потім жива стрічка: вкладка може відкритись
+           * посеред двогодинного кроку, і склеювати одне з одним має сервер.
+           *
+           * Історія йде ОДНИМ кадром, а не двома тисячами окремих. Кожен кадр у
+           * браузері — це подія `message`, тобто своя задача в циклі, свій
+           * перемальовий журналу і свій примусовий перерахунок висоти заради
+           * прокрутки донизу. На готовому відео таких кадрів рівно стільки,
+           * скільки подій у базі, і сторінка вставала колом на кілька секунд —
+           * не через розмір даних (їх сотня кілобайт), а через їхню кількість.
+           *
+           * Номер кадру — номер ОСТАННЬОЇ події в пачці: саме з нього
+           * продовжиться стрічка після обриву, хоч через `Last-Event-ID`, хоч
+           * через наш `after`.
+           */
+          const backlog = listEvents(jobId, after);
+          const last = backlog[backlog.length - 1];
+          if (last) {
+            send({ id: last.id, level: "backlog", message: JSON.stringify(backlog) });
+          }
+
           unsubscribe = subscribe(jobId, send);
 
           const ping = setInterval(() => send({ level: "ping", id: -1 }), 25_000);
@@ -1032,7 +1074,7 @@ const server = Bun.serve({
         const job = getJob(jobId);
         if (!job) return bad("немає такої задачі", 404);
         if (!getStep(jobId, "scenes")) return bad("крок не заведено в цій задачі", 404);
-        if (currentJob() === jobId) return bad("задача працює — дочекайтесь або зупиніть її", 409);
+        if (isRunning(jobId)) return bad("задача працює — дочекайтесь або зупиніть її", 409);
 
         const body = (await req.json()) as { notes?: unknown };
         const notes = typeof body.notes === "string" ? body.notes.trim() : "";
@@ -1090,7 +1132,7 @@ const server = Bun.serve({
 
         // Скидати крок під задачею, яка саме працює, означало б переписати
         // рядки з-під прогону — а `enqueue` для неї все одно порожній.
-        if (action !== "save" && currentJob() === jobId) {
+        if (action !== "save" && isRunning(jobId)) {
           return bad("задача працює — дочекайтесь або зупиніть її", 409);
         }
 
@@ -1192,7 +1234,7 @@ const server = Bun.serve({
         const job = getJob(jobId);
         if (!job) return bad("немає такої задачі", 404);
         if (!job.slug) return bad("у задачі ще немає slug — крок 1 не завершився");
-        if (currentJob() === jobId) return bad("задача працює — дочекайтесь або зупиніть її", 409);
+        if (isRunning(jobId)) return bad("задача працює — дочекайтесь або зупиніть її", 409);
 
         const form = await req.formData().catch(() => null);
         const file = form?.get("file");
@@ -1302,14 +1344,47 @@ const server = Bun.serve({
       });
     },
 
+    /**
+     * Файл із диска: кадр, звук, готове відео.
+     *
+     * `w` просить зменшену копію — нею живуть плитки кадрів, яким оригінал у
+     * два мегабайти не потрібен (див. `previews.ts`).
+     *
+     * `v` у посиланні означає «це саме та версія файлу»: інтерфейс підставляє
+     * туди час завершення кроку, тож адреса змінюється рівно тоді, коли крок
+     * перезняли. Через це такий файл можна віддати назавжди — і шістнадцять
+     * кадрів перестають їхати по мережі щоразу, коли відкривають задачу.
+     * Решта віддається з міткою: браузер питає, чи не змінилось, і на
+     * незмінному отримує порожню відповідь замість чотирьохсот мегабайтів.
+     */
     "/api/file": async (req) => {
-      const target = new URL(req.url).searchParams.get("path");
+      const params = new URL(req.url).searchParams;
+      const target = params.get("path");
       if (!target) return bad("потрібен параметр path");
       if (!isReadable(target)) return bad("шлях поза межами керованих проєктів", 403);
 
-      const file = Bun.file(target);
+      const width = previewWidth(params.get("w"));
+      const source = width ? ((await preview(target, width)) ?? target) : target;
+
+      const file = Bun.file(source);
       if (!(await file.exists())) return bad("немає такого файлу", 404);
-      return new Response(file);
+
+      const info = await file.stat();
+      const tag = `"${Math.round(info.mtimeMs).toString(36)}-${info.size.toString(36)}"`;
+      const cache = params.has("v")
+        ? "public, max-age=31536000, immutable"
+        : "public, max-age=0, must-revalidate";
+
+      /*
+       * Питання «чи не змінилось» не ставлять посеред перемотки: там браузер
+       * просить шматок файлу, і порожня відповідь на це означала б програвач,
+       * який мовчить. Тому при `range` віддаємо файл — Bun сам поріже.
+       */
+      if (!req.headers.get("range") && req.headers.get("if-none-match") === tag) {
+        return new Response(null, { status: 304, headers: { etag: tag, "cache-control": cache } });
+      }
+
+      return new Response(file, { headers: { etag: tag, "cache-control": cache } });
     },
   },
 

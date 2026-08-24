@@ -1,6 +1,6 @@
 import { getSetting, getState, listJobs, patchState, setSetting } from "./db";
 import { publish, publishStateChange } from "./events";
-import { currentJob, enqueue } from "./queue";
+import { enqueue } from "./queue";
 import { singleton } from "./singleton";
 
 /**
@@ -175,8 +175,6 @@ const watch = singleton("limits.watch", () => ({
 
 function tick() {
   if (!autoResume()) return;
-  // Черга послідовна: поки щось іде, підкидати туди ще одну задачу немає сенсу.
-  if (currentJob() !== null) return;
 
   const now = Date.now();
   for (const job of due(now)) {
@@ -186,7 +184,16 @@ function tick() {
     publish(job.id, null, `ліміт мав уже відпустити — пробую далі (спроба ${job.tries})`);
     publishStateChange(job.id);
     enqueue(job.id);
-    // По одній за раз: черга однопотокова, решта дочекається наступного тику.
+    /*
+     * По одній за раз, хоч смуга вже й не одна.
+     *
+     * Раніше тут стояла перевірка «поки щось іде — не чіпати»: черга була
+     * спільна, і підкидати в неї другу задачу справді не було сенсу. Тепер
+     * черга сама розкладе підняте по смугах, тож перевірка зникла — але
+     * стриманість лишилась. Ліміт відпускає одразу для всіх, і підняти
+     * десяток задач одним тиком означало б десяток однакових падінь; за
+     * хвилину буде наступний тик, і до того часу вже видно, чи пустило.
+     */
     return;
   }
 }

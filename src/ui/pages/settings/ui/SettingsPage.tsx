@@ -1,6 +1,6 @@
 import { fmt } from "@/shared/lib";
-import { useWorkspace } from "@/shared/model";
 import { ErrorNote, Note } from "@/shared/ui";
+import { useOpenJob } from "@/entities/job";
 import { useSaveSettings, useSettings } from "@/entities/settings";
 
 /**
@@ -12,7 +12,7 @@ import { useSaveSettings, useSettings } from "@/entities/settings";
  * оновлюється сам.
  */
 export function SettingsPage() {
-  const open = useWorkspace((s) => s.open);
+  const open = useOpenJob();
   const { data, error } = useSettings();
   const save = useSaveSettings();
 

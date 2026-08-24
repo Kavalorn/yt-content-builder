@@ -1,5 +1,4 @@
 import { ErrorNote, Note } from "@/shared/ui";
-import { useWorkspace } from "@/shared/model";
 import { JobCard, useJobs } from "@/entities/job";
 
 /**
@@ -13,8 +12,6 @@ import { JobCard, useJobs } from "@/entities/job";
  */
 export function JobQueue() {
   const { data: jobs, error } = useJobs();
-  const selected = useWorkspace((s) => s.selectedJobId);
-  const open = useWorkspace((s) => s.open);
 
   return (
     <>
@@ -22,12 +19,7 @@ export function JobQueue() {
       {jobs?.length === 0 && <Note>поки порожньо — почніть з «Нове відео»</Note>}
       <div className="job-grid">
         {jobs?.map((job) => (
-          <JobCard
-            key={job.id}
-            job={job}
-            active={selected === job.id}
-            onSelect={() => open(job.id)}
-          />
+          <JobCard key={job.id} job={job} />
         ))}
       </div>
     </>

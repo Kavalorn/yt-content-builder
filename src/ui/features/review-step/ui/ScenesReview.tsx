@@ -49,7 +49,15 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
         <div className="stills">
           {a.stills!.map((src) => (
             <figure key={src} className="still">
-              <img src={`${fileUrl(src)}&v=${v}`} alt="" loading="lazy" />
+              {/*
+                Плитка завширшки з палець — і кадр під неї. Оригінал на два
+                мегабайти відкривається за посиланням, коли кадр справді
+                розглядають; шістнадцять таких у панелі — це півхвилини
+                завантаження заради картинок, які й так видно лише в загальних рисах.
+              */}
+              <a href={`${fileUrl(src)}&v=${v}`} target="_blank" rel="noreferrer">
+                <img src={`${fileUrl(src)}&v=${v}&w=420`} alt="" loading="lazy" decoding="async" />
+              </a>
               <figcaption>{stillLabel(src, a.acts)}</figcaption>
             </figure>
           ))}

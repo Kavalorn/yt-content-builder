@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { fmt } from "@/shared/lib";
-import { useWorkspace } from "@/shared/model";
 import { Button, ErrorNote, Note } from "@/shared/ui";
-import { planned, publishLine, useJobs } from "@/entities/job";
+import { planned, publishLine, useJobs, useOpenJob } from "@/entities/job";
 import { PublishCalendar, YouTubeLink } from "@/widgets/publish-calendar";
 
 /**
@@ -36,7 +35,7 @@ const MONTHS = [
 const AHEAD = 6;
 
 export function CalendarPage() {
-  const open = useWorkspace((s) => s.open);
+  const open = useOpenJob();
   const { data: jobs, error } = useJobs();
 
   const now = new Date();

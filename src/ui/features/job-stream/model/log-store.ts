@@ -17,24 +17,33 @@ const EMPTY: LogEvent[] = [];
 
 type LogState = {
   byJob: Record<string, LogEvent[]>;
-  append: (jobId: string, event: LogEvent) => void;
+  append: (jobId: string, events: LogEvent | LogEvent[]) => void;
   reset: (jobId: string) => void;
 };
 
 export const useLogStore = create<LogState>((set) => ({
   byJob: {},
 
-  append: (jobId, event) =>
+  /*
+   * Пачка й одна подія — той самий вхід навмисно.
+   *
+   * Історію сервер віддає цілком, а живі рядки — по одному, і різниця між ними
+   * лише в довжині масиву. Окремий `appendMany` означав би два майже однакові
+   * шматки з тією самою перевіркою на дублі; тут вона одна.
+   */
+  append: (jobId, events) =>
     set((state) => {
       const current = state.byJob[jobId] ?? EMPTY;
+      const incoming = Array.isArray(events) ? events : [events];
 
       // Події приходять за зростанням id, а після обриву звʼязку сервер віддає
       // хвіст наново. Без цієї перевірки та сама година прогону лягала в
       // стрічку вдруге.
       const last = current[current.length - 1];
-      if (last && event.id <= last.id) return state;
+      const fresh = last ? incoming.filter((e) => e.id > last.id) : incoming;
+      if (fresh.length === 0) return state;
 
-      const next = [...current, event];
+      const next = [...current, ...fresh];
       return {
         byJob: {
           ...state.byJob,

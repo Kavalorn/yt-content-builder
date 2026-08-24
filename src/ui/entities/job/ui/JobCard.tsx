@@ -1,8 +1,9 @@
+import { Link } from "@tanstack/react-router";
 import type { JobSummary } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
 import { cx, fmt } from "@/shared/lib";
 import { StepDot, STEP_TITLES, stepStatusLabel } from "@/entities/step";
-import { jobStatusLabel } from "../model/status";
+import { jobStatusLabel, laneLabel } from "../model/status";
 import { publishLine } from "../model/publish";
 
 /**
@@ -19,17 +20,14 @@ import { publishLine } from "../model/publish";
  *
  * Уся картка — одна ціль для кліку (посилання розтягнуте псевдоелементом), а
  * поверх неї лежить рівно одне справжнє посилання: на відео в YouTube. Тому це
- * `article` з кнопкою всередині, а не кнопка: посилання в кнопці не вкладають.
+ * `article` з посиланням усередині, а не саме посилання: посилання в посилання
+ * не вкладають.
+ *
+ * Назва веде на адресу задачі, а не смикає обробник: `/jobs/<id>` можна
+ * відкрити в сусідній вкладці середньою кнопкою — а саме так і дивляться два
+ * прогони поруч.
  */
-export function JobCard({
-  job,
-  active,
-  onSelect,
-}: {
-  job: JobSummary;
-  active: boolean;
-  onSelect: () => void;
-}) {
+export function JobCard({ job }: { job: JobSummary }) {
   const line = publishLine(job);
 
   // Що з конвеєром просто зараз: працює важливіше за те, що чекає людину, а
@@ -39,10 +37,19 @@ export function JobCard({
     job.steps.find((s) => s.status === "waiting" || s.status === "awaiting_input") ??
     job.steps.find((s) => s.status === "failed");
 
+  /*
+   * Місце в черзі витісняє мітку кроку, а не додається до неї.
+   *
+   * Поки задача стоїть, крок під нею не робиться, і показувати «Рендер —
+   * очікує» на відео, перед яким ще двоє, означає обіцяти роботу, якої зараз
+   * немає. Номер відповідає на справжнє питання — скільки чекати.
+   */
+  const place = job.queue && job.queue.place > 0 ? job.queue : null;
+
   const seconds = job.durationSec ?? job.target_sec;
 
   return (
-    <article className={cx("job-card", `s-${job.status}`, active && "active")}>
+    <article className={cx("job-card", `s-${job.status}`)}>
       <div className="job-shot">
         {job.thumb ? (
           <img src={`${fileUrl(job.thumb)}&v=${job.thumbAt}`} alt="" loading="lazy" />
@@ -50,12 +57,19 @@ export function JobCard({
           <span className="job-shot-none">мініатюри ще немає</span>
         )}
 
-        {busy && (
-          <span className={cx("job-stage", `st-${busy.status}`)}>
-            <StepDot status={busy.status} />
-            {STEP_TITLES[busy.key]}
-            <i>{stepStatusLabel(busy.status)}</i>
+        {place ? (
+          <span className="job-stage st-queued">
+            <b className="job-place">{place.place}</b>
+            {laneLabel(place.lane)}
           </span>
+        ) : (
+          busy && (
+            <span className={cx("job-stage", `st-${busy.status}`)}>
+              <StepDot status={busy.status} />
+              {STEP_TITLES[busy.key]}
+              <i>{stepStatusLabel(busy.status)}</i>
+            </span>
+          )
         )}
 
         <span className="job-len" title={job.durationSec ? "фактична довжина" : "ціль"}>
@@ -76,9 +90,9 @@ export function JobCard({
       </div>
 
       <div className="job-body">
-        <button type="button" className="job-open" onClick={onSelect}>
+        <Link className="job-open" to="/jobs/$jobId" params={{ jobId: job.id }}>
           {job.title}
-        </button>
+        </Link>
 
         <span className={cx("job-pub", `t-${line.tone}`)}>
           <b>{line.label}</b>

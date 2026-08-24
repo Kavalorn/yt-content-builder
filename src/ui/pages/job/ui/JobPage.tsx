@@ -1,5 +1,4 @@
-import { Card, Note } from "@/shared/ui";
-import { useSelectedJobId, useWorkspace } from "@/shared/model";
+import { Link, useParams } from "@tanstack/react-router";
 import { JobBoard } from "@/widgets/job-board";
 
 /**
@@ -8,26 +7,24 @@ import { JobBoard } from "@/widgets/job-board";
  * Панелі кроків показують кадри, плеєр і мініатюру — усе це раніше жило в
  * колонці, від якої третину забирав список задач. Тепер ширина вся: відео в
  * панелі публікації видно як відео, а не як смужку.
+ *
+ * Задача береться з адреси, а не з вибраного десь у пам'яті, тож «нічого не
+ * вибрано» тут більше не буває: або є `/jobs/<id>`, або цієї сторінки немає.
+ * Якщо задачі з таким номером на сервері немає, про це скаже сама панель —
+ * помилкою запиту, а не порожнім екраном.
  */
 export function JobPage() {
-  const selected = useSelectedJobId();
-  const show = useWorkspace((s) => s.show);
+  const { jobId } = useParams({ from: "/jobs/$jobId" });
 
   return (
     <>
       <div className="page-head">
-        <button className="crumb" onClick={() => show("queue")}>
+        <Link className="crumb" to="/">
           ← до задач
-        </button>
+        </Link>
       </div>
 
-      {selected ? (
-        <JobBoard key={selected} jobId={selected} />
-      ) : (
-        <Card title="Нічого не вибрано">
-          <Note>Оберіть задачу в списку — або заведіть нову.</Note>
-        </Card>
-      )}
+      <JobBoard key={jobId} jobId={jobId} />
     </>
   );
 }

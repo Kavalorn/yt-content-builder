@@ -1,9 +1,9 @@
 import type { MusicMode } from "@/shared/api";
 import { fmt } from "@/shared/lib";
 import { Button, ErrorNote, Field, Note, Row, SegmentedControl, Select, TextArea, TextInput } from "@/shared/ui";
-import { useWorkspace } from "@/shared/model";
+import { Link } from "@tanstack/react-router";
 import { useTrackPool, useVoices } from "@/entities/catalog";
-import { useCreateJob } from "@/entities/job";
+import { useCreateJob, useOpenJob } from "@/entities/job";
 import { ModelPicker } from "@/entities/profile";
 import { defaultChoice, useDefaults } from "@/entities/settings";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
@@ -49,8 +49,7 @@ const blocksOf = (text: string) =>
 
 export function CreateJobForm() {
   const draft = useDraft();
-  const open = useWorkspace((s) => s.open);
-  const show = useWorkspace((s) => s.show);
+  const open = useOpenJob();
   const { data: defaults } = useDefaults();
   const { data: voices = [] } = useVoices();
   const { data: pool = [] } = useTrackPool();
@@ -225,13 +224,10 @@ export function CreateJobForm() {
             {/* Два кроки мають власне господарство на диску — підкладки й фони
                 мініатюр. Із їхніх назв ведемо в бібліотеки. */}
             {key === "music" || key === "thumb" ? (
-              <button
-                className="step-link"
-                onClick={() => show(key === "music" ? "music" : "thumbs")}
-              >
+              <Link className="step-link" to={key === "music" ? "/music" : "/thumbs"}>
                 {STEP_TITLES[key]}
                 <span className="step-link-mark">{key === "music" ? "♪" : "▣"}</span>
-              </button>
+              </Link>
             ) : (
               <span>{STEP_TITLES[key]}</span>
             )}

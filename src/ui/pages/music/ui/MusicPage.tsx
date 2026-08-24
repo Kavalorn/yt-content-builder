@@ -1,5 +1,5 @@
 import { Card } from "@/shared/ui";
-import { useWorkspace } from "@/shared/model";
+import { useGoBack } from "@/shared/lib";
 import { TrackForge } from "@/features/generate-track";
 import { TrackLibrary } from "@/widgets/track-library";
 
@@ -11,7 +11,7 @@ import { TrackLibrary } from "@/widgets/track-library";
  * ними логічніше окремо від створення нової.
  */
 export function MusicPage() {
-  const back = useWorkspace((s) => s.back);
+  const back = useGoBack();
 
   return (
     <>

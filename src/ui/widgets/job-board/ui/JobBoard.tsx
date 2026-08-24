@@ -38,11 +38,11 @@ export function JobBoard({ jobId }: { jobId: string }) {
     );
   }
 
-  const { job, steps, estimate } = data;
+  const { job, steps, estimate, queue } = data;
 
   return (
     <Card>
-      <JobHeader job={job} estimate={estimate} />
+      <JobHeader job={job} estimate={estimate} queue={queue} />
 
       {job.error && <Alert>{job.error}</Alert>}
 

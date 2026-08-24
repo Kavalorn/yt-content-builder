@@ -1,5 +1,5 @@
 import { Card } from "@/shared/ui";
-import { useWorkspace } from "@/shared/model";
+import { useGoBack } from "@/shared/lib";
 import { CreateJobForm, useDraft } from "@/features/create-job";
 import { TimeReport } from "@/widgets/time-report";
 
@@ -15,7 +15,7 @@ import { TimeReport } from "@/widgets/time-report";
  * втрат.
  */
 export function NewJobPage() {
-  const back = useWorkspace((s) => s.back);
+  const back = useGoBack();
   const draft = useDraft();
 
   return (

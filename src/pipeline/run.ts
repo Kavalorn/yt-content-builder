@@ -1,4 +1,4 @@
-import { GATED_STEPS, STEP_TITLES, type StepKey } from "../config";
+import { GATED_STEPS, STEP_LANE, STEP_TITLES, type Lane, type StepKey } from "../config";
 import {
   addCost,
   clearRedo,
@@ -36,6 +36,13 @@ import { publishStep } from "./steps/08-publish";
  * людини робити нічого (наприклад, треба обрати трек). Прапорець `interacted`
  * розрізняє їх: інакше крок вибору музики спинявся б двічі — спершу заради
  * вибору, потім заради підтвердження вибраного.
+ *
+ * Прогін іде не по всіх кроках, а по кроках ОДНІЄЇ смуги (`STEP_LANE`). Дійшовши
+ * до чужого кроку, автомат не робить його, а повертає `handoff`: черга звільняє
+ * слот і ставить задачу в наступну смугу. Робота від цього не подвоюється —
+ * слот на сервері однаково один, — але точка, у якій черга може передумати,
+ * з'являється: поки задача чекала рендеру, могло дозріти чуже відео, якому
+ * лишилась мініатюра на дві хвилини.
  */
 
 const STEPS: Step[] = [
@@ -49,7 +56,7 @@ const STEPS: Step[] = [
   publishStep,
 ];
 
-type RunOutcome = "done" | "waiting" | "failed" | "cancelled";
+type RunOutcome = "done" | "waiting" | "failed" | "cancelled" | "handoff";
 
 /**
  * Прогрес приходить куди частіше, ніж його варто зберігати: Remotion звітує про
@@ -97,7 +104,11 @@ function makeContext(jobId: string, key: StepKey, signal: AbortSignal): StepCont
   };
 }
 
-export async function runJob(jobId: string, signal: AbortSignal): Promise<RunOutcome> {
+export async function runJob(
+  jobId: string,
+  signal: AbortSignal,
+  lane: Lane,
+): Promise<RunOutcome> {
   setJobStatus(jobId, "running");
   publishStateChange(jobId);
 
@@ -116,6 +127,17 @@ export async function runJob(jobId: string, signal: AbortSignal): Promise<RunOut
       continue;
     }
     if (record.status === "done" || record.status === "skipped") continue;
+
+    /*
+     * Крок чужої смуги — цей прогін тут і закінчується.
+     *
+     * Перевірка стоїть саме тут: після пропуску зробленого (інакше задача, у
+     * якої вся смуга вже пройдена, віддавала б слот, так його й не використавши)
+     * і ДО перевірки на паузу — бо крок, що чекає людину, має стати в чергу
+     * СВОЄЇ смуги, з її пріоритетом, а не рахуватись паузою в цій.
+     */
+    if (STEP_LANE[step.key] !== lane) return "handoff";
+
     if (record.status === "waiting" || record.status === "awaiting_input") {
       // Чекаємо людину — задача не рухається, поки не натиснуть.
       setJobStatus(jobId, "waiting");

@@ -16,6 +16,16 @@ export type StepKey =
   | "thumb"
   | "publish";
 export type StepMode = "auto" | "confirm";
+
+/**
+ * Смуга черги — чого саме задача чекає: `main` — свого місця в конвеєрі,
+ * `render` — рендеру, `tail` — мініатюри й публікації. Працює завжди одна
+ * задача, тож смуга задає лише пріоритет: `tail`, далі `render`, далі `main`.
+ */
+export type Lane = "main" | "render" | "tail";
+
+/** `place` 0 — працює просто зараз; 1 і далі — скільки задач піде перед нею. */
+export type QueueSlot = { lane: Lane; place: number };
 export type MusicMode = "pick" | "random" | "generate";
 /** Хто пише текст: модель за описом і джерелами (`write`) чи сама людина. */
 export type ScriptMode = "write" | "manual";
@@ -148,6 +158,8 @@ export type JobSummary = {
   leftSec: number | null;
   publish: JobPublish;
   steps: { key: StepKey; status: StepStatus; mode: StepMode }[];
+  /** Смуга й місце в ній; `null` — задача не стоїть у жодній черзі. */
+  queue: QueueSlot | null;
 };
 
 export type Step = {
@@ -185,7 +197,12 @@ export type Estimate = {
   leftSec: number | null;
 };
 
-export type JobDetail = { job: Job; steps: Step[]; estimate: Estimate };
+export type JobDetail = {
+  job: Job;
+  steps: Step[];
+  estimate: Estimate;
+  queue: QueueSlot | null;
+};
 
 export type Health = {
   ok: boolean;

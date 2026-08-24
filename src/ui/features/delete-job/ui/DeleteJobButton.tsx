@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Job, PurgeResult } from "@/shared/api";
+import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/shared/ui";
-import { useWorkspace } from "@/shared/model";
 import { useDeleteJob } from "@/entities/job";
 import { DeleteJobDialog, DeleteReport } from "./DeleteJobDialog";
 
@@ -19,7 +19,8 @@ import { DeleteJobDialog, DeleteReport } from "./DeleteJobDialog";
 export function DeleteJobButton({ job }: { job: Job }) {
   const [asking, setAsking] = useState(false);
   const [report, setReport] = useState<PurgeResult | null>(null);
-  const clear = useWorkspace((s) => s.clear);
+  // Задачі більше немає — на її адресі показувати нічого, тож ідемо в список.
+  const navigate = useNavigate();
   const remove = useDeleteJob();
 
   const confirm = () => {
@@ -28,7 +29,7 @@ export function DeleteJobButton({ job }: { job: Job }) {
       {
         onSuccess: ({ purge }) => {
           setAsking(false);
-          clear();
+          void navigate({ to: "/" });
           if (purge && (purge.failed.length > 0 || purge.notes.length > 0)) setReport(purge);
         },
       },
