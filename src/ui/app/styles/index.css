@@ -216,6 +216,11 @@ pre {
   font-size: 12px;
 }
 
+/* Пояснення, яке пояснює, чому дія зараз неможлива. */
+.note.warn {
+  color: var(--warn);
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -2002,6 +2007,45 @@ textarea.control {
   border-radius: 6px;
 }
 
+/*
+ * Продовження стоїть під своєю затравкою: відступ і смужка зліва кажуть, що це
+ * той самий трек іншої довжини, а не сусід у списку.
+ */
+.lib-row.derived {
+  border-left: 2px solid var(--teal);
+}
+
+/*
+ * Щойно зроблений трек. Позначка живе рівно до наступного прогону — далі це
+ * звичайний трек, і виділяти його вже нема за що.
+ */
+.lib-row.fresh {
+  box-shadow: inset 0 0 0 1px var(--neon-dim);
+}
+
+.lib-fresh {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--neon-dim);
+  color: var(--neon);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+/* Звідки трек добудовано — рядком під назвою, а не в самій назві. */
+.lib-origin {
+  grid-column: 1 / -1;
+  margin-top: -2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lib-origin b {
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* Відібраний трек має бути видно з відстані — це головне, за чим сюди ходять. */
 .lib-row.picked {
   border-color: var(--teal);
@@ -2210,6 +2254,29 @@ textarea.control {
 
 .lib-caption-toggle.open svg {
   transform: rotate(180deg);
+}
+
+/*
+ * Добудова розкривається в самому рядку: питання «до якої довжини» стосується
+ * рівно цього треку, і панель збоку змушувала б щоразу звіряти, якого саме.
+ */
+.lib-extend {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+}
+
+.lib-extend .row {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+/* Хвилини й секунди — двозначні числа: поле на пів панелі під них завелике. */
+.lib-extend .lengths .field {
+  flex: 0 0 96px;
 }
 
 .lib-row .alert,

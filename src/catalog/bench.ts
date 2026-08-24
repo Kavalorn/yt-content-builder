@@ -1,7 +1,7 @@
 import path from "node:path";
 import { config, musicProject } from "../config";
 import { runPython } from "../runners/python";
-import { validTrackName } from "./music";
+import { freeTrackName, insideOutputs, noteParent, trackAt, validTrackName } from "./music";
 
 /**
  * Генерація підкладки поза задачею.
@@ -9,6 +9,18 @@ import { validTrackName } from "./music";
  * Крок «музика» вміє зробити трек рівно під конкретну озвучку, але бібліотеку
  * так не назбираєш: щоб мати з чого вибирати наперед, треки треба вміти робити
  * просто так. Це той самий `music_run.py`, лише запущений з окремої сторінки.
+ *
+ * Робіт тут дві, і друга — довша версія наявного треку. Вдалий чотирихвилинний
+ * трек під двадцятихвилинне відео не покладеш, а описувати той самий настрій
+ * заново, з пам'яті, — це лотерея. Тому опис, темп, тональність і зерно беруться
+ * з самого треку, і генерація йде тим самим шляхом, що й будь-яка інша.
+ *
+ * Саме генерація, а не добудова наявного звуку: продовжити файл модель уміє
+ * (`--extend-from`), але шов на стику чути, і уникнути його там нічим — модель
+ * бачить кінець п'єси й дограє його. Генерація наново дає цілісну п'єсу; ціною
+ * того, що звук виходить інший — той самий задум іншим дублем. Зерно тут не
+ * відтворює оригінал: побітово однаковий трек воно дає лише при тій самій
+ * довжині (заміряно: кореляція 1.000 проти 0.52 при іншій).
  *
  * Прогін один на весь сервер — на відеокарті все одно немає місця під другий,
  * а черга тут була б чесною відповіддю на питання, якого ніхто не ставив.
@@ -30,6 +42,8 @@ export type BenchStatus = {
   name: string | null;
   prompt: string | null;
   targetSec: number | null;
+  /** Зразок, якщо це довша версія: ім'я треку, з якого взято рецепт. */
+  source: string | null;
   startedAt: number | null;
   finishedAt: number | null;
   progress: BenchProgress | null;
@@ -41,13 +55,19 @@ export type BenchStatus = {
 
 const LOG_LIMIT = 200;
 
-type Bench = BenchStatus & { abort: AbortController | null };
+/**
+ * Внутрішній стан. `srcPath` назовні не йде: сторінці досить імені зразка, а
+ * шлях потрібен рівно в одному місці — щоб записати спорідненість у сайдкар,
+ * коли прогін закінчиться вдало.
+ */
+type Bench = BenchStatus & { abort: AbortController | null; srcPath: string | null };
 
 const bench: Bench = {
   running: false,
   name: null,
   prompt: null,
   targetSec: null,
+  source: null,
   startedAt: null,
   finishedAt: null,
   progress: null,
@@ -55,10 +75,11 @@ const bench: Bench = {
   error: null,
   result: null,
   abort: null,
+  srcPath: null,
 };
 
 export function benchStatus(): BenchStatus {
-  const { abort: _abort, ...status } = bench;
+  const { abort: _abort, srcPath: _srcPath, ...status } = bench;
   return status;
 }
 
@@ -99,50 +120,150 @@ export async function startGeneration(input: GenerateInput): Promise<BenchStatus
   const out = path.join(musicProject.outputs, `${name}.wav`);
   if (await Bun.file(out).exists()) throw new Error(`трек із таким іменем уже є: ${name}`);
 
-  bench.running = true;
-  bench.name = name;
-  bench.prompt = prompt;
-  bench.targetSec = targetSec;
-  bench.startedAt = Date.now();
-  bench.finishedAt = null;
-  bench.progress = { done: 0, total: 1, message: `генерую ${targetSec} с` };
-  bench.log = [];
-  bench.error = null;
-  bench.result = null;
-  bench.abort = new AbortController();
-
+  begin({ name, prompt, targetSec, source: null, message: `генерую ${targetSec} с` });
   log(`${name}: ${targetSec} с, ${bpm} bpm`);
   log(prompt);
 
-  void generate({ name, prompt, targetSec, bpm, vocal: Boolean(input.vocal) });
+  void run([
+    "--prompt",
+    prompt,
+    "--duration",
+    String(targetSec),
+    "--out-name",
+    name,
+    "--bpm",
+    String(bpm),
+    "--seed-duration",
+    String(config.music.seedDurationSec),
+    ...(input.vocal ? ["--vocal"] : []),
+  ]);
 
   return benchStatus();
 }
 
-async function generate(input: {
+// ── довша версія наявного треку ─────────────────────────────────────────────
+
+export type LongerInput = {
+  /** Трек-зразок — обов'язково з каталогу підкладок. */
+  source: string;
+  durationSec: number;
+  /** Порожньо — опис самого зразка, а якщо й того немає, опис із конфігу. */
+  prompt?: string;
+};
+
+/**
+ * Той самий трек, але потрібної довжини.
+ *
+ * Рецепт цілком береться зі зразка: опис, темп, тональність, зерно, вокал. Далі
+ * це звичайна генерація — той самий скрипт і той самий шлях, яким робиться
+ * будь-яка підкладка. До восьми хвилин модель складає п'єсу одним проходом, далі
+ * сама добудовує затравку ковзним вікном; шов, якщо він там і буде, лишається
+ * всередині треку, якого ніхто ще не чув, а не на стику з уже прийнятим звуком.
+ *
+ * Звук зразка при цьому не зберігається — виходить інший дубль того самого
+ * задуму. Зерно тут працює на схожість характеру, а не на відтворення: побітово
+ * той самий трек воно дає лише при тій самій довжині.
+ */
+export async function startLonger(input: LongerInput): Promise<BenchStatus> {
+  if (bench.running) throw new Error("генерація вже триває");
+  if (!insideOutputs(input.source)) throw new Error("цей файл не з каталогу підкладок");
+
+  const src = await trackAt(input.source);
+  if (!src) throw new Error("файлу вже немає на диску");
+
+  const targetSec = Math.round(input.durationSec);
+  if (!Number.isFinite(targetSec)) throw new Error("довжина має бути числом секунд");
+  if (targetSec < 10 || targetSec > 3600) {
+    throw new Error("довжина має бути від 10 секунд до години");
+  }
+  // Коротша версія — теж законне бажання, але кнопка називається «подовжити»,
+  // і мовчки зробити зворотне було б несподіванкою.
+  if (src.durationSec !== null && targetSec <= src.durationSec) {
+    throw new Error(
+      `трек уже ${Math.round(src.durationSec)} с — ця кнопка робить довшу версію`,
+    );
+  }
+
+  // Опис вирішує все. Свій опис зразка тут найкращий: він і породив те, що
+  // людині сподобалось. Конфіг — остання соломинка для тих половини треків, що
+  // лежать у каталозі ще з ручних прогонів, без сайдкара.
+  const prompt = (input.prompt ?? "").trim() || src.caption || config.music.caption;
+  const bpm = src.bpm ?? config.music.bpm;
+
+  // Ім'я не питаємо: це той самий трек іншої довжини, і назвати його так само,
+  // лише з новою міткою хвилин, — рівно те, що людина зробила б руками. Стару
+  // мітку в хвості прибираємо, щоб не збиралось «bed-4m-20m».
+  const name = await freeTrackName(
+    `${src.name.replace(/-\d+m$/i, "")}-${Math.round(targetSec / 60)}m`,
+  );
+
+  begin({
+    name,
+    prompt,
+    targetSec,
+    source: src.name,
+    srcPath: src.path,
+    message: `генерую ${targetSec} с`,
+  });
+  log(
+    `${name}: ${targetSec} с за рецептом «${src.name}» — ${bpm} bpm` +
+      `${src.keyscale ? `, ${src.keyscale}` : ""}${src.seed !== null ? `, зерно ${src.seed}` : ""}`,
+  );
+  log(prompt);
+
+  void run([
+    "--prompt",
+    prompt,
+    "--duration",
+    String(targetSec),
+    "--out-name",
+    name,
+    "--bpm",
+    String(bpm),
+    "--seed-duration",
+    String(config.music.seedDurationSec),
+    ...(src.seed !== null ? ["--seed", String(src.seed)] : []),
+    ...(src.keyscale ? ["--keyscale", src.keyscale] : []),
+    // Інструментал — типовий випадок, тож у прапорці тільки зворотне.
+    ...(src.instrumental === false ? ["--vocal"] : []),
+  ]);
+
+  return benchStatus();
+}
+
+// ── прогін ──────────────────────────────────────────────────────────────────
+
+/** Займає верстак: стрічка й результат минулого прогону починаються з нуля. */
+function begin(what: {
   name: string;
   prompt: string;
   targetSec: number;
-  bpm: number;
-  vocal: boolean;
+  source: string | null;
+  srcPath?: string;
+  message: string;
 }) {
+  bench.running = true;
+  bench.name = what.name;
+  bench.prompt = what.prompt;
+  bench.targetSec = what.targetSec;
+  bench.source = what.source;
+  bench.srcPath = what.srcPath ?? null;
+  bench.startedAt = Date.now();
+  bench.finishedAt = null;
+  bench.progress = { done: 0, total: 1, message: what.message };
+  bench.log = [];
+  bench.error = null;
+  bench.result = null;
+  bench.abort = new AbortController();
+}
+
+/** Генерація й добудова — той самий скрипт, різниця лише в прапорцях. */
+async function run(args: string[]) {
   try {
     const result = await runPython<{ path: string; duration: number }>({
       python: config.python.music,
       script: musicProject.runner,
-      args: [
-        "--prompt",
-        input.prompt,
-        "--duration",
-        String(input.targetSec),
-        "--out-name",
-        input.name,
-        "--bpm",
-        String(input.bpm),
-        "--seed-duration",
-        String(config.music.seedDurationSec),
-        ...(input.vocal ? ["--vocal"] : []),
-      ],
+      args,
       cwd: musicProject.root,
       signal: bench.abort?.signal,
       onEvent: (e) => {
@@ -164,6 +285,15 @@ async function generate(input: {
         if (trimmed) log(trimmed, stream === "stderr" ? "warn" : "info");
       },
     });
+
+    // Спорідненість пишемо лише тепер: до цієї миті писати не було куди, а
+    // після зриву — нічого. Невдача тут не робить трек гіршим, тож у стрічку
+    // йде попередження, а не помилка.
+    if (bench.srcPath) {
+      await noteParent(result.path, bench.srcPath).catch((e: unknown) =>
+        log(`не записав, з чого добудовано: ${e instanceof Error ? e.message : e}`, "warn"),
+      );
+    }
 
     bench.result = {
       path: result.path,

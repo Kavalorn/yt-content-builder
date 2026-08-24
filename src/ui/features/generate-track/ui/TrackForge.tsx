@@ -5,6 +5,7 @@ import { cx, fmt, useNow } from "@/shared/lib";
 import { AudioPlayer, Button, ErrorNote, Field, Note, Row, TextArea, TextInput } from "@/shared/ui";
 import { useBench, useCancelGeneration, useStartGeneration } from "@/entities/catalog";
 import { findPreset, GENRES, promptOf, type Genre, type Variant } from "../model/presets";
+import { TrackLonger } from "./TrackLonger";
 
 /**
  * Новий трек у бібліотеку.
@@ -216,11 +217,16 @@ function BenchView({
   const share = p && p.total > 0 ? Math.min(1, p.done / p.total) : 0;
   const since = bench.startedAt ? (bench.running ? now : bench.finishedAt ?? now) - bench.startedAt : 0;
 
+  // Довшу версію замовляють одразу з готового треку: почули хвилину — і вже
+  // знаєте, чи варто витрачати двадцять.
+  const [extending, setExtending] = useState(false);
+
   return (
     <>
       <div className="forge-head">
         <b>{bench.name}</b>
         <span className="note">
+          {bench.source ? `з ${bench.source} · ` : ""}
           {bench.targetSec ? fmt.clock(bench.targetSec) : "—"} · {fmt.stopwatch(since)}
         </span>
       </div>
@@ -257,6 +263,17 @@ function BenchView({
             src={fileUrl(bench.result.path)}
             durationSec={bench.result.durationSec}
           />
+
+          {extending ? (
+            <TrackLonger
+              track={{ ...bench.result, caption: bench.prompt }}
+              onClose={() => setExtending(false)}
+            />
+          ) : (
+            <Button variant="ghost" block onClick={() => setExtending(true)}>
+              Такий самий, але довший
+            </Button>
+          )}
         </>
       )}
         {bench.running ? (

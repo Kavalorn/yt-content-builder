@@ -196,6 +196,8 @@ export type Track = {
   durationSec: number | null;
   caption: string | null;
   bpm: number | null;
+  /** Шлях треку, з рецепту якого зроблено цей; `null` — трек самостійний. */
+  extendedFrom: string | null;
   fits?: boolean;
   /** Скільки задач посилаються на трек і скільки з них зараз у роботі. */
   usedBy?: number;
@@ -225,6 +227,8 @@ export type MusicBench = {
   name: string | null;
   prompt: string | null;
   targetSec: number | null;
+  /** Зразок, якщо це довша версія: ім'я треку, з якого взято рецепт. */
+  source: string | null;
   startedAt: number | null;
   finishedAt: number | null;
   progress: { done: number; total: number; etaSec?: number; message?: string } | null;

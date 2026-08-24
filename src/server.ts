@@ -2,7 +2,7 @@ import path from "node:path";
 import { mkdir, readdir } from "node:fs/promises";
 import index from "./ui/index.html";
 import { deleteTrack, listTracks, markFitting, renameTrack } from "./catalog/music";
-import { benchStatus, cancelGeneration, startGeneration } from "./catalog/bench";
+import { benchStatus, cancelGeneration, startGeneration, startLonger } from "./catalog/bench";
 import {
   cancelThumbTest,
   startThumbTest,
@@ -453,7 +453,15 @@ const server = Bun.serve({
       },
     },
 
-    /** Генерація треку поза задачею: старт, стан, зупинка. */
+    /**
+     * Верстак треків: старт, стан, зупинка.
+     *
+     * `longerThan` перемикає прогін на довшу версію названого треку: рецепт
+     * (опис, темп, тональність, зерно) береться з нього, а далі це така сама
+     * генерація. Верстак і стрічка спільні, тож і маршрут спільний: на
+     * відеокарті все одно рівно одне місце, і два ендпоінти лише вдавали б,
+     * що це не так.
+     */
     "/api/tracks/bench": {
       GET: () => json(benchStatus()),
 
@@ -464,8 +472,19 @@ const server = Bun.serve({
           durationSec?: number;
           bpm?: number;
           vocal?: boolean;
+          longerThan?: string;
         };
         try {
+          if (typeof body.longerThan === "string" && body.longerThan) {
+            return json(
+              await startLonger({
+                source: body.longerThan,
+                durationSec: Number(body.durationSec),
+                prompt: body.prompt,
+              }),
+            );
+          }
+
           return json(
             await startGeneration({
               name: body.name,

@@ -25,6 +25,23 @@ export type Track = {
   bpm: number | null;
   keyscale: string | null;
   instrumental: boolean | null;
+  /**
+   * Зерно генерації.
+   *
+   * Те саме зерно з тим самим описом дає побітово той самий трек — але лише при
+   * тій самій довжині: інша довжина міняє розмір латентного тензора, і виходить
+   * інший дубль тієї ж ідеї (заміряно: кореляція 1.000 проти 0.52). Тож зерно
+   * тут не про відтворення, а про схожість характеру.
+   */
+  seed: number | null;
+  /**
+   * Трек, із якого зроблено цей, — абсолютний шлях; `null` у самостійних.
+   *
+   * Без цього довша версія губиться: каталог відсортований за довжиною, тож
+   * двадцятихвилинна опиняється вгорі, а хвилинний оригінал у хвості, і що з
+   * чого зроблено — знає хіба той, хто натискав кнопку.
+   */
+  extendedFrom: string | null;
   /** Чи вистачає довжини під озвучку — заповнюється під конкретну задачу. */
   fits?: boolean;
 };
@@ -93,6 +110,33 @@ async function readSidecar(wavPath: string) {
   }
 }
 
+/** Один трек, як його бачить сторінка: заголовок WAV плюс сайдкар, якщо той є. */
+async function describe(full: string): Promise<Track> {
+  const [header, meta] = await Promise.all([
+    readWavHeader(full).catch(() => null),
+    readSidecar(full),
+  ]);
+
+  const caption = (meta?.caption ?? meta?.cot_caption) as string | undefined;
+
+  return {
+    name: path.basename(full).replace(/\.wav$/i, ""),
+    path: full,
+    bytes: Bun.file(full).size,
+    durationSec: header ? Math.round(header.durationSec * 100) / 100 : null,
+    sampleRate: header?.sampleRate ?? null,
+    channels: header?.channels ?? null,
+    caption: caption ?? null,
+    bpm: (meta?.bpm as number) ?? (meta?.cot_bpm as number) ?? null,
+    // Тональність зазвичай порожня в тому, що просили, і заповнена в тому, що
+    // LM вивів сам, — беремо перше непорожнє, як це робить і сам music_run.
+    keyscale: ((meta?.keyscale || meta?.cot_keyscale) as string) || null,
+    instrumental: (meta?.instrumental as boolean) ?? null,
+    seed: typeof meta?.seed === "number" ? meta.seed : null,
+    extendedFrom: (meta?.extended_from as string) ?? null,
+  };
+}
+
 export async function listTracks(): Promise<Track[]> {
   let entries: string[];
   try {
@@ -104,31 +148,22 @@ export async function listTracks(): Promise<Track[]> {
   const wavs = entries.filter((n) => n.toLowerCase().endsWith(".wav"));
 
   const tracks = await Promise.all(
-    wavs.map(async (name): Promise<Track> => {
-      const full = path.join(musicProject.outputs, name);
-      const [header, meta] = await Promise.all([
-        readWavHeader(full).catch(() => null),
-        readSidecar(full),
-      ]);
-
-      const caption = (meta?.caption ?? meta?.cot_caption) as string | undefined;
-
-      return {
-        name: name.replace(/\.wav$/i, ""),
-        path: full,
-        bytes: Bun.file(full).size,
-        durationSec: header ? Math.round(header.durationSec * 100) / 100 : null,
-        sampleRate: header?.sampleRate ?? null,
-        channels: header?.channels ?? null,
-        caption: caption ?? null,
-        bpm: (meta?.bpm as number) ?? null,
-        keyscale: (meta?.keyscale as string) ?? null,
-        instrumental: (meta?.instrumental as boolean) ?? null,
-      };
-    }),
+    wavs.map((name) => describe(path.join(musicProject.outputs, name))),
   );
 
   return tracks.sort((a, b) => (b.durationSec ?? 0) - (a.durationSec ?? 0));
+}
+
+/**
+ * Один трек за шляхом. `null` — файлу вже немає.
+ *
+ * Потрібен довшій версії: вона починає з того, що читає рецепт зразка, а тягти
+ * заради цього весь каталог із двадцяти заголовків — надмірно.
+ */
+export async function trackAt(file: string): Promise<Track | null> {
+  const full = path.resolve(file);
+  if (!(await Bun.file(full).exists())) return null;
+  return describe(full);
 }
 
 /**
@@ -186,6 +221,26 @@ export function validTrackName(name: string): string | null {
   return trimmed;
 }
 
+/**
+ * Вільне ім'я на основі бажаного.
+ *
+ * Продовження називає себе саме — поля для імені у формі немає, — тож упертись
+ * тут у зайняте ім'я означало б глухий кут: виправити його нікому. Дописуємо
+ * номер, як це робить провідник із копіями.
+ */
+export async function freeTrackName(wanted: string): Promise<string> {
+  const base = validTrackName(wanted);
+  if (!base) throw new Error("ім'я має бути з букв, цифр, пробілів, крапок або дефісів");
+
+  for (let n = 1; n < 100; n++) {
+    const name = n === 1 ? base : `${base}-${n}`;
+    const file = path.join(musicProject.outputs, `${name}.wav`);
+    if (!(await Bun.file(file).exists())) return name;
+  }
+
+  throw new Error(`сотня треків з іменем ${base} — час прибрати зайві`);
+}
+
 /** Чи лежить файл у каталозі підкладок — правки поза ним заборонені. */
 export function insideOutputs(file: string): boolean {
   const dir = path.resolve(musicProject.outputs).toLowerCase();
@@ -194,6 +249,46 @@ export function insideOutputs(file: string): boolean {
 }
 
 const sidecarOf = (wav: string) => wav.replace(/\.wav$/i, ".meta.json");
+
+/**
+ * Записує в сайдкар, з рецепту якого треку зроблено цей.
+ *
+ * `music_run.py` про зразок не знає нічого: до нього доходять уже готові опис,
+ * темп і зерно. Спорідненість знає лише той, хто натиснув «подовжити», — і якщо
+ * не записати її тут, у каталозі лишаться два схожі треки без жодного зв'язку
+ * між ними. Ключ у сайдкарі лишився з часів, коли це справді була добудова.
+ */
+export async function noteParent(wav: string, source: string): Promise<void> {
+  const file = sidecarOf(wav);
+  const meta = (await readSidecar(wav)) ?? {};
+  await Bun.write(file, JSON.stringify({ ...meta, extended_from: path.resolve(source) }, null, 1));
+}
+
+/**
+ * Переписує посилання на затравку після перейменування.
+ *
+ * Імена тут правлять часто — половина каталогу лежить під `f76ebf84-f931…`, —
+ * і без цього перше ж перейменування оригіналу розсипало б сім'ю: продовження
+ * посилалося б на файл, якого вже немає.
+ */
+async function retargetChildren(from: string, to: string): Promise<void> {
+  let entries: string[];
+  try {
+    entries = await readdir(musicProject.outputs);
+  } catch {
+    return;
+  }
+
+  const was = path.resolve(from).toLowerCase();
+
+  for (const name of entries.filter((n) => n.toLowerCase().endsWith(".wav"))) {
+    const wav = path.join(musicProject.outputs, name);
+    const meta = await readSidecar(wav);
+    const parent = meta?.extended_from;
+    if (typeof parent !== "string" || path.resolve(parent).toLowerCase() !== was) continue;
+    await noteParent(wav, to).catch(() => {});
+  }
+}
 
 export async function renameTrack(from: string, name: string): Promise<string> {
   if (!insideOutputs(from)) throw new Error("цей файл не з каталогу підкладок");
@@ -210,6 +305,7 @@ export async function renameTrack(from: string, name: string): Promise<string> {
   if (await Bun.file(sidecarOf(from)).exists()) {
     await rename(sidecarOf(from), sidecarOf(to)).catch(() => {});
   }
+  await retargetChildren(from, to);
 
   return to;
 }

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
 import type { MusicBench, ThumbBench, Track } from "@/shared/api";
@@ -76,13 +77,24 @@ export function useDeleteTrack() {
 // ── генерація поза задачею ──────────────────────────────────────────────────
 
 export function useBench() {
-  return useQuery({
+  const client = useQueryClient();
+  const bench = useQuery({
     queryKey: qk.bench,
     queryFn: () => http.get<MusicBench>("/api/tracks/bench"),
     // Поки генерація йде — щосекунди; коли стоїть — раз на пів хвилини, щоб
     // побачити прогін, запущений із сусідньої вкладки.
     refetchInterval: (query) => (query.state.data?.running ? 1000 : 30_000),
   });
+
+  // Кінець прогону — єдина мить, коли в каталозі справді з'явився новий файл.
+  // Без цього щойно добудований трек не видно в списку, поки хтось не оновить
+  // вкладку: сам список читається з диска й перезапитувати його немає з чого.
+  const finishedAt = bench.data && !bench.data.running ? bench.data.finishedAt : null;
+  useEffect(() => {
+    if (finishedAt) void client.invalidateQueries({ queryKey: ["tracks", "list"] });
+  }, [finishedAt, client]);
+
+  return bench;
 }
 
 export type GenerateInput = {
@@ -98,6 +110,28 @@ export function useStartGeneration() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: GenerateInput) => http.post<MusicBench>("/api/tracks/bench", input),
+    onSuccess: (state) => client.setQueryData(qk.bench, state),
+  });
+}
+
+/**
+ * Довша версія наявного треку.
+ *
+ * Той самий верстак і та сама стрічка, що в генерації, — бо це вона і є:
+ * сервер бере зі зразка опис, темп, тональність і зерно й генерує наново.
+ */
+export type LongerInput = {
+  /** Шлях до треку-зразка. */
+  longerThan: string;
+  durationSec: number;
+  /** Порожньо — опис самого зразка, а якщо його немає, опис із config.json. */
+  prompt?: string;
+};
+
+export function useMakeLonger() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: LongerInput) => http.post<MusicBench>("/api/tracks/bench", input),
     onSuccess: (state) => client.setQueryData(qk.bench, state),
   });
 }
