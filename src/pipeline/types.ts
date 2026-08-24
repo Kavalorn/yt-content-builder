@@ -37,6 +37,27 @@ export class NeedsInput extends Error {
   }
 }
 
+/**
+ * Причина обриву прогону.
+ *
+ * `signal.aborted` каже лише «спинились», але не каже, з чиєї волі. Зупинка
+ * всієї задачі лишає крок у `pending`: продовження почне його заново, і сліду
+ * тут не треба. Зупинка ОДНОГО кроку — навпаки, має лишити слід і кнопку
+ * «перезапустити», інакше натиснуте «зупинити» виглядало б як тиха відмова.
+ *
+ * Тому причина їде разом із сигналом: `AbortController.abort(reason)` доносить
+ * її до того самого місця, де ловиться обрив, і не потребує другого каналу.
+ */
+export class Stop {
+  /** Крок, який просили обірвати; `null` — спиняли всю задачу. */
+  constructor(readonly step: StepKey | null = null) {}
+}
+
+/** Який саме крок просили обірвати. `null` — обрив не адресний. */
+export function stoppedStep(signal: AbortSignal): StepKey | null {
+  return signal.reason instanceof Stop ? signal.reason.step : null;
+}
+
 export type Step = {
   key: StepKey;
   /**

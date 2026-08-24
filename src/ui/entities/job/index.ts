@@ -19,6 +19,7 @@ export {
   usePurgePlan,
   useRetryStep,
   useSetStepMode,
+  useStopStep,
   useThumb,
   useUploadThumb,
 } from "./api/hooks";

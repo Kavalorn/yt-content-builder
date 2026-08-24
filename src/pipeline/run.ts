@@ -13,7 +13,7 @@ import {
 import { publish, publishStateChange } from "../events";
 import { autoResume, clearLimit, markLimited } from "../limits";
 import { isLimit, LimitError } from "../runners/claude";
-import { NeedsInput, type Step, type StepContext } from "./types";
+import { NeedsInput, stoppedStep, type Step, type StepContext } from "./types";
 import { scriptStep } from "./steps/01-script";
 import { voiceStep } from "./steps/02-voice";
 import { musicStep } from "./steps/03-music";
@@ -65,6 +65,15 @@ type RunOutcome = "done" | "waiting" | "failed" | "cancelled" | "handoff";
  * завершений крок не лишався з написом «574 з 5966».
  */
 const PROGRESS_INTERVAL_MS = 2000;
+
+/**
+ * Текст помилки для кроку, який обірвали кнопкою.
+ *
+ * Живе тут, а не в маршруті, бо ставиться з двох місць: звідси — коли крок
+ * справді працював, і з `/steps/:key/stop` — коли процесу під ним уже немає,
+ * а рядок у базі лишився в `running` після перезапуску сервера.
+ */
+export const STOPPED_BY_HAND = "зупинено вручну";
 
 function makeContext(jobId: string, key: StepKey, signal: AbortSignal): StepContext {
   const job = getJob(jobId)!;
@@ -192,7 +201,24 @@ export async function runJob(
       }
 
       if (signal.aborted) {
-        setStepStatus(jobId, step.key, "pending");
+        /*
+         * Обрив буває двох видів, і слід від них різний.
+         *
+         * Зупинили задачу — крок повертається в `pending`: продовження почне
+         * його заново, і писати про це нічого. Зупинили САМЕ ЦЕЙ крок — лишаємо
+         * помітку: інакше натиснуте «зупинити» виглядало б як тиха відмова, а
+         * крок без `failed` не показав би кнопку «перезапустити».
+         *
+         * Ключ звіряємо, бо між натисканням і прильотом обриву крок міг
+         * змінитись — тоді помітка дісталась би не тому, кого спиняли.
+         */
+        if (stoppedStep(signal) === step.key) {
+          publish(jobId, step.key, `${title}: ${STOPPED_BY_HAND}`, "warn");
+          setStepStatus(jobId, step.key, "failed", STOPPED_BY_HAND);
+        } else {
+          setStepStatus(jobId, step.key, "pending");
+        }
+
         setJobStatus(jobId, "cancelled");
         publishStateChange(jobId);
         return "cancelled";

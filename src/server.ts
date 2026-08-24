@@ -20,6 +20,7 @@ import {
   type ProfileKey,
   GATED_STEPS,
   STEP_KEYS,
+  STEP_TITLES,
   ttsProject,
   type StepKey,
   type StepMode,
@@ -58,13 +59,23 @@ import {
   type ProfileOverrides,
   type ScriptMode,
 } from "./db";
-import { publishStateChange, subscribe } from "./events";
+import { publish, publishStateChange, subscribe } from "./events";
 import { preview, previewWidth } from "./previews";
 import { parseRefs, refsOf } from "./refs";
 import { MODELS, PRICED_AT } from "./models";
 import { autoResume, setAutoResume, waiting, watchLimits } from "./limits";
 import { setTalk, talkOn } from "./talk";
-import { cancel, currentJob, enqueue, isRunning, queued, resumeInterrupted, slotOf } from "./queue";
+import {
+  cancel,
+  currentJob,
+  enqueue,
+  isRunning,
+  queued,
+  resumeInterrupted,
+  slotOf,
+  stopStep,
+} from "./queue";
+import { STOPPED_BY_HAND } from "./pipeline/run";
 import {
   installCustomThumb,
   promotePick,
@@ -1284,6 +1295,47 @@ const server = Bun.serve({
       POST: (req) => {
         cancel(req.params.id);
         return json(jobPayload(req.params.id));
+      },
+    },
+
+    /**
+     * Обірвати крок, який працює просто зараз.
+     *
+     * Окремо від `/cancel` навмисно. «Зупинити задачу» — це про всю задачу, і
+     * крок після неї повертається в чергу без сліду. Тут же спиняють ОДНУ
+     * роботу — озвучку, що зависла, рендер із поламаною сценою, — і крок має
+     * лишитись із поміткою й кнопкою «перезапустити», а не мовчки вдати, що
+     * нічого не було.
+     *
+     * Задача при цьому однаково виходить із черги: слот на сервері один, тож
+     * обірваний крок — це обірваний прогін, і продовжується він натисканням.
+     */
+    "/api/jobs/:id/steps/:key/stop": {
+      POST: (req) => {
+        const jobId = req.params.id;
+        const key = req.params.key as StepKey;
+        if (!STEP_KEYS.includes(key)) return bad("невідомий крок");
+
+        const step = getStep(jobId, key);
+        if (!step) return bad("немає такого кроку", 404);
+        if (step.status !== "running") return bad(`крок у стані «${step.status}», зупиняти нічого`);
+
+        /*
+         * Черга сказала, що вбивати нічого. Отже, рядок у `running` лишився від
+         * процесу, якого вже немає — сервер перезапустили посеред кроку. Помітку
+         * все одно ставимо тут: інакше кнопка на такому кроці нічого не робила б.
+         *
+         * Коли ж процес живий, статус виставить `runJob`, коли обрив долетить до
+         * кроку: писати його звідси наввипередки означало б показати «зупинено»
+         * ще до того, як воно справді зупинилось.
+         */
+        if (!stopStep(jobId, key)) {
+          publish(jobId, key, `${STEP_TITLES[key]}: ${STOPPED_BY_HAND}`, "warn");
+          setStepStatus(jobId, key, "failed", STOPPED_BY_HAND);
+          cancel(jobId);
+        }
+
+        return json(jobPayload(jobId));
       },
     },
 

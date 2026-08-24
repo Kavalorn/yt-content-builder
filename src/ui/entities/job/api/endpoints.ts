@@ -79,6 +79,9 @@ export const jobApi = {
     http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
   retry: (id: string, step: StepKey) => http.post<JobDetail>(`/api/jobs/${id}/retry`, { step }),
   cancel: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/cancel`),
+  /** Обірвати один крок, що працює; задача при цьому виходить із черги. */
+  stopStep: (id: string, step: StepKey) =>
+    http.post<JobDetail>(`/api/jobs/${id}/steps/${step}/stop`),
   purgePlan: (id: string) => http.get<PurgePlan>(`/api/jobs/${id}/purge`),
   remove: (id: string, purge: boolean) =>
     http.del<{ ok: true; purge: PurgeResult | null }>(

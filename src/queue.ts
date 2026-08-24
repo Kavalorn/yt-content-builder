@@ -1,7 +1,8 @@
-import { LANES, STEP_KEYS, STEP_LANE, type Lane } from "./config";
+import { LANES, STEP_KEYS, STEP_LANE, type Lane, type StepKey } from "./config";
 import { closeInterruptedSteps, listJobs, listSteps, setJobStatus } from "./db";
 import { publish, publishStateChange } from "./events";
 import { runJob } from "./pipeline/run";
+import { Stop } from "./pipeline/types";
 import { singleton } from "./singleton";
 
 /**
@@ -161,12 +162,31 @@ export function cancel(jobId: string) {
 
   const controller = q.controllers.get(jobId);
   if (controller) {
-    controller.abort();
+    controller.abort(new Stop());
     return;
   }
 
   setJobStatus(jobId, "cancelled");
   publishStateChange(jobId);
+}
+
+/**
+ * Обірвати крок, який працює просто зараз.
+ *
+ * Слот один, тож «зупинити крок» — це той самий обрив прогону, що й зупинка
+ * задачі; різниця лише в тому, що причина названа. За нею `runJob` лишить кроку
+ * помітку «зупинено вручну» замість того, щоб тихо повернути його в чергу.
+ *
+ * `false` означає, що обривати не було чого: процесу під кроком уже немає
+ * (наприклад, сервер перезапустився, а рядок у базі лишився в `running`).
+ * Прибирати такий хвіст — робота маршруту, а не черги: тут немає чого вбивати.
+ */
+export function stopStep(jobId: string, key: StepKey): boolean {
+  const controller = q.controllers.get(jobId);
+  if (!controller) return false;
+
+  controller.abort(new Stop(key));
+  return true;
 }
 
 /** Наступний за пріоритетом смуг: `tail`, потім `render`, потім `main`. */

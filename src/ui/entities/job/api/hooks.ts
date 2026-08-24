@@ -104,6 +104,21 @@ export function useRetryStep(jobId: string) {
   });
 }
 
+/**
+ * Обірвати крок, що працює.
+ *
+ * Відповідь ще застає крок у `running` — вбити дерево процесів миттєво не
+ * виходить, і сервер навмисно не малює «зупинено» наперед. Актуальний стан
+ * прийде стрічкою подій, коли обрив справді долетить до кроку.
+ */
+export function useStopStep(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (step: StepKey) => jobApi.stopStep(jobId, step),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
 export function useCancelJob(jobId: string) {
   const client = useQueryClient();
   return useMutation({
