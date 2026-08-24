@@ -2,12 +2,15 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { config, myVideo } from "../../config";
 import { parseTimelineCsv, type Act } from "../../parse/timings";
+import { parseToon } from "../../parse/toon";
+import { sharedApi } from "../../parse/shared-api";
 import { run } from "../../runners/proc";
 import {
   scenesFixPrompt,
   scenesPrompt,
   scenesRepairPrompt,
   type SceneBrief,
+  type SceneFacts,
 } from "../../prompts/scenes";
 import { LimitError } from "../../runners/claude";
 import { callClaude } from "../claude";
@@ -66,6 +69,77 @@ const stillPath = (slug: string, name: string) =>
 const actStill = (slug: string, act: number) =>
   stillPath(slug, `act-${String(act).padStart(2, "0")}`);
 
+/**
+ * Факти, які раніше модель добувала з диска сама.
+ *
+ * Обидва розбори м'які: не вийшло — повертаємо порожнє, і промпт сам
+ * переходить на старі шляхи. Крок не має падати через кривий `.toon` за
+ * годину до рендеру, коли озвучка вже записана.
+ */
+async function facts(b: SceneBrief, ctx: StepContext): Promise<SceneFacts> {
+  const out: SceneFacts = { sentences: [], sharedApi: "" };
+
+  const toon = Bun.file(b.toonPath);
+  if (await toon.exists()) {
+    out.sentences = parseToon(await toon.text()).sentences;
+  }
+  if (out.sentences.length === 0) {
+    ctx.log(`не читаються таймінги ${b.toonPath} — модель шукатиме їх сама`, "warn");
+  }
+
+  out.sharedApi = await sharedApi(path.join(myVideo.src, "shared"));
+  if (!out.sharedApi) {
+    ctx.log("не зібрався довідник src/shared — модель читатиме файли сама", "warn");
+  }
+
+  return out;
+}
+
+/**
+ * Інструменти, яких на цьому кроці не буде.
+ *
+ * Опис кожного інструмента лежить у системному промпті, а системний промпт
+ * читається на КОЖНОМУ ході — на цьому кроці їх під сотню. Тож інструмент, яким
+ * не скористались жодного разу, все одно оплачується сотню разів.
+ *
+ * Заміряно на порожньому виклику: як є — 41 інструмент і 29 730 токенів
+ * системного промпту; з цим списком і `--strict-mcp-config` — 9 інструментів і
+ * 16 311. Тринадцять тисяч токенів на хід за те, чим композиція не
+ * користується: конектори облікового запису (Google Drive приїжджає в headless
+ * сам собою), керування іншими сесіями, крони, воркдері, нотифікації.
+ *
+ * `Task` у цьому списку окремо шкідливий: підагент заводить власний контекст
+ * поверх нашого й множить вартість там, де ділити роботу нема на що — композиція
+ * одна. `WebSearch` і `WebFetch` зайві, бо сцени малюються з начитки, а вона вже
+ * в промпті.
+ *
+ * Лишається рівно те, чим крок працює: файли, пошук, оболонка, список справ — і
+ * `Skill`, бо в `my-video/.claude/skills/` лежать довідки по Remotion.
+ */
+const OFF = [
+  "Task",
+  "WebSearch",
+  "WebFetch",
+  "Artifact",
+  "CronCreate",
+  "CronDelete",
+  "CronList",
+  "DesignSync",
+  "EnterWorktree",
+  "ExitWorktree",
+  "ListAgents",
+  "Monitor",
+  "NotebookEdit",
+  "PowerShell",
+  "PushNotification",
+  "RemoteTrigger",
+  "ReportFindings",
+  "ScheduleWakeup",
+  "SendMessage",
+  "TaskOutput",
+  "TaskStop",
+];
+
 async function lint(ctx: StepContext): Promise<{ ok: boolean; output: string }> {
   const res = await run("npm", ["run", "lint"], {
     cwd: myVideo.root,
@@ -119,13 +193,16 @@ export const scenesStep: Step = {
       }
     };
 
+    const known = await facts(b, ctx);
     const built = await Bun.file(mainPath).exists();
 
     if (!built) {
       ctx.progress({ done: 0, total, message: "будую композицію" });
       await callClaude(ctx, "scenes", "scenes", {
-        prompt: scenesPrompt(b, acts),
+        prompt: scenesPrompt(b, acts, known),
         profile: "scenes",
+        disallowedTools: OFF,
+        strictMcpConfig: true,
         onTool: trace,
       });
 
@@ -159,6 +236,8 @@ export const scenesStep: Step = {
       await callClaude(ctx, "scenes-fix", "scenes", {
         prompt: scenesFixPrompt(b, acts, fix),
         profile: "scenes",
+        disallowedTools: OFF,
+        strictMcpConfig: true,
         onTool: trace,
       });
 
@@ -206,8 +285,10 @@ export const scenesStep: Step = {
 
       try {
         await callClaude(ctx, "scenes-repair", "scenes", {
-          prompt: scenesRepairPrompt(b, tail),
+          prompt: scenesRepairPrompt(b, tail, known),
           profile: "scenes",
+          disallowedTools: OFF,
+          strictMcpConfig: true,
           onTool: trace,
         });
       } catch (error) {

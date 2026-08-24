@@ -66,6 +66,27 @@ export type ClaudeOptions = {
   /** Рівень міркування: low | medium | high | xhigh | max. */
   effort?: string;
   allowedTools?: string[];
+  /**
+   * Інструменти, яких у виклику не буде взагалі.
+   *
+   * Це не про безпеку — режим і так `bypassPermissions`, — а про розмір
+   * системного промпту, який перечитується на КОЖНОМУ ході. На кроці сцен
+   * ходів півтори сотні, тож опис інструмента, яким жодного разу не
+   * скористались, помножується на сто п'ятдесят. `Task` тут окремо шкідливий:
+   * підагент — це власний контекст поверх нашого, і вартість він множить.
+   */
+  disallowedTools?: string[];
+  /**
+   * Не підтягувати MCP-сервери з налаштувань користувача.
+   *
+   * У headless-виклик вони приїжджають самі — конектори облікового запису
+   * (Google Drive і решта) підключаються до кожної сесії `claude`. Кроку, який
+   * пише композицію Remotion, вони не потрібні жодним боком, зате їхні описи
+   * лежать у системному промпті й читаються на кожному ході. Гірше того,
+   * підключаються вони асинхронно, тож без цього прапорця розмір системного
+   * промпту ще й стрибає від прогону до прогону.
+   */
+  strictMcpConfig?: boolean;
   maxBudgetUsd?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -104,6 +125,10 @@ function buildCommand(opts: ClaudeOptions): string {
   if (opts.allowedTools?.length) {
     parts.push(`--allowedTools ${quote(opts.allowedTools.join(" "))}`);
   }
+  if (opts.disallowedTools?.length) {
+    parts.push(`--disallowedTools ${quote(opts.disallowedTools.join(" "))}`);
+  }
+  if (opts.strictMcpConfig) parts.push("--strict-mcp-config");
   if (opts.sessionId) parts.push(`--session-id ${quote(opts.sessionId)}`);
 
   if (opts.model) parts.push(`--model ${quote(opts.model)}`);
