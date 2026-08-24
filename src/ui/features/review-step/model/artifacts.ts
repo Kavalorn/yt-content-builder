@@ -10,6 +10,8 @@ import type { Reference, Step, Track, VideoCard } from "@/shared/api";
 
 export type ScriptArtifacts = {
   scriptPath?: string;
+  /** Текст дала людина — моделі на цьому кроці не було. */
+  manual?: boolean;
   refs?: Reference[];
   /** Ті з джерел, які модель справді відкрила. */
   refsRead?: string[];

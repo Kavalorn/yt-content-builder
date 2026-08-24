@@ -7,6 +7,7 @@ import type {
   MusicMode,
   PurgePlan,
   PurgeResult,
+  ScriptMode,
   StepKey,
   StepMode,
 } from "@/shared/api";
@@ -16,6 +17,9 @@ export type CreateJobInput = {
   description: string;
   /** Джерела для сценарію: рядки з формою «посилання [що звідти взяти]». */
   refs?: string[];
+  /** `manual` — текст уже написаний, і тоді `scriptText` обов'язковий. */
+  scriptMode?: ScriptMode;
+  scriptText?: string;
   targetSec: number;
   voice: string;
   musicMode: MusicMode;

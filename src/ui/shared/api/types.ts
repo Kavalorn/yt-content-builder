@@ -17,6 +17,8 @@ export type StepKey =
   | "publish";
 export type StepMode = "auto" | "confirm";
 export type MusicMode = "pick" | "random" | "generate";
+/** Хто пише текст: модель за описом і джерелами (`write`) чи сама людина. */
+export type ScriptMode = "write" | "manual";
 
 export type JobStatus =
   | "pending"
@@ -102,6 +104,8 @@ export type Job = {
   voice: string;
   music_mode: MusicMode;
   music_track: string | null;
+  /** Хто написав текст. `manual` — його вставили руками при створенні. */
+  script_mode: ScriptMode;
   /** JSON-масив шляхів, відібраних наперед у формі створення. */
   music_pool_json: string;
   music_duration_sec: number | null;

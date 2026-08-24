@@ -1,5 +1,6 @@
 import { addEvent, type JobEvent, type LogLevel } from "./db";
 import type { LiveCall } from "./live";
+import { singleton } from "./singleton";
 
 /**
  * Журнал і жива стрічка — одне й те саме джерело.
@@ -12,7 +13,9 @@ import type { LiveCall } from "./live";
 
 type Listener = (event: JobEvent) => void;
 
-const listeners = new Map<string, Set<Listener>>();
+// Одна мапа на процес: підписник, що прийшов до гарячого перезавантаження,
+// має чути й те, що публікується після нього.
+const listeners = singleton("events.listeners", () => new Map<string, Set<Listener>>());
 
 export function subscribe(jobId: string, listener: Listener): () => void {
   let set = listeners.get(jobId);

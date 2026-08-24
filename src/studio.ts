@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import { config, myVideo } from "./config";
+import { singleton } from "./singleton";
 
 /**
  * Перегляд усього відео до рендеру — вбудований Remotion Studio.
@@ -21,7 +22,13 @@ type StudioState = {
   starting: Promise<string> | null;
 };
 
-const state: StudioState = { process: null, startedAt: null, starting: null };
+// Дочірній процес переживає перезавантаження модуля, тож і ручка до нього
+// має пережити: інакше зупинити студію було б нічим.
+const state = singleton<StudioState>("studio.state", () => ({
+  process: null,
+  startedAt: null,
+  starting: null,
+}));
 
 export const studioUrl = () => `http://localhost:${config.studio.port}`;
 

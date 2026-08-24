@@ -377,6 +377,19 @@ textarea.control {
   resize: vertical;
 }
 
+/* Поле, вимкнене не через зайнятість, а тому що в цьому режимі воно ні на що
+   не впливає: воно має читатись як «сюди не треба», а не як «зачекайте». */
+.control:disabled {
+  background: #191e23;
+  border-color: #2b333b;
+  color: #6c7883;
+  cursor: not-allowed;
+}
+
+.field.off .field-label {
+  color: #5a656f;
+}
+
 .stats {
   display: flex;
   flex-wrap: wrap;

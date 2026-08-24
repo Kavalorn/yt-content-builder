@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Bench, type BenchCore } from "../bench";
+import { singleton } from "../singleton";
 import { config, myVideo } from "../config";
 import {
   designThumb,
@@ -37,21 +38,23 @@ export type ThumbBenchStatus = BenchCore & {
   drawn: boolean;
 };
 
-const bench = new Bench();
+// Прогін мініатюри триває хвилини й переживає перезавантаження модуля — тож
+// верстак і його підписи мусять бути одні на процес, а не на примірник.
+const bench = singleton("thumb.bench", () => new Bench());
 
 type Meta = Pick<
   ThumbBenchStatus,
   "title" | "subtitle" | "badge" | "notes" | "candidates" | "drawn"
 >;
 
-let meta: Meta = {
+const meta = singleton<Meta>("thumb.meta", () => ({
   title: null,
   subtitle: null,
   badge: null,
   notes: null,
   candidates: [],
   drawn: false,
-};
+}));
 
 export function thumbBenchStatus(): ThumbBenchStatus {
   return { ...bench.core(), ...meta };
@@ -108,14 +111,15 @@ export async function startThumbTest(input: ThumbTestInput): Promise<ThumbBenchS
     message: render ? "рендер" : "Клод малює",
   });
 
-  meta = {
+  // Не заміна об'єкта, а правка на місці: посилання на нього роздане.
+  Object.assign(meta, {
     title,
     subtitle: input.subtitle?.trim() || null,
     badge: input.badge?.trim() || null,
     notes: input.notes?.trim() || null,
     candidates: [],
     drawn,
-  };
+  });
 
   void run({ title, variants, render, signal });
 

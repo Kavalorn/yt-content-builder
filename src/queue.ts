@@ -1,6 +1,7 @@
 import { closeInterruptedSteps, listJobs, setJobStatus } from "./db";
 import { publish, publishStateChange } from "./events";
 import { runJob } from "./pipeline/run";
+import { singleton } from "./singleton";
 
 /**
  * Один воркер на весь сервер.
@@ -8,34 +9,44 @@ import { runJob } from "./pipeline/run";
  * Не тому, що так простіше, а тому, що видеокарта одна: озвучка тримає 4 ГБ,
  * ACE-Step пікує на 4.6 ГБ, а всього на 3060 Ti їх вісім. Два завдання паралельно
  * означали б OOM посеред години генерації, тож черга суворо послідовна.
+ *
+ * «Один» тут — один на ПРОЦЕС, а не на примірник модуля: гаряче перезавантаження
+ * дало б другу чергу з порожнім «зараз працює», і послідовність, заради якої все
+ * це написано, трималась би лише до першої правки коду.
  */
 
-const queue: string[] = [];
-const controllers = new Map<string, AbortController>();
-let current: string | null = null;
-let pumping = false;
+const q = singleton("queue", () => ({
+  ids: [] as string[],
+  controllers: new Map<string, AbortController>(),
+  current: null as string | null,
+  pumping: false,
+}));
 
 export function currentJob(): string | null {
-  return current;
+  return q.current;
 }
 
 export function queued(): string[] {
-  return [...queue];
+  return [...q.ids];
 }
 
+/** Задача вже в роботі або чекає своєї черги — другий раз ставити нікуди. */
+export const inFlight = (jobId: string): boolean =>
+  q.current === jobId || q.ids.includes(jobId);
+
 export function enqueue(jobId: string) {
-  if (current === jobId || queue.includes(jobId)) return;
-  queue.push(jobId);
+  if (inFlight(jobId)) return;
+  q.ids.push(jobId);
   setJobStatus(jobId, "pending");
   publishStateChange(jobId);
   void pump();
 }
 
 export function cancel(jobId: string) {
-  const idx = queue.indexOf(jobId);
-  if (idx >= 0) queue.splice(idx, 1);
+  const idx = q.ids.indexOf(jobId);
+  if (idx >= 0) q.ids.splice(idx, 1);
 
-  const controller = controllers.get(jobId);
+  const controller = q.controllers.get(jobId);
   if (controller) {
     controller.abort();
     return;
@@ -46,16 +57,16 @@ export function cancel(jobId: string) {
 }
 
 async function pump() {
-  if (pumping) return;
-  pumping = true;
+  if (q.pumping) return;
+  q.pumping = true;
 
   try {
-    while (queue.length > 0) {
-      const jobId = queue.shift()!;
+    while (q.ids.length > 0) {
+      const jobId = q.ids.shift()!;
       const controller = new AbortController();
 
-      current = jobId;
-      controllers.set(jobId, controller);
+      q.current = jobId;
+      q.controllers.set(jobId, controller);
 
       try {
         await runJob(jobId, controller.signal);
@@ -67,12 +78,12 @@ async function pump() {
         setJobStatus(jobId, "failed", message);
         publishStateChange(jobId);
       } finally {
-        controllers.delete(jobId);
-        current = null;
+        q.controllers.delete(jobId);
+        q.current = null;
       }
     }
   } finally {
-    pumping = false;
+    q.pumping = false;
   }
 }
 
@@ -80,6 +91,10 @@ async function pump() {
  * Після перезапуску сервера задачі, які були в роботі, лишились у статусі
  * `running` — процесів під ними вже немає. Повертаємо їх у чергу: кроки самі
  * розберуться, що вже зроблено, за артефактами на диску.
+ *
+ * Гаряче перезавантаження — не перезапуск: воно теж заводить сюди, але крок під
+ * задачею при цьому живий. Тому те, що вже в роботі, пропускаємо мовчки — і без
+ * другого прогону, і без рядка «сервер перезапустився» на кожну правку коду.
  */
 export function resumeInterrupted() {
   // Спершу дорахувати те, що вбитий процес не встиг записати, — інакше час
@@ -87,9 +102,9 @@ export function resumeInterrupted() {
   closeInterruptedSteps();
 
   for (const job of listJobs()) {
-    if (job.status === "running" || job.status === "pending") {
-      publish(job.id, null, "сервер перезапустився — продовжую з першого незавершеного кроку");
-      enqueue(job.id);
-    }
+    if (job.status !== "running" && job.status !== "pending") continue;
+    if (inFlight(job.id)) continue;
+    publish(job.id, null, "сервер перезапустився — продовжую з першого незавершеного кроку");
+    enqueue(job.id);
   }
 }

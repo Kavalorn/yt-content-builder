@@ -1,6 +1,7 @@
 import path from "node:path";
 import { config, musicProject } from "../config";
 import { runPython } from "../runners/python";
+import { singleton } from "../singleton";
 import { freeTrackName, insideOutputs, noteParent, trackAt, validTrackName } from "./music";
 
 /**
@@ -62,7 +63,9 @@ const LOG_LIMIT = 200;
  */
 type Bench = BenchStatus & { abort: AbortController | null; srcPath: string | null };
 
-const bench: Bench = {
+// Прогін триває десятки хвилин і переживає не одне перезавантаження модуля:
+// новий примірник має бачити той самий верстак, а не порожній.
+const bench = singleton<Bench>("music.bench", () => ({
   running: false,
   name: null,
   prompt: null,
@@ -76,7 +79,7 @@ const bench: Bench = {
   result: null,
   abort: null,
   srcPath: null,
-};
+}));
 
 export function benchStatus(): BenchStatus {
   const { abort: _abort, srcPath: _srcPath, ...status } = bench;

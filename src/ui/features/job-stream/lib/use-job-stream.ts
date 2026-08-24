@@ -15,6 +15,19 @@ import { useLogStore } from "../model/log-store";
  *
  * `ping` раз на 25 секунд тримає з'єднання живим і в журнал не потрапляє.
  */
+
+/**
+ * Скільки мовчання вважати обривом.
+ *
+ * `EventSource` сам перепідключається лише тоді, коли БАЧИТЬ розрив. Сокет,
+ * який помер тихо — ноутбук поспав, змінилась мережа, — лишає його у стані
+ * «відкрито» назавжди: помилки немає, даних теж. Саме для цього сервер пінгує
+ * кожні 25 секунд: два пропущені поспіль означають, що каналу вже немає, хай
+ * що думає про це браузер. Задача при цьому може стояти годинами (ліміт моделі),
+ * тож замерзла вкладка виявляється не одразу — і виглядає як «нічого не працює».
+ */
+const SILENCE_MS = 60_000;
+
 export function useJobStream(jobId: string) {
   const client = useQueryClient();
   const setLive = useLiveCallSink(jobId);
@@ -23,45 +36,78 @@ export function useJobStream(jobId: string) {
     const { append, reset } = useLogStore.getState();
     reset(jobId);
 
-    const source = new EventSource(`/api/jobs/${jobId}/events`);
+    let source: EventSource | null = null;
+    let silence: ReturnType<typeof setTimeout> | null = null;
+    let lastId = 0;
+    let stopped = false;
 
-    /*
-     * Кожне підключення — привід перечитати картку.
-     *
-     * Стан кроку приходить подією, а подія, що припала на мить обриву, не
-     * приходить ніколи: `useJob` не опитує сервер, тож картка лишалась би зі
-     * старим станом до кінця життя вкладки. Саме так крок, який давно спинився
-     * і чекає на людину, показувався як «працює».
-     */
-    source.onopen = () => {
-      void client.invalidateQueries({ queryKey: qk.jobDetail(jobId) });
+    /** Канал живий — відлік мовчання починається заново. */
+    const heard = () => {
+      if (silence) clearTimeout(silence);
+      silence = setTimeout(() => {
+        if (stopped) return;
+        source?.close();
+        open();
+      }, SILENCE_MS);
     };
 
-    source.onmessage = (message) => {
-      const event = JSON.parse(message.data) as LogEvent;
+    const open = () => {
+      /*
+       * `after` потрібен саме тут: `Last-Event-ID` браузер шле лише за власним,
+       * автоматичним перепідключенням, а це — наше, ручне. Без нього сервер
+       * віддав би всю історію задачі наново.
+       */
+      source = new EventSource(`/api/jobs/${jobId}/events?after=${lastId}`);
 
-      switch (event.level) {
-        case "ping":
-          return;
-        case "state":
-          void client.invalidateQueries({ queryKey: qk.jobDetail(jobId) });
-          void client.invalidateQueries({ queryKey: qk.jobCalls(jobId) });
-          void client.invalidateQueries({ queryKey: qk.jobs });
-          return;
-        case "live":
-          // Порожнє повідомлення означає, що виклик завершився.
-          setLive(event.message ? (JSON.parse(event.message) as LiveCall) : null);
-          return;
-        default:
-          append(jobId, event);
-      }
+      /*
+       * Кожне підключення — привід перечитати картку.
+       *
+       * Стан кроку приходить подією, а подія, що припала на мить обриву, не
+       * приходить ніколи: `useJob` не опитує сервер, тож картка лишалась би зі
+       * старим станом до кінця життя вкладки. Саме так крок, який давно спинився
+       * і чекає на людину, показувався як «працює».
+       */
+      source.onopen = () => {
+        heard();
+        void client.invalidateQueries({ queryKey: qk.jobDetail(jobId) });
+      };
+
+      source.onmessage = (message) => {
+        heard();
+        const event = JSON.parse(message.data) as LogEvent;
+        if (event.id > lastId) lastId = event.id;
+
+        switch (event.level) {
+          case "ping":
+            return;
+          case "state":
+            void client.invalidateQueries({ queryKey: qk.jobDetail(jobId) });
+            void client.invalidateQueries({ queryKey: qk.jobCalls(jobId) });
+            void client.invalidateQueries({ queryKey: qk.jobs });
+            return;
+          case "live":
+            // Порожнє повідомлення означає, що виклик завершився.
+            setLive(event.message ? (JSON.parse(event.message) as LiveCall) : null);
+            return;
+          default:
+            append(jobId, event);
+        }
+      };
+
+      source.onerror = () => {
+        // EventSource перепідключається сам і шле `Last-Event-ID`, тож сервер
+        // віддасть рівно те, що ми пропустили, — без дублів і без дірок.
+      };
+
+      heard();
     };
 
-    source.onerror = () => {
-      // EventSource перепідключається сам і шле `Last-Event-ID`, тож сервер
-      // віддасть рівно те, що ми пропустили, — без дублів і без дірок.
-    };
+    open();
 
-    return () => source.close();
+    return () => {
+      stopped = true;
+      if (silence) clearTimeout(silence);
+      source?.close();
+    };
   }, [jobId, client, setLive]);
 }

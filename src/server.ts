@@ -56,6 +56,7 @@ import {
   type JobState,
   type MusicMode,
   type ProfileOverrides,
+  type ScriptMode,
 } from "./db";
 import { publishStateChange, subscribe } from "./events";
 import { parseRefs, refsOf } from "./refs";
@@ -203,8 +204,13 @@ function jobPayload(id: string) {
   // дивиться на картку посеред прогону.
   const done = new Set(steps.filter((s) => s.status === "done" || s.status === "skipped").map((s) => s.key));
 
+  // Ручний сценарій із картки не віддається: у двадцятихвилинного відео це
+  // десятки кілобайт у кожній відповіді, а на екрані все одно показується файл
+  // із диска — його могли вже й виправити.
+  const { script_text: _text, ...card } = job;
+
   return {
-    job: { ...job, state, refs: refsOf(job.refs_json) },
+    job: { ...card, state, refs: refsOf(job.refs_json) },
     steps: steps.map((s) => ({
       ...s,
       artifacts: JSON.parse(s.artifacts_json) as unknown,
@@ -716,6 +722,8 @@ const server = Bun.serve({
           musicTracks?: string[];
           musicDurationSec?: number | null;
           refs?: string[];
+          scriptMode?: ScriptMode;
+          scriptText?: string;
           modes?: Record<string, StepMode>;
           profiles?: unknown;
         };
@@ -728,6 +736,14 @@ const server = Bun.serve({
 
         const profiles = sanitizeProfiles(body.profiles);
         if (!profiles.ok) return bad(profiles.error);
+
+        // Ручний режим — це обіцянка дати текст: без нього крок став би на
+        // першій же секунді, вже після того, як задача пішла в чергу.
+        const scriptMode: ScriptMode = body.scriptMode === "manual" ? "manual" : "write";
+        const scriptText = (body.scriptText ?? "").trim();
+        if (scriptMode === "manual" && !scriptText) {
+          return bad("у ручному режимі потрібен текст сценарію");
+        }
 
         // Одруківка в посиланні має спинити створення, а не тихо зникнути:
         // інакше про неї дізнаються з тексту, написаного по решті джерел.
@@ -757,7 +773,11 @@ const server = Bun.serve({
           musicTrack: body.musicTrack ?? null,
           musicPool: pool,
           musicDurationSec: body.musicDurationSec ?? null,
-          refs: refs.value,
+          // Опис і джерела при ручному тексті не питаються у формі, тож і
+          // приїхати їм нізвідки.
+          refs: scriptMode === "manual" ? [] : refs.value,
+          scriptMode,
+          scriptText,
           modes,
           profiles: profiles.value,
         });

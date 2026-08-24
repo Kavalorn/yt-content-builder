@@ -40,6 +40,15 @@ export type StepStatus =
 
 export type MusicMode = "pick" | "random" | "generate";
 
+/**
+ * Звідки береться текст для озвучки.
+ *
+ * `write` — його пише модель за назвою, описом і джерелами. `manual` — текст
+ * дала людина, і крок лише кладе його на диск та міряє довжину: ні виклику
+ * Claude, ні опису з джерелами тут не потрібно.
+ */
+export type ScriptMode = "write" | "manual";
+
 /** Довільний стан, який кроки передають один одному. Пишеться в `jobs.state_json`. */
 export type JobState = {
   /** Порядковий номер відео: `yt-video-<N>` у base_assets. */
@@ -137,6 +146,10 @@ export type Job = {
   voice: string;
   music_mode: MusicMode;
   music_track: string | null;
+  /** Хто пише текст: модель чи людина. */
+  script_mode: ScriptMode;
+  /** Текст, вставлений людиною при створенні. Порожньо — його пише модель. */
+  script_text: string;
   /** Наперед відібрані треки (JSON-масив шляхів) — з них крок бере сам. */
   music_pool_json: string;
   /** Джерела для сценарію (JSON-масив `{url, note}`), задані при створенні. */
@@ -335,6 +348,8 @@ addColumn("jobs", "music_pool_json", "TEXT NOT NULL DEFAULT '[]'");
 addColumn("job_steps", "worked_ms", "INTEGER NOT NULL DEFAULT 0");
 addColumn("job_steps", "started_ok", "INTEGER NOT NULL DEFAULT 0");
 addColumn("jobs", "refs_json", "TEXT NOT NULL DEFAULT '[]'");
+addColumn("jobs", "script_mode", "TEXT NOT NULL DEFAULT 'write'");
+addColumn("jobs", "script_text", "TEXT NOT NULL DEFAULT ''");
 
 /**
  * Догін часу роботи на вже пройдених кроках.
@@ -402,6 +417,10 @@ export function createJob(input: {
   musicDurationSec: number | null;
   /** Посилання, з яких писати текст. Порожньо — модель пише з пам'яті. */
   refs?: Reference[];
+  /** `manual` — текст уже написаний людиною, моделі тут робити нічого. */
+  scriptMode?: ScriptMode;
+  /** Сам текст: потрібен лише в ручному режимі. */
+  scriptText?: string;
   modes: Record<StepKey, StepMode>;
   /** Перекриття моделей, обрані ще у формі створення. */
   profiles?: ProfileOverrides;
@@ -412,8 +431,9 @@ export function createJob(input: {
     db.query(
       `INSERT INTO jobs (id, title, description, target_sec, voice,
                          music_mode, music_track, music_pool_json, music_duration_sec,
-                         refs_json, profiles_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                         refs_json, script_mode, script_text, profiles_json,
+                         created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       input.id,
       input.title,
@@ -425,6 +445,8 @@ export function createJob(input: {
       JSON.stringify(input.musicPool ?? []),
       input.musicDurationSec,
       JSON.stringify(input.refs ?? []),
+      input.scriptMode ?? "write",
+      input.scriptText ?? "",
       JSON.stringify(input.profiles ?? {}),
       ts,
       ts,

@@ -23,9 +23,14 @@ import type { Step, StepContext } from "../types";
  * секунду каже, скільки вийде чанків і скільки секунд аудіо. Промах не
  * переписується автоматично — це був би ще один виклик; він показується в
  * інтерфейсі, і рішення переписати приймає людина кнопкою «Переписати».
+ *
+ * У ручному режимі тексту не пише ніхто: він приходить готовим із форми, крок
+ * лише кладе його на диск і міряє тим самим чанкером. Заміри тут потрібні не
+ * менше, ніж моделі, — саме вони кажуть, у скільки хвилин озвучки виллється
+ * вставлений текст, поки відеокарта ще вільна.
  */
 
-type PlanCheck = { chunks: number; chars: number; estimatedSec: number };
+type PlanCheck ={ chunks: number; chars: number; estimatedSec: number };
 
 async function planCheck(
   ctx: StepContext,
@@ -59,6 +64,78 @@ async function readBlocks(scriptPath: string): Promise<string[]> {
     .filter(Boolean);
 }
 
+/**
+ * Ручний текст — на диск.
+ *
+ * Файл на диску головніший за збережену копію: між прогонами його правлять
+ * руками, і «Переписати» не повинно затирати ту правку тим, що колись вставили
+ * у форму. Тому копія кладеться лише тоді, коли класти нема чого.
+ */
+async function layManualScript(ctx: StepContext, scriptPath: string): Promise<void> {
+  const text = ctx.job.script_text.trim();
+  const file = Bun.file(scriptPath);
+
+  if (await file.exists()) {
+    const onDisk = (await file.text()).trim();
+    if (onDisk) {
+      if (text && onDisk !== text) {
+        ctx.log("на диску інший текст — беру його, а не вставлений у формі", "warn");
+      } else {
+        ctx.log("текст уже на диску");
+      }
+      return;
+    }
+  }
+
+  if (!text) {
+    throw new Error(
+      `ручний режим, але тексту немає — вставте його у формі або покладіть ${scriptPath}`,
+    );
+  }
+
+  await Bun.write(scriptPath, `${text}\n`);
+  ctx.log(`текст із форми: ${text.length} символів → ${scriptPath}`);
+}
+
+/**
+ * Текст пише модель. Повертає те, що вона справді відкрила.
+ *
+ * Список джерел у промпті — це прохання, а не факт: сторінка могла не
+ * віддатись, і без цього сліду різниця між «прочитано» і «вигадано» лишалась
+ * би невидимою до перегляду відео.
+ */
+async function writeScript(ctx: StepContext, b: ScriptBrief): Promise<Set<string>> {
+  const read = new Set<string>();
+  const trace = (name: string, input: unknown) => {
+    if (name !== "WebFetch" && name !== "WebSearch") return;
+    const url = (input as { url?: string; query?: string } | undefined)?.url;
+    const what = url ?? (input as { query?: string } | undefined)?.query;
+    if (!what || read.has(what)) return;
+    read.add(what);
+    ctx.log(`${name === "WebFetch" ? "читаю" : "шукаю"}: ${what}`, "debug");
+  };
+
+  ctx.progress({ done: 0, total: 2, message: "пишу текст" });
+  await callClaude(ctx, "script", "script", {
+    prompt: scriptPrompt(b),
+    profile: "script",
+    onTool: trace,
+  });
+
+  // Мовчазний недобір джерел: половина списку лишилась непрочитаною.
+  const missed = b.refs.filter((r) => ![...read].some((u) => u.startsWith(r.url)));
+  if (missed.length > 0) {
+    ctx.log(
+      `не відкрито ${missed.length} з ${b.refs.length} джерел: ${missed
+        .map((r) => r.url)
+        .join(", ")}`,
+      "warn",
+    );
+  }
+
+  return read;
+}
+
 export const scriptStep: Step = {
   key: "script",
 
@@ -68,6 +145,7 @@ export const scriptStep: Step = {
   },
 
   async run(ctx) {
+    const manual = ctx.job.script_mode === "manual";
     const videoNo = ctx.state.videoNo ?? (await nextVideoNo());
     ctx.patch({ videoNo });
 
@@ -97,43 +175,21 @@ export const scriptStep: Step = {
     await mkdir(b.assetsDir, { recursive: true });
     ctx.log(`відео ${project}, ціль ${ctx.job.target_sec} с`);
 
-    if (refs.length > 0) ctx.log(`джерел: ${refs.length}`);
-
-    /*
-     * Що модель справді відкрила. Список джерел у промпті — це прохання, а не
-     * факт: сторінка могла не віддатись, і без цього рядка різниця між
-     * «прочитано» і «вигадано» лишалась би невидимою до перегляду відео.
-     */
-    const read = new Set<string>();
-    const trace = (name: string, input: unknown) => {
-      if (name !== "WebFetch" && name !== "WebSearch") return;
-      const url = (input as { url?: string; query?: string } | undefined)?.url;
-      const what = url ?? (input as { query?: string } | undefined)?.query;
-      if (!what || read.has(what)) return;
-      read.add(what);
-      ctx.log(`${name === "WebFetch" ? "читаю" : "шукаю"}: ${what}`, "debug");
-    };
-
-    ctx.progress({ done: 0, total: 2, message: "пишу текст" });
-    await callClaude(ctx, "script", "script", {
-      prompt: scriptPrompt(b),
-      profile: "script",
-      onTool: trace,
-    });
-
-    // Мовчазний недобір джерел: половина списку лишилась непрочитаною.
-    const missed = refs.filter((r) => ![...read].some((u) => u.startsWith(r.url)));
-    if (missed.length > 0) {
-      ctx.log(
-        `не відкрито ${missed.length} з ${refs.length} джерел: ${missed
-          .map((r) => r.url)
-          .join(", ")}`,
-        "warn",
-      );
+    // Які джерела модель справді відкрила; у ручному режимі — жодного, бо й
+    // моделі не було.
+    let opened = new Set<string>();
+    if (manual) {
+      ctx.progress({ done: 0, total: 2, message: "кладу текст" });
+      await layManualScript(ctx, scriptPath);
+    } else {
+      if (refs.length > 0) ctx.log(`джерел: ${refs.length}`);
+      opened = await writeScript(ctx, b);
     }
 
     if (!(await Bun.file(scriptPath).exists())) {
-      throw new Error(`claude не створив ${scriptPath}`);
+      throw new Error(
+        manual ? `не вийшло покласти ${scriptPath}` : `claude не створив ${scriptPath}`,
+      );
     }
 
     ctx.progress({ done: 1, total: 2, message: "міряю довжину" });
@@ -164,8 +220,9 @@ export const scriptStep: Step = {
 
     ctx.setArtifacts({
       scriptPath,
-      refs,
-      refsRead: refs.filter((r) => [...read].some((u) => u.startsWith(r.url))).map((r) => r.url),
+      manual,
+      refs: manual ? [] : refs,
+      refsRead: manual ? [] : [...opened].filter((u) => refs.some((r) => u.startsWith(r.url))),
       chars: check.chars,
       blocks: blocks.length,
       chunks: check.chunks,

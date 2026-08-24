@@ -1,6 +1,7 @@
 import { getSetting, getState, listJobs, patchState, setSetting } from "./db";
 import { publish, publishStateChange } from "./events";
 import { currentJob, enqueue } from "./queue";
+import { singleton } from "./singleton";
 
 /**
  * Продовження після ліміту моделі.
@@ -166,7 +167,11 @@ function due(now: number): Waiting[] {
   return waiting().filter((w) => w.retryAt <= now && !w.exhausted);
 }
 
-let timer: ReturnType<typeof setInterval> | null = null;
+// Вартовий один на процес: задвоєний таймер підіймав другу задачу через
+// секунду після першої — на ту саму відеокарту.
+const watch = singleton("limits.watch", () => ({
+  timer: null as ReturnType<typeof setInterval> | null,
+}));
 
 function tick() {
   if (!autoResume()) return;
@@ -187,8 +192,8 @@ function tick() {
 }
 
 export function watchLimits() {
-  if (timer) return;
-  timer = setInterval(tick, TICK_MS);
+  if (watch.timer) return;
+  watch.timer = setInterval(tick, TICK_MS);
   // Тік не має тримати процес живим сам по собі.
-  timer.unref?.();
+  watch.timer.unref?.();
 }

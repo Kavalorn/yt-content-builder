@@ -1,4 +1,5 @@
 import type { StepKey } from "./config";
+import { singleton } from "./singleton";
 
 /**
  * Що модель робить прямо зараз.
@@ -44,7 +45,7 @@ export type LiveCall = {
   usage: LiveUsage;
 };
 
-const current = new Map<string, LiveCall>();
+const current = singleton("live.current", () => new Map<string, LiveCall>());
 
 export const getLive = (jobId: string): LiveCall | null => current.get(jobId) ?? null;
 
