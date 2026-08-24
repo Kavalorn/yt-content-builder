@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { MusicMode, ScriptMode, StepKey, StepMode } from "@/shared/api";
+import type { MusicMode, ScriptMode, StepKey, StepMode, ThumbMode } from "@/shared/api";
 
 /**
  * Чернетка нового відео.
@@ -29,6 +29,8 @@ export type Draft = {
   scriptMode: ScriptMode;
   /** Готовий текст для ручного режиму. В інших режимах не йде на сервер. */
   scriptText: string;
+  /** `manual` — мініатюру принесуть файлом уже на кроці, без моделі. */
+  thumbMode: ThumbMode;
   minutes: number;
   voice: string | null;
   musicMode: MusicMode;
@@ -43,6 +45,7 @@ const EMPTY: Draft = {
   refs: "",
   scriptMode: "write",
   scriptText: "",
+  thumbMode: "design",
   minutes: 20,
   voice: null,
   musicMode: "pick",

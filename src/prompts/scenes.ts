@@ -190,7 +190,10 @@ Create:
    Follow src/tts-storytelling/Main.tsx exactly:
    <Audio src={staticFile("${b.voiceStatic}")} />,
    <BackgroundMusic src="${b.bedStatic}" volume={${b.bedVolume}} />, <Bg />, the SCENES map
-   wrapped in Sequence + Scene, and <Overlay /> last.
+   wrapped in Sequence + Scene, and <Overlay /> last. Keep
+   showInTimeline={showScenesInTimeline(SCENES.length)} on the Sequence: Studio rebuilds its
+   timeline tree on every played frame, and on a film this long the scene rows alone halve
+   the preview frame rate. The prop is Studio-only — the render never sees it.
    Use exactly volume={${b.bedVolume}} — tts-storytelling sits at 0.16 for a reason written
    in its own comment (its bed was high-passed and lost 4.2 LUFS with the rumble), and that
    reason does not apply here.

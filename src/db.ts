@@ -49,6 +49,20 @@ export type MusicMode = "pick" | "random" | "generate";
  */
 export type ScriptMode = "write" | "manual";
 
+/**
+ * Звідки береться мініатюра.
+ *
+ * `design` — композицію пише Клод, а малює Remotion. `manual` — картинку дає
+ * людина: крок не кличе модель, не займає відеокарту й нічого не рендерить,
+ * а лише чекає файл, вписує його в 1280×720 і кладе поруч jpeg.
+ *
+ * Режим окремий від `auto`/`confirm` навмисно. Ті кажуть, КОЛИ спинитись, а
+ * цей — ЧИ взагалі є кого кликати: крок, який уміє тільки через Клода, у
+ * вичерпаний ліміт стає непрохідним, хоч уся його робота — покласти готовий
+ * файл у теку.
+ */
+export type ThumbMode = "design" | "manual";
+
 /** Довільний стан, який кроки передають один одному. Пишеться в `jobs.state_json`. */
 export type JobState = {
   /** Порядковий номер відео: `yt-video-<N>` у base_assets. */
@@ -150,6 +164,8 @@ export type Job = {
   script_mode: ScriptMode;
   /** Текст, вставлений людиною при створенні. Порожньо — його пише модель. */
   script_text: string;
+  /** Хто робить мініатюру: Клод із Remotion чи людина своїм файлом. */
+  thumb_mode: ThumbMode;
   /** Наперед відібрані треки (JSON-масив шляхів) — з них крок бере сам. */
   music_pool_json: string;
   /** Джерела для сценарію (JSON-масив `{url, note}`), задані при створенні. */
@@ -350,6 +366,7 @@ addColumn("job_steps", "started_ok", "INTEGER NOT NULL DEFAULT 0");
 addColumn("jobs", "refs_json", "TEXT NOT NULL DEFAULT '[]'");
 addColumn("jobs", "script_mode", "TEXT NOT NULL DEFAULT 'write'");
 addColumn("jobs", "script_text", "TEXT NOT NULL DEFAULT ''");
+addColumn("jobs", "thumb_mode", "TEXT NOT NULL DEFAULT 'design'");
 
 /**
  * Догін часу роботи на вже пройдених кроках.
@@ -421,6 +438,8 @@ export function createJob(input: {
   scriptMode?: ScriptMode;
   /** Сам текст: потрібен лише в ручному режимі. */
   scriptText?: string;
+  /** `manual` — мініатюру дасть людина файлом, моделі тут робити нічого. */
+  thumbMode?: ThumbMode;
   modes: Record<StepKey, StepMode>;
   /** Перекриття моделей, обрані ще у формі створення. */
   profiles?: ProfileOverrides;
@@ -431,9 +450,9 @@ export function createJob(input: {
     db.query(
       `INSERT INTO jobs (id, title, description, target_sec, voice,
                          music_mode, music_track, music_pool_json, music_duration_sec,
-                         refs_json, script_mode, script_text, profiles_json,
+                         refs_json, script_mode, script_text, thumb_mode, profiles_json,
                          created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       input.id,
       input.title,
@@ -447,6 +466,7 @@ export function createJob(input: {
       JSON.stringify(input.refs ?? []),
       input.scriptMode ?? "write",
       input.scriptText ?? "",
+      input.thumbMode ?? "design",
       JSON.stringify(input.profiles ?? {}),
       ts,
       ts,
@@ -508,6 +528,7 @@ export function patchJob(
       | "music_mode"
       | "music_track"
       | "music_duration_sec"
+      | "thumb_mode"
       | "script_session_id"
       | "scenes_session_id"
     >

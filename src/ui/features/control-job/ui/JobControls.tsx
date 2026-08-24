@@ -8,10 +8,10 @@ export function JobControls({ job }: { job: Job }) {
   const cancel = useCancelJob(job.id);
 
   return (
-    <div className="row">
+    <div className="flex flex-wrap items-center gap-2">
       {isLive(job.status) && (
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
           disabled={cancel.isPending}
           onClick={() => cancel.mutate()}

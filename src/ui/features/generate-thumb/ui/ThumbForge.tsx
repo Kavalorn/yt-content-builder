@@ -1,6 +1,17 @@
 import { useState } from "react";
-import { cx, fmt, useNow } from "@/shared/lib";
-import { Button, ErrorNote, Field, Note, Row, TextArea, TextInput } from "@/shared/ui";
+import { fmt, useNow } from "@/shared/lib";
+import {
+  Button,
+  ErrorNote,
+  Field,
+  FieldRow,
+  Input,
+  LogBox,
+  LogLine,
+  Note,
+  Progress,
+  Textarea,
+} from "@/shared/ui";
 import { useCancelThumbTest, useStartThumbTest, useThumbBench } from "@/entities/catalog";
 
 /**
@@ -39,7 +50,7 @@ export function ThumbForge() {
   };
 
   return (
-    <>
+    <div className="grid gap-5">
       <Field
         label="Заголовок"
         hint={
@@ -48,27 +59,24 @@ export function ThumbForge() {
             : "3–5 слів: у стрічці мініатюра завширшки 168 пікселів"
         }
       >
-        <TextInput value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+        <Input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
       </Field>
 
-      <Row>
-        <Field label="Підзаголовок" className="grow">
-          <TextInput
+      <FieldRow>
+        <Field label="Підзаголовок">
+          <Input
             value={subtitle}
             onChange={(e) => setSubtitle(e.target.value)}
             placeholder="необов'язково"
           />
         </Field>
-        <Field label="Бейдж" className="grow">
-          <TextInput value={badge} onChange={(e) => setBadge(e.target.value)} placeholder="розбір" />
+        <Field label="Бейдж">
+          <Input value={badge} onChange={(e) => setBadge(e.target.value)} placeholder="розбір" />
         </Field>
-      </Row>
+      </FieldRow>
 
-      <Field
-        label="Побажання до макета"
-        hint={drawn ? "піде в перемальовування" : "з чого почати"}
-      >
-        <TextArea
+      <Field label="Побажання до макета" hint={drawn ? "піде в перемальовування" : "з чого почати"}>
+        <Textarea
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="великий кадр праворуч, заголовок у два рядки на плашці, менше неону"
@@ -76,7 +84,7 @@ export function ThumbForge() {
       </Field>
 
       <Field label="Скільки варіантів">
-        <TextInput
+        <Input
           type="number"
           min={1}
           max={6}
@@ -89,9 +97,14 @@ export function ThumbForge() {
       {bench?.error && <ErrorNote error={new Error(bench.error)} />}
 
       {running ? (
-        <Progress bench={bench!} now={now} busy={cancel.isPending} onCancel={() => cancel.mutate()} />
+        <RunProgress
+          bench={bench!}
+          now={now}
+          busy={cancel.isPending}
+          onCancel={() => cancel.mutate()}
+        />
       ) : (
-        <div className="row submit">
+        <div className="flex flex-wrap gap-2">
           <Button
             disabled={start.isPending || !drawn}
             title={drawn ? "лише кадри, без моделі" : "спершу треба намалювати композицію"}
@@ -100,7 +113,7 @@ export function ThumbForge() {
             Перерендерити
           </Button>
           <Button
-            variant="ghost"
+            variant="outline"
             disabled={start.isPending}
             title="виклик Клода на кілька хвилин"
             onClick={() => start.mutate({ ...payload, stage: "design" })}
@@ -111,26 +124,25 @@ export function ThumbForge() {
       )}
 
       {bench && bench.log.length > 0 && (
-        <div className="forge-log">
+        <LogBox className="max-h-60">
           {bench.log.slice(-30).map((line, i) => (
-            <div key={i} className={cx("log-line", line.level)}>
-              <span className="log-meta">{fmt.time(line.ts)} </span>
+            <LogLine key={i} level={line.level} ts={line.ts}>
               {line.message}
-            </div>
+            </LogLine>
           ))}
-        </div>
+        </LogBox>
       )}
 
       <Note>
-        Композиція лягає в <code>my-video/src/_thumbtest/Thumb.tsx</code> — її видно в
-        Remotion Studio й можна правити руками. Те, що вийшло тут, у справжній задачі
-        вийде так само: код спільний.
+        Композиція лягає в <code className="font-mono">my-video/src/_thumbtest/Thumb.tsx</code> — її
+        видно в Remotion Studio й можна правити руками. Те, що вийшло тут, у справжній задачі вийде
+        так само: код спільний.
       </Note>
-    </>
+    </div>
   );
 }
 
-function Progress({
+function RunProgress({
   bench,
   now,
   busy,
@@ -146,17 +158,17 @@ function Progress({
   const since = bench.startedAt ? now - bench.startedAt : 0;
 
   return (
-    <div className="submit">
-      <div className="forge-head">
-        <b>{p?.message ?? "працюю"}</b>
-        <span className="note">{fmt.stopwatch(since)}</span>
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <b className="text-sm">{p?.message ?? "працюю"}</b>
+        <span className="text-muted-foreground font-mono text-xs tabular-nums">
+          {fmt.stopwatch(since)}
+        </span>
       </div>
 
-      <div className="bar">
-        <span className="bar-fill" style={{ width: `${Math.round(share * 100)}%` }} />
-      </div>
+      <Progress value={Math.round(share * 100)} />
 
-      <Button variant="ghost" block className="submit" disabled={busy} onClick={onCancel}>
+      <Button variant="outline" className="w-full" disabled={busy} onClick={onCancel}>
         Зупинити
       </Button>
     </div>

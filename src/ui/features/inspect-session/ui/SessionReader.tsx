@@ -22,17 +22,22 @@ export function SessionReader() {
   const newest = tail.data.pages[0];
 
   return (
-    <div className="session-reader">
-      <div className="row spread">
-        <span className="note">
+    <div className="bg-sunken grid gap-3 rounded-lg border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-muted-foreground text-xs">
           {entries.length} з {newest?.total ?? 0} записів ·{" "}
           {Math.round((newest?.bytes ?? 0) / 1024)} КБ
         </span>
-        <div className="row">
-          <a className="link" href={sessionRawUrl(sessionId)} target="_blank" rel="noreferrer">
+        <div className="flex items-center gap-2">
+          <a
+            className="text-primary text-xs hover:underline"
+            href={sessionRawUrl(sessionId)}
+            target="_blank"
+            rel="noreferrer"
+          >
             сирий .jsonl
           </a>
-          <Button variant="quiet" size="sm" onClick={close}>
+          <Button variant="ghost" size="sm" onClick={close}>
             закрити
           </Button>
         </div>
@@ -40,7 +45,7 @@ export function SessionReader() {
 
       {tail.hasNextPage && (
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
           disabled={tail.isFetchingNextPage}
           onClick={() => void tail.fetchNextPage()}
@@ -49,7 +54,7 @@ export function SessionReader() {
         </Button>
       )}
 
-      <div className="entries">
+      <div className="grid max-h-[70vh] gap-2 overflow-y-auto">
         {entries.map((entry) => (
           <SessionEntryCard key={entry.i} entry={entry} />
         ))}

@@ -1,6 +1,15 @@
 import type { MusicMode } from "@/shared/api";
-import { fmt } from "@/shared/lib";
-import { Note } from "@/shared/ui";
+import { cn, fmt } from "@/shared/lib";
+import {
+  Note,
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/shared/ui";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
 import { useEstimate } from "@/entities/stats";
 
@@ -16,13 +25,7 @@ import { useEstimate } from "@/entities/stats";
  * середнє вдвічі. Поруч показано, на скількох прогонах побудовано число, —
  * два прогони це не статистика, і видно це має бути відразу.
  */
-export function TimeReport({
-  targetSec,
-  musicMode,
-}: {
-  targetSec: number;
-  musicMode: MusicMode;
-}) {
+export function TimeReport({ targetSec, musicMode }: { targetSec: number; musicMode: MusicMode }) {
   const { data, isPending } = useEstimate(targetSec, musicMode);
 
   if (isPending) return <Note>рахую…</Note>;
@@ -41,43 +44,44 @@ export function TimeReport({
   }
 
   return (
-    <>
-      <table className="times">
-        <thead>
-          <tr>
-            <th>Крок</th>
-            <th className="num">Прогноз</th>
-            <th className="num">с / хв відео</th>
-            <th className="num">Прогонів</th>
-          </tr>
-        </thead>
-        <tbody>
+    <div className="grid gap-3">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Крок</TableHead>
+            <TableHead className="text-right">Прогноз</TableHead>
+            <TableHead className="text-right">с / хв відео</TableHead>
+            <TableHead className="text-right">Прогонів</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {STEP_ORDER.map((key) => {
             const stat = byKey.get(key);
             return (
-              <tr key={key} className={stat?.runs ? undefined : "unknown"}>
-                <td>{STEP_TITLES[key]}</td>
-                <td className="num">{time(stat?.estimateSec)}</td>
-                <td className="num">{stat?.perMinute ?? "—"}</td>
-                <td className="num">{stat?.runs || "—"}</td>
-              </tr>
+              <TableRow key={key} className={cn(!stat?.runs && "text-muted-foreground/60")}>
+                <TableCell>{STEP_TITLES[key]}</TableCell>
+                <TableCell className="text-right tabular-nums">{time(stat?.estimateSec)}</TableCell>
+                <TableCell className="text-right tabular-nums">{stat?.perMinute ?? "—"}</TableCell>
+                <TableCell className="text-right tabular-nums">{stat?.runs || "—"}</TableCell>
+              </TableRow>
             );
           })}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td>Разом</td>
-            <td className="num">{time(data.totalSec)}</td>
-            <td colSpan={2} />
-          </tr>
-        </tfoot>
-      </table>
+        </TableBody>
+        <TableFooter>
+          <TableRow>
+            <TableCell>Разом</TableCell>
+            <TableCell className="text-right tabular-nums">{time(data.totalSec)}</TableCell>
+            <TableCell colSpan={2} />
+          </TableRow>
+        </TableFooter>
+      </Table>
 
       <Note>
-        Медіана {measured === STEP_ORDER.length ? "" : `${measured} з ${STEP_ORDER.length} кроків, `}
+        Медіана{" "}
+        {measured === STEP_ORDER.length ? "" : `${measured} з ${STEP_ORDER.length} кроків, `}
         по останніх прогонах. Кроки без жодного завершеного прогону в суму не входять —
         справжній час буде більший.
       </Note>
-    </>
+    </div>
   );
 }

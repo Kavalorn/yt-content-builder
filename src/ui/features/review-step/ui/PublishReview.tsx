@@ -1,20 +1,34 @@
 import { useState } from "react";
+import { AlertCircleIcon, ExternalLinkIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { Job, JobDetail, Privacy, Step, VideoCard } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
-import { cx, fmt } from "@/shared/lib";
+import { fmt } from "@/shared/lib";
 import {
+  ActionPanel,
   Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
   Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   ErrorNote,
   Field,
-  Modal,
   Note,
-  SegmentedControl,
+  Segmented,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Stat,
   Stats,
-  TextArea,
-  TextInput,
+  Input,
+  Textarea,
 } from "@/shared/ui";
 import { ChannelBar } from "@/entities/youtube";
 import { usePublish, useRetryStep } from "@/entities/job";
@@ -111,19 +125,17 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
 
   if (!draft) {
     return (
-      <>
+      <div className="grid gap-3">
         <ChannelBar />
         <Note>
-          Крок ще не збирав картку. {step.error ?? "Запустіть його — і тут буде видно, що поїде на канал."}
+          Крок ще не збирав картку.{" "}
+          {step.error ?? "Запустіть його — і тут буде видно, що поїде на канал."}
         </Note>
-      </>
+      </div>
     );
   }
 
-  const send = (
-    action: "save" | "describe" | "retitle" | "publish",
-    extra?: Partial<VideoCard>,
-  ) =>
+  const send = (action: "save" | "describe" | "retitle" | "publish", extra?: Partial<VideoCard>) =>
     publish.mutate(
       {
         ...draft,
@@ -146,17 +158,26 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
   const scheduled = Boolean(draft.publishAt);
 
   return (
-    <div className="continue">
+    <ActionPanel className="gap-4">
       <ChannelBar />
 
       {step.status === "failed" && step.error && (
-        <Alert title="Публікація не вдалась">{step.error}</Alert>
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertTitle>Публікація не вдалась</AlertTitle>
+          <AlertDescription>{step.error}</AlertDescription>
+        </Alert>
       )}
 
-      <div className="publish-preview">
+      <div className="grid gap-4 md:grid-cols-2">
         {a.video?.path && (
-          <div>
-            <video controls preload="metadata" className="player video" src={fileUrl(a.video.path)} />
+          <div className="grid gap-2">
+            <video
+              controls
+              preload="metadata"
+              className="bg-sunken w-full rounded-lg border"
+              src={fileUrl(a.video.path)}
+            />
             <Stats>
               <Stat label="розмір">{fmt.megabytes(a.video.bytes)}</Stat>
               {a.video.durationSec && <Stat label="довжина">{fmt.clock(a.video.durationSec)}</Stat>}
@@ -164,17 +185,19 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
           </div>
         )}
 
-        <div>
+        <div className="grid content-start gap-2">
           {a.thumb?.ready && a.thumb.jpg ? (
             <img
-              className="publish-thumb"
+              className="w-full rounded-lg border"
               src={`${fileUrl(a.thumb.jpg)}&v=${step.finished_at ?? step.started_at ?? 0}`}
               alt="мініатюра"
             />
           ) : (
-            <div className="publish-thumb empty">мініатюри немає</div>
+            <div className="bg-sunken text-muted-foreground grid aspect-video w-full place-items-center rounded-lg border border-dashed text-sm">
+              мініатюри немає
+            </div>
           )}
-          <Note>
+          <Note className="text-xs">
             {a.thumb?.ready
               ? "піде на відео окремим запитом, одразу після вивантаження"
               : "YouTube візьме кадр із відео — краще спершу зробити крок «Мініатюра»"}
@@ -182,11 +205,8 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         </div>
       </div>
 
-      <Field
-        label="Назва на YouTube"
-        hint={`${draft.title.length} зі 100 символів`}
-      >
-        <TextInput
+      <Field label="Назва на YouTube" hint={`${draft.title.length} зі 100 символів`}>
+        <Input
           value={draft.title}
           maxLength={100}
           disabled={busy}
@@ -195,16 +215,18 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       </Field>
 
       {(a.titleIdeas?.length ?? 0) > 0 && (
-        <div className="chips">
+        <div className="flex flex-wrap gap-1.5">
           {a.titleIdeas!.map((idea) => (
-            <button
+            <Badge
               key={idea}
-              className={cx("chip", draft.title === idea && "on")}
-              disabled={busy}
-              onClick={() => set("title", idea)}
+              asChild
+              variant={draft.title === idea ? "default" : "secondary"}
+              className="cursor-pointer"
             >
-              {idea}
-            </button>
+              <button type="button" disabled={busy} onClick={() => set("title", idea)}>
+                {idea}
+              </button>
+            </Badge>
           ))}
         </div>
       )}
@@ -213,8 +235,8 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         label="Опис"
         hint={`${draft.description.length} з 5000 · перші два рядки видно під плеєром і в пошуку`}
       >
-        <TextArea
-          className="publish-description"
+        <Textarea
+          className="min-h-48"
           value={draft.description}
           maxLength={5000}
           disabled={busy}
@@ -223,7 +245,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       </Field>
 
       <Field label="Теги" hint="через кому; разом до 480 символів">
-        <TextInput
+        <Input
           value={tagsText}
           disabled={busy}
           placeholder="локальний tts, озвучка, remotion"
@@ -231,8 +253,8 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         />
       </Field>
 
-      <Field label="Хто побачить" hint={PRIVACY_HINTS[draft.privacy]}>
-        <SegmentedControl
+      <Field as="div" label="Хто побачить" hint={PRIVACY_HINTS[draft.privacy]}>
+        <Segmented
           value={draft.privacy}
           options={PRIVACY_OPTIONS}
           disabled={busy || scheduled}
@@ -246,17 +268,14 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         («mm/dd/yyyy --:-- --»), і вона стирчала на кожній публікації, хоч
         потрібна раз на десять.
       */}
-      <label className="tick-row">
-        <span className="tick">
-          <input
-            type="checkbox"
-            checked={scheduled}
-            disabled={busy}
-            onChange={(e) => set("publishAt", e.target.checked ? defaultSchedule() : null)}
-          />
-        </span>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <Checkbox
+          checked={scheduled}
+          disabled={busy}
+          onCheckedChange={(next) => set("publishAt", next === true ? defaultSchedule() : null)}
+        />
         Опублікувати пізніше
-        <span className="note">
+        <span className="text-muted-foreground text-xs">
           {scheduled
             ? "до того часу відео лежить приховане — так вимагає YouTube"
             : "зараз вийде одразу після вивантаження"}
@@ -265,7 +284,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
 
       {scheduled && (
         <Field label="Вийде о" hint="час ваш, місцевий">
-          <TextInput
+          <Input
             type="datetime-local"
             value={toInput(draft.publishAt)}
             disabled={busy}
@@ -274,45 +293,52 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         </Field>
       )}
 
-      <label className="tick-row">
-        <span className="tick">
-          <input
-            type="checkbox"
-            checked={draft.madeForKids}
-            disabled={busy}
-            onChange={(e) => set("madeForKids", e.target.checked)}
-          />
-        </span>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <Checkbox
+          checked={draft.madeForKids}
+          disabled={busy}
+          onCheckedChange={(next) => set("madeForKids", next === true)}
+        />
         Це відео для дітей
-        <span className="note">вимкне коментарі й персоналізовану рекламу</span>
+        <span className="text-muted-foreground text-xs">
+          вимкне коментарі й персоналізовану рекламу
+        </span>
       </label>
 
       <Field
+        as="div"
         label="Категорія"
         hint="обов'язкове поле YouTube; типове значення береться з config.json"
       >
         <Select
           value={draft.categoryId}
           disabled={busy}
-          onChange={(e) => set("categoryId", e.target.value)}
+          onValueChange={(next) => set("categoryId", next)}
         >
-          {CATEGORIES.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.title}
-            </option>
-          ))}
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CATEGORIES.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
         </Select>
       </Field>
 
       {problems.length > 0 && (
-        <Alert tone="warn" title="Так вивантажити не вийде">
-          {problems.join("; ")}
+        <Alert variant="warning">
+          <TriangleAlertIcon />
+          <AlertTitle>Так вивантажити не вийде</AlertTitle>
+          <AlertDescription>{problems.join("; ")}</AlertDescription>
         </Alert>
       )}
 
       <ErrorNote error={publish.error ?? retry.error} />
 
-      <div className="row">
+      <div className="flex flex-wrap gap-2">
         <Button
           disabled={busy || !ready}
           title={a.connected ? undefined : "спершу підключіть канал"}
@@ -320,7 +346,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         >
           Опублікувати
         </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => send("save")}>
+        <Button variant="outline" disabled={busy} onClick={() => send("save")}>
           Зберегти
         </Button>
       </div>
@@ -331,17 +357,18 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         модель лише пропонує: вона стоїть у стрічці поруч із мініатюрою, і
         підміняти її мовчки не можна.
       */}
-      <div className="row wand">
+      <div className="flex flex-wrap gap-2">
         <Button
-          variant="ghost"
+          variant="outline"
           disabled={busy}
           title="Клод прочитає сценарій і напише опис із розділами по таймкодах"
           onClick={() => send("describe")}
         >
-          {busy && publish.variables?.action === "describe" ? "пишу…" : "✨ Опис і теги"}
+          <SparklesIcon />
+          {busy && publish.variables?.action === "describe" ? "пишу…" : "Опис і теги"}
         </Button>
         <Button
-          variant="quiet"
+          variant="ghost"
           disabled={busy}
           title="три варіанти назви — підставляться як підказки під полем"
           onClick={() => send("retitle")}
@@ -351,14 +378,16 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       </div>
 
       {step.status === "failed" && (
-        <Button
-          variant="quiet"
-          size="sm"
-          disabled={retry.isPending}
-          onClick={() => retry.mutate("publish")}
-        >
-          Повернутись до перевірки
-        </Button>
+        <div>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={retry.isPending}
+            onClick={() => retry.mutate("publish")}
+          >
+            Повернутись до перевірки
+          </Button>
+        </div>
       )}
 
       {asking && (
@@ -374,7 +403,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
           }}
         />
       )}
-    </div>
+    </ActionPanel>
   );
 }
 
@@ -403,33 +432,52 @@ function Confirm({
   const label = PRIVACY_OPTIONS.find((p) => p.value === card.privacy)?.label ?? card.privacy;
 
   return (
-    <Modal title="Публікуємо?" onClose={busy ? () => {} : onClose}>
-      {thumb && <img className="publish-thumb" src={fileUrl(thumb)} alt="мініатюра" />}
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Публікуємо?</DialogTitle>
+        </DialogHeader>
 
-      <Note>
-        На канал <b>{channel}</b> як <b>«{card.title}»</b>.
-      </Note>
+        {thumb && (
+          <img className="w-full rounded-lg border" src={fileUrl(thumb)} alt="мініатюра" />
+        )}
 
-      {card.publishAt ? (
-        <Alert tone="warn">
-          Ляже прихованим і вийде {new Date(card.publishAt).toLocaleString("uk-UA")} —
-          після цього моменту відео побачать усі.
-        </Alert>
-      ) : card.privacy === "public" ? (
-        <Alert tone="warn">Одразу публічно: на каналі, у пошуку й у стрічці підписників.</Alert>
-      ) : (
-        <Note>{label} — {PRIVACY_HINTS[card.privacy]}.</Note>
-      )}
+        <Note>
+          На канал <b className="text-foreground">{channel}</b> як{" "}
+          <b className="text-foreground">«{card.title}»</b>.
+        </Note>
 
-      <div className="row modal-actions">
-        <Button variant="ghost" disabled={busy} onClick={onClose}>
-          Скасувати
-        </Button>
-        <Button disabled={busy} onClick={onConfirm}>
-          {busy ? "вивантажую…" : "Так, публікувати"}
-        </Button>
-      </div>
-    </Modal>
+        {card.publishAt ? (
+          <Alert variant="warning">
+            <TriangleAlertIcon />
+            <AlertDescription>
+              Ляже прихованим і вийде {new Date(card.publishAt).toLocaleString("uk-UA")} — після
+              цього моменту відео побачать усі.
+            </AlertDescription>
+          </Alert>
+        ) : card.privacy === "public" ? (
+          <Alert variant="warning">
+            <TriangleAlertIcon />
+            <AlertDescription>
+              Одразу публічно: на каналі, у пошуку й у стрічці підписників.
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <Note>
+            {label} — {PRIVACY_HINTS[card.privacy]}.
+          </Note>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            Скасувати
+          </Button>
+          <Button disabled={busy} onClick={onConfirm}>
+            {busy ? "вивантажую…" : "Так, публікувати"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -442,11 +490,17 @@ function Published({ job, step }: { job: Job; step: Step }) {
   const privacy = (a.privacyStatus ?? a.card?.privacy ?? "private") as Privacy;
 
   return (
-    <div className="continue">
-      <div className="published">
-        {a.thumb?.jpg && <img className="publish-thumb" src={fileUrl(a.thumb.jpg)} alt="мініатюра" />}
-        <div>
-          <b>{a.card?.title ?? job.title}</b>
+    <ActionPanel className="gap-4">
+      <div className="flex flex-wrap items-start gap-4">
+        {a.thumb?.jpg && (
+          <img
+            className="w-full max-w-64 rounded-lg border"
+            src={fileUrl(a.thumb.jpg)}
+            alt="мініатюра"
+          />
+        )}
+        <div className="grid min-w-60 flex-1 content-start gap-2">
+          <b className="text-sm">{a.card?.title ?? job.title}</b>
           <Stats>
             <Stat label="статус">
               {PRIVACY_OPTIONS.find((p) => p.value === privacy)?.label ?? privacy}
@@ -454,13 +508,23 @@ function Published({ job, step }: { job: Job; step: Step }) {
             {a.publishedAt && <Stat label="залито">{fmt.time(a.publishedAt)}</Stat>}
             <Stat label="мініатюра">{a.thumbOk ? "своя" : "кадр із відео"}</Stat>
           </Stats>
-          <div className="row">
-            <a className="link" href={a.url} target="_blank" rel="noreferrer">
-              відкрити на YouTube
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
+              href={a.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              відкрити на YouTube <ExternalLinkIcon className="size-3" />
             </a>
             {a.studioUrl && (
-              <a className="link" href={a.studioUrl} target="_blank" rel="noreferrer">
-                правити в Studio
+              <a
+                className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
+                href={a.studioUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                правити в Studio <ExternalLinkIcon className="size-3" />
               </a>
             )}
           </div>
@@ -468,7 +532,9 @@ function Published({ job, step }: { job: Job; step: Step }) {
       </div>
 
       {a.scheduledAt && (
-        <Note>Вийде {new Date(a.scheduledAt).toLocaleString("uk-UA")} — доти видно тільки вам.</Note>
+        <Note>
+          Вийде {new Date(a.scheduledAt).toLocaleString("uk-UA")} — доти видно тільки вам.
+        </Note>
       )}
 
       <Note>
@@ -486,24 +552,30 @@ function Published({ job, step }: { job: Job; step: Step }) {
       <ContinueBar jobId={job.id} step={step} label="Готово — закрити задачу" />
 
       {asking ? (
-        <div className="row">
-          <Note>Старий запис на каналі не зникне — його треба прибрати руками.</Note>
+        <div className="flex flex-wrap items-center gap-3">
+          <Note className="flex-1">
+            Старий запис на каналі не зникне — його треба прибрати руками.
+          </Note>
           <Button
-            className="btn-danger"
+            variant="destructive"
             disabled={publish.isPending}
-            onClick={() => publish.mutate({ action: "again" }, { onSuccess: () => setAsking(false) })}
+            onClick={() =>
+              publish.mutate({ action: "again" }, { onSuccess: () => setAsking(false) })
+            }
           >
             Так, залити ще раз
           </Button>
-          <Button variant="ghost" disabled={publish.isPending} onClick={() => setAsking(false)}>
+          <Button variant="outline" disabled={publish.isPending} onClick={() => setAsking(false)}>
             Скасувати
           </Button>
         </div>
       ) : (
-        <Button variant="quiet" size="sm" onClick={() => setAsking(true)}>
-          Опублікувати ще раз
-        </Button>
+        <div>
+          <Button variant="ghost" size="sm" onClick={() => setAsking(true)}>
+            Опублікувати ще раз
+          </Button>
+        </div>
       )}
-    </div>
+    </ActionPanel>
   );
 }

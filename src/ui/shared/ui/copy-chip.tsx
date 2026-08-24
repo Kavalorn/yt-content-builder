@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { CheckIcon, CopyIcon } from "lucide-react";
+import { Button } from "./button";
 
 /**
  * Ідентифікатор сесії, який можна забрати в буфер.
@@ -13,9 +15,10 @@ export function CopyChip({ label, value }: { label: string; value: string }) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   return (
-    <button
-      type="button"
-      className="chip"
+    <Button
+      variant="outline"
+      size="sm"
+      className="font-mono text-xs"
       title={`${value} — натисніть, щоб скопіювати`}
       onClick={() => {
         void navigator.clipboard.writeText(value).then(() => {
@@ -24,7 +27,9 @@ export function CopyChip({ label, value }: { label: string; value: string }) {
         });
       }}
     >
-      {label} <b>{copied ? "скопійовано" : value.slice(0, 8)}</b>
-    </button>
+      {copied ? <CheckIcon className="text-primary" /> : <CopyIcon />}
+      <span className="text-muted-foreground">{label}</span>
+      {copied ? "скопійовано" : value.slice(0, 8)}
+    </Button>
   );
 }

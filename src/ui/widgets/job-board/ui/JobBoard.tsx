@@ -1,4 +1,5 @@
-import { Alert, Card, ErrorNote, Note } from "@/shared/ui";
+import { AlertCircleIcon } from "lucide-react";
+import { Alert, AlertDescription, Card, CardContent, ErrorNote, Note } from "@/shared/ui";
 import { LiveIndicator, useLiveCall } from "@/entities/claude-call";
 import { useJob } from "@/entities/job";
 import { useJobStream } from "@/features/job-stream";
@@ -25,7 +26,9 @@ export function JobBoard({ jobId }: { jobId: string }) {
   if (error) {
     return (
       <Card>
-        <ErrorNote error={error} />
+        <CardContent>
+          <ErrorNote error={error} />
+        </CardContent>
       </Card>
     );
   }
@@ -33,7 +36,9 @@ export function JobBoard({ jobId }: { jobId: string }) {
   if (!data) {
     return (
       <Card>
-        <Note>завантажую…</Note>
+        <CardContent>
+          <Note>завантажую…</Note>
+        </CardContent>
       </Card>
     );
   }
@@ -42,16 +47,23 @@ export function JobBoard({ jobId }: { jobId: string }) {
 
   return (
     <Card>
-      <JobHeader job={job} estimate={estimate} queue={queue} />
+      <CardContent className="grid gap-5">
+        <JobHeader job={job} estimate={estimate} queue={queue} />
 
-      {job.error && <Alert>{job.error}</Alert>}
+        {job.error && (
+          <Alert variant="destructive">
+            <AlertCircleIcon />
+            <AlertDescription>{job.error}</AlertDescription>
+          </Alert>
+        )}
 
-      <LiveIndicator live={live ?? null} />
-      <TokenReport job={job} />
-      <ModelTuner jobId={job.id} />
+        <LiveIndicator live={live ?? null} />
+        <TokenReport job={job} />
+        <ModelTuner jobId={job.id} />
 
-      <JobPipeline job={job} steps={steps} estimate={estimate} />
-      <JobLog jobId={job.id} />
+        <JobPipeline job={job} steps={steps} estimate={estimate} />
+        <JobLog jobId={job.id} />
+      </CardContent>
     </Card>
   );
 }

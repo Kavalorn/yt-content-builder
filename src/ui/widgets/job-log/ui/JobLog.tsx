@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cx, fmt } from "@/shared/lib";
-import { Note } from "@/shared/ui";
+import { MaximizeIcon, MinimizeIcon } from "lucide-react";
+import { cn } from "@/shared/lib";
+import { Button, Checkbox, Label, LogBox, LogLine, Note } from "@/shared/ui";
 import { useSaveSettings, useSettings } from "@/entities/settings";
 import { useJobLog } from "@/features/job-stream";
 
@@ -26,10 +27,7 @@ export function JobLog({ jobId }: { jobId: string }) {
   const [full, setFull] = useState(false);
 
   const talk = settings?.logTalk ?? false;
-  const events = useMemo(
-    () => (talk ? all : all.filter((e) => e.level !== "talk")),
-    [all, talk],
-  );
+  const events = useMemo(() => (talk ? all : all.filter((e) => e.level !== "talk")), [all, talk]);
 
   const box = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -59,48 +57,39 @@ export function JobLog({ jobId }: { jobId: string }) {
   }, [full]);
 
   return (
-    <div className={cx("log-wrap", full && "log-full")}>
-      <div className="log-head">
-        <span className="field-label">Журнал</span>
+    <div
+      className={cn(
+        "grid gap-2",
+        full && "bg-background fixed inset-0 z-50 grid-rows-[auto_1fr] p-4 md:p-6",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Label asChild className="mr-auto">
+          <span>Журнал</span>
+        </Label>
 
-        <label className="tick-row">
-          <span className="tick">
-            <input
-              type="checkbox"
-              checked={talk}
-              disabled={save.isPending || !settings}
-              onChange={(e) => save.mutate({ logTalk: e.target.checked })}
-            />
-          </span>
+        <label className="text-muted-foreground flex items-center gap-2 text-xs">
+          <Checkbox
+            checked={talk}
+            disabled={save.isPending || !settings}
+            onCheckedChange={(next) => save.mutate({ logTalk: next === true })}
+          />
           показувати, що модель каже по ходу
         </label>
 
-        <button
-          className="log-btn"
+        <Button
+          variant="ghost"
+          size="icon-sm"
           onClick={() => setFull((on) => !on)}
           title={full ? "згорнути — або Esc" : "на весь екран"}
           aria-label={full ? "згорнути журнал" : "журнал на весь екран"}
         >
-          {/* Кути назовні — розгорнути, кути всередину — згорнути. */}
-          <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden>
-            <path
-              d={
-                full
-                  ? "M2 5H5V2M12 5H9V2M12 9H9V12M2 9H5V12"
-                  : "M5.5 2H2V5.5M8.5 2H12V5.5M12 8.5V12H8.5M2 8.5V12H5.5"
-              }
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-          </svg>
-        </button>
+          {full ? <MinimizeIcon /> : <MaximizeIcon />}
+        </Button>
       </div>
 
-      <div
-        className="log"
+      <LogBox
+        className={cn(full ? "h-full" : "max-h-72")}
         ref={box}
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -109,14 +98,16 @@ export function JobLog({ jobId }: { jobId: string }) {
       >
         {events.length === 0 && <Note>журнал порожній</Note>}
         {events.map((event) => (
-          <div key={event.id} className={`log-line ${event.level}`}>
-            <span className="log-meta">
-              {fmt.time(event.ts)} {event.step_key ? `[${event.step_key}] ` : ""}
-            </span>
+          <LogLine
+            key={event.id}
+            level={event.level}
+            ts={event.ts}
+            prefix={event.step_key ? `[${event.step_key}]` : undefined}
+          >
             {event.message}
-          </div>
+          </LogLine>
         ))}
-      </div>
+      </LogBox>
     </div>
   );
 }

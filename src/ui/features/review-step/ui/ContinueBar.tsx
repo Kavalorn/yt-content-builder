@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Step } from "@/shared/api";
-import { Button, ErrorNote, Note } from "@/shared/ui";
+import { ActionPanel, Button, ErrorNote, Note } from "@/shared/ui";
 import { useApproveStep } from "@/entities/job";
 
 /**
@@ -26,18 +26,15 @@ export function ContinueBar({
   if (step.status !== "waiting") return null;
 
   return (
-    <div className="continue">
+    <ActionPanel>
       {note && <Note>{note}</Note>}
-      <div className="row">
-        <Button
-          disabled={approve.isPending}
-          onClick={() => approve.mutate({ step: step.key })}
-        >
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={approve.isPending} onClick={() => approve.mutate({ step: step.key })}>
           {label}
         </Button>
         {children}
       </div>
       <ErrorNote error={approve.error} />
-    </div>
+    </ActionPanel>
   );
 }

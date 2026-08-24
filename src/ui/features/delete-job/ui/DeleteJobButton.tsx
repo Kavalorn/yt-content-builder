@@ -38,7 +38,7 @@ export function DeleteJobButton({ job }: { job: Job }) {
 
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={() => setAsking(true)}>
+      <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
         видалити
       </Button>
 

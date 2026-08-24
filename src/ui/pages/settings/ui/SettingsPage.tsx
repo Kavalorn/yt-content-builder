@@ -1,5 +1,5 @@
 import { fmt } from "@/shared/lib";
-import { ErrorNote, Note } from "@/shared/ui";
+import { Checkbox, ErrorNote, Label, Note } from "@/shared/ui";
 import { useOpenJob } from "@/entities/job";
 import { useSaveSettings, useSettings } from "@/entities/settings";
 
@@ -20,59 +20,56 @@ export function SettingsPage() {
   const limited = data?.limited ?? [];
 
   return (
-    <>
-      <div className="page-head">
-        <h2>Налаштування</h2>
-      </div>
+    <div className="grid max-w-3xl gap-5">
+      <h2 className="text-lg font-semibold">Налаштування</h2>
 
       <ErrorNote error={error} />
       <ErrorNote error={save.error} />
 
-      <label className="tick-row">
-        <span className="tick">
-          <input
-            type="checkbox"
-            checked={on}
-            disabled={save.isPending || !data}
-            onChange={(e) => save.mutate({ autoResumeOnLimit: e.target.checked })}
-          />
-        </span>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <Checkbox
+          checked={on}
+          disabled={save.isPending || !data}
+          onCheckedChange={(next) => save.mutate({ autoResumeOnLimit: next === true })}
+        />
         Доробляти відео, коли в Клода відновляться ліміти
-        <span className="note">
+        <span className="text-muted-foreground text-xs">
           {on
             ? "спинене відео дороблюється саме — повертатись і натискати не треба"
             : "спинене відео чекатиме, доки не перезапустите його руками"}
         </span>
       </label>
 
-      <Note className="wide-note">
+      <Note>
         Ліміт — не поломка, а пауза: за годину-другу він відпускає. Оркестратор не смикає модель
-        зайвими запитами, щоб це перевірити — година береться з тексту самої помилки, а якщо її
-        там немає, спроби йдуть із паузами 15 хвилин, потім 30, 60 і 2 години. Виклик, що впирається
-        в ліміт, не коштує нічого, тож найдешевша перевірка — сама спроба продовжити.
+        зайвими запитами, щоб це перевірити — година береться з тексту самої помилки, а якщо її там
+        немає, спроби йдуть із паузами 15 хвилин, потім 30, 60 і 2 години. Виклик, що впирається в
+        ліміт, не коштує нічого, тож найдешевша перевірка — сама спроба продовжити.
       </Note>
 
       {limited.length > 0 && (
-        <div className="limited">
-          <span className="field-label">Чекають на ліміт</span>
+        <div className="grid gap-1.5">
+          <Label asChild>
+            <span>Чекають на ліміт</span>
+          </Label>
 
           {limited.map((job) => (
             <button
               type="button"
-              className="limited-row"
               key={job.id}
               onClick={() => open(job.id)}
               title={job.message ?? undefined}
+              className="bg-sunken hover:border-primary/40 flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border p-2.5 text-left text-sm transition-colors"
             >
-              <span className="limited-when">
+              <span className="text-warning font-mono text-xs tabular-nums">
                 {job.exhausted ? "спроби вичерпано" : fmt.stamp(job.retryAt)}
               </span>
-              <span className="limited-title">{job.title}</span>
-              <span className="note">спроба {job.tries}</span>
+              <span className="min-w-0 flex-1 truncate">{job.title}</span>
+              <span className="text-muted-foreground text-xs">спроба {job.tries}</span>
             </button>
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
-import { Card } from "@/shared/ui";
+import { ArrowLeftIcon } from "lucide-react";
+import { Button, Card, CardContent, CardHeader, CardTitle } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
 import { CreateJobForm, useDraft } from "@/features/create-job";
 import { TimeReport } from "@/widgets/time-report";
@@ -19,25 +20,29 @@ export function NewJobPage() {
   const draft = useDraft();
 
   return (
-    <div className="page-narrow">
-      <div className="page-head">
-        <button className="crumb" onClick={back}>
-          ← назад
-        </button>
-        <h2>Нове відео</h2>
+    <div className="mx-auto grid w-full max-w-3xl gap-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={back}>
+          <ArrowLeftIcon />
+          назад
+        </Button>
+        <h2 className="text-lg font-semibold">Нове відео</h2>
       </div>
-      <div className="page-body">
-        <Card>
-          <CreateJobForm />
-        </Card>
 
-        <Card title="Скільки це триватиме">
-          <TimeReport
-            targetSec={Math.round(draft.minutes * 60)}
-            musicMode={draft.musicMode}
-          />
-        </Card>
-      </div>
+      <Card>
+        <CardContent>
+          <CreateJobForm />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Скільки це триватиме</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <TimeReport targetSec={Math.round(draft.minutes * 60)} musicMode={draft.musicMode} />
+        </CardContent>
+      </Card>
     </div>
   );
 }

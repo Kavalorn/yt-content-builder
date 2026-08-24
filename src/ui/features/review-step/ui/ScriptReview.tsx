@@ -1,7 +1,7 @@
 import type { Step } from "@/shared/api";
 import { useFileText } from "@/shared/api";
-import { cx, fmt } from "@/shared/lib";
-import { Button, Note, Stat, Stats } from "@/shared/ui";
+import { cn, fmt } from "@/shared/lib";
+import { Badge, Button, Label, Note, Stat, Stats } from "@/shared/ui";
 import { useRetryStep } from "@/entities/job";
 import { artifactsOf, type ScriptArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
@@ -28,7 +28,7 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
       : 0;
 
   return (
-    <>
+    <div className="grid gap-3">
       <Stats>
         <Stat label="символів">{a.chars}</Stat>
         <Stat label="блоків">{a.blocks}</Stat>
@@ -40,41 +40,57 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
       </Stats>
 
       {a.refs && a.refs.length > 0 && (
-        <div className="refs">
-          <span className="field-label">Джерела</span>
+        <div className="grid gap-1.5">
+          <Label asChild>
+            <span>Джерела</span>
+          </Label>
           {a.refs.map((ref) => {
             const read = a.refsRead?.some((u) => u.startsWith(ref.url)) ?? false;
             return (
-              <div className={cx("ref", read ? "read" : "missed")} key={ref.url}>
-                <a href={ref.url} target="_blank" rel="noreferrer" title={ref.url}>
+              <div
+                className={cn(
+                  "bg-sunken flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border-l-2 p-2 text-xs",
+                  read ? "border-l-primary" : "border-l-warning",
+                )}
+                key={ref.url}
+              >
+                <a
+                  href={ref.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={ref.url}
+                  className="text-primary max-w-full truncate hover:underline"
+                >
                   {ref.url}
                 </a>
-                {ref.note && <i>{ref.note}</i>}
+                {ref.note && <i className="text-muted-foreground">{ref.note}</i>}
                 {/* Прочитане й непрочитане розрізняються за слідом виклику
                     WebFetch у журналі, а не за обіцянкою в промпті. */}
-                <b>{read ? "прочитано" : "не відкрито"}</b>
+                <Badge variant={read ? "default" : "warning"} className="ml-auto">
+                  {read ? "прочитано" : "не відкрито"}
+                </Badge>
               </div>
             );
           })}
         </div>
       )}
 
-      {text && <pre className="script">{text}</pre>}
+      {text && (
+        <pre className="bg-sunken max-h-96 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">
+          {text}
+        </pre>
+      )}
 
       <ContinueBar jobId={jobId} step={step} label="Годиться, далі">
-        <Button
-          variant="ghost"
-          disabled={retry.isPending}
-          onClick={() => retry.mutate("script")}
-        >
+        <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate("script")}>
           {a.manual ? "Переміряти" : "Переписати"}
         </Button>
-        <Note>
+        <Note className="flex-1">
           {a.manual
             ? "Ваш текст. Правте файл руками — «Переміряти» перечитає його з диска й перерахує довжину."
             : "Файл можна правити руками — далі береться те, що на диску."}
         </Note>
       </ContinueBar>
-    </>
+    </div>
   );
 }

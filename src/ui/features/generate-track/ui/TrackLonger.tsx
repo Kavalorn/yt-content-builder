@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { cx, fmt } from "@/shared/lib";
-import { Button, ErrorNote, Field, Note, Row, TextArea, TextInput } from "@/shared/ui";
+import { cn, fmt } from "@/shared/lib";
+import { Button, ErrorNote, Field, FieldRow, Input, Note, Textarea } from "@/shared/ui";
 import { useBench, useMakeLonger } from "@/entities/catalog";
 
 /**
@@ -44,10 +44,10 @@ export function TrackLonger({
   const busy = longer.isPending || bench?.running === true;
 
   return (
-    <div className="lib-extend">
-      <Row className="lengths">
+    <div className="bg-card grid gap-3 rounded-lg border p-3">
+      <FieldRow>
         <Field label="Хвилин">
-          <TextInput
+          <Input
             type="number"
             min={0}
             max={60}
@@ -57,7 +57,7 @@ export function TrackLonger({
           />
         </Field>
         <Field label="Секунд">
-          <TextInput
+          <Input
             type="number"
             min={0}
             max={59}
@@ -66,7 +66,7 @@ export function TrackLonger({
             onChange={(e) => setSeconds(Number(e.target.value) || 0)}
           />
         </Field>
-      </Row>
+      </FieldRow>
 
       <Field
         label="Опис"
@@ -76,7 +76,7 @@ export function TrackLonger({
             : "опису в треку немає: порожньо — з config.json, і звучання може поїхати"
         }
       >
-        <TextArea
+        <Textarea
           rows={2}
           value={prompt}
           disabled={busy}
@@ -87,7 +87,7 @@ export function TrackLonger({
 
       <ErrorNote error={longer.error} />
 
-      <div className="row">
+      <div className="flex flex-wrap items-start gap-3">
         <Button
           disabled={busy || !enough}
           title={bench?.running ? "верстак зайнятий — дочекайтесь або зупиніть прогін" : undefined}
@@ -101,11 +101,11 @@ export function TrackLonger({
           Подовжити
         </Button>
         {onClose && (
-          <Button variant="quiet" size="sm" disabled={longer.isPending} onClick={onClose}>
+          <Button variant="ghost" disabled={longer.isPending} onClick={onClose}>
             ні
           </Button>
         )}
-        <Note className={cx(!enough && "warn")}>
+        <Note className={cn("flex-1", !enough && "text-warning")}>
           {enough
             ? `${fmt.clock(target)} звуку — приблизно стільки ж роботи відеокарти. ` +
               "Це не продовження запису, а генерація наново за рецептом цього треку: " +

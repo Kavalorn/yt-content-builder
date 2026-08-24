@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { ChevronDownIcon, XIcon } from "lucide-react";
 import { fileUrl } from "@/shared/api";
 import type { Track } from "@/shared/api";
-import { cx, fmt } from "@/shared/lib";
-import { AudioPlayer, Button, ErrorNote, Note, TextInput } from "@/shared/ui";
+import { cn, fmt } from "@/shared/lib";
+import { AudioPlayer, Badge, Button, Checkbox, ErrorNote, Input, Note } from "@/shared/ui";
 import { TrackLonger } from "@/features/generate-track";
 import {
   useBench,
@@ -59,8 +60,11 @@ function arrange(tracks: Track[]): Placed[] {
 
   const longest = (t: Track, deep = 0): number =>
     deep > 8
-      ? t.durationSec ?? 0
-      : childrenOf(t).reduce((max, kid) => Math.max(max, longest(kid, deep + 1)), t.durationSec ?? 0);
+      ? (t.durationSec ?? 0)
+      : childrenOf(t).reduce(
+          (max, kid) => Math.max(max, longest(kid, deep + 1)),
+          t.durationSec ?? 0,
+        );
 
   const out: Placed[] = [];
   const seen = new Set<string>();
@@ -97,8 +101,8 @@ export function TrackLibrary() {
   }
 
   return (
-    <>
-      <div className="pool-summary">
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Note>
           {pool.length === 0
             ? "Жодного треку не відібрано — крок «музика» щоразу спинятиметься й питатиме."
@@ -107,7 +111,7 @@ export function TrackLibrary() {
               : `Відібрано ${pool.length} — крок сам візьме той, що перекриє озвучку.`}
         </Note>
         {pool.length > 0 && (
-          <Button variant="quiet" size="sm" onClick={() => save.mutate([])}>
+          <Button variant="ghost" size="sm" onClick={() => save.mutate([])}>
             Зняти всі
           </Button>
         )}
@@ -115,7 +119,7 @@ export function TrackLibrary() {
 
       <ErrorNote error={save.error} />
 
-      <div className="library">
+      <div className="grid gap-2">
         {arrange(tracks).map(({ track, depth, parent }) => (
           <TrackRow
             key={track.path}
@@ -129,13 +133,12 @@ export function TrackLibrary() {
           />
         ))}
       </div>
-    </>
+    </div>
   );
 }
 
 /** `…\outputs\bed-4m.wav` → «bed-4m»: затравки, якої вже немає в каталозі. */
-const nameOf = (file: string) =>
-  file.split(/[\\/]/).pop()?.replace(/\.wav$/i, "") ?? file;
+const nameOf = (file: string) => file.split(/[\\/]/).pop()?.replace(/\.wav$/i, "") ?? file;
 
 function TrackRow({
   track,
@@ -172,25 +175,40 @@ function TrackRow({
 
   return (
     <div
-      className={cx("lib-row", picked && "picked", fresh && "fresh", depth > 0 && "derived")}
+      className={cn(
+        // Сітка, а не перенос рядків: інакше кнопки праворуч зістрибують під
+        // назву на кожній другій ширині колонки, і список перестає бути списком.
+        "bg-sunken grid grid-cols-[auto_3.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-2 rounded-lg border p-2.5",
+        picked && "border-primary/50 bg-primary/5",
+        fresh && "ring-primary/40 ring-2",
+        depth > 0 && "border-l-success border-l-2",
+      )}
       style={depth > 0 ? { marginLeft: depth * 14 } : undefined}
     >
-      <label className="lib-pick" title={picked ? "у автовиборі" : "додати в автовибір"}>
-        <input type="checkbox" checked={picked} onChange={onToggle} />
-      </label>
+      <Checkbox
+        checked={picked}
+        onCheckedChange={onToggle}
+        title={picked ? "у автовиборі" : "додати в автовибір"}
+        aria-label="у автовиборі"
+      />
 
-      <span className="track-len">
+      <span className="text-muted-foreground font-mono text-xs tabular-nums">
         {track.durationSec ? fmt.clock(track.durationSec) : "—"}
       </span>
 
       {editing === null ? (
-        <button className="lib-name" onClick={() => setEditing(track.name)} title="перейменувати">
+        <button
+          className="hover:text-primary min-w-0 truncate text-left text-sm"
+          onClick={() => setEditing(track.name)}
+          title="перейменувати"
+        >
           {track.name}
         </button>
       ) : (
-        <span className="lib-rename">
-          <TextInput
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Input
             autoFocus
+            className="h-8"
             value={editing}
             disabled={busy}
             onChange={(e) => setEditing(e.target.value)}
@@ -202,21 +220,21 @@ function TrackRow({
           <Button size="sm" disabled={busy} onClick={commit}>
             ок
           </Button>
-          <Button variant="quiet" size="sm" disabled={busy} onClick={() => setEditing(null)}>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(null)}>
             ні
           </Button>
         </span>
       )}
 
-      <span className="lib-actions">
-        {fresh && <span className="lib-fresh">щойно</span>}
+      <span className="flex items-center gap-1.5">
+        {fresh && <Badge>щойно</Badge>}
         {(track.usedBy ?? 0) > 0 && (
-          <span className="lib-used" title="задач із цим треком">
+          <Badge variant="outline" title="задач із цим треком">
             {track.usedBy}×
-          </span>
+          </Badge>
         )}
         <Button
-          variant="quiet"
+          variant="ghost"
           size="sm"
           disabled={busy}
           title="зробити таку саму, але потрібної довжини"
@@ -224,47 +242,38 @@ function TrackRow({
         >
           {extending ? "не подовжувати" : "подовжити"}
         </Button>
-      </span>
 
-      <span className={cx("lib-kill", confirming && "confirming")}>
         {confirming ? (
           <>
             <Button
-              variant="ghost"
+              variant="destructive"
               size="sm"
               disabled={busy}
               onClick={() => remove.mutate(track.path, { onSuccess: () => setConfirming(false) })}
             >
               стерти
             </Button>
-            <Button variant="quiet" size="sm" onClick={() => setConfirming(false)}>
+            <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
               ні
             </Button>
           </>
         ) : (
           <Button
-            variant="quiet"
-            size="sm"
+            variant="ghost"
+            size="icon-sm"
             disabled={busy || locked}
             title={locked ? "трек зайнятий задачею, що в роботі" : "видалити з диска"}
             onClick={() => setConfirming(true)}
           >
-            <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden>
-              <path
-                d="M3 3 9 9 M9 3 3 9"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </svg>
+            <XIcon />
           </Button>
         )}
       </span>
 
       {track.extendedFrom && (
-        <span className="lib-origin" title={track.extendedFrom}>
-          довша версія <b>{parent?.name ?? nameOf(track.extendedFrom)}</b>
+        <span className="text-muted-foreground col-span-full text-xs" title={track.extendedFrom}>
+          довша версія{" "}
+          <b className="text-foreground">{parent?.name ?? nameOf(track.extendedFrom)}</b>
           {parent?.durationSec && track.durationSec
             ? ` · ${fmt.clock(parent.durationSec)} → ${fmt.clock(track.durationSec)}`
             : ""}
@@ -273,24 +282,32 @@ function TrackRow({
       )}
 
       <AudioPlayer
-        className="lib-audio"
+        className="col-span-full"
         src={fileUrl(track.path)}
         durationSec={track.durationSec}
       />
 
       {track.caption && <Caption text={track.caption} />}
 
-      {extending && <TrackLonger track={track} onClose={() => setExtending(false)} />}
+      {extending && (
+        <div className="col-span-full">
+          <TrackLonger track={track} onClose={() => setExtending(false)} />
+        </div>
+      )}
 
       {confirming && (
-        <Note className="lib-warn">
+        <Note className="text-destructive col-span-full">
           Файл зникне з диска.
           {(track.usedBy ?? 0) > 0 &&
             ` На нього посилаються ${track.usedBy} задач — у них лишиться битий шлях.`}
         </Note>
       )}
 
-      <ErrorNote error={rename.error ?? remove.error} />
+      {(rename.error || remove.error) && (
+        <div className="col-span-full">
+          <ErrorNote error={rename.error ?? remove.error} />
+        </div>
+      )}
     </div>
   );
 }
@@ -321,27 +338,25 @@ function Caption({ text }: { text: string }) {
   }, [text, open]);
 
   return (
-    <div className="lib-caption">
-      <span ref={ref} className={cx("lib-caption-text", open && "open")}>
+    <div className="col-span-full flex items-start gap-1">
+      <span
+        ref={ref}
+        className={cn(
+          "text-muted-foreground min-w-0 flex-1 text-xs",
+          open ? "whitespace-pre-wrap" : "truncate",
+        )}
+      >
         {text}
       </span>
       {(clipped || open) && (
-        <button
-          className={cx("lib-caption-toggle", open && "open")}
+        <Button
+          variant="ghost"
+          size="icon-sm"
           onClick={() => setOpen(!open)}
           title={open ? "згорнути" : "розгорнути"}
         >
-          <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden>
-            <path
-              d="M3.5 5.5 7 9 10.5 5.5"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-          </svg>
-        </button>
+          <ChevronDownIcon className={cn("transition-transform", open && "rotate-180")} />
+        </Button>
       )}
     </div>
   );

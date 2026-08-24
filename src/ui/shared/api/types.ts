@@ -30,6 +30,14 @@ export type MusicMode = "pick" | "random" | "generate";
 /** Хто пише текст: модель за описом і джерелами (`write`) чи сама людина. */
 export type ScriptMode = "write" | "manual";
 
+/**
+ * Хто робить мініатюру: Клод із Remotion (`design`) чи людина своїм файлом.
+ *
+ * `manual` — єдиний спосіб пройти крок, коли модель на лімітах: там немає ні
+ * виклику, ні рендеру, лише картинка з комп'ютера.
+ */
+export type ThumbMode = "design" | "manual";
+
 export type JobStatus =
   | "pending"
   | "running"
@@ -116,6 +124,8 @@ export type Job = {
   music_track: string | null;
   /** Хто написав текст. `manual` — його вставили руками при створенні. */
   script_mode: ScriptMode;
+  /** Хто робить мініатюру. `manual` — картинку приносить людина. */
+  thumb_mode: ThumbMode;
   /** JSON-масив шляхів, відібраних наперед у формі створення. */
   music_pool_json: string;
   music_duration_sec: number | null;

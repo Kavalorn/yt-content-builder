@@ -58,6 +58,7 @@ import {
   type MusicMode,
   type ProfileOverrides,
   type ScriptMode,
+  type ThumbMode,
 } from "./db";
 import { publish, publishStateChange, subscribe } from "./events";
 import { preview, previewWidth } from "./previews";
@@ -759,6 +760,7 @@ const server = Bun.serve({
           refs?: string[];
           scriptMode?: ScriptMode;
           scriptText?: string;
+          thumbMode?: ThumbMode;
           modes?: Record<string, StepMode>;
           profiles?: unknown;
         };
@@ -813,6 +815,9 @@ const server = Bun.serve({
           refs: scriptMode === "manual" ? [] : refs.value,
           scriptMode,
           scriptText,
+          // Мініатюру вручну обіцяти нема чим: файл приносять уже на кроці,
+          // тож тут вистачає самого прапорця.
+          thumbMode: body.thumbMode === "manual" ? "manual" : "design",
           modes,
           profiles: profiles.value,
         });
@@ -1137,9 +1142,20 @@ const server = Bun.serve({
           pick?: number;
           /** Побажання до макета — з ними Клод перемальовує композицію. */
           notes?: string;
+          /** Хто робить мініатюру: Клод чи людина своїм файлом. */
+          mode?: ThumbMode;
           action?: "save" | "recompose" | "redraw" | "suggest";
         };
         const action = body.action ?? "save";
+        const mode: ThumbMode =
+          body.mode === "manual" || body.mode === "design" ? body.mode : job.thumb_mode;
+
+        // Дії, які кличуть Клода або відеокарту, у ручному режимі не існують —
+        // і мовчки міняти режим під ними не можна: людина просила саме те, що
+        // просила.
+        if (mode === "manual" && action !== "save") {
+          return bad("мініатюра в ручному режимі — ані Клод, ані Remotion її не чіпають");
+        }
 
         // Скидати крок під задачею, яка саме працює, означало б переписати
         // рядки з-під прогону — а `enqueue` для неї все одно порожній.
@@ -1191,12 +1207,38 @@ const server = Bun.serve({
 
         const next = patchState(jobId, patch);
 
+        /*
+         * Зміна режиму — це відповідь на «Клод на лімітах, а мініатюра потрібна
+         * зараз». Тому вона не просто пише прапорець, а й знімає крок із мілини:
+         * той, що стоїть у `awaiting_input` чи впав, має спробувати ще раз — уже
+         * по-новому. Дозвіл на запуск при цьому скидається: він стосувався
+         * попереднього режиму й іншої ціни.
+         */
+        const switched = mode !== job.thumb_mode;
+        if (switched) {
+          patchJob(jobId, { thumb_mode: mode });
+          publish(
+            jobId,
+            "thumb",
+            mode === "manual"
+              ? "мініатюра переходить у ручний режим — моделі на цьому кроці більше немає"
+              : "мініатюру знову малює Клод",
+          );
+        }
+
         if (action === "recompose" || action === "redraw") {
           // `compose` не чіпає Клода й перерендерює лише кадри — саме цим
           // правка заголовка коштує секунди, а не виклик моделі.
           patchState(jobId, { thumbStage: action === "recompose" ? "compose" : "all", thumbCustom: false });
           resetFrom(jobId, "thumb");
           enqueue(jobId);
+        } else if (switched) {
+          const stuck = getStep(jobId, "thumb");
+          if (stuck && (stuck.status === "awaiting_input" || stuck.status === "failed")) {
+            setStepStarted(jobId, "thumb", false);
+            setStepStatus(jobId, "thumb", "pending");
+            enqueue(jobId);
+          }
         } else if (patch.thumbPick !== undefined && next.thumbCandidates?.[patch.thumbPick]) {
           // Кандидати вже на диску: підміна обраного — це копія файлу.
           const chosen = next.thumbCandidates[patch.thumbPick]!;

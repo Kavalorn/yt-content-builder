@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { buttonVariants } from "@/shared/ui";
 import { ChannelBar } from "@/entities/youtube";
 import { isOnChannel, useJobs } from "@/entities/job";
 import { JobQueue } from "@/widgets/job-queue";
@@ -22,23 +23,23 @@ export function JobsPage() {
 
   return (
     <>
-      <div className="page-head">
-        <h2>Задачі</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-semibold">Задачі</h2>
         {jobs && (
-          <span className="note">
+          <span className="text-muted-foreground text-xs">
             {jobs.length}
             {active > 0 && ` · ${active} в роботі`}
             {onAir > 0 && ` · ${onAir} на каналі`}
           </span>
         )}
-        <Link className="btn btn-primary head-action" to="/new">
+        <Link className={`${buttonVariants()} ml-auto`} to="/new">
           Нове відео
         </Link>
       </div>
 
       <JobQueue />
 
-      <div className="page-foot">
+      <div className="mt-auto pt-2">
         <ChannelBar />
       </div>
     </>

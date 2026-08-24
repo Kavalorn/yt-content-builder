@@ -10,7 +10,7 @@ export function VoiceReview({ jobId, step }: { jobId: string; step: Step }) {
   const audio = a.mp3 ?? a.wav;
 
   return (
-    <>
+    <div className="grid gap-3">
       <Stats>
         <Stat label="тривалість">{fmt.clock(a.durationSec ?? 0)}</Stat>
         <Stat label="речень">{a.sentences}</Stat>
@@ -20,11 +20,9 @@ export function VoiceReview({ jobId, step }: { jobId: string; step: Step }) {
         )}
       </Stats>
 
-      {audio && (
-        <AudioPlayer className="player" src={fileUrl(audio)} durationSec={a.durationSec ?? null} />
-      )}
+      {audio && <AudioPlayer src={fileUrl(audio)} durationSec={a.durationSec ?? null} />}
 
       <ContinueBar jobId={jobId} step={step} />
-    </>
+    </div>
   );
 }

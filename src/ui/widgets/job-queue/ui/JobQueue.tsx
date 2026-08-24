@@ -17,7 +17,7 @@ export function JobQueue() {
     <>
       <ErrorNote error={error} />
       {jobs?.length === 0 && <Note>поки порожньо — почніть з «Нове відео»</Note>}
-      <div className="job-grid">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {jobs?.map((job) => (
           <JobCard key={job.id} job={job} />
         ))}

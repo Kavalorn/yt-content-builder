@@ -1,5 +1,14 @@
 import type { ClaudeCall } from "@/shared/api";
 import { fmt } from "@/shared/lib";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/shared/ui";
 
 /**
  * Куди пішли токени.
@@ -20,42 +29,48 @@ export function CallsTable({ calls }: { calls: ClaudeCall[] }) {
   );
 
   return (
-    <table className="calls">
-      <thead>
-        <tr>
-          <th>виклик</th>
-          <th>модель</th>
-          <th className="num">ходів</th>
-          <th className="num">запис</th>
-          <th className="num">читання</th>
-          <th className="num">вихід</th>
-          <th className="num">$</th>
-        </tr>
-      </thead>
-      <tbody>
+    <Table className="font-mono text-xs tabular-nums">
+      <TableHeader>
+        <TableRow>
+          <TableHead>виклик</TableHead>
+          <TableHead>модель</TableHead>
+          <TableHead className="text-right">ходів</TableHead>
+          <TableHead className="text-right">запис</TableHead>
+          <TableHead className="text-right">читання</TableHead>
+          <TableHead className="text-right">вихід</TableHead>
+          <TableHead className="text-right">$</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {calls.map((call) => (
-          <tr key={call.id}>
-            <td>
-              <span className="note">{call.step_key}</span> {call.label}
-            </td>
-            <td className="note">{fmt.shortModel(call.model)}</td>
-            <td className="num">{call.num_turns}</td>
-            <td className="num">{fmt.tokens(call.cache_write)}</td>
-            <td className="num note">{fmt.tokens(call.cache_read)}</td>
-            <td className="num note">{fmt.tokens(call.out_tokens)}</td>
-            <td className="num">{call.cost_usd.toFixed(2)}</td>
-          </tr>
+          <TableRow key={call.id}>
+            <TableCell className="font-sans">
+              <span className="text-muted-foreground">{call.step_key}</span> {call.label}
+            </TableCell>
+            <TableCell className="text-muted-foreground">{fmt.shortModel(call.model)}</TableCell>
+            <TableCell className="text-right">{call.num_turns}</TableCell>
+            <TableCell className="text-right">{fmt.tokens(call.cache_write)}</TableCell>
+            <TableCell className="text-muted-foreground text-right">
+              {fmt.tokens(call.cache_read)}
+            </TableCell>
+            <TableCell className="text-muted-foreground text-right">
+              {fmt.tokens(call.out_tokens)}
+            </TableCell>
+            <TableCell className="text-right">{call.cost_usd.toFixed(2)}</TableCell>
+          </TableRow>
         ))}
-      </tbody>
-      <tfoot>
-        <tr>
-          <td colSpan={3}>разом за {calls.length} викликів</td>
-          <td className="num">{fmt.tokens(total.write)}</td>
-          <td className="num">{fmt.tokens(total.read)}</td>
-          <td className="num">{fmt.tokens(total.out)}</td>
-          <td className="num">{total.cost.toFixed(2)}</td>
-        </tr>
-      </tfoot>
-    </table>
+      </TableBody>
+      <TableFooter>
+        <TableRow>
+          <TableCell colSpan={3} className="font-sans">
+            разом за {calls.length} викликів
+          </TableCell>
+          <TableCell className="text-right">{fmt.tokens(total.write)}</TableCell>
+          <TableCell className="text-right">{fmt.tokens(total.read)}</TableCell>
+          <TableCell className="text-right">{fmt.tokens(total.out)}</TableCell>
+          <TableCell className="text-right">{total.cost.toFixed(2)}</TableCell>
+        </TableRow>
+      </TableFooter>
+    </Table>
   );
 }

@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { cx, fmt } from "../lib";
+import { LoaderIcon, PauseIcon, PlayIcon } from "lucide-react";
+import { cn, fmt } from "@/shared/lib";
+import { Button } from "./button";
+import { Slider } from "./slider";
 
 /**
  * Програвач для довгих файлів.
@@ -58,10 +61,10 @@ export function AudioPlayer({
     }
   };
 
-  const scrub = (share: number) => {
+  const scrub = (seconds: number) => {
     if (!total) return;
     scrubbing.current = true;
-    setTime(Math.max(0, Math.min(total, share * total)));
+    setTime(Math.max(0, Math.min(total, seconds)));
   };
 
   const commit = () => {
@@ -75,40 +78,37 @@ export function AudioPlayer({
     }
   };
 
-  const share = total > 0 ? Math.min(1, time / total) : 0;
-
   return (
-    <div className={cx("aplayer", playing && "playing", loading && "loading", className)}>
-      <button className="aplayer-btn" onClick={toggle} title={playing ? "пауза" : "слухати"}>
-        {playing ? (
-          <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden>
-            <rect x="1.5" y="1" width="3" height="10" rx="1" fill="currentColor" />
-            <rect x="7.5" y="1" width="3" height="10" rx="1" fill="currentColor" />
-          </svg>
+    <div className={cn("flex items-center gap-2.5", className)}>
+      <Button
+        size="icon-sm"
+        variant={playing ? "default" : "secondary"}
+        onClick={toggle}
+        title={playing ? "пауза" : "слухати"}
+      >
+        {loading && !playing ? (
+          <LoaderIcon className="size-3.5 animate-spin" />
+        ) : playing ? (
+          <PauseIcon className="size-3.5 fill-current" />
         ) : (
-          <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden>
-            <path d="M2.5 1.2 10.5 6l-8 4.8z" fill="currentColor" />
-          </svg>
+          <PlayIcon className="size-3.5 fill-current" />
         )}
-      </button>
+      </Button>
 
-      <input
-        className="seek"
-        type="range"
+      <Slider
+        className="min-w-24 flex-1"
         min={0}
-        max={1000}
-        value={Math.round(share * 1000)}
-        style={{ "--fill": `${share * 100}%` } as React.CSSProperties}
-        onChange={(e) => scrub(Number(e.target.value) / 1000)}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        onBlur={commit}
+        max={total || 1}
+        step={1}
+        value={[Math.min(time, total || 1)]}
+        onValueChange={([next]) => scrub(next ?? 0)}
+        onValueCommit={commit}
         aria-label="перемотка"
       />
 
-      <span className="aplayer-time">
+      <span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
         {fmt.clock(time)}
-        <span className="aplayer-total"> / {total ? fmt.clock(total) : "—"}</span>
+        <span className="opacity-60"> / {total ? fmt.clock(total) : "—"}</span>
       </span>
 
       <audio

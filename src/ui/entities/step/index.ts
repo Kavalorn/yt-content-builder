@@ -7,4 +7,4 @@ export {
   STEP_TITLES,
   stepStatusLabel,
 } from "./model/steps";
-export { StepDot } from "./ui/StepDot";
+export { StepDot, STEP_TONE } from "./ui/StepDot";

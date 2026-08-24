@@ -10,6 +10,7 @@ import type {
   ScriptMode,
   StepKey,
   StepMode,
+  ThumbMode,
 } from "@/shared/api";
 
 export type CreateJobInput = {
@@ -20,6 +21,8 @@ export type CreateJobInput = {
   /** `manual` — текст уже написаний, і тоді `scriptText` обов'язковий. */
   scriptMode?: ScriptMode;
   scriptText?: string;
+  /** `manual` — мініатюру принесе людина файлом, і крок не кличе модель. */
+  thumbMode?: ThumbMode;
   targetSec: number;
   voice: string;
   musicMode: MusicMode;
@@ -41,6 +44,8 @@ export type ThumbInput = {
   badge?: string | null;
   pick?: number;
   notes?: string;
+  /** Перемикання «малює Клод» ↔ «своя картинка». Без нього режим не змінюється. */
+  mode?: ThumbMode;
   action?: "save" | "recompose" | "redraw" | "suggest";
 };
 

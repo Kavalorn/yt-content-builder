@@ -1,5 +1,6 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { cx } from "@/shared/lib";
+import { cn } from "@/shared/lib";
+import { Separator, TooltipProvider } from "@/shared/ui";
 import { EnvBanner } from "@/widgets/env-banner";
 
 /**
@@ -29,24 +30,38 @@ export function Shell() {
     pathname === to || under.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
   return (
-    <div className="shell">
-      <header className="masthead">
-        <h1>
-          yt<span>·</span>content<span>·</span>builder
-        </h1>
+    <TooltipProvider>
+      <div className="mx-auto flex min-h-dvh w-full max-w-[1500px] flex-col gap-5 p-4 md:p-6">
+        <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <h1 className="text-base font-semibold tracking-tight">
+            yt<span className="text-primary">·</span>content
+            <span className="text-primary">·</span>builder
+          </h1>
 
-        <nav className="nav">
-          {NAV.map((item) => (
-            <Link key={item.to} to={item.to} className={cx(isCurrent(item.to, item.under) && "on")}>
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      </header>
+          <Separator orientation="vertical" className="hidden h-5 sm:block" />
 
-      <EnvBanner />
+          <nav className="flex flex-wrap items-center gap-1">
+            {NAV.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-sm transition-colors",
+                  isCurrent(item.to, item.under)
+                    ? "bg-accent text-foreground font-medium"
+                    : "text-muted-foreground hover:text-foreground hover:bg-accent/60",
+                )}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        </header>
 
-      <Outlet />
-    </div>
+        <EnvBanner />
+
+        <Outlet />
+      </div>
+    </TooltipProvider>
   );
 }

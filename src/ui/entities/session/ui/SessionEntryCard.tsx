@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { SessionEntry } from "@/shared/api";
-import { fmt } from "@/shared/lib";
-import { Button } from "@/shared/ui";
+import { cn, fmt } from "@/shared/lib";
+import { Badge, Button } from "@/shared/ui";
 
 /**
  * Один запис стрічки.
@@ -17,6 +17,12 @@ const ROLE: Record<SessionEntry["role"], string> = {
   system: "система",
 };
 
+const TONE: Record<SessionEntry["role"], string> = {
+  user: "border-l-muted-foreground/40",
+  assistant: "border-l-primary/60",
+  system: "border-l-warning/60",
+};
+
 const isToolResult = (entry: SessionEntry) => entry.text.startsWith("〔");
 
 export function SessionEntryCard({ entry }: { entry: SessionEntry }) {
@@ -26,34 +32,39 @@ export function SessionEntryCard({ entry }: { entry: SessionEntry }) {
   const usage = entry.usage;
 
   return (
-    <article className={`entry entry-${entry.role}`}>
-      <header className="entry-head">
-        <span className="entry-role">{ROLE[entry.role]}</span>
-        {entry.ts && <span className="note">{fmt.time(entry.ts)}</span>}
+    <article className={cn("bg-sunken grid gap-2 rounded-md border-l-2 p-2.5", TONE[entry.role])}>
+      <header className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
+        <Badge variant="outline">{ROLE[entry.role]}</Badge>
+        {entry.ts && <span>{fmt.time(entry.ts)}</span>}
         {usage && (usage.cacheWrite > 0 || usage.cacheRead > 0) && (
-          <span className="note">
+          <span className="font-mono tabular-nums">
             {fmt.tokens(usage.cacheWrite)} запис · {fmt.tokens(usage.cacheRead)} читання
             {usage.output > 0 && ` · ${fmt.tokens(usage.output)} вихід`}
           </span>
         )}
         {collapsible && (
-          <Button variant="quiet" size="sm" onClick={() => setOpen((v) => !v)}>
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setOpen((v) => !v)}>
             {open ? "згорнути" : "розгорнути"}
           </Button>
         )}
       </header>
 
       {entry.tools.length > 0 && (
-        <div className="entry-tools">
+        <div className="grid gap-1">
           {entry.tools.map((tool, i) => (
-            <div className="entry-tool" key={i}>
-              <b>{tool.name}</b> <span className="note">{tool.brief}</span>
+            <div className="text-xs" key={i}>
+              <b className="text-primary font-mono">{tool.name}</b>{" "}
+              <span className="text-muted-foreground">{tool.brief}</span>
             </div>
           ))}
         </div>
       )}
 
-      {shown && <pre className="entry-text">{shown}</pre>}
+      {shown && (
+        <pre className="text-foreground/90 max-h-[60vh] overflow-auto font-mono text-xs whitespace-pre-wrap">
+          {shown}
+        </pre>
+      )}
     </article>
   );
 }

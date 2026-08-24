@@ -15,7 +15,7 @@ export function ModelTuner({ jobId }: { jobId: string }) {
   const current = chosen(data);
 
   return (
-    <div className="tuner">
+    <div className="grid gap-3">
       <ModelPicker
         model={current.model}
         effort={current.effort}

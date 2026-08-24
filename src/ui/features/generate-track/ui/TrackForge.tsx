@@ -1,8 +1,22 @@
 import { useState } from "react";
 import { fileUrl } from "@/shared/api";
 import type { MusicBench } from "@/shared/api";
-import { cx, fmt, useNow } from "@/shared/lib";
-import { AudioPlayer, Button, ErrorNote, Field, Note, Row, TextArea, TextInput } from "@/shared/ui";
+import { cn, fmt, useNow } from "@/shared/lib";
+import {
+  AudioPlayer,
+  Badge,
+  Button,
+  ErrorNote,
+  Field,
+  FieldRow,
+  Input,
+  Label,
+  LogBox,
+  LogLine,
+  Note,
+  Progress,
+  Textarea,
+} from "@/shared/ui";
 import { useBench, useCancelGeneration, useStartGeneration } from "@/entities/catalog";
 import { findPreset, GENRES, promptOf, type Genre, type Variant } from "../model/presets";
 import { TrackLonger } from "./TrackLonger";
@@ -18,6 +32,7 @@ import { TrackLonger } from "./TrackLonger";
  * Прогін на сервері один, і його стан спільний для всіх вкладок: якщо
  * генерацію запустили сусідньою, тут видно ту саму стрічку, а не порожню форму.
  */
+
 /**
  * Пропозиція імені: жанр, довжина й час.
  *
@@ -91,9 +106,9 @@ export function TrackForge() {
   }
 
   return (
-    <>
+    <div className="grid gap-5">
       <Field label="Ім'я файлу" hint="має бути унікальним у каталозі">
-        <TextInput
+        <Input
           value={name}
           onChange={(e) => {
             setRenamed(true);
@@ -103,54 +118,55 @@ export function TrackForge() {
         />
       </Field>
 
-      <div className="field">
-        <span className="field-label">Жанр</span>
-        <div className="chips">
+      <div className="grid gap-2">
+        <Label asChild>
+          <span>Жанр</span>
+        </Label>
+
+        <div className="flex flex-wrap gap-1.5">
           {GENRES.map((g) => (
-            <button
+            <Chip
               key={g.id}
-              className={cx("chip", genre?.id === g.id && "on")}
+              on={genre?.id === g.id}
               // Клік по жанру одразу дає готовий опис: варіанти поруч — це вибір
               // відтінку, а не обов'язковий другий крок.
               onClick={() => apply(g, g.variants[0]!)}
             >
               {g.label}
-            </button>
+            </Chip>
           ))}
         </div>
 
         {genre && (
-          <div className="chips chips-sub">
+          <div className="flex flex-wrap gap-1.5">
             {genre.variants.map((variant) => (
-              <button
+              <Chip
                 key={variant.id}
-                className={cx(
-                  "chip",
-                  "chip-sub",
-                  chosen?.variant.id === variant.id && chosen.genre.id === genre.id && "on",
-                )}
+                on={chosen?.variant.id === variant.id && chosen.genre.id === genre.id}
                 title={promptOf(genre, variant)}
                 onClick={() => apply(genre, variant)}
               >
                 {variant.label}
-                <span className="chip-bpm">{variant.bpm}</span>
-              </button>
+                <Badge variant="outline" className="ml-1.5 tabular-nums">
+                  {variant.bpm}
+                </Badge>
+              </Chip>
             ))}
           </div>
         )}
       </div>
 
       <Field label="Опис треку" hint="порожньо — опис із config.json">
-        <TextArea
+        <Textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="spacious ambient pad, no drums, soft analog warmth"
         />
       </Field>
 
-      <Row>
-        <Field label="Довжина, хв" className="grow">
-          <TextInput
+      <FieldRow>
+        <Field label="Довжина, хв">
+          <Input
             type="number"
             min={1}
             max={60}
@@ -159,8 +175,8 @@ export function TrackForge() {
           />
         </Field>
 
-        <Field label="BPM" className="grow">
-          <TextInput
+        <Field label="BPM">
+          <Input
             type="number"
             min={40}
             max={200}
@@ -169,13 +185,12 @@ export function TrackForge() {
             placeholder="як у конфігу"
           />
         </Field>
-      </Row>
+      </FieldRow>
 
       <ErrorNote error={start.error} />
 
       <Button
-        block
-        className="submit"
+        className="w-full"
         disabled={start.isPending || minutes < 1}
         onClick={() =>
           start.mutate({
@@ -191,10 +206,31 @@ export function TrackForge() {
       </Button>
 
       <Note>
-        ACE-Step робить приблизно хвилину звуку за хвилину роботи відеокарти — і на цей
-        час вона зайнята, тож задача, що саме озвучує, чекатиме.
+        ACE-Step робить приблизно хвилину звуку за хвилину роботи відеокарти — і на цей час вона
+        зайнята, тож задача, що саме озвучує, чекатиме.
       </Note>
-    </>
+    </div>
+  );
+}
+
+/** Пігулка вибору: той самий вигляд, що й у `ToggleGroupItem`, але без групи. */
+function Chip({
+  on,
+  className,
+  ...props
+}: React.ComponentProps<"button"> & { on?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "inline-flex h-7 items-center rounded-md border px-2.5 text-xs transition-colors disabled:opacity-50",
+        on
+          ? "border-primary bg-primary text-primary-foreground"
+          : "bg-sunken hover:bg-accent hover:text-accent-foreground",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 
@@ -215,39 +251,38 @@ function BenchView({
 }) {
   const p = bench.progress;
   const share = p && p.total > 0 ? Math.min(1, p.done / p.total) : 0;
-  const since = bench.startedAt ? (bench.running ? now : bench.finishedAt ?? now) - bench.startedAt : 0;
+  const since = bench.startedAt
+    ? (bench.running ? now : (bench.finishedAt ?? now)) - bench.startedAt
+    : 0;
 
   // Довшу версію замовляють одразу з готового треку: почули хвилину — і вже
   // знаєте, чи варто витрачати двадцять.
   const [extending, setExtending] = useState(false);
 
   return (
-    <>
-      <div className="forge-head">
-        <b>{bench.name}</b>
-        <span className="note">
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <b className="text-sm">{bench.name}</b>
+        <span className="text-muted-foreground text-xs">
           {bench.source ? `з ${bench.source} · ` : ""}
           {bench.targetSec ? fmt.clock(bench.targetSec) : "—"} · {fmt.stopwatch(since)}
         </span>
       </div>
 
-      <div className="bar">
-        <span className="bar-fill" style={{ width: `${Math.round(share * 100)}%` }} />
-      </div>
+      <Progress value={Math.round(share * 100)} />
 
       <Note>
         {p?.message ?? (bench.running ? "працюю" : "зупинено")}
         {p?.etaSec ? ` · лишилось ${fmt.elapsed(p.etaSec * 1000)}` : ""}
       </Note>
 
-      <div className="forge-log">
+      <LogBox className="max-h-72">
         {bench.log.slice(-40).map((line, i) => (
-          <div key={i} className={cx("log-line", line.level)}>
-            <span className="log-meta">{fmt.time(line.ts)} </span>
+          <LogLine key={i} level={line.level} ts={line.ts}>
             {line.message}
-          </div>
+          </LogLine>
         ))}
-      </div>
+      </LogBox>
 
       {bench.error && <ErrorNote error={new Error(bench.error)} />}
       <ErrorNote error={error} />
@@ -255,14 +290,11 @@ function BenchView({
       {bench.result && (
         <>
           <Note>
-            Готово: <b>{bench.result.name}</b> — {fmt.clock(bench.result.durationSec)}. Він уже
-            в каталозі праворуч, лишилось позначити його для автовибору.
+            Готово: <b className="text-foreground">{bench.result.name}</b> —{" "}
+            {fmt.clock(bench.result.durationSec)}. Він уже в каталозі праворуч, лишилось позначити
+            його для автовибору.
           </Note>
-          <AudioPlayer
-            className="player"
-            src={fileUrl(bench.result.path)}
-            durationSec={bench.result.durationSec}
-          />
+          <AudioPlayer src={fileUrl(bench.result.path)} durationSec={bench.result.durationSec} />
 
           {extending ? (
             <TrackLonger
@@ -270,21 +302,22 @@ function BenchView({
               onClose={() => setExtending(false)}
             />
           ) : (
-            <Button variant="ghost" block onClick={() => setExtending(true)}>
+            <Button variant="outline" className="w-full" onClick={() => setExtending(true)}>
               Такий самий, але довший
             </Button>
           )}
         </>
       )}
-        {bench.running ? (
-          <Button variant="ghost" block disabled={cancelling} onClick={onCancel}>
-            Зупинити
-          </Button>
-        ) : (
-          <Button block onClick={onDismiss}>
-            Згенерувати ще
-          </Button>
-        )}
-    </>
+
+      {bench.running ? (
+        <Button variant="outline" className="w-full" disabled={cancelling} onClick={onCancel}>
+          Зупинити
+        </Button>
+      ) : (
+        <Button className="w-full" onClick={onDismiss}>
+          Згенерувати ще
+        </Button>
+      )}
+    </div>
   );
 }

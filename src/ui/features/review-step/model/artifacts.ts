@@ -78,6 +78,8 @@ export type ThumbArtifacts = {
   component?: string;
   /** Мініатюру вставили руками — намальованих кандидатів може й не бути. */
   custom?: boolean;
+  /** Крок працював у ручному режимі: ні Клода, ні Remotion у ньому не було. */
+  manual?: boolean;
   source?: string;
   composition?: string;
   suggestions?: string[];

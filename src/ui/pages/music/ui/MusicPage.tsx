@@ -1,4 +1,5 @@
-import { Card } from "@/shared/ui";
+import { ArrowLeftIcon } from "lucide-react";
+import { Button, Card, CardContent, CardHeader, CardTitle } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
 import { TrackForge } from "@/features/generate-track";
 import { TrackLibrary } from "@/widgets/track-library";
@@ -15,26 +16,33 @@ export function MusicPage() {
 
   return (
     <>
-      <div className="page-head">
-        <button className="crumb" onClick={back}>
-          ← назад
-        </button>
-        <h2>Музична бібліотека</h2>
-        <span className="note">Ace-Step · outputs</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={back}>
+          <ArrowLeftIcon />
+          назад
+        </Button>
+        <h2 className="text-lg font-semibold">Музична бібліотека</h2>
+        <span className="text-muted-foreground text-xs">Ace-Step · outputs</span>
       </div>
 
-      <div className="layout">
-        <div className="column">
-          <Card title="Новий трек">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+        <Card>
+          <CardHeader>
+            <CardTitle>Новий трек</CardTitle>
+          </CardHeader>
+          <CardContent>
             <TrackForge />
-          </Card>
-        </div>
+          </CardContent>
+        </Card>
 
-        <div className="column">
-          <Card title="Каталог">
+        <Card>
+          <CardHeader>
+            <CardTitle>Каталог</CardTitle>
+          </CardHeader>
+          <CardContent>
             <TrackLibrary />
-          </Card>
-        </div>
+          </CardContent>
+        </Card>
       </div>
     </>
   );

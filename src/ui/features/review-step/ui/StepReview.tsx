@@ -28,10 +28,29 @@ export function StepReview({
   step: Step;
   estimateSec?: number | null;
 }) {
+  /*
+   * Мініатюра вручну не має воріт запуску: там немає ні виклику, ні відеокарти,
+   * а `awaiting_input` означає не «дозволь почати», а «принеси картинку». Панель
+   * для цього вже є — вона ж і показує, чого крок чекає.
+   */
+  const handThumb = step.key === "thumb" && job.thumb_mode === "manual";
+
   // Дозвіл на запуск питається до роботи, тож жодна панель результату тут ще
   // не має що показати.
-  if (isStartGate(step)) {
-    return <StartBar jobId={job.id} step={step} estimateSec={estimateSec} />;
+  if (isStartGate(step) && !handThumb) {
+    return (
+      <StartBar
+        jobId={job.id}
+        step={step}
+        estimateSec={estimateSec}
+        note={
+          step.key === "thumb"
+            ? "Клод на лімітах? Перемкніть крок у «вручну» вгорі — тоді мініатюру можна " +
+              "просто завантажити файлом, без моделі."
+            : undefined
+        }
+      />
+    );
   }
 
   if (step.key === "voice" && step.status === "running") {
@@ -57,6 +76,15 @@ export function StepReview({
   // «перезапустити» в шапці.
   if (step.key === "publish" && step.status === "failed") {
     return <PublishReview job={job} step={step} />;
+  }
+
+  /*
+   * Мініатюра — теж: саме сюди приводить вичерпаний ліміт моделі, і саме тут з
+   * нього є вихід. Ховати панель за «перезапустити» означало б пропонувати
+   * єдиний спосіб, який щойно не спрацював.
+   */
+  if (step.key === "thumb" && step.status === "failed") {
+    return <ThumbReview job={job} step={step} />;
   }
 
   if (!hasResult(step.status) && !isBlocked(step.status)) return null;

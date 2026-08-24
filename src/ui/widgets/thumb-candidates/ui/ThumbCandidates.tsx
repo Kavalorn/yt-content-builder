@@ -31,14 +31,18 @@ export function ThumbCandidates() {
   const version = bench?.finishedAt ?? bench?.startedAt ?? 0;
 
   return (
-    <div className="candidates">
+    <div className="grid gap-4">
       {candidates.map((src, i) => (
-        <div className="candidate" key={src}>
-          <img src={`${fileUrl(src)}&v=${version}`} alt={`варіант ${i + 1}`} />
+        <div className="grid gap-2" key={src}>
+          <img
+            src={`${fileUrl(src)}&v=${version}`}
+            alt={`варіант ${i + 1}`}
+            className="w-full rounded-md border"
+          />
 
-          <div className="candidate-foot">
-            <span className="note">варіант {i + 1}</span>
-            <span className="candidate-sizes">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <span className="text-muted-foreground text-xs">варіант {i + 1}</span>
+            <span className="flex items-end gap-2">
               {SIZES.map((w) => (
                 <img
                   key={w}
@@ -46,6 +50,7 @@ export function ThumbCandidates() {
                   src={`${fileUrl(src)}&v=${version}`}
                   alt={`${w} пікселів завширшки`}
                   title={`${w} px — ${w === 168 ? "телефон" : w === 210 ? "сітка" : "картка"}`}
+                  className="rounded-xs border"
                 />
               ))}
             </span>

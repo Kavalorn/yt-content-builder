@@ -1,7 +1,18 @@
 import { useState } from "react";
 import type { Job, Step } from "@/shared/api";
 import { fmt } from "@/shared/lib";
-import { Button, ErrorNote, Field, Note, TextArea } from "@/shared/ui";
+import {
+  ActionPanel,
+  Badge,
+  Button,
+  ErrorNote,
+  Field,
+  Label,
+  LogBox,
+  LogLine,
+  Note,
+  Textarea,
+} from "@/shared/ui";
 import { useFixScenes } from "@/entities/job";
 import { artifactsOf, type ScenesArtifacts } from "../model/artifacts";
 
@@ -32,9 +43,9 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
     setText((was) => (was.trim() ? `${was.trim()}\n${label}: ` : `${label}: `));
 
   return (
-    <div className="continue">
+    <ActionPanel>
       <Field label="Що виправити">
-        <TextArea
+        <Textarea
           value={text}
           rows={3}
           maxLength={4000}
@@ -45,29 +56,37 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
       </Field>
 
       {acts.length > 0 && (
-        <div className="chips">
+        <div className="flex flex-wrap gap-1.5">
           {acts.map((act) => (
-            <button
+            <Badge
               key={act.act}
-              className="chip"
-              disabled={busy}
-              title={`${fmt.clock(act.start)}–${fmt.clock(act.end)}`}
-              onClick={() =>
-                mention(`Акт ${act.act} (${fmt.clock(act.start)}–${fmt.clock(act.end)})`)
-              }
+              asChild
+              variant="secondary"
+              className="cursor-pointer hover:bg-accent"
             >
-              Акт {act.act}
-            </button>
+              <button
+                type="button"
+                disabled={busy}
+                title={`${fmt.clock(act.start)}–${fmt.clock(act.end)}`}
+                onClick={() =>
+                  mention(`Акт ${act.act} (${fmt.clock(act.start)}–${fmt.clock(act.end)})`)
+                }
+              >
+                Акт {act.act}
+              </button>
+            </Badge>
           ))}
-          <button className="chip" disabled={busy} onClick={() => mention("Кінцівка")}>
-            Кінцівка
-          </button>
+          <Badge asChild variant="secondary" className="cursor-pointer hover:bg-accent">
+            <button type="button" disabled={busy} onClick={() => mention("Кінцівка")}>
+              Кінцівка
+            </button>
+          </Badge>
         </div>
       )}
 
       <ErrorNote error={fix.error} />
 
-      <div className="row">
+      <div className="flex flex-wrap items-start gap-3">
         <Button
           disabled={busy || !text.trim()}
           title={busy ? "задача працює — дочекайтесь або зупиніть її" : undefined}
@@ -75,23 +94,26 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
         >
           Виправити
         </Button>
-        <Note>
-          Один виклик моделі: поправить лише назване, перевірить типи й перезніме кадри.
-          Крок спиниться на них іще раз — буде видно, що вийшло.
+        <Note className="flex-1">
+          Один виклик моделі: поправить лише назване, перевірить типи й перезніме кадри. Крок
+          спиниться на них іще раз — буде видно, що вийшло.
         </Note>
       </div>
 
       {fixes.length > 0 && (
-        <div className="fix-log">
-          <span className="field-label">Уже виправлено</span>
-          {fixes.map((done) => (
-            <div key={done.at} className="fix-line">
-              <span className="log-meta">{fmt.time(done.at)}</span>
-              {done.text}
-            </div>
-          ))}
+        <div className="grid gap-1.5">
+          <Label asChild>
+            <span>Уже виправлено</span>
+          </Label>
+          <LogBox className="max-h-40">
+            {fixes.map((done) => (
+              <LogLine key={done.at} ts={done.at}>
+                {done.text}
+              </LogLine>
+            ))}
+          </LogBox>
         </div>
       )}
-    </div>
+    </ActionPanel>
   );
 }

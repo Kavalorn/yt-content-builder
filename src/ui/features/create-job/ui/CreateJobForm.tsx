@@ -1,7 +1,23 @@
-import type { MusicMode } from "@/shared/api";
-import { fmt } from "@/shared/lib";
-import { Button, ErrorNote, Field, Note, Row, SegmentedControl, Select, TextArea, TextInput } from "@/shared/ui";
 import { Link } from "@tanstack/react-router";
+import { ImageIcon, MusicIcon } from "lucide-react";
+import type { MusicMode } from "@/shared/api";
+import { cn, fmt } from "@/shared/lib";
+import {
+  Button,
+  ErrorNote,
+  Field,
+  FieldRow,
+  Input,
+  Label,
+  Note,
+  Segmented,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
+} from "@/shared/ui";
 import { useTrackPool, useVoices } from "@/entities/catalog";
 import { useCreateJob, useOpenJob } from "@/entities/job";
 import { ModelPicker } from "@/entities/profile";
@@ -21,16 +37,20 @@ const MODE_OPTIONS = [
 ] as const;
 
 /**
- * Сценарій має третій режим, якого немає в решти кроків: текст пише не модель,
- * а людина. Технічно це не режим кроку — крок усе одно міряє довжину й може
- * спинитись на підтвердження, — але для того, хто заповнює форму, це один і
- * той самий вибір: «хто це робить». Тому воно тут, а не окремим списком вище:
- * два поруч розташовані перемикачі з різними словами про одне й те саме
- * доводилось би звіряти між собою.
+ * Два кроки мають третій режим, якого немає в решти: їхню роботу може зробити
+ * людина. Сценарій — вставленим текстом, мініатюра — своєю картинкою. Технічно
+ * це не режим кроку (крок усе одно міряє довжину чи кладе файл і може
+ * спинитись на підтвердження), але для того, хто заповнює форму, це один і той
+ * самий вибір: «хто це робить». Тому воно тут, а не окремим списком вище: два
+ * поруч розташовані перемикачі з різними словами про одне й те саме доводилось
+ * би звіряти між собою.
+ *
+ * Для мініатюри в цьому є ще й практичний сенс: ручний режим — єдиний, що
+ * проходиться при вичерпаному ліміті моделі.
  */
-const SCRIPT_MODE_OPTIONS = [...MODE_OPTIONS, { value: "manual", label: "вручну" }] as const;
+const MANUAL_MODE_OPTIONS = [...MODE_OPTIONS, { value: "manual", label: "вручну" }] as const;
 
-type ScriptChoice = (typeof SCRIPT_MODE_OPTIONS)[number]["value"];
+type ManualChoice = (typeof MANUAL_MODE_OPTIONS)[number]["value"];
 
 /**
  * Темп озвучки qwen3-tts — той самий, з якого рахує промпт сценарію
@@ -65,6 +85,9 @@ export function CreateJobForm() {
 
   // Ручний текст робить опис і джерела зайвими: писати нема чого й нема кому.
   const manual = draft.scriptMode === "manual";
+  // Мініатюра своєю картинкою: тут обіцяти нічого не треба — файл приносять уже
+  // на кроці, коли видно, з чого його робити.
+  const handThumb = draft.thumbMode === "manual";
   const script = draft.scriptText.trim();
   const blocks = manual ? blocksOf(draft.scriptText) : [];
   const longest = blocks.reduce((max, b) => Math.max(max, b.length), 0);
@@ -77,6 +100,7 @@ export function CreateJobForm() {
         refs: manual ? [] : draft.refs.split("\n"),
         scriptMode: draft.scriptMode,
         scriptText: manual ? script : "",
+        thumbMode: draft.thumbMode,
         targetSec: Math.round(draft.minutes * 60),
         voice,
         musicMode: draft.musicMode,
@@ -98,9 +122,9 @@ export function CreateJobForm() {
   };
 
   return (
-    <>
+    <div className="grid gap-5">
       <Field label="Назва">
-        <TextInput
+        <Input
           value={draft.title}
           onChange={(e) => draft.patch({ title: e.target.value })}
           placeholder="Best local TTS for storytelling"
@@ -121,7 +145,7 @@ export function CreateJobForm() {
               : "Абзаци як є; рядок із --- ділить текст на блоки, а блок стає актом відео."
           }
         >
-          <TextArea
+          <Textarea
             value={draft.scriptText}
             onChange={(e) => draft.patch({ scriptText: e.target.value })}
             placeholder={"Перший блок тексту.\n\n---\n\nДругий блок."}
@@ -132,10 +156,10 @@ export function CreateJobForm() {
 
       <Field
         label="Опис — про що воно і який кут"
-        className={manual ? "off" : undefined}
+        className={cn(manual && "opacity-50")}
         hint={manual ? "не потрібен: текст уже написаний" : undefined}
       >
-        <TextArea
+        <Textarea
           value={manual ? "" : draft.description}
           disabled={manual}
           onChange={(e) => draft.patch({ description: e.target.value })}
@@ -145,14 +169,14 @@ export function CreateJobForm() {
 
       <Field
         label="Референси — звідки брати факти"
-        className={manual ? "off" : undefined}
+        className={cn(manual && "opacity-50")}
         hint={
           manual
             ? "не потрібні: фактів моделі ніхто не замовляє"
             : "Одне посилання в рядок. Після посилання можна дописати, що саме звідти взяти. Порожньо — модель пише з пам'яті."
         }
       >
-        <TextArea
+        <Textarea
           value={manual ? "" : draft.refs}
           disabled={manual}
           onChange={(e) => draft.patch({ refs: e.target.value })}
@@ -163,9 +187,9 @@ export function CreateJobForm() {
         />
       </Field>
 
-      <Row>
-        <Field label="Тривалість, хв" className="grow">
-          <TextInput
+      <FieldRow>
+        <Field label="Тривалість, хв">
+          <Input
             type="number"
             min={1}
             max={60}
@@ -174,19 +198,25 @@ export function CreateJobForm() {
           />
         </Field>
 
-        <Field label="Голос" className="grow">
-          <Select value={voice} onChange={(e) => draft.patch({ voice: e.target.value })}>
-            {voices.length === 0 && <option value={voice}>{voice}</option>}
-            {voices.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
+        <Field label="Голос" as="div">
+          <Select value={voice} onValueChange={(next) => draft.patch({ voice: next })}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {voices.length === 0 && <SelectItem value={voice}>{voice}</SelectItem>}
+              {voices.map((v) => (
+                <SelectItem key={v} value={v}>
+                  {v}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </Field>
-      </Row>
+      </FieldRow>
 
       <Field
+        as="div"
         label="Музична підкладка"
         hint={
           draft.musicMode === "pick"
@@ -198,13 +228,18 @@ export function CreateJobForm() {
       >
         <Select
           value={draft.musicMode}
-          onChange={(e) => draft.patch({ musicMode: e.target.value as MusicMode })}
+          onValueChange={(next) => draft.patch({ musicMode: next as MusicMode })}
         >
-          {MUSIC_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {MUSIC_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
         </Select>
       </Field>
 
@@ -217,24 +252,35 @@ export function CreateJobForm() {
         onChange={(next) => draft.patch(next)}
       />
 
-      <div className="modes">
-        <span className="field-label">Режим кроків</span>
+      <div className="grid gap-2">
+        <Label asChild>
+          <span>Режим кроків</span>
+        </Label>
+
         {STEP_ORDER.map((key) => (
-          <div className="modes-row" key={key}>
+          <div className="flex flex-wrap items-center justify-between gap-2" key={key}>
             {/* Два кроки мають власне господарство на диску — підкладки й фони
                 мініатюр. Із їхніх назв ведемо в бібліотеки. */}
             {key === "music" || key === "thumb" ? (
-              <Link className="step-link" to={key === "music" ? "/music" : "/thumbs"}>
+              <Link
+                className="text-primary inline-flex items-center gap-1.5 text-sm hover:underline"
+                to={key === "music" ? "/music" : "/thumbs"}
+              >
                 {STEP_TITLES[key]}
-                <span className="step-link-mark">{key === "music" ? "♪" : "▣"}</span>
+                {key === "music" ? (
+                  <MusicIcon className="size-3.5" />
+                ) : (
+                  <ImageIcon className="size-3.5" />
+                )}
               </Link>
             ) : (
-              <span>{STEP_TITLES[key]}</span>
+              <span className="text-sm">{STEP_TITLES[key]}</span>
             )}
+
             {key === "script" ? (
-              <SegmentedControl<ScriptChoice>
+              <Segmented<ManualChoice>
                 value={manual ? "manual" : modeOf("script")}
-                options={SCRIPT_MODE_OPTIONS}
+                options={MANUAL_MODE_OPTIONS}
                 onChange={(choice) => {
                   // Режим самого кроку при переході на «вручну» не чіпаємо: з
                   // нього ще вертатись, і повертатись треба туди ж, звідки пішли.
@@ -243,8 +289,18 @@ export function CreateJobForm() {
                   draft.setStepMode("script", choice);
                 }}
               />
+            ) : key === "thumb" ? (
+              <Segmented<ManualChoice>
+                value={handThumb ? "manual" : modeOf("thumb")}
+                options={MANUAL_MODE_OPTIONS}
+                onChange={(choice) => {
+                  if (choice === "manual") return draft.patch({ thumbMode: "manual" });
+                  draft.patch({ thumbMode: "design" });
+                  draft.setStepMode("thumb", choice);
+                }}
+              />
             ) : (
-              <SegmentedControl
+              <Segmented
                 value={modeOf(key)}
                 options={MODE_OPTIONS}
                 onChange={(mode) => draft.setStepMode(key, mode)}
@@ -254,11 +310,17 @@ export function CreateJobForm() {
         ))}
       </div>
 
+      {handThumb && (
+        <Note>
+          Мініатюру робите ви: на кроці буде поле для картинки, а сам крок не покличе ні Клода,
+          ні Remotion — тож ліміт моделі його не спиняє.
+        </Note>
+      )}
+
       <ErrorNote error={create.error} />
 
       <Button
-        block
-        className="submit"
+        className="w-full"
         disabled={create.isPending || draft.title.trim().length === 0 || (manual && !script)}
         onClick={submit}
       >
@@ -266,6 +328,6 @@ export function CreateJobForm() {
       </Button>
 
       <Note>Тільки озвучка двадцятихвилинного відео — близько 80 хвилин на відеокарті.</Note>
-    </>
+    </div>
   );
 }

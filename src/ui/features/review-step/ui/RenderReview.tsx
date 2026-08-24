@@ -9,7 +9,7 @@ export function RenderReview({ jobId, step }: { jobId: string; step: Step }) {
   const a = artifactsOf<RenderArtifacts>(step);
 
   return (
-    <>
+    <div className="grid gap-3">
       {a.path && (
         <>
           <Stats>
@@ -18,11 +18,16 @@ export function RenderReview({ jobId, step }: { jobId: string; step: Step }) {
             {a.fps && <Stat label="швидкість">{a.fps} к/с</Stat>}
             {a.elapsedSec && <Stat label="за">{fmt.minutes(a.elapsedSec)}</Stat>}
           </Stats>
-          <video controls preload="none" className="player video" src={fileUrl(a.path)} />
-          <Note>{a.path}</Note>
+          <video
+            controls
+            preload="none"
+            className="bg-sunken w-full rounded-lg border"
+            src={fileUrl(a.path)}
+          />
+          <Note className="font-mono text-xs">{a.path}</Note>
         </>
       )}
       <ContinueBar jobId={jobId} step={step} />
-    </>
+    </div>
   );
 }

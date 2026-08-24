@@ -39,16 +39,16 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
   const v = step.finished_at ?? step.started_at ?? 0;
 
   return (
-    <>
+    <div className="grid gap-4">
       <Stats>
         <Stat label="актів">{a.acts?.length ?? 0}</Stat>
         <Stat label="кадрів">{a.stills?.length ?? 0}</Stat>
       </Stats>
 
       {(a.stills?.length ?? 0) > 0 && (
-        <div className="stills">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {a.stills!.map((src) => (
-            <figure key={src} className="still">
+            <figure key={src} className="grid gap-1">
               {/*
                 Плитка завширшки з палець — і кадр під неї. Оригінал на два
                 мегабайти відкривається за посиланням, коли кадр справді
@@ -56,9 +56,17 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
                 завантаження заради картинок, які й так видно лише в загальних рисах.
               */}
               <a href={`${fileUrl(src)}&v=${v}`} target="_blank" rel="noreferrer">
-                <img src={`${fileUrl(src)}&v=${v}&w=420`} alt="" loading="lazy" decoding="async" />
+                <img
+                  src={`${fileUrl(src)}&v=${v}&w=420`}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="hover:border-primary/50 w-full rounded-md border transition-colors"
+                />
               </a>
-              <figcaption>{stillLabel(src, a.acts)}</figcaption>
+              <figcaption className="text-muted-foreground text-xs">
+                {stillLabel(src, a.acts)}
+              </figcaption>
             </figure>
           ))}
         </div>
@@ -73,6 +81,6 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
         step={step}
         note="Перегляд вище показує все відео зі звуком. Рендер займе близько години, тож дивитись краще зараз."
       />
-    </>
+    </div>
   );
 }

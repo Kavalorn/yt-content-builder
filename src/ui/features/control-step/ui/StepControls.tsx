@@ -1,11 +1,24 @@
-import type { Step, StepMode } from "@/shared/api";
-import { Button, SegmentedControl } from "@/shared/ui";
-import { useRetryStep, useSetStepMode, useStopStep } from "@/entities/job";
+import type { Job, Step, StepMode } from "@/shared/api";
+import { Button, Segmented } from "@/shared/ui";
+import { useRetryStep, useSetStepMode, useStopStep, useThumb } from "@/entities/job";
 
 const MODE_OPTIONS: { value: StepMode; label: string }[] = [
   { value: "auto", label: "авто" },
   { value: "confirm", label: "підтвердити" },
 ];
+
+/**
+ * У мініатюри є третій варіант, і він відповідає на інше питання.
+ *
+ * `авто` й `підтвердити` кажуть, КОЛИ спинитись; `вручну` — ЧИ взагалі є кого
+ * кликати: картинку приносить людина, а крок не чіпає ні Клода, ні Remotion.
+ * Перемикач стоїть тут, а не тільки у формі створення, бо ліміт моделі
+ * застає задачу вже посеред прогону — і саме тоді потрібен вихід, який не
+ * залежить від моделі.
+ */
+const THUMB_OPTIONS = [...MODE_OPTIONS, { value: "manual", label: "вручну" }] as const;
+
+type ThumbChoice = (typeof THUMB_OPTIONS)[number]["value"];
 
 /**
  * Керування одним кроком: пауза перед наступним, обрив і перезапуск.
@@ -19,24 +32,53 @@ const MODE_OPTIONS: { value: StepMode; label: string }[] = [
  * «обірвати й перезапустити» — це два натискання в одному рядку, а не похід
  * у шапку й назад.
  */
-export function StepControls({ jobId, step }: { jobId: string; step: Step }) {
-  const setMode = useSetStepMode(jobId);
-  const retry = useRetryStep(jobId);
-  const stop = useStopStep(jobId);
+export function StepControls({ job, step }: { job: Job; step: Step }) {
+  const setMode = useSetStepMode(job.id);
+  const thumb = useThumb(job.id);
+  const retry = useRetryStep(job.id);
+  const stop = useStopStep(job.id);
   const rerunnable = step.status === "failed" || step.status === "done";
+  const byHand = step.key === "thumb" && job.thumb_mode === "manual";
 
   return (
     <>
-      <SegmentedControl
-        value={step.mode}
-        options={MODE_OPTIONS}
-        disabled={setMode.isPending}
-        onChange={(mode) => setMode.mutate({ step: step.key, mode })}
-      />
+      {step.key === "thumb" ? (
+        <Segmented<ThumbChoice>
+          value={byHand ? "manual" : step.mode}
+          options={THUMB_OPTIONS}
+          disabled={setMode.isPending || thumb.isPending}
+          onChange={(choice) => {
+            // Режим самого кроку при переході на «вручну» не чіпаємо: з нього
+            // ще вертатись, і повертатись треба туди ж, звідки пішли.
+            if (choice === "manual") return thumb.mutate({ mode: "manual" });
+            // Спершу режим мініатюри, потім режим кроку: два запити навздогін
+            // один одному перезаписували б відповідь один одного в кеші.
+            if (byHand) {
+              thumb.mutate(
+                { mode: "design" },
+                { onSuccess: () => setMode.mutate({ step: step.key, mode: choice }) },
+              );
+              return;
+            }
+            setMode.mutate({ step: step.key, mode: choice });
+          }}
+        />
+      ) : (
+        <Segmented
+          value={step.mode}
+          options={MODE_OPTIONS}
+          disabled={setMode.isPending}
+          onChange={(mode) => setMode.mutate({ step: step.key, mode })}
+        />
+      )}
+
+      {thumb.error && (
+        <span className="text-destructive text-xs">{thumb.error.message}</span>
+      )}
 
       {step.status === "running" && (
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
           disabled={stop.isPending}
           onClick={() => stop.mutate(step.key)}
@@ -47,7 +89,7 @@ export function StepControls({ jobId, step }: { jobId: string; step: Step }) {
 
       {rerunnable && (
         <Button
-          variant="quiet"
+          variant="ghost"
           size="sm"
           disabled={retry.isPending}
           onClick={() => retry.mutate(step.key)}

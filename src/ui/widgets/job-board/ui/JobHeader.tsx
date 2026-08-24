@@ -27,9 +27,9 @@ export function JobHeader({
   const place = queueLabel(queue);
 
   return (
-    <div className="row spread top">
-      <div>
-        <h2>{job.title}</h2>
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="grid gap-2">
+        <h2 className="text-lg leading-tight font-semibold">{job.title}</h2>
         <Stats>
           <Stat label="ціль">{fmt.minutes(job.target_sec)}</Stat>
           {job.state.voiceSec && <Stat label="озвучка">{fmt.clock(job.state.voiceSec)}</Stat>}

@@ -169,8 +169,16 @@ export async function runJob(
      *
      * Перевірка йде після `isDone`: просити дозвіл на роботу, якої не буде,
      * означало б смикати людину заради рядка «артефакти вже на місці».
+     *
+     * Ручна мініатюра з цього списку випадає: там немає ні виклику моделі, ні
+     * відеокарти, тож і питати нема за що — крок або знайде принесений файл,
+     * або сам спиниться й попросить його.
      */
-    if (!alreadyDone && GATED_STEPS.includes(step.key) && record.mode === "confirm" && record.started_ok === 0) {
+    const gated =
+      GATED_STEPS.includes(step.key) &&
+      !(step.key === "thumb" && ctx.job.thumb_mode === "manual");
+
+    if (!alreadyDone && gated && record.mode === "confirm" && record.started_ok === 0) {
       publish(jobId, step.key, `${title}: чекаю дозволу на запуск`);
       setStepStatus(jobId, step.key, "awaiting_input");
       setJobStatus(jobId, "waiting");

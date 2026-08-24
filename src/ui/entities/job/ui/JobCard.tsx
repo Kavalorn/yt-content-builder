@@ -1,10 +1,12 @@
 import { Link } from "@tanstack/react-router";
+import { ExternalLinkIcon, ImageOffIcon } from "lucide-react";
 import type { JobSummary } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
-import { cx, fmt } from "@/shared/lib";
+import { cn, fmt } from "@/shared/lib";
+import { Badge, Card } from "@/shared/ui";
 import { StepDot, STEP_TITLES, stepStatusLabel } from "@/entities/step";
 import { jobStatusLabel, laneLabel } from "../model/status";
-import { publishLine } from "../model/publish";
+import { publishLine, type PublishTone } from "../model/publish";
 
 /**
  * Картка в списку задач.
@@ -27,6 +29,15 @@ import { publishLine } from "../model/publish";
  * відкрити в сусідній вкладці середньою кнопкою — а саме так і дивляться два
  * прогони поруч.
  */
+
+const TONE: Record<PublishTone, string> = {
+  "on-air": "text-primary",
+  planned: "text-warning",
+  waiting: "text-warning",
+  idle: "text-muted-foreground",
+  bad: "text-destructive",
+};
+
 export function JobCard({ job }: { job: JobSummary }) {
   const line = publishLine(job);
 
@@ -49,57 +60,78 @@ export function JobCard({ job }: { job: JobSummary }) {
   const seconds = job.durationSec ?? job.target_sec;
 
   return (
-    <article className={cx("job-card", `s-${job.status}`)}>
-      <div className="job-shot">
+    <Card className="group relative gap-0 overflow-hidden py-0 transition-colors hover:border-primary/40">
+      <div className="bg-sunken relative aspect-video w-full">
         {job.thumb ? (
-          <img src={`${fileUrl(job.thumb)}&v=${job.thumbAt}`} alt="" loading="lazy" />
+          <img
+            src={`${fileUrl(job.thumb)}&v=${job.thumbAt}`}
+            alt=""
+            loading="lazy"
+            className="size-full object-cover"
+          />
         ) : (
-          <span className="job-shot-none">мініатюри ще немає</span>
-        )}
-
-        {place ? (
-          <span className="job-stage st-queued">
-            <b className="job-place">{place.place}</b>
-            {laneLabel(place.lane)}
+          <span className="text-muted-foreground flex size-full items-center justify-center gap-2 text-xs">
+            <ImageOffIcon className="size-4" />
+            мініатюри ще немає
           </span>
-        ) : (
-          busy && (
-            <span className={cx("job-stage", `st-${busy.status}`)}>
-              <StepDot status={busy.status} />
-              {STEP_TITLES[busy.key]}
-              <i>{stepStatusLabel(busy.status)}</i>
-            </span>
-          )
         )}
 
-        <span className="job-len" title={job.durationSec ? "фактична довжина" : "ціль"}>
+        <span className="absolute inset-x-2 top-2 flex items-center gap-1.5">
+          {place ? (
+            <Badge variant="secondary" className="gap-1.5 backdrop-blur">
+              <b className="text-primary">{place.place}</b>
+              {laneLabel(place.lane)}
+            </Badge>
+          ) : (
+            busy && (
+              <Badge variant="secondary" className="gap-1.5 backdrop-blur">
+                <StepDot status={busy.status} className="size-2" />
+                {STEP_TITLES[busy.key]}
+                <i className="text-muted-foreground not-italic">{stepStatusLabel(busy.status)}</i>
+              </Badge>
+            )
+          )}
+        </span>
+
+        <span
+          className="absolute right-2 bottom-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-xs tabular-nums backdrop-blur"
+          title={job.durationSec ? "фактична довжина" : "ціль"}
+        >
           {job.durationSec ? fmt.clock(seconds) : `~${fmt.clock(seconds)}`}
         </span>
 
         {job.publish.url && (
           <a
-            className="job-yt"
+            className="text-primary absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-xs backdrop-blur hover:underline"
             href={job.publish.url}
             target="_blank"
             rel="noreferrer"
             title="відкрити на YouTube"
           >
-            YouTube ↗
+            YouTube <ExternalLinkIcon className="size-3" />
           </a>
         )}
       </div>
 
-      <div className="job-body">
-        <Link className="job-open" to="/jobs/$jobId" params={{ jobId: job.id }}>
+      <div className="flex flex-col gap-1.5 p-3">
+        <Link
+          className="line-clamp-2 text-sm leading-snug font-medium after:absolute after:inset-0 hover:text-primary"
+          to="/jobs/$jobId"
+          params={{ jobId: job.id }}
+        >
           {job.title}
         </Link>
 
-        <span className={cx("job-pub", `t-${line.tone}`)}>
-          <b>{line.label}</b>
-          {line.hint && <i className={cx(line.flaw && "flaw")}>{line.hint}</i>}
+        <span className={cn("flex flex-wrap items-baseline gap-x-1.5 text-xs", TONE[line.tone])}>
+          <b className="font-medium">{line.label}</b>
+          {line.hint && (
+            <i className={cn("not-italic", line.flaw ? "text-destructive" : "text-muted-foreground")}>
+              {line.hint}
+            </i>
+          )}
         </span>
 
-        <span className="job-meta">
+        <span className="text-muted-foreground text-xs">
           {[
             jobStatusLabel(job.status),
             fmt.day(job.created_at),
@@ -109,16 +141,17 @@ export function JobCard({ job }: { job: JobSummary }) {
             .join(" · ")}
         </span>
 
-        <span className="job-card-pipeline">
+        <span className="mt-1 flex gap-1">
           {job.steps.map((step) => (
             <StepDot
               key={step.key}
               status={step.status}
+              className="size-1.5"
               title={`${STEP_TITLES[step.key]} — ${stepStatusLabel(step.status)}`}
             />
           ))}
         </span>
       </div>
-    </article>
+    </Card>
   );
 }

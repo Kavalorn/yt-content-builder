@@ -26,12 +26,12 @@ export function TokenReport({ job }: { job: Job }) {
   if (sessions.length === 0 && !open) return null;
 
   return (
-    <div className="report">
-      <div className="row wrap">
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {sessions.map((s) => (
           <CopyChip key={s.label} label={s.label} value={s.id} />
         ))}
-        <Button variant="quiet" size="sm" onClick={toggle}>
+        <Button variant="ghost" size="sm" onClick={toggle}>
           {open ? "сховати витрати" : "куди пішли токени"}
         </Button>
       </div>
@@ -42,9 +42,9 @@ export function TokenReport({ job }: { job: Job }) {
           {calls?.length === 0 && <Note>жодного звернення до Claude ще не було</Note>}
           {calls && calls.length > 0 && <CallsTable calls={calls} />}
 
-          <div className="row wrap">
+          <div className="flex flex-wrap items-center gap-2">
             {sessions.map((s) => (
-              <Button key={s.label} variant="ghost" size="sm" onClick={() => inspect(s.id)}>
+              <Button key={s.label} variant="outline" size="sm" onClick={() => inspect(s.id)}>
                 {inspected === s.id ? `сховати стрічку «${s.label}»` : `переглянути «${s.label}»`}
               </Button>
             ))}

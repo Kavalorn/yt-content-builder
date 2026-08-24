@@ -1,6 +1,7 @@
 import type { ModelInfo } from "@/shared/api";
-import { cx } from "@/shared/lib";
-import { EffortSlider } from "./EffortSlider";
+import { cn } from "@/shared/lib";
+import { Label, Note } from "@/shared/ui";
+import { EffortPicker } from "./EffortPicker";
 
 /**
  * Модель і глибина.
@@ -50,47 +51,66 @@ export function ModelPicker({
       ];
 
   return (
-    <>
-      <div className="field models">
-        <span className="field-label">Модель</span>
+    <div className="grid gap-5">
+      <div className="grid gap-2">
+        <Label asChild>
+          <span>Модель</span>
+        </Label>
 
-        {list.map((m) => (
-          <button
-            type="button"
-            key={m.id}
-            className={cx("model", m.id === model && "on")}
-            disabled={disabled}
-            onClick={() => onChange({ model: m.id, effort })}
-          >
-            <span className="model-power" title={`сила ${m.power} з 3`}>
-              <i>{"▮".repeat(m.power)}</i>
-              {"▯".repeat(Math.max(0, 3 - m.power))}
-            </span>
-
-            <b>{m.id}</b>
-            <span className="model-title">{m.title}</span>
-            <span className="model-what">{m.purpose}</span>
-
-            {m.price.input > 0 && (
-              <span className="model-price" title="вхід / вихід за мільйон токенів">
-                ${m.price.input} / ${m.price.output}
+        <div className="grid gap-1.5">
+          {list.map((m) => (
+            <button
+              type="button"
+              key={m.id}
+              disabled={disabled}
+              onClick={() => onChange({ model: m.id, effort })}
+              className={cn(
+                "grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-0.5 rounded-lg border p-2.5 text-left transition-colors disabled:opacity-50",
+                m.id === model
+                  ? "border-primary bg-primary/10"
+                  : "bg-sunken hover:border-primary/40 hover:bg-accent/40",
+              )}
+            >
+              <span
+                className="text-primary row-span-2 font-mono text-xs tracking-tighter"
+                title={`сила ${m.power} з 3`}
+              >
+                {"▮".repeat(m.power)}
+                <span className="text-muted-foreground/40">
+                  {"▯".repeat(Math.max(0, 3 - m.power))}
+                </span>
               </span>
-            )}
-          </button>
-        ))}
 
-        <span className="field-hint">
-          Ціна за мільйон токенів: вхід / вихід{pricedAt ? `. Звірено: ${pricedAt}` : ""}. Читання
-          з кешу вдесятеро дешевше — воно й вирішує вартість довгого прогону.
-        </span>
+              <span className="truncate font-mono text-sm">{m.id}</span>
+
+              {m.price.input > 0 && (
+                <span
+                  className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums"
+                  title="вхід / вихід за мільйон токенів"
+                >
+                  ${m.price.input} / ${m.price.output}
+                </span>
+              )}
+
+              <span className="text-muted-foreground col-start-2 -col-end-1 truncate text-xs">
+                {m.title} — {m.purpose}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <Note className="text-xs">
+          Ціна за мільйон токенів: вхід / вихід{pricedAt ? `. Звірено: ${pricedAt}` : ""}. Читання з
+          кешу вдесятеро дешевше — воно й вирішує вартість довгого прогону.
+        </Note>
       </div>
 
-      <EffortSlider
+      <EffortPicker
         value={effort}
         levels={efforts}
         disabled={disabled}
         onChange={(level) => onChange({ model, effort: level })}
       />
-    </>
+    </div>
   );
 }

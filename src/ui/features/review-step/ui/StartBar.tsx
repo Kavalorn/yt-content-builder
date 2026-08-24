@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import type { Step } from "@/shared/api";
 import { fmt } from "@/shared/lib";
-import { Button, ErrorNote, Note } from "@/shared/ui";
+import { ActionPanel, Button, ErrorNote, Note } from "@/shared/ui";
 import { STEP_TITLES } from "@/entities/step";
 import { useApproveStep } from "@/entities/job";
 
@@ -18,26 +19,28 @@ export function StartBar({
   jobId,
   step,
   estimateSec,
+  note,
 }: {
   jobId: string;
   step: Step;
   estimateSec?: number | null;
+  /** Другий вихід, якщо запускати не хочеться, — наприклад, зробити крок руками. */
+  note?: ReactNode;
 }) {
   const approve = useApproveStep(jobId);
   const title = STEP_TITLES[step.key];
 
   return (
-    <div className="continue start-gate">
+    <ActionPanel>
       <Note>
         Крок стоїть у режимі «підтвердити» й сам не почнеться.
         {estimateSec ? ` За минулими прогонами це приблизно ${fmt.span(estimateSec)}.` : ""}
       </Note>
 
-      <div className="row">
-        <Button
-          disabled={approve.isPending}
-          onClick={() => approve.mutate({ step: step.key })}
-        >
+      {note && <Note>{note}</Note>}
+
+      <div>
+        <Button disabled={approve.isPending} onClick={() => approve.mutate({ step: step.key })}>
           {approve.isPending
             ? "запускаю…"
             : `Запустити «${title}»${estimateSec ? ` — ~${fmt.span(estimateSec)}` : ""}`}
@@ -45,6 +48,6 @@ export function StartBar({
       </div>
 
       <ErrorNote error={approve.error} />
-    </div>
+    </ActionPanel>
   );
 }

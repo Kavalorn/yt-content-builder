@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ExternalLinkIcon } from "lucide-react";
 import { Button, ErrorNote, Note } from "@/shared/ui";
 import {
   useConnectYouTube,
@@ -17,6 +18,9 @@ import {
  * Згода проходить у сусідній вкладці, звідки нам ніхто не постукає, тож поки
  * вона відкрита — опитуємо стан; щойно канал підключився, опитування гасне.
  */
+
+const BAR = "flex flex-wrap items-center gap-3 rounded-lg border bg-sunken px-3 py-2.5";
+
 export function ChannelBar() {
   const [waiting, setWaiting] = useState(false);
   const { data: status } = useYouTube(waiting);
@@ -32,12 +36,14 @@ export function ChannelBar() {
 
   if (!status.configured) {
     return (
-      <div className="channel-bar off">
-        <div>
-          <b>Канал не налаштовано</b>
-          <Note>
-            Покладіть client_secret із Google Cloud у <code>{status.credentialsFile}</code> і
-            додайте <code>{status.redirectUri}</code> в дозволені redirect URI того ж клієнта.
+      <div className={`${BAR} border-warning/40`}>
+        <div className="grid gap-1">
+          <b className="text-sm">Канал не налаштовано</b>
+          <Note className="text-xs">
+            Покладіть client_secret із Google Cloud у{" "}
+            <code className="font-mono">{status.credentialsFile}</code> і додайте{" "}
+            <code className="font-mono">{status.redirectUri}</code> в дозволені redirect URI того ж
+            клієнта.
           </Note>
         </div>
       </div>
@@ -46,12 +52,15 @@ export function ChannelBar() {
 
   if (!status.connected) {
     return (
-      <div className="channel-bar off">
-        <div>
-          <b>Канал не підключено</b>
-          <Note>Згода відкриється в сусідній вкладці — оберіть акаунт із потрібним каналом.</Note>
+      <div className={`${BAR} border-warning/40`}>
+        <div className="grid gap-1">
+          <b className="text-sm">Канал не підключено</b>
+          <Note className="text-xs">
+            Згода відкриється в сусідній вкладці — оберіть акаунт із потрібним каналом.
+          </Note>
         </div>
         <Button
+          className="ml-auto"
           disabled={connect.isPending}
           onClick={() =>
             connect.mutate(undefined, {
@@ -70,18 +79,25 @@ export function ChannelBar() {
   }
 
   return (
-    <div className="channel-bar">
-      <div>
-        <b>{status.channel?.title ?? "канал підключено"}</b>
+    <div className={BAR}>
+      <div className="flex flex-wrap items-baseline gap-3">
+        <b className="text-sm">{status.channel?.title ?? "канал підключено"}</b>
         {status.channel && (
-          <a className="link" href={status.channel.url} target="_blank" rel="noreferrer">
-            відкрити канал
+          <a
+            className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
+            href={status.channel.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            відкрити канал <ExternalLinkIcon className="size-3" />
           </a>
         )}
       </div>
+
       <Button
-        variant="quiet"
+        variant="ghost"
         size="sm"
+        className="ml-auto"
         disabled={refresh.isPending}
         title="перепитати Google, як зараз зветься канал"
         onClick={() => refresh.mutate()}
@@ -89,7 +105,7 @@ export function ChannelBar() {
         Оновити
       </Button>
       <Button
-        variant="quiet"
+        variant="ghost"
         size="sm"
         disabled={disconnect.isPending}
         onClick={() => disconnect.mutate()}

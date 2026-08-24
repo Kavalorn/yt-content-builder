@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { fmt } from "@/shared/lib";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { cn, fmt } from "@/shared/lib";
 import { Button, ErrorNote, Note } from "@/shared/ui";
 import { planned, publishLine, useJobs, useOpenJob } from "@/entities/job";
-import { PublishCalendar, YouTubeLink } from "@/widgets/publish-calendar";
+import { PublishCalendar, SLOT_TONE, YouTubeLink } from "@/widgets/publish-calendar";
 
 /**
  * Календар публікацій.
@@ -34,6 +35,13 @@ const MONTHS = [
 /** Скільки найближчих подій показати списком під сіткою. */
 const AHEAD = 6;
 
+/* Класи виписані як є: Tailwind шукає їх у коді рядком, склеєних не бачить. */
+const LEGEND = [
+  { kind: "published", label: "вийшло", tone: "bg-primary" },
+  { kind: "scheduled", label: "заплановано", tone: "bg-warning" },
+  { kind: "forecast", label: "прогноз", tone: "bg-muted-foreground/50" },
+] as const;
+
 export function CalendarPage() {
   const open = useOpenJob();
   const { data: jobs, error } = useJobs();
@@ -53,24 +61,29 @@ export function CalendarPage() {
 
   return (
     <>
-      <div className="page-head">
-        <h2>Календар</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-semibold">Календар</h2>
 
-        <div className="cal-nav">
-          <button className="crumb" onClick={() => shift(-1)} title="попередній місяць">
-            ‹
-          </button>
-          <span className="cal-month">
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => shift(-1)}
+            title="попередній місяць"
+          >
+            <ChevronLeftIcon />
+          </Button>
+          <span className="min-w-36 text-center text-sm">
             {MONTHS[cursor.month]} {cursor.year}
           </span>
-          <button className="crumb" onClick={() => shift(1)} title="наступний місяць">
-            ›
-          </button>
+          <Button variant="ghost" size="icon-sm" onClick={() => shift(1)} title="наступний місяць">
+            <ChevronRightIcon />
+          </Button>
         </div>
 
         {!thisMonth && (
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => setCursor({ year: now.getFullYear(), month: now.getMonth() })}
           >
@@ -78,10 +91,13 @@ export function CalendarPage() {
           </Button>
         )}
 
-        <span className="note cal-legend">
-          <i className="k-published" /> вийшло
-          <i className="k-scheduled" /> заплановано
-          <i className="k-forecast" /> прогноз
+        <span className="text-muted-foreground ml-auto flex flex-wrap items-center gap-3 text-xs">
+          {LEGEND.map((k) => (
+            <span key={k.kind} className="inline-flex items-center gap-1.5">
+              <i className={cn("h-3 w-0.5 rounded-full", k.tone)} />
+              {k.label}
+            </span>
+          ))}
         </span>
       </div>
 
@@ -94,17 +110,15 @@ export function CalendarPage() {
         onPick={(job) => open(job.id)}
       />
 
-      <div className="page-head cal-next-head">
-        <h2>Найближчі</h2>
-      </div>
+      <h2 className="text-lg font-semibold">Найближчі</h2>
 
       {soon.length === 0 ? (
         <Note>
-          Попереду порожньо. Дата з'являється, коли в картці публікації виставлено годину, або
-          доти — прогнозом, поки задача ще йде конвеєром.
+          Попереду порожньо. Дата з'являється, коли в картці публікації виставлено годину, або доти
+          — прогнозом, поки задача ще йде конвеєром.
         </Note>
       ) : (
-        <div className="cal-next">
+        <div className="grid gap-1.5">
           {soon.map(({ job, slot }) => {
             const line = publishLine(job);
             // У запланованого підпис — це та сама дата, що ліворуч. Другий раз
@@ -113,13 +127,23 @@ export function CalendarPage() {
             const said = slot.kind === "scheduled" ? (line.hint ?? line.label) : line.label;
 
             return (
-              <div className="cal-row" key={job.id}>
-                <button type="button" className="cal-row-main" onClick={() => open(job.id)}>
-                  <span className={`cal-when k-${slot.kind}`}>
+              <div
+                className={cn(
+                  "bg-sunken flex flex-wrap items-center gap-3 rounded-md border-l-2 p-2.5",
+                  SLOT_TONE[slot.kind],
+                )}
+                key={job.id}
+              >
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-left"
+                  onClick={() => open(job.id)}
+                >
+                  <span className="font-mono text-xs tabular-nums">
                     {slot.exact ? fmt.stamp(slot.at) : `≈ ${fmt.stamp(slot.at)}`}
                   </span>
-                  <span className="cal-row-title">{job.title}</span>
-                  <span className="note">{said}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm">{job.title}</span>
+                  <span className="text-muted-foreground text-xs">{said}</span>
                 </button>
 
                 <YouTubeLink job={job} />

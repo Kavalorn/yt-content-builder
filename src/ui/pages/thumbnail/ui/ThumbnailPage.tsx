@@ -1,4 +1,5 @@
-import { Card } from "@/shared/ui";
+import { ArrowLeftIcon } from "lucide-react";
+import { Button, Card, CardContent, CardHeader, CardTitle } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
 import { ThumbForge } from "@/features/generate-thumb";
 import { ThumbCandidates } from "@/widgets/thumb-candidates";
@@ -18,26 +19,35 @@ export function ThumbnailPage() {
 
   return (
     <>
-      <div className="page-head">
-        <button className="crumb" onClick={back}>
-          ← назад
-        </button>
-        <h2>Мініатюри</h2>
-        <span className="note">пісочниця: те саме, що крок 7, тільки без задачі</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={back}>
+          <ArrowLeftIcon />
+          назад
+        </Button>
+        <h2 className="text-lg font-semibold">Мініатюри</h2>
+        <span className="text-muted-foreground text-xs">
+          пісочниця: те саме, що крок 7, тільки без задачі
+        </span>
       </div>
 
-      <div className="layout">
-        <div className="column">
-          <Card title="Прогін">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+        <Card>
+          <CardHeader>
+            <CardTitle>Прогін</CardTitle>
+          </CardHeader>
+          <CardContent>
             <ThumbForge />
-          </Card>
-        </div>
+          </CardContent>
+        </Card>
 
-        <div className="column">
-          <Card title="Кандидати">
+        <Card>
+          <CardHeader>
+            <CardTitle>Кандидати</CardTitle>
+          </CardHeader>
+          <CardContent>
             <ThumbCandidates />
-          </Card>
-        </div>
+          </CardContent>
+        </Card>
       </div>
     </>
   );

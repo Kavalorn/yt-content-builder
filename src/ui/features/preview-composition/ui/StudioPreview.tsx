@@ -29,11 +29,11 @@ export function StudioPreview({
   const target = url ? `${url}/${compositionId}` : null;
 
   return (
-    <div className="preview">
-      <div className="row">
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {!open && (
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             disabled={start.isPending}
             onClick={() => {
@@ -47,11 +47,11 @@ export function StudioPreview({
 
         {open && (
           <>
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            <Button variant="outline" size="sm" onClick={() => setOpen(false)}>
               згорнути
             </Button>
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={() => {
                 setOpen(false);
@@ -61,7 +61,12 @@ export function StudioPreview({
               зупинити перегляд
             </Button>
             {target && (
-              <a className="link" href={target} target="_blank" rel="noreferrer">
+              <a
+                className="text-primary text-xs hover:underline"
+                href={target}
+                target="_blank"
+                rel="noreferrer"
+              >
                 відкрити в окремій вкладці
               </a>
             )}
@@ -75,10 +80,15 @@ export function StudioPreview({
 
       {open && target && (
         <>
-          <iframe className="studio" src={target} title="Remotion Studio" allow="autoplay; fullscreen" />
+          <iframe
+            className="bg-sunken h-[70vh] w-full rounded-lg border"
+            src={target}
+            title="Remotion Studio"
+            allow="autoplay; fullscreen"
+          />
           <Note>
-            Правки у файлах сцен підхоплюються тут одразу. Перед рендером перегляд
-            зупиняється сам — інакше він ділив би ядра з рендером.
+            Правки у файлах сцен підхоплюються тут одразу. Перед рендером перегляд зупиняється сам —
+            інакше він ділив би ядра з рендером.
           </Note>
         </>
       )}

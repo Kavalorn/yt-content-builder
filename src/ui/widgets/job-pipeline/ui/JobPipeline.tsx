@@ -1,6 +1,7 @@
+import { AlertCircleIcon } from "lucide-react";
 import type { Estimate, Job, Step, StepStat } from "@/shared/api";
-import { cx, fmt, useNow } from "@/shared/lib";
-import { Alert } from "@/shared/ui";
+import { cn, fmt, useNow } from "@/shared/lib";
+import { Alert, AlertDescription } from "@/shared/ui";
 import { StepDot, STEP_TITLES, stepStatusLabel } from "@/entities/step";
 import { StepControls } from "@/features/control-step";
 import { StepReview } from "@/features/review-step";
@@ -32,25 +33,42 @@ export function JobPipeline({
   const stats = new Map((estimate?.steps ?? []).map((s) => [s.key, s]));
 
   return (
-    <div className="pipeline">
+    <div className="grid gap-2">
       {steps.map((step) => (
-        <section className={cx("step", `st-${step.status}`)} key={step.key}>
-          <header className="step-head">
+        <section
+          key={step.key}
+          className={cn(
+            "bg-white/2 grid gap-3 rounded-lg border p-3.5 transition-colors",
+            step.status === "running" && "border-success bg-primary/5",
+            (step.status === "waiting" || step.status === "awaiting_input") &&
+              "border-warning/40 bg-warning/5",
+            step.status === "failed" && "border-destructive/40 bg-destructive/5",
+            step.status === "pending" && "opacity-70",
+          )}
+        >
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <StepDot status={step.status} />
-            <span className="step-title">{STEP_TITLES[step.key]}</span>
+            <span className="text-sm font-medium">{STEP_TITLES[step.key]}</span>
 
             <StepTime step={step} now={now} stat={stats.get(step.key)} />
 
-            <span className="note">
+            <span className="text-muted-foreground text-xs">
               {[step.cost_usd > 0 ? fmt.money(step.cost_usd) : null, stepStatusLabel(step.status)]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
 
-            <StepControls jobId={job.id} step={step} />
+            <span className="ml-auto flex flex-wrap items-center gap-2">
+              <StepControls job={job} step={step} />
+            </span>
           </header>
 
-          {step.error && <Alert>{step.error}</Alert>}
+          {step.error && (
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertDescription>{step.error}</AlertDescription>
+            </Alert>
+          )}
 
           <StepReview job={job} step={step} estimateSec={stats.get(step.key)?.estimateSec} />
         </section>
@@ -68,25 +86,26 @@ export function JobPipeline({
  */
 function StepTime({ step, now, stat }: { step: Step; now: number; stat?: StepStat }) {
   const expected = stat?.estimateSec ?? null;
+  const base = "font-mono text-xs tabular-nums";
 
   if (step.status === "running" && step.started_at) {
     const ran = step.worked_ms + (now - step.started_at);
     const over = expected !== null && ran > expected * 1000 * 1.5;
 
     return (
-      <span className={cx("step-time", "on", over && "over")}>
+      <span className={cn(base, over ? "text-warning" : "text-primary")}>
         {fmt.stopwatch(ran)}
-        {expected !== null && <i> / ~{fmt.span(expected)}</i>}
+        {expected !== null && <i className="opacity-60"> / ~{fmt.span(expected)}</i>}
       </span>
     );
   }
 
   if (step.worked_ms > 0) {
-    return <span className="step-time">{fmt.stopwatch(step.worked_ms)}</span>;
+    return <span className={cn(base, "text-muted-foreground")}>{fmt.stopwatch(step.worked_ms)}</span>;
   }
 
   if (expected !== null && step.status === "pending") {
-    return <span className="step-time ahead">~{fmt.span(expected)}</span>;
+    return <span className={cn(base, "text-muted-foreground/70")}>~{fmt.span(expected)}</span>;
   }
 
   return null;

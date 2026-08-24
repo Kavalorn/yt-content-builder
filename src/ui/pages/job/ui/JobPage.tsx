@@ -1,4 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
+import { ArrowLeftIcon } from "lucide-react";
+import { buttonVariants } from "@/shared/ui";
 import { JobBoard } from "@/widgets/job-board";
 
 /**
@@ -18,9 +20,10 @@ export function JobPage() {
 
   return (
     <>
-      <div className="page-head">
-        <Link className="crumb" to="/">
-          ← до задач
+      <div className="flex items-center gap-3">
+        <Link className={buttonVariants({ variant: "ghost", size: "sm" })} to="/">
+          <ArrowLeftIcon />
+          до задач
         </Link>
       </div>
 
