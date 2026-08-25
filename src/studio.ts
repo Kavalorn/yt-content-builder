@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import { config, myVideo } from "./config";
 import { singleton } from "./singleton";
+import { remotionEnv } from "./temp";
 
 /**
  * Перегляд усього відео до рендеру — вбудований Remotion Studio.
@@ -99,7 +100,13 @@ export async function startStudio(slug?: string): Promise<string> {
   state.starting = (async () => {
     const child = spawn(
       `npx remotion studio --port ${config.studio.port} --no-open`,
-      { cwd: myVideo.root, shell: true, windowsHide: true, detached: false },
+      {
+        cwd: myVideo.root,
+        env: remotionEnv(),
+        shell: true,
+        windowsHide: true,
+        detached: false,
+      },
     );
     child.stdout?.resume();
     child.stderr?.resume();

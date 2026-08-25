@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState, type ClipboardEvent } from "react";
+import { ImagePlusIcon, XIcon } from "lucide-react";
 import type { Job, Step } from "@/shared/api";
-import { fmt } from "@/shared/lib";
+import { fileUrl } from "@/shared/api";
+import { cn, fmt } from "@/shared/lib";
 import {
   ActionPanel,
   Badge,
@@ -26,11 +28,47 @@ import { artifactsOf, type ScenesArtifacts } from "../model/artifacts";
  *
  * Таблетки актів не фільтр і не вибір — вони просто дописують номер із часом,
  * щоб «в акті такому-то» не доводилось згадувати, дивлячись на кадр.
+ *
+ * Знімок екрана — те саме, тільки пальцем. «Підпис налазить на графік» описує
+ * одне з чотирьох місць кадру, і словами відрізнити їх довше, ніж показати;
+ * модель дістає шлях до картинки разом зі словами й відкриває її сама. Вставка
+ * з буфера тут головніша за вибір файлу: знімок екрана і так уже в буфері, а до
+ * файлу його спершу довелось би зберегти.
  */
+
+/** Що приймає сервер; заразом — імена для того, що прийшло з буфера без імені. */
+const SHOT_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+};
 export function ScenesFix({ job, step }: { job: Job; step: Step }) {
   const a = artifactsOf<ScenesArtifacts>(step);
   const fix = useFixScenes(job.id);
   const [text, setText] = useState("");
+  const [shot, setShot] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+
+  // Локальне посилання на картинку живе рівно поки вибрана вона сама: без
+  // прибирання кожен наступний знімок лишав би за собою копію в памʼяті вкладки.
+  useEffect(() => {
+    if (!shot) return setPreview(null);
+    const url = URL.createObjectURL(shot);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [shot]);
+
+  /*
+   * Знімок екрана з буфера. Браузер віддає його файлом, у якого ім'я або
+   * випадкове, або відсутнє, а сервер приймає за розширенням — тож ім'я
+   * дописуємо тут, інакше вставлене з буфера відбивалось би як «не та картинка».
+   */
+  const paste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const file = Array.from(e.clipboardData.files).find((f) => SHOT_EXT[f.type]);
+    if (!file) return;
+    e.preventDefault();
+    setShot(new File([file], `screenshot.${SHOT_EXT[file.type]}`, { type: file.type }));
+  };
 
   const acts = a.acts ?? [];
   const fixes = a.fixes ?? [];
@@ -44,7 +82,7 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
 
   return (
     <ActionPanel>
-      <Field label="Що виправити">
+      <Field label="Що виправити" hint="Знімок екрана вставляється прямо в поле — Ctrl+V.">
         <Textarea
           value={text}
           rows={3}
@@ -52,8 +90,57 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
           disabled={busy}
           placeholder="в акті 3 підпис налазить на графік — підніми його вище"
           onChange={(e) => setText(e.target.value)}
+          onPaste={paste}
         />
       </Field>
+
+      {shot && preview ? (
+        <div className="bg-sunken flex flex-wrap items-center gap-3 rounded-md border p-2">
+          <img
+            src={preview}
+            alt="знімок до правки"
+            className="max-h-28 rounded-sm border object-contain"
+          />
+          <span className="text-muted-foreground text-xs">
+            {shot.name} ·{" "}
+            {shot.size < 1e6 ? `${Math.round(shot.size / 1e3)} КБ` : fmt.megabytes(shot.size)}
+            <br />
+            піде разом із текстом — модель відкриє картинку сама
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto"
+            disabled={busy}
+            onClick={() => setShot(null)}
+          >
+            <XIcon className="size-4" />
+            прибрати
+          </Button>
+        </div>
+      ) : (
+        <label
+          className={cn(
+            "bg-sunken hover:border-primary/50 flex w-fit cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm transition-colors",
+            busy && "pointer-events-none opacity-50",
+          )}
+        >
+          <input
+            type="file"
+            className="sr-only"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) setShot(file);
+              e.target.value = "";
+            }}
+          />
+          <ImagePlusIcon className="text-primary size-4" />
+          Додати знімок екрана
+          <span className="text-muted-foreground text-xs">png, jpg або webp</span>
+        </label>
+      )}
 
       {acts.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -90,7 +177,17 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
         <Button
           disabled={busy || !text.trim()}
           title={busy ? "задача працює — дочекайтесь або зупиніть її" : undefined}
-          onClick={() => fix.mutate({ notes: text }, { onSuccess: () => setText("") })}
+          onClick={() =>
+            fix.mutate(
+              { notes: text, shot },
+              {
+                onSuccess: () => {
+                  setText("");
+                  setShot(null);
+                },
+              },
+            )
+          }
         >
           Виправити
         </Button>
@@ -109,6 +206,16 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
             {fixes.map((done) => (
               <LogLine key={done.at} ts={done.at}>
                 {done.text}
+                {done.shot && (
+                  <a
+                    className="text-primary ml-2 hover:underline"
+                    href={fileUrl(done.shot)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    знімок
+                  </a>
+                )}
               </LogLine>
             ))}
           </LogBox>

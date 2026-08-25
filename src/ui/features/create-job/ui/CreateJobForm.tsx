@@ -23,7 +23,7 @@ import { useCreateJob, useOpenJob } from "@/entities/job";
 import { ModelPicker } from "@/entities/profile";
 import { defaultChoice, useDefaults } from "@/entities/settings";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
-import { useDraft } from "../model/draft-store";
+import { draftTargetSec, useDraft } from "../model/draft-store";
 
 const MUSIC_OPTIONS: { value: MusicMode; label: string }[] = [
   { value: "pick", label: "готовий трек із каталогу" },
@@ -51,14 +51,6 @@ const MODE_OPTIONS = [
 const MANUAL_MODE_OPTIONS = [...MODE_OPTIONS, { value: "manual", label: "вручну" }] as const;
 
 type ManualChoice = (typeof MANUAL_MODE_OPTIONS)[number]["value"];
-
-/**
- * Темп озвучки qwen3-tts — той самий, з якого рахує промпт сценарію
- * (`CHARS_PER_SEC` у `src/prompts/script.ts`). Тут він потрібен, щоб сказати
- * довжину вставленого тексту одразу, а не після кроку: точний замір робить
- * чанкер, але порядок хвилин видно й так.
- */
-const CHARS_PER_SEC = 17.5;
 
 /** Блоки сценарію — те, що чанкер поріже на акти; межа рядків із `---`. */
 const blocksOf = (text: string) =>
@@ -91,6 +83,8 @@ export function CreateJobForm() {
   const script = draft.scriptText.trim();
   const blocks = manual ? blocksOf(draft.scriptText) : [];
   const longest = blocks.reduce((max, b) => Math.max(max, b.length), 0);
+  // При ручному тексті ціль не питається, а рахується з нього ж.
+  const targetSec = draftTargetSec(draft);
 
   const submit = () => {
     create.mutate(
@@ -101,7 +95,7 @@ export function CreateJobForm() {
         scriptMode: draft.scriptMode,
         scriptText: manual ? script : "",
         thumbMode: draft.thumbMode,
-        targetSec: Math.round(draft.minutes * 60),
+        targetSec,
         voice,
         musicMode: draft.musicMode,
         modes: Object.fromEntries(STEP_ORDER.map((key) => [key, modeOf(key)])) as Record<
@@ -136,7 +130,7 @@ export function CreateJobForm() {
           label="Текст для озвучки"
           hint={
             script
-              ? `${script.length} символів ≈ ${fmt.clock(script.length / CHARS_PER_SEC)} озвучки · ` +
+              ? `${script.length} символів ≈ ${fmt.clock(targetSec)} озвучки · ` +
                 `${blocks.length} блок(ів)` +
                 (longest > 3150
                   ? ` · найдовший ${longest} символів — чанкер поділить його навпіл, ` +
@@ -188,12 +182,17 @@ export function CreateJobForm() {
       </Field>
 
       <FieldRow>
-        <Field label="Тривалість, хв">
+        <Field
+          label="Тривалість, хв"
+          className={cn(manual && "opacity-50")}
+          hint={manual ? "рахується з тексту: скільки написано, стільки й буде" : undefined}
+        >
           <Input
             type="number"
             min={1}
             max={60}
-            value={draft.minutes}
+            disabled={manual}
+            value={manual ? (targetSec / 60).toFixed(1) : draft.minutes}
             onChange={(e) => draft.patch({ minutes: Number(e.target.value) })}
           />
         </Field>

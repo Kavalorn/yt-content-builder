@@ -3,7 +3,7 @@ import { ExternalLinkIcon, ImageOffIcon } from "lucide-react";
 import type { JobSummary } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
-import { Badge, Card } from "@/shared/ui";
+import { Badge, Card, Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui";
 import { StepDot, STEP_TITLES, stepStatusLabel } from "@/entities/step";
 import { jobStatusLabel, laneLabel } from "../model/status";
 import { publishLine, type PublishTone } from "../model/publish";
@@ -28,6 +28,11 @@ import { publishLine, type PublishTone } from "../model/publish";
  * Назва веде на адресу задачі, а не смикає обробник: `/jobs/<id>` можна
  * відкрити в сусідній вкладці середньою кнопкою — а саме так і дивляться два
  * прогони поруч.
+ *
+ * Слово «помилка» — єдине місце картки, під яким сховано текст: він буває на
+ * двадцять рядків лінта, і рядком у картці з нього не вийшло б нічого, крім
+ * каші. Підказка ж відповідає на питання «яка саме» там, де воно виникає, — і
+ * не вимагає відкривати задачу заради одного речення.
  */
 
 const TONE: Record<PublishTone, string> = {
@@ -59,6 +64,40 @@ export function JobCard({ job }: { job: JobSummary }) {
 
   const seconds = job.durationSec ?? job.target_sec;
 
+  /*
+   * Текст зриву. У кроці він точніший — це те, на чому обірвалась саме ця
+   * робота; у задачі лежить те саме, але вже переказане чергою, тож він тут
+   * запасний. Кроки списку несуть `error` тільки в тому, що впав.
+   */
+  const failure = (step?: { error: string | null }) => step?.error ?? job.error ?? null;
+
+  /**
+   * Слово, під яким лежить текст зриву.
+   *
+   * Обгортка потрібна не лише заради підказки: усю картку накриває розтягнуте
+   * посилання на задачу (`after:inset-0`), і без власного шару наведення сюди
+   * просто не доходить — його ловить посилання.
+   */
+  const withReason = (word: string, reason: string | null) =>
+    reason ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="relative z-10 cursor-help underline decoration-dotted underline-offset-2"
+            onClick={(e) => e.preventDefault()}
+          >
+            {word}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent className="max-h-64 max-w-sm overflow-y-auto font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
+          {reason}
+        </TooltipContent>
+      </Tooltip>
+    ) : (
+      word
+    );
+
   return (
     <Card className="group relative gap-0 overflow-hidden py-0 transition-colors hover:border-primary/40">
       <div className="bg-sunken relative aspect-video w-full">
@@ -87,7 +126,16 @@ export function JobCard({ job }: { job: JobSummary }) {
               <Badge variant="secondary" className="gap-1.5 backdrop-blur">
                 <StepDot status={busy.status} className="size-2" />
                 {STEP_TITLES[busy.key]}
-                <i className="text-muted-foreground not-italic">{stepStatusLabel(busy.status)}</i>
+                <i
+                  className={cn(
+                    "not-italic",
+                    busy.status === "failed" ? "text-destructive" : "text-muted-foreground",
+                  )}
+                >
+                  {busy.status === "failed"
+                    ? withReason(stepStatusLabel(busy.status), failure(busy))
+                    : stepStatusLabel(busy.status)}
+                </i>
               </Badge>
             )
           )}
@@ -131,14 +179,14 @@ export function JobCard({ job }: { job: JobSummary }) {
           )}
         </span>
 
-        <span className="text-muted-foreground text-xs">
-          {[
-            jobStatusLabel(job.status),
-            fmt.day(job.created_at),
-            job.cost_usd > 0 ? fmt.money(job.cost_usd) : null,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+        <span className="text-muted-foreground flex flex-wrap items-baseline gap-x-1.5 text-xs">
+          <span className={cn(job.status === "failed" && "text-destructive")}>
+            {job.status === "failed"
+              ? withReason(jobStatusLabel(job.status), failure())
+              : jobStatusLabel(job.status)}
+          </span>
+          <span>· {fmt.day(job.created_at)}</span>
+          {job.cost_usd > 0 && <span>· {fmt.money(job.cost_usd)}</span>}
         </span>
 
         <span className="mt-1 flex gap-1">

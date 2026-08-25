@@ -67,6 +67,8 @@ export type JobState = {
   acts?: { id: number; start: number; end: number; text: string }[];
   /** Правка композиції, яку ще не внесли, — крок візьме її наступним заходом. */
   scenesFix?: string;
+  /** Знімок екрана до тієї правки, якщо його додали. */
+  scenesFixShot?: string;
   thumbTitle?: string;
   thumbPath?: string;
   thumbCandidates?: string[];
@@ -167,7 +169,8 @@ export type JobSummary = {
   /** Прогноз залишку роботи; `null` — задача не жива або рахувати нема з чого. */
   leftSec: number | null;
   publish: JobPublish;
-  steps: { key: StepKey; status: StepStatus; mode: StepMode }[];
+  /** `error` заповнене лише в кроці, який упав, — картка показує його підказкою. */
+  steps: { key: StepKey; status: StepStatus; mode: StepMode; error: string | null }[];
   /** Смуга й місце в ній; `null` — задача не стоїть у жодній черзі. */
   queue: QueueSlot | null;
 };

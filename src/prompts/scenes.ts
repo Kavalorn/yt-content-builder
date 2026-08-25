@@ -107,6 +107,54 @@ const EDITING = `- Edit files with the Write and Edit tools. Never rewrite a fil
   block by hand fails on invisible whitespace, which cost a further round of debugging
   with \`od -c\`. Edit takes the same two strings and neither problem exists.`;
 
+/**
+ * Начитка — партитура для рота, а не текст для екрана.
+ *
+ * Промпт сценарію просить розводити абревіатури пробілами («A I», «G P T»,
+ * «V RAM») і писати числа словами («nineteen ninety-six»): інакше чанкер
+ * qwen3-tts читає «AI» як слово, а «1996» — як «one nine nine six». Ці ж рядки
+ * приїжджають сюди начиткою, і модель, яка робить підпис із фрази начитки,
+ * переносить розводку на екран. У готовому відео це виглядало як помилка друку:
+ * `label="A I RESEARCH ITSELF"`, «the A I is out of control».
+ *
+ * Правило одне на всі три промпти: на екрані слова пишуться так, як їх пишуть
+ * люди, і збіг із начиткою тут не потрібен — глядач чує одне, читає інше, і це
+ * норма монтажу.
+ */
+const SCREEN_TEXT = `- The narration is a score for a TTS voice, not screen copy. Everything in it that is
+  spelled for the mouth stays in the mouth: "A I", "G P T", "M I T", "V RAM" are
+  pronunciation hints, and so are numbers written as words — "nineteen ninety-six",
+  "zero point six billion", "Apache two point zero". On screen they are written the way a
+  human writes them: AI, GPT, MIT, VRAM, 1996, 0.6B, Apache 2.0. This holds for every
+  string that gets rendered — titles, labels, captions, chart axes, chips, lists. A
+  spaced-out acronym or a spelled-out year on screen reads as a typo to every viewer.`;
+
+/**
+ * Ті самі розводки, але знайдені в НАШІЙ начитці.
+ *
+ * Правило вище загальне, а це — список того, що модель побачить у себе перед
+ * очима через десять рядків. Коштує рядок тексту, і саме він робить різницю між
+ * «я знаю правило» і «я бачу, що ось це саме той випадок».
+ *
+ * Ловимо тільки ряди з двох і більше одиночних великих літер: «V RAM» сюди не
+ * потрапить, зате й «A NASA report» не перетвориться на «ANASA».
+ */
+function spelledOut(texts: string[]): string {
+  const found = new Set<string>();
+  for (const text of texts) {
+    for (const m of text.matchAll(/\b(?:[A-Z] ){1,5}[A-Z]\b/g)) found.add(m[0]);
+  }
+  if (found.size === 0) return "";
+
+  const pairs = [...found]
+    .slice(0, 12)
+    .map((s) => `"${s}" → ${s.replaceAll(" ", "")}`)
+    .join(" · ");
+
+  return `The narration below spells these out for the voice. On screen they are written normally:
+${pairs}`;
+}
+
 /** І про кадри: їх знімає крок, а не модель. */
 const NO_STILLS = `- Do not render stills, and do not open any PNG. The pipeline renders one still per act
   plus the outro the moment you stop, and shows them to a person who then asks for changes
@@ -131,6 +179,9 @@ contain these same words again and nothing more.
 Scene boundaries go on the start of a sentence from this list, so cuts land between
 phrases rather than over them. When something appears on screen, it appears on the
 sentence that introduces it.
+
+It is spoken text, written to be pronounced, and it is not screen copy: never paste a
+line of it into a component as it stands. ${spelledOut(facts.sentences.map((s) => s.text))}
 
 """
 ${script}
@@ -228,6 +279,7 @@ ${NO_STILLS}
 - Motion is opacity, Y-translate and scaleX — no slow zooms (rule 5). On-screen text must
   not duplicate the narration: a full line of text is only justified when it is a quote
   with attribution, or something the voice does not say.
+${SCREEN_TEXT}
 - Work act by act and finish each one before starting the next. Do not go back over an act
   you have already finished unless lint points at it.
 
@@ -286,12 +338,72 @@ ${sharedBlock}Rules for this pass:
   the ${b.outroSec}s outro, with no gaps and no overlaps.
 - Never silence an error instead of fixing it: no \`any\`, no ts-ignore, no eslint-disable,
   no deleting a variable that something actually needs.
+${SCREEN_TEXT}
 ${EDITING}
 ${NO_STILLS}
 
 Finally run \`npm run lint\` and keep going until it passes. A still gets rendered from this
 composition the second you stop.`;
 }
+
+/**
+ * Які акти названі в замовленні.
+ *
+ * Таблетка в панелі дописує в поле «Акт 3 (0:12–1:05): », тож номер у тексті є
+ * майже завжди — а з нього видно, який шматок начитки й який файл сцени класти
+ * в промпт. Не знайшли номера — промпт просто не звужується, і правка йде як
+ * раніше, за пошуком по файлах.
+ */
+function mentionedActs(request: string, acts: Act[]): Act[] {
+  const ids = new Set<number>();
+  // Межа слова тут своя: `\b` вважає словом лише латиницю, і «Акт 2» повз неї
+  // проходив мовчки. Тому спереду стоїть «будь-що, тільки не літера» — воно ж
+  // рятує від «факт 3».
+  for (const m of request.matchAll(/(?:^|[^\p{L}])(?:act|акт[\p{L}]*)\s*№?\s*(\d{1,2})/giu)) {
+    ids.add(Number(m[1]));
+  }
+  // Півдесятка названих актів — це вже не правка, а перебирання відео: начитка
+  // на них важить майже стільки ж, скільки на все, тож звуження втрачає сенс.
+  const named = acts.filter((a) => ids.has(a.id));
+  return named.length > 0 && named.length <= 4 ? named : [];
+}
+
+/**
+ * Файли композиції списком.
+ *
+ * Дешевий спосіб зняти з правки ходи на пошук: `ls`, `glob`, «а як називається
+ * сцена третього акта». Рядок на файл, півтора десятка рядків на відео — і
+ * модель одразу відкриває той єдиний файл, який їй потрібен.
+ */
+function fileMap(b: SceneBrief, scenes: string[], named: Act[]): string {
+  if (scenes.length === 0) return "";
+
+  const want = new Set(named.map((a) => a.id));
+  const rows = scenes.map((name) => {
+    const m = /^Act(\d+)/i.exec(name);
+    const id = m ? Number(m[1]) : null;
+    const mark = id !== null && want.has(id) ? "   ← the request is about this one" : "";
+    return `  src/${b.slug}/scenes/${name}${mark}`;
+  });
+
+  return `The files of this composition, so that nothing has to be searched for:
+
+  src/${b.slug}/timeline.ts
+  src/${b.slug}/Main.tsx
+${rows.join("\n")}`;
+}
+
+/** Замовлення на правку: слова людини й усе, що ми зібрали для них наперед. */
+export type FixRequest = {
+  /** Слова людини, дослівно. */
+  text: string;
+  /** Знімок екрана, якщо його додали. Моделі йде шлях, відкриває вона сама. */
+  shot?: string | null;
+  /** Імена файлів у `src/<slug>/scenes/` — щоб їх не шукали командою. */
+  scenes: string[];
+  /** Речення з таймінгами: у промпт піде лише названий акт. */
+  sentences: Cue[];
+};
 
 /**
  * Промпт правки руками.
@@ -302,60 +414,111 @@ composition the second you stop.`;
  * промпті не «що зробити», а «чого НЕ чіпати»: решту композиції вже прийняли,
  * і будь-яке непрохане покращення тут — це регрес.
  *
- * Начитки таблицею тут навмисно немає, хоч у великому промпті вона є. Правка
- * стосується одного акта й займає десяток ходів, тож двадцять три кілобайти
- * тексту на всі п'ятнадцять актів коштували б тут дорожче, ніж два прицільні
- * читання файлу. Правило «ціна факту — це його розмір, помножений на число
- * ходів» працює в обидва боки.
+ * Друге головне — ціна. Правка одного акта вийшла в 41 хід і 2,6 млн токенів
+ * прочитаного контексту: модель відкривала CLAUDE.md, яку їй і так підкладають
+ * на кожному ході, шукала файл сцени командами, читала сценарій, timeline.csv і
+ * `.toon` — три копії одних і тих самих слів на ВСЕ відео заради одного акта.
+ * Правило «ціна факту — це його розмір, помножений на число ходів, які
+ * лишились» тут працює так само, як у великому промпті, тільки навпаки: класти
+ * наперед треба не все, а рівно названий акт.
+ *
+ * Тому: начитка — лише тих актів, які названі в замовленні; список файлів —
+ * готовий; великі файли на диску — під прямою забороною. Коли номера акта в
+ * словах немає, промпт повертається до старої поради шукати самому: гірше, але
+ * робоче.
  *
  * Слова людини йдуть дослівно, у лапках. Переказувати їх своїми — означає
  * втратити те єдине, заради чого цей виклик існує.
+ *
+ * Рядок про знімок стоїть одразу після слів людини й перед списком актів
+ * навмисно — картинка тут уточнює саме слова («ось це місце»), а не правила.
  */
-export function scenesFixPrompt(b: SceneBrief, acts: Act[], request: string): string {
+export function scenesFixPrompt(b: SceneBrief, acts: Act[], req: FixRequest): string {
+  const named = mentionedActs(req.text, acts);
+  const script = named.length > 0 ? narration(named, req.sentences) : "";
+
+  const narrationBlock = script
+    ? `THE NARRATION of the act${named.length > 1 ? "s" : ""} the request names — one sentence
+per line, preceded by the second it starts at in the recording. Scene boundaries sit on
+these starts, so this is also the timing you need.
+
+It is spoken text and not screen copy. ${spelledOut(named.map((a) => a.text))}
+
+"""
+${script}
+"""
+
+That is everything those acts say, so do NOT open ${b.scriptPath}, ${b.timelineCsvPath}
+or ${b.toonPath}: they hold the same words again for the whole video, and the .toon holds
+every word of it twice over. If the request turns out to be about a different act, read
+that act's scene file — not those three.`
+    : `The request does not name an act, so find the place yourself: read the scene files that
+look right and match them against what is on screen. ${b.timelineCsvPath} has the act
+boundaries and ${b.toonPath} the sentence timings — open them only if the change is about
+timing, and even then look only at the act you are changing. Both cover the whole video
+and are large.`;
+
   return `The Remotion composition in ${b.srcDir} is finished and it builds: \`npm run lint\` passes
 and a still frame has been rendered out of every act. Someone has now watched those frames
 and the preview, and asks for one thing to be changed.
 
 Their words, verbatim:
 """
-${request}
+${req.text}
 """
-
+${
+  req.shot
+    ? `
+They also attached a screenshot of the problem: ${req.shot}
+Open it with the Read tool before you touch anything — it is a picture of the thing they are
+describing, and it says which element and which frame they mean. Where the picture and the
+words disagree, the picture is the evidence and the words are the request.
+`
+    : ""
+}
 The acts, so that "act 3" means exactly one thing:
 
 ${actRows(acts)}
 
-Read CLAUDE.md first — it is the constitution of this repository, not a suggestion. Then open
-src/${b.slug}/timeline.ts and the scene files the request is about: they are
-src/${b.slug}/scenes/ActN<Name>.tsx, one file per act. The narration is in ${b.scriptPath},
-the act boundaries in ${b.timelineCsvPath}, the sentence and word timings in ${b.toonPath} —
-open those only for the act the request is about, not for the whole video.
+${narrationBlock}
+
+${fileMap(b, req.scenes, named)}
 
 Rules for this pass:
+- CLAUDE.md is the constitution of this repository and it is ALREADY in your context —
+  Claude Code loads it as project memory before your first turn. Do not open it: reading it
+  again buys nothing, and every later turn of this call then carries a second copy.
+- Read as little as you can. This is one small change, and everything you open stays in the
+  context of every turn that follows it. A one-act fix opens that act's scene file, the entry
+  in src/${b.slug}/timeline.ts if the timing moves, and nothing else — no walking through the
+  other acts, no reading src/shared/ end to end, no listing the folder.
 - Change what was asked and what that change forces — nothing else. Everything else in this
   composition has already been looked at and accepted by a person, so an improvement nobody
   asked for is a regression here.
-- If the request does not say exactly where, find the place yourself: read the scenes of the
-  act it names and match them against the narration.
 - If it cannot be done as literally stated — it contradicts CLAUDE.md, or the thing it names
   is not there — do the nearest thing that honours the intent and say so in your final
   message. Do not do nothing, and do not do something else silently.
 - Act boundaries in ${b.timelineCsvPath} are fixed: they come from the real audio. Scene
-  boundaries inside an act may move, but they stay on sentence starts from ${b.toonPath},
-  and the composition still has to cover the whole timeline — every act plus the
-  ${b.outroSec}s outro, no gaps and no overlaps. AUDIO_DURATION stays
-  ${b.voiceSec.toFixed(2)} and OUTRO_DURATION stays ${b.outroSec}.
+  boundaries inside an act may move, but they stay on sentence starts, and the composition
+  still has to cover the whole timeline — every act plus the ${b.outroSec}s outro, no gaps
+  and no overlaps. AUDIO_DURATION stays ${b.voiceSec.toFixed(2)} and OUTRO_DURATION stays
+  ${b.outroSec}.
 - Nothing on screen may load a file off disk: there is no public/resources/${b.videoDir}/
   folder, so Logo, PhotoPlate, SourceFrame, QuoteBlock and VramFormula remain off limits.
   Everything is drawn in code.
-- Before using anything from src/shared/, open the file and read the actual signature.
+- Before using anything from src/shared/, open that one file and read the actual signature.
 - Never silence an error instead of fixing it: no \`any\`, no ts-ignore, no eslint-disable,
   and never delete a scene to make an error go away.
 - If this changes something recorded about this video in src/${b.slug}/VIDEO.md — the colour
   logic, the act list — update that file too.
+${SCREEN_TEXT}
 ${EDITING}
 ${NO_STILLS}
 
-Then run \`npm run lint\` yourself and keep going until it passes. Stills get re-rendered from
-this composition the second you stop, and the person who asked is waiting to look at them.`;
+Then run \`npm run lint\` — once, when the edits are done, not after each one: it runs eslint
+and tsc over every video in the repository and takes minutes. Fix what it says about the files
+you touched and keep going until those are clean. If it complains about a file you never
+opened, that error was already there: leave it alone and name it in your final message. Stills
+get re-rendered from this composition the second you stop, and the person who asked is waiting
+to look at them.`;
 }

@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { config, myVideo } from "../../config";
 import { parseTimelineCsv, type Act } from "../../parse/timings";
@@ -13,7 +13,7 @@ import {
   type SceneFacts,
 } from "../../prompts/scenes";
 import { LimitError } from "../../runners/claude";
-import { callClaude } from "../claude";
+import { callClaude, fixProfile } from "../claude";
 import { assetsDir, videoDirName } from "../naming";
 import type { Step, StepContext } from "../types";
 
@@ -66,8 +66,10 @@ async function readActs(b: SceneBrief): Promise<Act[]> {
 const stillPath = (slug: string, name: string) =>
   path.join(myVideo.out, "stills", slug, `${name}.png`);
 
-const actStill = (slug: string, act: number) =>
-  stillPath(slug, `act-${String(act).padStart(2, "0")}`);
+/** Ім'я кадру акта в теці кадрів — воно ж ключ у планах перезйомки. */
+const shotName = (act: number) => `act-${String(act).padStart(2, "0")}`;
+
+const actStill = (slug: string, act: number) => stillPath(slug, shotName(act));
 
 /**
  * Факти, які раніше модель добувала з диска сама.
@@ -140,6 +142,61 @@ const OFF = [
   "TaskStop",
 ];
 
+/**
+ * Імена файлів сцен — щоб модель не витрачала ходи на пошук.
+ *
+ * Не читаємо самі файли: у промпт іде тільки список імен, а він же й каже, який
+ * файл до якого акта. Теки може не бути — тоді промпт повертається до «знайди
+ * сам».
+ */
+async function sceneFiles(b: SceneBrief): Promise<string[]> {
+  try {
+    const names = await readdir(path.join(b.srcDir, "scenes"));
+    const act = (n: string) => Number(/^Act(\d+)/i.exec(n)?.[1] ?? 999);
+    return names
+      .filter((n) => n.endsWith(".tsx"))
+      .sort((x, y) => act(x) - act(y) || x.localeCompare(y));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Які кадри перезнімати після правки.
+ *
+ * Кадр акта — це `remotion still` на пару хвилин, і на п'ятнадцяти актах повний
+ * перезнімок з'їдає пів години Remotion за те, що не змінилось. Після правки
+ * одного акта міняється рівно один кадр, і видно це з того, які файли модель
+ * чіпала: `Act3Hardware.tsx` — третій акт, `Outro.tsx` — кінцівка.
+ *
+ * Все, що не належить одному актові — `timeline.ts`, `Main.tsx`, `Root.tsx`,
+ * спільні компоненти, компоненти цього відео, — міняє картинку де завгодно, тож
+ * повертає `null`: знімаємо все. Так само на порожньому сліді: не знати, що
+ * чіпали, — не привід вважати, що не чіпали нічого.
+ */
+function reshoot(b: SceneBrief, touched: Set<string>): Set<string> | null {
+  if (touched.size === 0) return null;
+
+  const scenes = path.resolve(b.srcDir, "scenes");
+  const names = new Set<string>();
+
+  for (const file of touched) {
+    const base = path.basename(file);
+    // Записник відео на картинку не впливає — це текст про неї.
+    if (base === "VIDEO.md") continue;
+    if (path.dirname(file) !== scenes) return null;
+    if (/^outro/i.test(base)) {
+      names.add("outro");
+      continue;
+    }
+    const act = /^Act(\d+)/i.exec(base)?.[1];
+    if (!act) return null;
+    names.add(shotName(Number(act)));
+  }
+
+  return names;
+}
+
 async function lint(ctx: StepContext): Promise<{ ok: boolean; output: string }> {
   const res = await run("npm", ["run", "lint"], {
     cwd: myVideo.root,
@@ -186,9 +243,22 @@ export const scenesStep: Step = {
     const mainPath = path.join(b.srcDir, "Main.tsx");
     const total = 3;
 
+    /*
+     * Що модель насправді чіпала.
+     *
+     * Потрібно для кадрів: після правки одного акта перезнімати всі п'ятнадцять
+     * — це двадцять хвилин Remotion на те, що не змінилось. Ім'я файлу каже, до
+     * якого акта він належить (`Act3Hardware.tsx`), а `timeline.ts`, `Main.tsx`
+     * і будь-що зі `shared/` міняють картинку всюди — тоді знімаємо все.
+     */
+    const touched = new Set<string>();
+
     const trace = (name: string, input: unknown) => {
       const f = input as { file_path?: string } | undefined;
       if ((name === "Write" || name === "Edit") && f?.file_path) {
+        // Шлях може приїхати й відносним — тоді він від кореня my-video, а не
+        // від нашого: `resolve` з абсолютним другим аргументом перший ігнорує.
+        touched.add(path.resolve(myVideo.root, f.file_path));
         ctx.log(`${name}: ${path.basename(f.file_path)}`, "debug");
       }
     };
@@ -224,18 +294,42 @@ export const scenesStep: Step = {
      * він перевірив би типи, відрендерив кадри й оголосив зроблене готовим —
      * тільки правки в ньому не було б.
      */
+    /*
+     * Дрібна правка має право на дешевшу модель, ніж уся композиція, — і
+     * лагодження після неї теж: воно про той самий десяток рядків, а не про
+     * п'ятнадцять актів. Тому прапорець, а не окремий виклик `fixProfile`.
+     */
+    const cheaper = fixProfile(ctx.job.id, "scenes");
+    let smallPass = false;
+
     const fix = ctx.state.scenesFix?.trim();
+    // Знімок екрана до правки, якщо його додали: моделі йде шлях, відкриває
+    // вона його сама. Файл міг і зникнути — тоді краще правка без картинки, ніж
+    // виклик, який починається з ходу в порожнечу.
+    const shot = ctx.state.scenesFixShot;
+    const hasShot = shot ? await Bun.file(shot).exists() : false;
 
     if (fix && !built) {
       ctx.log("композицію щойно написано наново — правка з минулого разу вже ні про що", "warn");
-      ctx.patch({ scenesFix: undefined });
+      ctx.patch({ scenesFix: undefined, scenesFixShot: undefined });
     } else if (fix) {
       ctx.progress({ done: 0, total, message: "вношу правку" });
       ctx.log(`правка: ${fix}`);
+      if (shot && !hasShot) ctx.log(`знімка ${shot} немає на диску — правлю за текстом`, "warn");
+      else if (hasShot) ctx.log(`зі знімком: ${shot}`);
+
+      smallPass = true;
+      if (cheaper) ctx.log(`правка йде на ${cheaper.model} — так дешевше, ніж на моделі кроку`);
 
       await callClaude(ctx, "scenes-fix", "scenes", {
-        prompt: scenesFixPrompt(b, acts, fix),
+        prompt: scenesFixPrompt(b, acts, {
+          text: fix,
+          shot: hasShot ? shot : null,
+          scenes: await sceneFiles(b),
+          sentences: known.sentences,
+        }),
         profile: "scenes",
+        override: cheaper,
         disallowedTools: OFF,
         strictMcpConfig: true,
         onTool: trace,
@@ -243,7 +337,11 @@ export const scenesStep: Step = {
 
       ctx.patch({
         scenesFix: undefined,
-        scenesFixLog: [...(ctx.state.scenesFixLog ?? []), { at: Date.now(), text: fix }].slice(-20),
+        scenesFixShot: undefined,
+        scenesFixLog: [
+          ...(ctx.state.scenesFixLog ?? []),
+          { at: Date.now(), text: fix, ...(hasShot ? { shot } : {}) },
+        ].slice(-20),
       });
     }
 
@@ -287,6 +385,7 @@ export const scenesStep: Step = {
         await callClaude(ctx, "scenes-repair", "scenes", {
           prompt: scenesRepairPrompt(b, tail, known),
           profile: "scenes",
+          override: smallPass ? cheaper : null,
           disallowedTools: OFF,
           strictMcpConfig: true,
           onTool: trace,
@@ -315,30 +414,53 @@ export const scenesStep: Step = {
     const shots: { name: string; at: number }[] = [
       // Секунда всередину акта: на самій межі часто ще йде поява попередньої сцени.
       ...acts.map((a) => ({
-        name: `act-${String(a.id).padStart(2, "0")}`,
+        name: shotName(a.id),
         at: a.start + Math.min(2, (a.end - a.start) / 2),
       })),
       { name: "outro", at: b.voiceSec + Math.min(2, b.outroSec / 2) },
     ];
 
+    /*
+     * Після правки перезнімаємо лише те, що змінилось.
+     *
+     * Композицію, написану щойно, знімаємо всю: кадрів іще немає взагалі. А от
+     * після правки одного акта решта кадрів на диску та сама, що й була, — і
+     * перезнімати їх означає віддати Remotion пів години за однакові файли.
+     * Кадр, якого бракує, знімається завжди: без нього крок не вважається
+     * зробленим.
+     */
+    const only = built ? reshoot(b, touched) : null;
+    const plan: typeof shots = [];
     for (const shot of shots) {
+      const has = await Bun.file(stillPath(b.slug, shot.name)).exists();
+      if (!has || !only || only.has(shot.name)) plan.push(shot);
+    }
+    if (plan.length < shots.length) {
+      ctx.log(`перезнімаю ${plan.length} із ${shots.length} кадрів — решта не змінилась`);
+    }
+
+    let done = 0;
+    for (const shot of plan) {
       const file = stillPath(b.slug, shot.name);
       const res = await run(
         "npx",
         ["remotion", "still", b.compositionId, file, "--frame", String(Math.round(shot.at * 30))],
         { cwd: myVideo.root, shell: true, signal: ctx.signal, timeoutMs: 600_000 },
       );
-      if (res.code === 0) {
-        stills.push(file);
-      } else {
+      if (res.code !== 0) {
         // Кадр не вийшов — це не косметика, а зламаний рендер на цьому відрізку.
         const tail = `${res.stderr || res.stdout}`.split("\n").slice(-20).join("\n");
         throw new Error(
           `кадр «${shot.name}» не рендериться, отже і відео не збереться:\n${tail}`,
         );
       }
-      ctx.progress({ done: 2, total, message: `кадри: ${stills.length}/${shots.length}` });
+      done += 1;
+      ctx.progress({ done: 2, total, message: `кадри: ${done}/${plan.length}` });
     }
+
+    // Список кадрів — у порядку актів, а не в порядку зйомки: половину з них
+    // могли й не перезнімати, а панель показує їх стрічкою по відео.
+    stills.push(...shots.map((shot) => stillPath(b.slug, shot.name)));
 
     ctx.patch({ stills });
     ctx.setArtifacts({

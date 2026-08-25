@@ -25,6 +25,10 @@
     "effort": {
       "script": "medium",
       "scenes": "medium"
+    },
+    "fix": {
+      "model": "sonnet",
+      "effort": "medium"
     }
   },
   "tts": {

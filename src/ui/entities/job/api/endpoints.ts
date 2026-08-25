@@ -49,8 +49,14 @@ export type ThumbInput = {
   action?: "save" | "recompose" | "redraw" | "suggest";
 };
 
-/** Правка композиції: одне місце, назване словами, замість переписування з нуля. */
-export type ScenesFixInput = { notes: string };
+/**
+ * Правка композиції: одне місце, назване словами, замість переписування з нуля.
+ *
+ * `shot` — знімок екрана з тим самим місцем. Показати пальцем коротше, ніж
+ * описати словами, тож він їде разом із текстом, а не окремим завантаженням:
+ * картинка без правки нічого не означає.
+ */
+export type ScenesFixInput = { notes: string; shot?: File | null };
 
 /**
  * Картка відео. `publish` — єдина дія, після якої щось поїде на канал, і вона
@@ -76,8 +82,13 @@ export const jobApi = {
     http.post<JobDetail>(`/api/jobs/${id}/approve`, input),
   thumb: (id: string, input: ThumbInput) =>
     http.post<JobDetail>(`/api/jobs/${id}/thumb`, input),
-  fixScenes: (id: string, input: ScenesFixInput) =>
-    http.post<JobDetail>(`/api/jobs/${id}/scenes`, input),
+  fixScenes: (id: string, input: ScenesFixInput) => {
+    if (!input.shot) return http.post<JobDetail>(`/api/jobs/${id}/scenes`, { notes: input.notes });
+    const body = new FormData();
+    body.set("notes", input.notes);
+    body.set("shot", input.shot);
+    return http.form<JobDetail>(`/api/jobs/${id}/scenes`, body);
+  },
   uploadThumb: (id: string, file: File) =>
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/upload`, file),
   publish: (id: string, input: PublishInput) =>

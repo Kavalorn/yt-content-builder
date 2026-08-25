@@ -3,6 +3,7 @@ import path from "node:path";
 import { config, myVideo } from "../../config";
 import { run } from "../../runners/proc";
 import { stopStudio } from "../../studio";
+import { remotionEnv, sweepRemotionTemp } from "../../temp";
 import type { Step } from "../types";
 
 /**
@@ -35,6 +36,9 @@ export const renderStep: Step = {
     // рендером означає ділити ті самі шістнадцять ядер надвоє.
     stopStudio();
 
+    const dropped = sweepRemotionTemp();
+    if (dropped.length > 0) ctx.log(`прибрано ${dropped.length} тек від перерваних прогонів`);
+
     await mkdir(myVideo.out, { recursive: true });
     const outFile = path.join(myVideo.out, `${slug}.mp4`);
 
@@ -55,6 +59,7 @@ export const renderStep: Step = {
       ],
       {
         cwd: myVideo.root,
+        env: remotionEnv(),
         shell: true,
         signal: ctx.signal,
         onStdout: (line) => {

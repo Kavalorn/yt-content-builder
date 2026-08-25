@@ -287,7 +287,13 @@ function jobSummary(job: Job) {
       scheduledAt: state.publishAt ?? null,
       thumbOk: state.publishThumbOk ?? false,
     },
-    steps: steps.map((s) => ({ key: s.key, status: s.status, mode: s.mode })),
+    /*
+     * Текст зриву їде в список навмисно, хоч сам список його й не малює
+     * рядком. Картка показує слово «помилка», і питання «яка саме» виникає
+     * рівно там — а відповідь на нього коштувала відкриття задачі. Поле
+     * заповнене тільки в кроці, що впав: у решти воно `null` і нічого не важить.
+     */
+    steps: steps.map((s) => ({ key: s.key, status: s.status, mode: s.mode, error: s.error })),
     /*
      * Місце в черзі. Статус `pending` сам по собі каже лише «колись піде», і на
      * трьох відео поспіль це однаково нічого не пояснює: смуг три, і «у черзі»
@@ -1083,6 +1089,12 @@ const server = Bun.serve({
      * викидає годину роботи й дає інше відео; тут ідеться про одне місце — «в
      * акті 3 підпис налазить на графік», — і решта композиції лишається тією
      * самою, яку вже подивились.
+     *
+     * Приймає і JSON, і multipart: у другому разі до слів додали знімок екрана.
+     * Показати пальцем коротше, ніж описати словами, — і саме тому це той самий
+     * маршрут, а не окреме завантаження: правка і знімок до неї безглузді
+     * поодинці, а два запити означали б стан, у якому картинка вже на диску, а
+     * правки ще немає.
      */
     "/api/jobs/:id/scenes": {
       POST: async (req) => {
@@ -1092,10 +1104,24 @@ const server = Bun.serve({
         if (!getStep(jobId, "scenes")) return bad("крок не заведено в цій задачі", 404);
         if (isRunning(jobId)) return bad("задача працює — дочекайтесь або зупиніть її", 409);
 
-        const body = (await req.json()) as { notes?: unknown };
-        const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+        const multipart = (req.headers.get("content-type") ?? "").includes("multipart/form-data");
+        const form = multipart ? await req.formData().catch(() => null) : null;
+        if (multipart && !form) return bad("не вдалось розібрати форму");
+
+        const raw = form
+          ? form.get("notes")
+          : ((await req.json()) as { notes?: unknown }).notes;
+        const notes = typeof raw === "string" ? raw.trim() : "";
         if (!notes) return bad("напишіть, що саме виправити");
         if (notes.length > 4000) return bad("правка довша за 4000 символів — розбийте на кілька");
+
+        const picture = form?.get("shot");
+        const file = picture instanceof File && picture.size > 0 ? picture : null;
+        if (file) {
+          const ext = path.extname(file.name).toLowerCase();
+          if (!IMAGE_EXTS.includes(ext)) return bad(`знімок має бути ${IMAGE_EXTS.join(", ")}`);
+          if (file.size > 25_000_000) return bad("знімок більший за 25 МБ");
+        }
 
         // Та сама перевірка, за якою крок вирішує, будувати чи правити: поки
         // композиції немає, правити нічого, і виклик пішов би в порожнечу.
@@ -1104,7 +1130,26 @@ const server = Bun.serve({
           return bad("композиції ще немає — спершу пройдіть крок «Сцени Remotion»", 409);
         }
 
-        patchState(jobId, { scenesFix: notes });
+        /*
+         * Знімок лягає поруч із рештою вихідного господарства відео, а не в
+         * `src/`: у теці композиції живе тільки те, що збирає Remotion, і чужий
+         * png там пережив би саму правку. Ім'я з часом — щоб історія правок
+         * лишалась переглядуваною, а не затирала сама себе.
+         */
+        let shot: string | undefined;
+        if (file && job.slug) {
+          const dir = path.join(myVideo.out, "fixes", job.slug);
+          const target = path.join(dir, `fix-${Date.now()}${path.extname(file.name).toLowerCase()}`);
+          try {
+            await mkdir(dir, { recursive: true });
+            await Bun.write(target, file);
+            shot = target;
+          } catch (error) {
+            return bad(error instanceof Error ? error.message : String(error));
+          }
+        }
+
+        patchState(jobId, { scenesFix: notes, scenesFixShot: shot });
 
         /*
          * Після правки крок спиняється на кадрах — навіть якщо стояв на «авто».

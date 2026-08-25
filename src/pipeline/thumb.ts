@@ -3,6 +3,7 @@ import path from "node:path";
 import { myVideo } from "../config";
 import { toJpeg, toThumbPng } from "../runners/ffmpeg";
 import { run } from "../runners/proc";
+import { remotionEnv } from "../temp";
 import { thumbDesignPrompt, thumbTitlesPrompt, type ThumbBrief } from "../prompts/thumb";
 import { callClaude, type ClaudeCtx } from "./claude";
 import type { Progress, StepContext } from "./types";
@@ -191,7 +192,13 @@ export async function renderVariants(
     const res = await run(
       "npx",
       ["remotion", "still", compositionId, out, `--props=${propsFile}`, "--log=error"],
-      { cwd: myVideo.root, shell: true, signal: ctx.signal, timeoutMs: 600_000 },
+      {
+        cwd: myVideo.root,
+        env: remotionEnv(),
+        shell: true,
+        signal: ctx.signal,
+        timeoutMs: 600_000,
+      },
     );
 
     if (res.code !== 0) {

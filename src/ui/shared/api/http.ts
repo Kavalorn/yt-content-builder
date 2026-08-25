@@ -46,12 +46,14 @@ export const http = {
   patch: <T>(url: string, body: unknown) =>
     request<T>(url, { method: "PATCH", body: JSON.stringify(body) }),
   del: <T>(url: string) => request<T>(url, { method: "DELETE" }),
-  /** Єдиний вхід, куди їде не JSON, — своя мініатюра. */
+  /** Своя мініатюра: одне поле, один файл. */
   upload: <T>(url: string, file: File) => {
     const body = new FormData();
     body.set("file", file);
     return request<T>(url, { method: "POST", body });
   },
+  /** Форма з файлом і текстом разом — так їде правка сцен зі знімком екрана. */
+  form: <T>(url: string, body: FormData) => request<T>(url, { method: "POST", body }),
 };
 
 /** Файли з керованих проєктів ходять окремим ендпоінтом — він єдиний знає корені. */

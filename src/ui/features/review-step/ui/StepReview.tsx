@@ -1,4 +1,5 @@
 import type { Job, Step } from "@/shared/api";
+import { fileUrl } from "@/shared/api";
 import { Note } from "@/shared/ui";
 import { hasResult, isBlocked, isStartGate } from "@/entities/step";
 import { artifactsOf, type AssetsArtifacts } from "../model/artifacts";
@@ -67,6 +68,19 @@ export function StepReview({
     return (
       <Note>
         {step.status === "running" ? "Вношу правку" : "Правка в черзі"}: {job.state.scenesFix}
+        {job.state.scenesFixShot && (
+          <>
+            {" "}
+            <a
+              className="text-primary hover:underline"
+              href={fileUrl(job.state.scenesFixShot)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              (зі знімком)
+            </a>
+          </>
+        )}
       </Note>
     );
   }

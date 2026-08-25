@@ -1,7 +1,7 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
-import { CreateJobForm, useDraft } from "@/features/create-job";
+import { CreateJobForm, draftTargetSec, useDraft } from "@/features/create-job";
 import { TimeReport } from "@/widgets/time-report";
 
 /**
@@ -40,7 +40,7 @@ export function NewJobPage() {
           <CardTitle>Скільки це триватиме</CardTitle>
         </CardHeader>
         <CardContent>
-          <TimeReport targetSec={Math.round(draft.minutes * 60)} musicMode={draft.musicMode} />
+          <TimeReport targetSec={draftTargetSec(draft)} musicMode={draft.musicMode} />
         </CardContent>
       </Card>
     </div>

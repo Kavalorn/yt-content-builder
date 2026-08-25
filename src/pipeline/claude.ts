@@ -1,4 +1,11 @@
-import { config, defaultProfile, myVideo, sessionsOn, type ProfileKey } from "../config";
+import {
+  config,
+  defaultProfile,
+  myVideo,
+  sessionsOn,
+  type Profile,
+  type ProfileKey,
+} from "../config";
 import { ensureSession, recordCall, resolveProfile, type SessionPhase } from "../db";
 import { publish, publishLive } from "../events";
 import { clearLive, setLive, type LiveCall } from "../live";
@@ -22,7 +29,46 @@ type CallOptions = Omit<ClaudeOptions, "sessionId" | "cwd" | "signal" | "model" 
   cwd?: string;
   /** Вид виклику: з нього беруться модель і рівень міркування. */
   profile: ProfileKey;
+  /**
+   * Чим перекрити профіль на цьому одному виклику.
+   *
+   * Модель вибирається на все відео, і для головної роботи це правильно. Але
+   * всередині кроку є виклики різної ваги: написати композицію з нуля — це
+   * година й сотня ходів, а підняти підпис в одному акті — десяток. Платити за
+   * другий як за перший немає за що, тож маленький виклик має право взяти
+   * дешевшу модель. Див. `fixProfile`.
+   */
+  override?: Partial<Profile> | null;
 };
+
+/**
+ * Модель для дрібної правки — та, що в `config.claude.fix`.
+ *
+ * Правило одне: тільки ВНИЗ. Якщо на відео вже стоїть щось дешевше за вказане
+ * тут (haiku), нічого не міняємо — інакше «здешевлення» вийшло б подорожчанням.
+ * Немає розділу в конфігу — немає й перекриття, працює як раніше.
+ */
+const TIERS: [string, number][] = [
+  ["haiku", 1],
+  ["sonnet", 2],
+  ["opus", 3],
+];
+
+const tier = (model: string): number =>
+  TIERS.find(([name]) => model.toLowerCase().includes(name))?.[1] ?? 2;
+
+export function fixProfile(jobId: string | null, key: ProfileKey): Profile | null {
+  const want = config.claude.fix;
+  if (!want?.model) return null;
+
+  const base = jobId ? resolveProfile(jobId, key) : defaultProfile(key);
+  if (tier(want.model) >= tier(base.model)) return null;
+
+  return {
+    model: want.model,
+    effort: want.effort === undefined ? base.effort : want.effort,
+  };
+}
 
 /**
  * Виклику потрібні чотири поля з чотирнадцяти, і саме тому тип звужений: так
@@ -43,9 +89,13 @@ export async function callClaude(
   phase: SessionPhase | null,
   opts: CallOptions,
 ): Promise<ClaudeResult<string>> {
-  const { profile: profileKey, onText, ...rest } = opts;
+  const { profile: profileKey, override, onText, ...rest } = opts;
   const jobId = ctx.jobId;
-  const profile = jobId ? resolveProfile(jobId, profileKey) : defaultProfile(profileKey);
+  const base = jobId ? resolveProfile(jobId, profileKey) : defaultProfile(profileKey);
+  const profile: Profile = {
+    model: override?.model ?? base.model,
+    effort: override?.effort === undefined ? base.effort : override.effort,
+  };
   const sessionId = jobId && phase && sessionsOn() ? ensureSession(jobId, phase) : undefined;
 
   // Знімок заводиться до старту процесу: перші півхвилини `claude` тільки

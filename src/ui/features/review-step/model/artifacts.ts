@@ -55,7 +55,7 @@ export type ScenesArtifacts = {
   acts?: { act: number; start: number; end: number }[];
   compositionId?: string;
   /** Правки, які вже внесли руками, — найдавніша перша. */
-  fixes?: { at: number; text: string }[];
+  fixes?: { at: number; text: string; shot?: string }[];
 };
 
 export type RenderArtifacts = {
