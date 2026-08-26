@@ -101,6 +101,9 @@ export const jobApi = {
   /** Обірвати один крок, що працює; задача при цьому виходить із черги. */
   stopStep: (id: string, step: StepKey) =>
     http.post<JobDetail>(`/api/jobs/${id}/steps/${step}/stop`),
+  /** Стати в чергу з цього ж кроку, не скидаючи ні його, ні наступних. */
+  resumeStep: (id: string, step: StepKey) =>
+    http.post<JobDetail>(`/api/jobs/${id}/steps/${step}/resume`),
   purgePlan: (id: string) => http.get<PurgePlan>(`/api/jobs/${id}/purge`),
   remove: (id: string, purge: boolean) =>
     http.del<{ ok: true; purge: PurgeResult | null }>(

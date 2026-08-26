@@ -31,6 +31,8 @@ export const useDefaults = () =>
 export type Limited = {
   id: string;
   title: string;
+  /** Коли завели. Список іде в тому порядку, у якому задачі й підуть у роботу. */
+  createdAt: number;
   retryAt: number;
   tries: number;
   exhausted: boolean;

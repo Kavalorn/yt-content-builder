@@ -119,6 +119,20 @@ export function useStopStep(jobId: string) {
   });
 }
 
+/**
+ * Продовжити з обірваного кроку.
+ *
+ * Не те саме, що `useRetryStep`: там крок і все за ним скидається й робиться
+ * наново, тут — задача просто вертається в чергу, а зроблене лишається на диску.
+ */
+export function useResumeStep(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (step: StepKey) => jobApi.resumeStep(jobId, step),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
 export function useCancelJob(jobId: string) {
   const client = useQueryClient();
   return useMutation({

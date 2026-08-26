@@ -17,6 +17,7 @@ export {
   useJobs,
   usePublish,
   usePurgePlan,
+  useResumeStep,
   useRetryStep,
   useSetStepMode,
   useStopStep,

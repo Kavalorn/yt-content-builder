@@ -1,6 +1,12 @@
 import type { Job, Step, StepMode } from "@/shared/api";
 import { Button, Segmented } from "@/shared/ui";
-import { useRetryStep, useSetStepMode, useStopStep, useThumb } from "@/entities/job";
+import {
+  useResumeStep,
+  useRetryStep,
+  useSetStepMode,
+  useStopStep,
+  useThumb,
+} from "@/entities/job";
 
 const MODE_OPTIONS: { value: StepMode; label: string }[] = [
   { value: "auto", label: "авто" },
@@ -21,10 +27,16 @@ const THUMB_OPTIONS = [...MODE_OPTIONS, { value: "manual", label: "вручну"
 type ThumbChoice = (typeof THUMB_OPTIONS)[number]["value"];
 
 /**
- * Керування одним кроком: пауза перед наступним, обрив і перезапуск.
+ * Керування одним кроком: пауза перед наступним, обрив, продовження й перезапуск.
  *
  * Перезапуск доступний і для готового кроку — саме так переписують сценарій,
  * який не сподобався.
+ *
+ * «Продовжити» й «перезапустити» стоять поруч, бо після обриву питання рівно
+ * одне: лишати зроблене чи ні. Продовження вертає задачу в чергу з цього ж
+ * місця й нічого не чіпає на диску; перезапуск скидає крок і все, що за ним.
+ * Спинену на сороковому шматку озвучку майже завжди хочуть саме продовжити —
+ * тому ця кнопка йде першою.
  *
  * «Зупинити» стоїть окремо від зупинки задачі в шапці навмисно. Там спиняють
  * усе відео, тут — одну роботу, що пішла не так: зависла озвучка, рендер із
@@ -36,6 +48,7 @@ export function StepControls({ job, step }: { job: Job; step: Step }) {
   const setMode = useSetStepMode(job.id);
   const thumb = useThumb(job.id);
   const retry = useRetryStep(job.id);
+  const resume = useResumeStep(job.id);
   const stop = useStopStep(job.id);
   const rerunnable = step.status === "failed" || step.status === "done";
   const byHand = step.key === "thumb" && job.thumb_mode === "manual";
@@ -72,8 +85,11 @@ export function StepControls({ job, step }: { job: Job; step: Step }) {
         />
       )}
 
-      {thumb.error && (
-        <span className="text-destructive text-xs">{thumb.error.message}</span>
+      {/* Відмову тут ніде більше не побачити: рядок кроку панелі не має. */}
+      {(thumb.error ?? resume.error) && (
+        <span className="text-destructive text-xs">
+          {(thumb.error ?? resume.error)!.message}
+        </span>
       )}
 
       {step.status === "running" && (
@@ -84,6 +100,17 @@ export function StepControls({ job, step }: { job: Job; step: Step }) {
           onClick={() => stop.mutate(step.key)}
         >
           зупинити
+        </Button>
+      )}
+
+      {step.status === "failed" && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={resume.isPending}
+          onClick={() => resume.mutate(step.key)}
+        >
+          продовжити
         </Button>
       )}
 
