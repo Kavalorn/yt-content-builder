@@ -5,13 +5,17 @@ import { Label, Note, ToggleGroup, ToggleGroupItem } from "@/shared/ui";
  *
  * Був випадний список, і він брехав про природу вибору: у списку значення
  * рівноправні й непорівнянні, а тут вони лежать на одній осі — від швидко й
- * дешево до повільно й розумно. Тому рівні стоять у ряд, а не пунктами, і над
- * ними підписані кінці осі: видно, куди рухаєшся.
+ * дешево до повільно й розумно. Тому рівні стоять у ряд, а не пунктами.
  *
  * Повзунка тут навмисно немає, хоч у Claude Code він є. Рівнів чотири, вони
  * названі словами, і клацнути по слову — рівно один рух; повзунок над тими
  * самими словами був другим органом керування для одного значення, і
  * єдине, що він додавав, — питання «а чим вони відрізняються».
+ *
+ * Кінці осі підписані в тому ж рядку, що й назва, а не окремою смужкою над
+ * перемикачем: три рядки заради одного вибору — це багато для налаштування,
+ * яке чіпають раз на відео, а сам напрямок осі однаково зрозумілий із порядку
+ * слів.
  *
  * Порядок рівнів беремо з сервера як є — він же й порядок осі.
  */
@@ -35,31 +39,29 @@ export function EffortPicker({
   const scale = levels.includes(value) ? levels : [value, ...levels];
 
   return (
-    <div className="grid gap-2">
-      <Label asChild>
-        <span>Глибина</span>
-      </Label>
+    <div className="grid gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Label asChild>
+          <span>Глибина</span>
+        </Label>
+        <span className="text-muted-foreground text-xs">швидше → розумніше</span>
 
-      <div className="text-muted-foreground flex justify-between text-xs">
-        <span>швидше</span>
-        <span>розумніше</span>
+        <ToggleGroup
+          type="single"
+          size="sm"
+          value={value}
+          disabled={disabled}
+          aria-label="Глибина міркування"
+          className="ml-auto"
+          onValueChange={(next) => next && onChange(next)}
+        >
+          {scale.map((level) => (
+            <ToggleGroupItem key={level} value={level}>
+              {level}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
-
-      <ToggleGroup
-        type="single"
-        size="sm"
-        value={value}
-        disabled={disabled}
-        aria-label="Глибина міркування"
-        className="w-full *:flex-1"
-        onValueChange={(next) => next && onChange(next)}
-      >
-        {scale.map((level) => (
-          <ToggleGroupItem key={level} value={level}>
-            {level}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
 
       {value === "max" && <Note className="text-xs">{MAX_NOTE}</Note>}
     </div>

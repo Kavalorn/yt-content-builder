@@ -6,6 +6,7 @@ import {
   MusicIcon,
   PlayIcon,
   SettingsIcon,
+  TrendingUpIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/shared/lib";
@@ -36,6 +37,7 @@ import { QueuePulse } from "@/widgets/queue-pulse";
 const NAV: { to: string; label: string; icon: LucideIcon; under?: string[] }[] = [
   { to: "/", label: "Задачі", icon: LayoutListIcon, under: ["/jobs", "/new"] },
   { to: "/calendar", label: "Календар", icon: CalendarDaysIcon },
+  { to: "/trends", label: "Тренди", icon: TrendingUpIcon, under: ["/trends"] },
   { to: "/thumbs", label: "Мініатюри", icon: ImageIcon },
   { to: "/music", label: "Музика", icon: MusicIcon },
   { to: "/settings", label: "Налаштування", icon: SettingsIcon },

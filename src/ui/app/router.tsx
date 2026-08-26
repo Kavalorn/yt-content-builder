@@ -5,6 +5,9 @@ import { JobsPage } from "@/pages/jobs";
 import { MusicPage } from "@/pages/music";
 import { NewJobPage } from "@/pages/new-job";
 import { SettingsPage } from "@/pages/settings";
+import { NewsPage } from "@/pages/news";
+import { TrendSourcesPage } from "@/pages/trend-sources";
+import { TrendsPage } from "@/pages/trends";
 import { ThumbnailPage } from "@/pages/thumbnail";
 import { Shell } from "./Shell";
 
@@ -18,7 +21,7 @@ import { Shell } from "./Shell";
  * ніч і повернутись до тієї самої задачі, а не шукати її в списку.
  *
  * Дерево описане кодом, а не файлами: файлові маршрути тягнуть за собою плагін
- * до збирача, а тут збирач — сам Bun, і сторінок рівно сім.
+ * до збирача, а тут збирач — сам Bun, і сторінок рівно десять.
  *
  * Версія маршрутизатора прибита цвяхом (`1.169.2`) свідомо. Починаючи з 1.170
  * усередині `router-core` зʼявилось кільце імпортів `router.js` ↔
@@ -70,6 +73,32 @@ const thumbsRoute = createRoute({
   component: ThumbnailPage,
 });
 
+const trendsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/trends",
+  component: TrendsPage,
+});
+
+/*
+ * Канали ніші — окремий екран, а не вкладка на дошці: дошку відкривають
+ * щодня на хвилину, а список складають раз і надовго.
+ */
+const trendSourcesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/trends/sources",
+  component: TrendSourcesPage,
+});
+
+/*
+ * Стрічка джерел — сусід дошки, а не її частина: дошка каже, що вже зайшло,
+ * стрічка — про що ще ніхто не зняв.
+ */
+const newsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/trends/news",
+  component: NewsPage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -81,6 +110,9 @@ const routeTree = rootRoute.addChildren([
   jobRoute,
   newJobRoute,
   calendarRoute,
+  trendsRoute,
+  trendSourcesRoute,
+  newsRoute,
   musicRoute,
   thumbsRoute,
   settingsRoute,

@@ -41,6 +41,7 @@ export const QUOTA_COSTS = {
   "thumbnails.set": 50,
   "videos.list": 1,
   "channels.list": 1,
+  "playlistItems.list": 1,
   "search.list": 100,
 } as const;
 
@@ -53,6 +54,7 @@ const LABELS: Record<string, string> = {
   "thumbnails.set": "мініатюра",
   "videos.list": "стан відео на каналі",
   "channels.list": "назва каналу",
+  "playlistItems.list": "свіжі відео каналу",
   "search.list": "пошук по YouTube",
   quotaExceeded: "Google відмовив: квоту вичерпано",
 };
@@ -254,6 +256,19 @@ export const canUpload = (): boolean => {
   const state = quotaState();
   return !state.exhausted && state.left >= state.uploadCost;
 };
+
+/**
+ * Чи можна витратити стільки одиниць, не з'ївши місце під публікацію.
+ *
+ * Фонові витрати — обхід каналів для трендів — дешеві: дві одиниці на канал.
+ * Але вони йдуть самі, без людини, і не мають права стати причиною, чому
+ * ввечері не поїхало готове відео. Тому в них своя межа: усе, крім 1600,
+ * відкладених під вивантаження.
+ */
+export function affordable(units: number, reserve: number = QUOTA_COSTS["videos.insert"]): boolean {
+  const state = quotaState();
+  return !state.exhausted && state.left - units >= reserve;
+}
 
 // ── догін уже витраченого ───────────────────────────────────────────────────
 

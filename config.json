@@ -55,6 +55,19 @@
     "privacy": "private",
     "dailyQuota": 10000
   },
+  "trends": {
+    "windowDays": 14,
+    "matureDays": 21,
+    "shortMaxSec": 90,
+    "sweepHours": 12,
+    "ideas": {
+      "enabled": false
+    }
+  },
+  "news": {
+    "windowDays": 7,
+    "sweepHours": 1
+  },
   "studio": {
     "port": 3100
   },

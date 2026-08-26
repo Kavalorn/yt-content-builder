@@ -100,6 +100,35 @@ import {
   youtubeStatus,
 } from "./youtube";
 import { quotaState } from "./quota";
+import {
+  board,
+  closeInterruptedSweeps,
+  discover,
+  follow,
+  hide,
+  ideasEnabled,
+  niche,
+  suggest,
+  suggestIdeas,
+  sweep,
+  toggle,
+  unfollow,
+  watchTrends,
+  type BoardFilters,
+  type SortKey,
+} from "./trends";
+import {
+  addFeed,
+  closeInterruptedNewsSweeps,
+  dropSource,
+  hideStory,
+  newsBoard,
+  seedSources,
+  sweepNews,
+  toggleSource,
+  watchNews,
+  type StorySort,
+} from "./news";
 import { getLive } from "./live";
 import { estimate, estimateJob } from "./stats";
 import { planPurge, purgeJob } from "./purge";
@@ -772,6 +801,257 @@ const server = Bun.serve({
       } catch (err) {
         return authPage(err instanceof Error ? err.message : String(err), false);
       }
+    },
+
+    /**
+     * Дошка трендів: усе, що показує сторінка, одним запитом.
+     *
+     * Мережі тут немає — це підрахунок над тим, що вже зібрано обходом. Тому
+     * фільтри й сортування живуть у параметрах, а не в клієнті: перекласти
+     * сортування на браузер означало б віддати йому й дві тисячі рядків, з
+     * яких видно сотню.
+     */
+    "/api/trends": (req) => {
+      const params = new URL(req.url).searchParams;
+
+      const number = (name: string): number | undefined => {
+        const raw = params.get(name);
+        if (raw === null) return undefined;
+        const value = Number(raw);
+        return Number.isFinite(value) ? value : undefined;
+      };
+
+      const shorts = params.get("shorts");
+      const sort = params.get("sort");
+
+      const filters: BoardFilters = {
+        days: number("days"),
+        shorts: shorts === "all" || shorts === "only" || shorts === "none" ? shorts : undefined,
+        sort: sort ? (sort as SortKey) : undefined,
+        channelId: params.get("channel") ?? undefined,
+        minOutlier: number("minOutlier"),
+        withHidden: params.get("hidden") === "1",
+        limit: number("limit"),
+        offset: number("offset"),
+      };
+
+      return json(board(filters));
+    },
+
+    /**
+     * Обійти список каналів просто зараз.
+     *
+     * Відповідь приходить після обходу, а не одразу: сорок каналів — це секунд
+     * тридцять, і показувати весь цей час порожню дошку немає сенсу. Поки обхід
+     * іде, `/api/trends` віддає його поступ, тож сторінку можна й перезавантажити.
+     */
+    "/api/trends/sweep": {
+      POST: async () => {
+        try {
+          return json(await sweep("hand"));
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+    },
+
+    /**
+     * Стрічка «раніше за відео».
+     *
+     * Квоти YouTube не витрачає жодним боком: усі джерела тут — чужі відкриті
+     * API та RSS, а не Data API. Головна колонка — не сама новина, а те, чи
+     * встиг хтось у ніші зняти про неї відео.
+     */
+    "/api/news": (req) => {
+      const params = new URL(req.url).searchParams;
+
+      const number = (name: string): number | undefined => {
+        const raw = params.get(name);
+        if (raw === null) return undefined;
+        const value = Number(raw);
+        return Number.isFinite(value) ? value : undefined;
+      };
+
+      const status = params.get("status");
+      const sort = params.get("sort");
+
+      return json(
+        newsBoard({
+          days: number("days"),
+          status:
+            status === "open" || status === "starting" || status === "covered" || status === "all"
+              ? status
+              : undefined,
+          sourceId: params.get("source") ?? undefined,
+          sort: sort ? (sort as StorySort) : undefined,
+          withHidden: params.get("hidden") === "1",
+          limit: number("limit"),
+        }),
+      );
+    },
+
+    /** Обійти джерела просто зараз. Секунди, і жодної одиниці квоти. */
+    "/api/news/sweep": {
+      POST: async () => {
+        try {
+          return json(await sweepNews("hand"));
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+    },
+
+    /**
+     * Джерела: додати стрічку або переглянути список.
+     *
+     * Приймається адреса RSS чи Atom — вона перевіряється одразу, бо адреса
+     * блогу й адреса його стрічки це різні речі.
+     */
+    "/api/news/sources": {
+      GET: () => json(newsBoard({ limit: 0 }).sources),
+
+      POST: async (req) => {
+        const body = (await req.json()) as { url?: string };
+        try {
+          return json(await addFeed(body.url ?? ""));
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+    },
+
+    "/api/news/sources/:id": {
+      PATCH: async (req) => {
+        const body = (await req.json()) as { enabled?: unknown };
+        if (typeof body.enabled !== "boolean") return bad("потрібне поле enabled");
+        toggleSource(decodeURIComponent(req.params.id), body.enabled);
+        return json({ ok: true });
+      },
+
+      DELETE: (req) => {
+        dropSource(decodeURIComponent(req.params.id));
+        return json({ ok: true });
+      },
+    },
+
+    /** Прибрати новину зі стрічки — або повернути. */
+    "/api/news/stories/:id": {
+      PATCH: async (req) => {
+        const body = (await req.json()) as { hidden?: unknown };
+        if (typeof body.hidden !== "boolean") return bad("потрібне поле hidden");
+        hideStory(decodeURIComponent(req.params.id), body.hidden);
+        return json({ ok: true });
+      },
+    },
+
+    /**
+     * Знайти канали ніші словами.
+     *
+     * Ціна тут — головне. Основний шлях читає ту саму сторінку видачі, яку
+     * відкрила б людина: він не коштує квоти взагалі, а картки знайдених
+     * каналів добираються одним `channels.list` — п'ятдесят за одиницю.
+     * Запасний шлях, `search.list`, коштує СТО одиниць за запит, тож іде він
+     * лише з окремої згоди: `paid: true`.
+     */
+    "/api/trends/discover": {
+      POST: async (req) => {
+        const body = (await req.json()) as { query?: string; paid?: unknown };
+        try {
+          return json(await discover(body.query ?? "", { paid: body.paid === true }));
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+    },
+
+    /**
+     * Канали ніші: додати або переглянути.
+     *
+     * Додавання коштує одну одиницю квоти — це єдиний `channels.list`, яким
+     * посилання перетворюється на плейлист завантажень.
+     */
+    "/api/trends/channels": {
+      GET: () => json(board({ limit: 0 }).channels),
+
+      POST: async (req) => {
+        const body = (await req.json()) as { query?: string };
+        try {
+          return json(await follow(body.query ?? ""));
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
+    },
+
+    "/api/trends/channels/:id": {
+      /** Вимкнений канал лишається в списку зі своєю історією, але в обхід не йде. */
+      PATCH: async (req) => {
+        const body = (await req.json()) as { enabled?: unknown };
+        if (typeof body.enabled !== "boolean") return bad("потрібне поле enabled");
+        toggle(req.params.id, body.enabled);
+        return json({ ok: true });
+      },
+
+      DELETE: (req) => {
+        unfollow(req.params.id);
+        return json({ ok: true });
+      },
+    },
+
+    /** Прибрати ідею з дошки — або повернути назад. */
+    "/api/trends/videos/:id": {
+      PATCH: async (req) => {
+        const body = (await req.json()) as { hidden?: unknown };
+        if (typeof body.hidden !== "boolean") return bad("потрібне поле hidden");
+        hide(req.params.id, body.hidden);
+        return json({ ok: true });
+      },
+    },
+
+    /**
+     * Як це формулюють люди — підказки з рядка пошуку YouTube.
+     *
+     * Квоти не коштує нічого: це не Data API. Через сервер, а не з браузера,
+     * бо той ендпоінт не віддає заголовків для чужого походження.
+     */
+    "/api/trends/suggest": async (req) => {
+      const params = new URL(req.url).searchParams;
+      const query = params.get("q") ?? "";
+      if (!query.trim()) return json([]);
+      return json(await suggest(query, params.get("lang") ?? config.youtube.language ?? "uk"));
+    },
+
+    /**
+     * Необов'язковий крок: назвати теми словами.
+     *
+     * Вимкнений у конфігу — відмовляємо одразу, не витрачаючи виклик. Уся
+     * решта дошки від цього не залежить узагалі.
+     */
+    "/api/trends/ideas": {
+      POST: async (req) => {
+        if (!ideasEnabled()) return bad("крок із моделлю вимкнено в config.json", 409);
+
+        const body = (await req.json()) as { count?: number; days?: number };
+        const current = board({ days: body.days, limit: 60 });
+
+        if (current.videos.length === 0) {
+          return bad("на дошці порожньо — спершу обхід");
+        }
+
+        const status = await youtubeStatus();
+
+        try {
+          const ideas = await suggestIdeas({
+            niche: niche(status.channel?.title ?? "YouTube"),
+            videos: current.videos,
+            phrases: current.phrases,
+            count: body.count,
+          });
+          return json(ideas);
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+      },
     },
 
     /**
@@ -1773,5 +2053,10 @@ if (problems.length) {
 
 resumeInterrupted();
 watchLimits();
+closeInterruptedSweeps();
+watchTrends();
+seedSources();
+closeInterruptedNewsSweeps();
+watchNews();
 
 console.log(`yt-content-builder → http://localhost:${server.port}`);

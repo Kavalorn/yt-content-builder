@@ -21,6 +21,13 @@ export const qk = {
 
   pulse: ["pulse"] as const,
 
+  /** Дошка залежить від фільтрів, тож вони частина ключа; префікс один — `trends`. */
+  trendBoard: (query: string) => ["trends", "board", query] as const,
+  trendSuggest: (query: string) => ["trends", "suggest", query] as const,
+
+  /** Стрічка джерел: окремий префікс — обходиться вона своїм розкладом. */
+  newsBoard: (query: string) => ["news", "board", query] as const,
+
   jobs: ["jobs"] as const,
   job: (id: string) => ["job", id] as const,
   jobDetail: (id: string) => ["job", id, "detail"] as const,

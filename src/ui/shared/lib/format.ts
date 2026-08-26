@@ -89,3 +89,29 @@ export const stamp = (ts: number) =>
 /** `claude-sonnet-4-5-20250929` → `sonnet-4-5`. */
 export const shortModel = (model: string | null | undefined) =>
   model?.replace(/^claude-/, "").replace(/-\d{8}$/, "") ?? "—";
+
+/**
+ * `1,2 млн`, `84 тис.`, `940` — перегляди й підписники в списку.
+ *
+ * Точність тут шкідлива: між 84 210 і 84 900 переглядами немає різниці, яка
+ * щось вирішує, а от рівна колонка з коротких чисел читається згори вниз, а не
+ * по одному рядку.
+ */
+export function count(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1e6).toFixed(1).replace(".", ",")} млн`;
+  if (n >= 10_000) return `${Math.round(n / 1000)} тис.`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(".", ",")} тис.`;
+  return String(n);
+}
+
+/** `4,2×` — у скільки разів. Знак множення тут несе весь зміст, тож він не скорочується. */
+export const times = (value: number) =>
+  `${value >= 10 ? Math.round(value) : value.toFixed(1).replace(".", ",")}×`;
+
+/** `3 дн.`, `18 год`, `щойно` — вік відео в стрічці. */
+export function age(hours: number): string {
+  if (hours < 1) return "щойно";
+  if (hours < 24) return `${Math.round(hours)} год`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "вчора" : `${days} дн.`;
+}

@@ -470,3 +470,225 @@ export type PurgeResult = {
   failed: { path: string; error: string }[];
   notes: string[];
 };
+
+// ── тренди ──────────────────────────────────────────────────────────────────
+
+export type TrendSort = "heat" | "growth" | "views" | "fresh";
+
+export type TrendVideo = {
+  id: string;
+  url: string;
+  title: string;
+  thumb: string | null;
+  channelId: string;
+  channelTitle: string;
+  channelUrl: string;
+  publishedAt: number;
+  ageHours: number;
+  durationSec: number;
+  isShort: boolean;
+  views: number;
+  likes: number | null;
+  comments: number | null;
+  hidden: boolean;
+  /** Скільки медіан свого каналу набрало відео. `null` — бази ще немає. */
+  outlier: number | null;
+  vph: number;
+  /** Переглядів на годину між двома останніми обходами. */
+  growth: number | null;
+  /** Понад одиницю — набирає швидше, ніж у середньому за життя. */
+  rising: number | null;
+  engagement: number | null;
+  heat: number;
+};
+
+export type TrendPhrase = {
+  text: string;
+  videos: number;
+  weight: number;
+  channels: number;
+  ids: string[];
+};
+
+export type TrendChannel = {
+  id: string;
+  title: string;
+  url: string;
+  handle: string | null;
+  thumb: string | null;
+  subs: number | null;
+  enabled: boolean;
+  addedAt: number;
+  checkedAt: number | null;
+  median: number | null;
+  sample: number;
+  error: string | null;
+  fresh: number;
+};
+
+export type TrendSweepRow = {
+  id: number;
+  started_at: number;
+  finished_at: number | null;
+  reason: string;
+  channels: number;
+  videos: number;
+  fresh: number;
+  units: number;
+  error: string | null;
+};
+
+export type TrendSweep = {
+  running: boolean;
+  done: number;
+  total: number;
+  channel: string | null;
+  startedAt: number;
+  last: TrendSweepRow | null;
+  cost: number;
+  affordable: boolean;
+  nextAt: number | null;
+};
+
+export type TrendBoard = {
+  videos: TrendVideo[];
+  phrases: TrendPhrase[];
+  channels: TrendChannel[];
+  sweep: TrendSweep;
+  quota: { spent: number; left: number; limit: number };
+  window: { days: number; matureDays: number; shortMaxSec: number; halfLifeDays: number };
+  /** Необов'язковий крок із моделлю ввімкнено в конфігу. */
+  ideas: boolean;
+  /** `shown` — скільки відео пройшло фільтри, а не скільки на сторінці. */
+  counts: { shown: number; hidden: number; noBase: number };
+  /** Де ми в списку: скільки пропущено, скільки на сторінці, скільки всього. */
+  page: { offset: number; limit: number; total: number };
+};
+
+export type TrendIdea = { title: string; angle: string; why: string };
+
+export type TrendSweepResult = {
+  channels: number;
+  videos: number;
+  fresh: number;
+  units: number;
+  problems: string[];
+};
+
+/** Канал, знайдений пошуком, — ще не в списку, але вже з повною карткою. */
+export type TrendCandidate = {
+  id: string;
+  title: string;
+  uploads: string;
+  handle: string | null;
+  thumb: string | null;
+  subs: number | null;
+  videoCount: number | null;
+  description: string | null;
+  /** Уже в списку — тоді додавати нема чого. */
+  known: boolean;
+};
+
+export type TrendDiscovery = {
+  query: string;
+  candidates: TrendCandidate[];
+  /** `page` — зі сторінки видачі, безкоштовно; `api` — за сто одиниць. */
+  source: "page" | "api";
+  units: number;
+  /** Сторінка не прочиталась: лишився тільки платний шлях, і на нього треба згода. */
+  needsApi: boolean;
+};
+
+// ── стрічка джерел ──────────────────────────────────────────────────────────
+
+/** Чи вже взявся хтось у ніші за цю тему. */
+export type CoverageStatus = "open" | "starting" | "covered";
+export type StorySort = "heat" | "growth" | "fresh";
+
+export type CoveringVideo = {
+  id: string;
+  title: string;
+  url: string;
+  channelTitle: string;
+  publishedAt: number;
+  /** Слова, за якими новина зійшлася з відео. */
+  shared: string[];
+};
+
+export type NewsStory = {
+  id: string;
+  sourceId: string;
+  sourceTitle: string;
+  title: string;
+  url: string;
+  discussion: string | null;
+  author: string | null;
+  publishedAt: number;
+  ageHours: number;
+  firstSeen: number;
+  score: number | null;
+  comments: number | null;
+  hidden: boolean;
+  /** У скільки разів помітніше за типове для свого джерела. */
+  outlier: number | null;
+  growth: number | null;
+  rising: number | null;
+  heat: number;
+  covered: CoveringVideo[];
+  status: CoverageStatus;
+  matched: string[];
+  /** За скільки днів новина випередила перше відео про неї. */
+  leadDays: number | null;
+};
+
+export type NewsSource = {
+  id: string;
+  kind: string;
+  title: string;
+  url: string;
+  enabled: boolean;
+  addedAt: number;
+  checkedAt: number | null;
+  median: number | null;
+  sample: number;
+  error: string | null;
+  fresh: number;
+};
+
+export type NewsSweepRow = {
+  id: number;
+  started_at: number;
+  finished_at: number | null;
+  reason: string;
+  sources: number;
+  stories: number;
+  fresh: number;
+  error: string | null;
+};
+
+export type NewsBoard = {
+  stories: NewsStory[];
+  sources: NewsSource[];
+  sweep: {
+    running: boolean;
+    done: number;
+    total: number;
+    source: string | null;
+    startedAt: number;
+    last: NewsSweepRow | null;
+    nextAt: number | null;
+  };
+  window: { days: number; videoDays: number };
+  counts: { open: number; starting: number; covered: number; hidden: number };
+  /** Виміряне випередження стрічки над відео — не обіцяне, а з власних даних. */
+  lead: { medianDays: number | null; samples: number };
+  /** Скільки каналів у ніші. Без них колонка «чи зняли» нічого не означає. */
+  channels: number;
+};
+
+export type NewsSweepResult = {
+  sources: number;
+  stories: number;
+  fresh: number;
+  problems: string[];
+};

@@ -1,6 +1,6 @@
 import type { ModelInfo } from "@/shared/api";
 import { cn } from "@/shared/lib";
-import { Label, Note } from "@/shared/ui";
+import { Label } from "@/shared/ui";
 import { EffortPicker } from "./EffortPicker";
 
 /**
@@ -14,6 +14,12 @@ import { EffortPicker } from "./EffortPicker";
  * рядок відповідає на всі три питання одразу — сила смужкою, призначення
  * словами, ціна цифрами, — і впорядковані вони від найсильнішої до найдешевшої,
  * бо це та сама вісь, що й ціна.
+ *
+ * Рядок саме один на модель, а не два. Це налаштування чіпають раз на відео, а
+ * стояло воно розгорнутим завжди й займало пів картки задачі — між тим, що
+ * зараз робиться, і самим конвеєром. Призначення переїхало в той самий рядок
+ * дрібним і обрізається, якщо не влазить: воно допомагає обрати вперше, а далі
+ * очі шукають знайомий рядок за назвою.
  */
 export function ModelPicker({
   model,
@@ -51,13 +57,24 @@ export function ModelPicker({
       ];
 
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-2">
-        <Label asChild>
-          <span>Модель</span>
-        </Label>
+    <div className="grid gap-3">
+      <div className="grid gap-1.5">
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <Label asChild>
+            <span>Модель</span>
+          </Label>
+          {/* Пояснення до цін — у тому ж рядку, що й назва розділу: окремою
+              приміткою під списком воно займало три рядки заради факту, який
+              потрібен один раз. */}
+          <span
+            className="text-muted-foreground ml-auto text-xs"
+            title={`Ціна за мільйон токенів.${pricedAt ? ` Звірено: ${pricedAt}.` : ""} Читання з кешу вдесятеро дешевше — воно й вирішує вартість довгого прогону.`}
+          >
+            $ за млн: вхід / вихід
+          </span>
+        </div>
 
-        <div className="grid gap-1.5">
+        <div className="grid gap-1">
           {list.map((m) => (
             <button
               type="button"
@@ -65,14 +82,14 @@ export function ModelPicker({
               disabled={disabled}
               onClick={() => onChange({ model: m.id, effort })}
               className={cn(
-                "grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-0.5 rounded-lg border p-2.5 text-left transition-colors disabled:opacity-50",
+                "flex items-center gap-2.5 rounded-md border px-2 py-1.5 text-left transition-colors disabled:opacity-50",
                 m.id === model
                   ? "border-primary bg-primary/10"
                   : "bg-sunken hover:border-primary/40 hover:bg-accent/40",
               )}
             >
               <span
-                className="text-primary row-span-2 font-mono text-xs tracking-tighter"
+                className="text-primary shrink-0 font-mono text-xs tracking-tighter"
                 title={`сила ${m.power} з 3`}
               >
                 {"▮".repeat(m.power)}
@@ -81,28 +98,20 @@ export function ModelPicker({
                 </span>
               </span>
 
-              <span className="truncate font-mono text-sm">{m.id}</span>
+              <span className="shrink-0 font-mono text-xs">{m.id}</span>
+
+              <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+                {m.purpose}
+              </span>
 
               {m.price.input > 0 && (
-                <span
-                  className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums"
-                  title="вхід / вихід за мільйон токенів"
-                >
+                <span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
                   ${m.price.input} / ${m.price.output}
                 </span>
               )}
-
-              <span className="text-muted-foreground col-start-2 -col-end-1 truncate text-xs">
-                {m.title} — {m.purpose}
-              </span>
             </button>
           ))}
         </div>
-
-        <Note className="text-xs">
-          Ціна за мільйон токенів: вхід / вихід{pricedAt ? `. Звірено: ${pricedAt}` : ""}. Читання з
-          кешу вдесятеро дешевше — воно й вирішує вартість довгого прогону.
-        </Note>
       </div>
 
       <EffortPicker

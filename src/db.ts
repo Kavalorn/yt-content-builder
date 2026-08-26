@@ -376,6 +376,136 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS youtube_quota_day_idx ON youtube_quota(day, id);
+
+  -- Канали чужої ніші, за якими стежимо заради ідей.
+  --
+  -- Список складається руками й це навмисно: ніша — це рішення людини, а не
+  -- алгоритму, і YouTube «схожі канали» через API давно не віддає. Зате
+  -- спостереження за складеним списком автоматизується повністю.
+  --
+  -- Головна колонка тут median: медіана переглядів дозрілих відео каналу.
+  -- Саме вона перетворює «багато переглядів» на «незвично багато для цього
+  -- каналу» — без неї мільйонник завжди перекриває всіх, і список показує не
+  -- тренди, а розмір аудиторії.
+  CREATE TABLE IF NOT EXISTS trend_channels (
+    id         TEXT PRIMARY KEY,
+    title      TEXT NOT NULL,
+    handle     TEXT,
+    -- Плейлист завантажень: обхід іде через нього, а не через пошук.
+    uploads    TEXT NOT NULL,
+    thumb      TEXT,
+    subs       INTEGER,
+    enabled    INTEGER NOT NULL DEFAULT 1,
+    added_at   INTEGER NOT NULL,
+    checked_at INTEGER,
+    median     INTEGER,
+    -- На скількох дозрілих відео побудована медіана.
+    sample     INTEGER NOT NULL DEFAULT 0,
+    error      TEXT
+  );
+
+  -- Свіжі відео цих каналів, як ми їх бачили востаннє.
+  --
+  -- prev_views і prev_seen — не архів, а швидкість: різниця між двома
+  -- сусідніми обходами каже, скільки відео набирає ЗАРАЗ, і це єдина річ,
+  -- яку не можна дістати одним запитом до YouTube. Тому обхід має сенс
+  -- регулярний, навіть коли нічого нового не вийшло.
+  CREATE TABLE IF NOT EXISTS trend_videos (
+    id           TEXT PRIMARY KEY,
+    channel_id   TEXT NOT NULL REFERENCES trend_channels(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL,
+    published_at INTEGER NOT NULL,
+    duration_sec INTEGER NOT NULL DEFAULT 0,
+    views        INTEGER NOT NULL DEFAULT 0,
+    likes        INTEGER,
+    comments     INTEGER,
+    thumb        TEXT,
+    first_seen   INTEGER NOT NULL,
+    seen_at      INTEGER NOT NULL,
+    prev_views   INTEGER,
+    prev_seen    INTEGER,
+    -- Прибране з дошки руками: ідея не наша, вже знята, нецікава.
+    hidden       INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE INDEX IF NOT EXISTS trend_videos_fresh_idx ON trend_videos(published_at);
+  CREATE INDEX IF NOT EXISTS trend_videos_channel_idx ON trend_videos(channel_id);
+
+  -- Джерела, які пишуть про тему РАНІШЕ за відео.
+  --
+  -- Заведено після заміру, а не з віри: на восьми останніх відео ніші двоє
+  -- знайшлись на Hacker News за 8 і 4 дні до виходу. Решта — власні кути,
+  -- поїздки й добірки, яких жодна стрічка не передбачить, і це теж частина
+  -- відповіді: випередження буває приблизно для половини.
+  --
+  -- Медіана тут та сама за змістом, що й у каналів: бали різних джерел
+  -- незрівнянні між собою (1000 на HN і 120 на Lobsters — це те саме «дуже
+  -- багато»), тож порівнюємо кожну новину з типовою для ЇЇ джерела.
+  CREATE TABLE IF NOT EXISTS news_sources (
+    id         TEXT PRIMARY KEY,
+    -- hn | lobsters | rss | github: чим саме читати.
+    kind       TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    -- Для rss — адреса стрічки; решті видів вона не потрібна.
+    url        TEXT NOT NULL DEFAULT '',
+    enabled    INTEGER NOT NULL DEFAULT 1,
+    added_at   INTEGER NOT NULL,
+    checked_at INTEGER,
+    median     INTEGER,
+    sample     INTEGER NOT NULL DEFAULT 0,
+    error      TEXT
+  );
+
+  -- Новини, як ми їх бачили востаннє.
+  --
+  -- prev_score і prev_seen — те саме, що й у відео: швидкість. Триста балів за
+  -- три години й триста за три дні — різні події, а стрічка показує однакове
+  -- число.
+  CREATE TABLE IF NOT EXISTS news_stories (
+    id           TEXT PRIMARY KEY,
+    source_id    TEXT NOT NULL REFERENCES news_sources(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL,
+    url          TEXT NOT NULL,
+    -- Де це обговорюють: гілка на HN чи Lobsters. У стрічок її немає.
+    discussion   TEXT,
+    author       TEXT,
+    published_at INTEGER NOT NULL,
+    first_seen   INTEGER NOT NULL,
+    seen_at      INTEGER NOT NULL,
+    score        INTEGER,
+    comments     INTEGER,
+    prev_score   INTEGER,
+    prev_seen    INTEGER,
+    hidden       INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE INDEX IF NOT EXISTS news_stories_fresh_idx ON news_stories(published_at);
+  CREATE INDEX IF NOT EXISTS news_stories_source_idx ON news_stories(source_id);
+
+  CREATE TABLE IF NOT EXISTS news_sweeps (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at  INTEGER NOT NULL,
+    finished_at INTEGER,
+    reason      TEXT NOT NULL DEFAULT 'hand',
+    sources     INTEGER NOT NULL DEFAULT 0,
+    stories     INTEGER NOT NULL DEFAULT 0,
+    fresh       INTEGER NOT NULL DEFAULT 0,
+    error       TEXT
+  );
+
+  -- Історія обходів: коли, скільки каналів, у скільки одиниць обійшлося.
+  CREATE TABLE IF NOT EXISTS trend_sweeps (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at  INTEGER NOT NULL,
+    finished_at INTEGER,
+    -- Хто його почав: 'hand' або 'auto'.
+    reason      TEXT NOT NULL DEFAULT 'hand',
+    channels    INTEGER NOT NULL DEFAULT 0,
+    videos      INTEGER NOT NULL DEFAULT 0,
+    fresh       INTEGER NOT NULL DEFAULT 0,
+    units       INTEGER NOT NULL DEFAULT 0,
+    error       TEXT
+  );
 `);
 
 /**

@@ -1,0 +1,228 @@
+import { median } from "../trends/score";
+import { freshVideos, listChannels } from "../trends/store";
+import { probeFeed } from "./feeds";
+import { coverage, lexicon, statusOf, type CoverageStatus, type Video } from "./match";
+import { scoreStory, sortStories, type ScoredStory, type StorySort } from "./score";
+import {
+  addSource,
+  getSource,
+  freshStories,
+  lastNewsSweep,
+  listSources,
+  removeSource,
+  setSourceEnabled,
+  setStoryHidden,
+  type NewsSweepRow,
+  type SourceRow,
+} from "./store";
+import { newsProgress, nextNewsSweepAt, windowDays } from "./sweep";
+
+/**
+ * Стрічка «раніше за відео».
+ *
+ * Сенс усієї сторінки в одній колонці: чи вже зняли про це відео в ніші. Сама
+ * по собі новина — це просто новина, її й так видно на Hacker News. Цінність
+ * з'являється, коли поруч написано «ніхто ще не брався»: саме це відрізняє
+ * привід від переказу вчорашнього.
+ *
+ * Число випередження тут теж не обіцяне, а виміряне. Ми знаємо, коли побачили
+ * новину, і бачимо, коли вийшло перше відео про неї, — і через місяць
+ * спостережень скажемо, скільки днів фори дає ця стрічка саме вашій ніші. На
+ * вибірці з восьми роликів виходило чотири й вісім днів, але вісім роликів —
+ * це не статистика, і видавати їх за неї не будемо.
+ */
+
+/** Скільки днів назад дивимось на відео, шукаючи покриття теми. */
+const VIDEO_WINDOW_DAYS = 30;
+
+export type NewsStory = ScoredStory & {
+  /** Відео ніші, які схоже що про це саме. */
+  covered: (Video & { shared: string[] })[];
+  status: CoverageStatus;
+  /** Слова, за якими знайшлось покриття. */
+  matched: string[];
+  /** За скільки днів новина випередила перше відео. */
+  leadDays: number | null;
+};
+
+export type NewsSource = {
+  id: string;
+  kind: string;
+  title: string;
+  url: string;
+  enabled: boolean;
+  addedAt: number;
+  checkedAt: number | null;
+  median: number | null;
+  sample: number;
+  error: string | null;
+  /** Скільки його матеріалів зараз у вікні. */
+  fresh: number;
+};
+
+export type NewsBoard = {
+  stories: NewsStory[];
+  sources: NewsSource[];
+  sweep: {
+    running: boolean;
+    done: number;
+    total: number;
+    source: string | null;
+    startedAt: number;
+    last: NewsSweepRow | null;
+    nextAt: number | null;
+  };
+  window: { days: number; videoDays: number };
+  counts: { open: number; starting: number; covered: number; hidden: number };
+  /**
+   * Виміряне випередження: медіана по всіх новинах, які вже перетворились на
+   * відео. `samples` менше десятка — це ще не число, а натяк.
+   */
+  lead: { medianDays: number | null; samples: number };
+  /** Чи є за чим звіряти покриття. Без каналів колонка «чи зняли» бреше. */
+  channels: number;
+};
+
+export type NewsFilters = {
+  days?: number;
+  status?: CoverageStatus | "all";
+  sourceId?: string;
+  sort?: StorySort;
+  withHidden?: boolean;
+  limit?: number;
+};
+
+/** Відео ніші, за якими звіряємо покриття. */
+function nicheVideos(now: number): Video[] {
+  const channels = new Map(listChannels().map((c) => [c.id, c.title]));
+
+  return freshVideos(now - VIDEO_WINDOW_DAYS * 86_400_000).map((row) => ({
+    id: row.id,
+    title: row.title,
+    url: `https://www.youtube.com/watch?v=${row.id}`,
+    channelTitle: channels.get(row.channel_id) ?? "",
+    publishedAt: row.published_at,
+  }));
+}
+
+export function newsBoard(filters: NewsFilters = {}): NewsBoard {
+  const now = Date.now();
+  const days = filters.days ?? windowDays();
+  const rows = freshStories(now - days * 86_400_000);
+
+  const sources = new Map(listSources().map((s) => [s.id, s]));
+  const videos = nicheVideos(now);
+
+  // Рідкісність слова рахується по спільному корпусу — і новин, і назв відео.
+  // Інакше «claude» у ніші про ШІ виглядало б промовистим, хоч воно там усюди.
+  const lex = lexicon([...rows.map((r) => r.title), ...videos.map((v) => v.title)]);
+
+  const scored: NewsStory[] = [];
+
+  for (const row of rows) {
+    const source = sources.get(row.source_id);
+    if (!source) continue;
+
+    const found = coverage({ title: row.title, publishedAt: row.published_at }, videos, lex);
+
+    scored.push({
+      ...scoreStory(row, source, now),
+      covered: found.videos,
+      status: statusOf(found.videos.length),
+      matched: found.matched,
+      leadDays: found.leadDays,
+    });
+  }
+
+  const counts = {
+    open: scored.filter((s) => s.status === "open" && !s.hidden).length,
+    starting: scored.filter((s) => s.status === "starting").length,
+    covered: scored.filter((s) => s.status === "covered").length,
+    hidden: scored.filter((s) => s.hidden).length,
+  };
+
+  const leads = scored.map((s) => s.leadDays).filter((d): d is number => d !== null);
+
+  let shown = scored.filter((s) => (filters.withHidden ? true : !s.hidden));
+  if (filters.status && filters.status !== "all") {
+    shown = shown.filter((s) => s.status === filters.status);
+  }
+  if (filters.sourceId) shown = shown.filter((s) => s.sourceId === filters.sourceId);
+
+  const perSource = new Map<string, number>();
+  for (const story of scored) {
+    perSource.set(story.sourceId, (perSource.get(story.sourceId) ?? 0) + 1);
+  }
+
+  return {
+    stories: sortStories(shown, filters.sort ?? "heat").slice(0, filters.limit ?? 80),
+    sources: [...sources.values()].map((s) => toNewsSource(s, perSource.get(s.id) ?? 0)),
+    sweep: {
+      ...newsProgress(),
+      last: lastNewsSweep(),
+      nextAt: nextNewsSweepAt(),
+    },
+    window: { days, videoDays: VIDEO_WINDOW_DAYS },
+    counts,
+    lead: {
+      medianDays: leads.length ? Number(median(leads)!.toFixed(1)) : null,
+      samples: leads.length,
+    },
+    channels: listChannels().length,
+  };
+}
+
+const toNewsSource = (s: SourceRow, fresh: number): NewsSource => ({
+  id: s.id,
+  kind: s.kind,
+  title: s.title,
+  url: s.url,
+  enabled: s.enabled === 1,
+  addedAt: s.added_at,
+  checkedAt: s.checked_at,
+  median: s.median,
+  sample: s.sample,
+  error: s.error,
+  fresh,
+});
+
+/**
+ * Додати стрічку.
+ *
+ * Перевіряємо одразу, а не при першому обході: адреса блогу й адреса його
+ * стрічки — різні речі, і людина зазвичай має під рукою першу. Сказати про це
+ * зараз краще, ніж мовчки завести джерело, яке щогодини падатиме.
+ */
+export async function addFeed(url: string): Promise<NewsSource> {
+  const trimmed = url.trim();
+  if (!trimmed) throw new Error("вкажіть адресу RSS або Atom");
+
+  let parsed: URL;
+  try {
+    parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+  } catch {
+    throw new Error("це не схоже на адресу");
+  }
+
+  const probe = await probeFeed(parsed.toString());
+
+  // Ідентифікатор із самої адреси: він має пережити перейменування стрічки й
+  // лишитись тим самим при повторному додаванні.
+  const id = `rss:${parsed.hostname}${parsed.pathname}`.replace(/\/+$/, "").slice(0, 120);
+
+  // Стрічки трапляються з назвою на півсотні слів (arXiv підставляє туди весь
+  // запит). У списку це розповзається, а сенсу за межами перших слів немає.
+  const title = probe.title.length > 60 ? `${probe.title.slice(0, 57)}…` : probe.title;
+
+  addSource({ id, kind: "rss", title, url: parsed.toString() });
+
+  return toNewsSource(getSource(id)!, 0);
+}
+
+export const dropSource = (id: string) => removeSource(id);
+export const toggleSource = (id: string, enabled: boolean) => setSourceEnabled(id, enabled);
+export const hideStory = (id: string, hidden: boolean) => setStoryHidden(id, hidden);
+
+export { sweepNews, watchNews, seedSources, closeInterruptedNewsSweeps } from "./sweep";
+export type { CoverageStatus } from "./match";
+export type { StorySort } from "./score";
