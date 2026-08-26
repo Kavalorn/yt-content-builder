@@ -90,6 +90,7 @@ export const publishStep: Step = {
 
     const uploaded = await uploadVideo({
       file: video,
+      jobId: ctx.jobId,
       meta: {
         title: card.title,
         description: card.description,
@@ -117,7 +118,10 @@ export const publishStep: Step = {
     let thumbOk = false;
     if (thumbReady && thumb) {
       try {
-        await setThumbnail(uploaded.id, thumb, ctx.signal);
+        await setThumbnail(uploaded.id, thumb, ctx.signal, {
+          jobId: ctx.jobId,
+          note: card.title,
+        });
         thumbOk = true;
         ctx.log("мініатюру встановлено");
       } catch (error) {

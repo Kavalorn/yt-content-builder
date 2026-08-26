@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type { YouTubeStatus } from "@/shared/api";
+import type { QuotaState, YouTubeStatus } from "@/shared/api";
 
 /**
  * Підключення каналу.
@@ -20,6 +20,24 @@ export const useYouTube = (waiting = false) =>
     staleTime: waiting ? 0 : 30_000,
   });
 
+/**
+ * Квота на сьогодні.
+ *
+ * Опитується постійно, на відміну від стану підключення, і причина не в
+ * швидкості змін, а в тому, ЩО саме показує число: скільки лишилось до
+ * обнулення. Витрачає квоту не браузер, а крок публікації в черзі — тобто
+ * зміну ніхто в цю вкладку не принесе. Хвилина відставання тут нічого не
+ * коштує: одиниці витрачаються порціями по 1600, а не по одній.
+ */
+export const useYouTubeQuota = (enabled = true) =>
+  useQuery({
+    queryKey: qk.youtubeQuota,
+    queryFn: () => http.get<QuotaState>("/api/youtube/quota"),
+    enabled,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+
 /** Посилання на згоду. Відкривати його має компонент — попапи блокуються поза кліком. */
 export function useConnectYouTube() {
   return useMutation({
@@ -27,12 +45,15 @@ export function useConnectYouTube() {
   });
 }
 
-/** Перепитати Google, як зараз зветься канал. */
+/** Перепитати Google, як зараз зветься канал. Коштує одиницю квоти — звідси інвалідація. */
 export function useRefreshChannel() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => http.post<YouTubeStatus>("/api/youtube"),
-    onSuccess: (status) => client.setQueryData(qk.youtube, status),
+    onSuccess: (status) => {
+      client.setQueryData(qk.youtube, status);
+      void client.invalidateQueries({ queryKey: qk.youtubeQuota });
+    },
   });
 }
 

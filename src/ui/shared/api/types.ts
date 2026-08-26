@@ -108,6 +108,39 @@ export type YouTubeStatus = {
   problem: string | null;
 };
 
+/** Одна витрата квоти: що зробили, коли й за скільки. */
+export type QuotaEntry = {
+  id: number;
+  ts: number;
+  op: string;
+  /** Людською мовою: «вивантаження відео», а не `videos.insert`. */
+  label: string;
+  cost: number;
+  jobId: string | null;
+  note: string | null;
+};
+
+/**
+ * Квота Data API на сьогодні.
+ *
+ * `spent` — це те, що нарахували МИ САМІ: залишку Google не віддає жодним
+ * запитом. Тому число тут — нижня межа витрат, а `exhausted` важливіший за
+ * будь-яку арифметику: він означає, що Google уже відмовив.
+ */
+export type QuotaState = {
+  limit: number;
+  spent: number;
+  left: number;
+  day: string;
+  resetAt: number;
+  exhausted: boolean;
+  uploadCost: number;
+  uploadsLeft: number;
+  entries: QuotaEntry[];
+  history: { day: string; spent: number }[];
+  since: number | null;
+};
+
 /** Джерело, з якого пишеться текст: адреса й побажання до неї. */
 export type Reference = {
   url: string;

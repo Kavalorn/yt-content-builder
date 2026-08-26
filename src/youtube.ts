@@ -1,6 +1,7 @@
 import path from "node:path";
 import { config, ROOT } from "./config";
 import { getSetting, setSetting } from "./db";
+import { charge, markExhausted, type QuotaOp } from "./quota";
 
 /**
  * Канал YouTube: авторизація й вивантаження.
@@ -329,7 +330,8 @@ type ApiError = {
   error?: { message?: string; errors?: { reason?: string }[]; code?: number };
 };
 
-async function fail(res: Response, fallback: string): Promise<never> {
+/** Розібрана відмова Google. Окремо від кидання — її ще треба порахувати. */
+async function failure(res: Response, fallback: string): Promise<YouTubeError> {
   const text = await res.text().catch(() => "");
   let message = fallback;
   let reason: string | null = null;
@@ -342,16 +344,60 @@ async function fail(res: Response, fallback: string): Promise<never> {
     if (text.trim()) message = text.slice(0, 400);
   }
 
-  throw new YouTubeError(message, res.status, reason);
+  return new YouTubeError(message, res.status, reason);
 }
 
-async function api<T>(url: string, init?: RequestInit): Promise<T> {
+async function fail(res: Response, fallback: string): Promise<never> {
+  throw await failure(res, fallback);
+}
+
+/**
+ * Відмова саме через добову квоту.
+ *
+ * `rateLimitExceeded` сюди не входить навмисно: це «занадто часто», а не
+ * «на сьогодні все», і минає воно за секунди.
+ */
+const isQuotaError = (error: YouTubeError): boolean =>
+  error.reason === "quotaExceeded" || error.reason === "dailyLimitExceeded";
+
+/**
+ * Хто платить за запит.
+ *
+ * Списуємо ПІСЛЯ відповіді й лише тоді, коли Google запит виконав: відмова
+ * через вичерпану квоту сама квоти не коштує. Зате вона коштує нам знання —
+ * наш підрахунок відстав, і про це треба записати окремо.
+ */
+function account(op: QuotaOp, spend: Spend, error?: YouTubeError) {
+  if (!error) {
+    charge(op, spend);
+    return;
+  }
+  if (isQuotaError(error)) markExhausted(spend.note ?? op);
+  else charge(op, spend);
+}
+
+/** Кому приписати витрату: задача й те, що людина впізнає в списку. */
+type Spend = { jobId?: string | null; note?: string | null };
+
+async function api<T>(
+  url: string,
+  op: QuotaOp,
+  init?: RequestInit,
+  spend: Spend = {},
+): Promise<T> {
   const token = await accessToken();
   const res = await fetch(url, {
     ...init,
     headers: { ...(init?.headers ?? {}), authorization: `Bearer ${token}` },
   });
-  if (!res.ok) await fail(res, `YouTube відповів ${res.status}`);
+
+  if (!res.ok) {
+    const error = await failure(res, `YouTube відповів ${res.status}`);
+    account(op, spend, error);
+    throw error;
+  }
+
+  account(op, spend);
   return (await res.json()) as T;
 }
 
@@ -359,6 +405,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 export async function refreshChannel(): Promise<Channel | null> {
   const data = await api<{ items?: { id: string; snippet?: { title?: string } }[] }>(
     `${API}/channels?part=snippet&mine=true`,
+    "channels.list",
   );
 
   const item = data.items?.[0];
@@ -458,8 +505,19 @@ function snippetOf(meta: VideoMeta) {
   };
 }
 
-/** Відкриває сесію докачки й повертає адресу, у яку ллються частини. */
-async function openSession(meta: VideoMeta, size: number, signal?: AbortSignal): Promise<string> {
+/**
+ * Відкриває сесію докачки й повертає адресу, у яку ллються частини.
+ *
+ * Тут же списуються всі 1600 одиниць — і саме тут, а не після останньої
+ * частини: для Google `videos.insert` стався в цю мить, і обірване на
+ * половині вивантаження квоти вже не поверне.
+ */
+async function openSession(
+  meta: VideoMeta,
+  size: number,
+  signal?: AbortSignal,
+  spend: Spend = {},
+): Promise<string> {
   const token = await accessToken();
   const res = await fetch(`${UPLOAD}/videos?uploadType=resumable&part=snippet,status`, {
     method: "POST",
@@ -473,7 +531,13 @@ async function openSession(meta: VideoMeta, size: number, signal?: AbortSignal):
     body: JSON.stringify(snippetOf(meta)),
   });
 
-  if (!res.ok) await fail(res, `не вдалось відкрити вивантаження (${res.status})`);
+  if (!res.ok) {
+    const error = await failure(res, `не вдалось відкрити вивантаження (${res.status})`);
+    account("videos.insert", spend, error);
+    throw error;
+  }
+
+  account("videos.insert", spend);
 
   const location = res.headers.get("location");
   if (!location) throw new YouTubeError("Google не повернув адреси вивантаження");
@@ -524,6 +588,8 @@ const wait = (ms: number, signal?: AbortSignal) =>
 export async function uploadVideo(input: {
   file: string;
   meta: VideoMeta;
+  /** Чия це витрата квоти — щоб у книзі витрат стояла задача, а не просто ціна. */
+  jobId?: string | null;
   onProgress?: (sent: number, total: number) => void;
   onLog?: (message: string) => void;
   signal?: AbortSignal;
@@ -532,7 +598,10 @@ export async function uploadVideo(input: {
   const size = file.size;
   if (!size) throw new YouTubeError(`файл порожній або відсутній: ${input.file}`);
 
-  const session = await openSession(input.meta, size, input.signal);
+  const session = await openSession(input.meta, size, input.signal, {
+    jobId: input.jobId,
+    note: input.meta.title,
+  });
   input.onLog?.("сесію вивантаження відкрито");
 
   let offset = 0;
@@ -617,6 +686,7 @@ export async function setThumbnail(
   videoId: string,
   file: string,
   signal?: AbortSignal,
+  spend: Spend = {},
 ): Promise<void> {
   const token = await accessToken();
   const image = Bun.file(file);
@@ -629,7 +699,13 @@ export async function setThumbnail(
     body: image,
   });
 
-  if (!res.ok) await fail(res, `мініатюру не прийнято (${res.status})`);
+  if (!res.ok) {
+    const error = await failure(res, `мініатюру не прийнято (${res.status})`);
+    account("thumbnails.set", spend, error);
+    throw error;
+  }
+
+  account("thumbnails.set", spend);
 }
 
 // ── правка викладеного ──────────────────────────────────────────────────────
@@ -681,6 +757,7 @@ export async function videoStatus(
 ): Promise<VideoStatus | null> {
   const data = await api<{ items?: VideoItem[] }>(
     `${API}/videos?part=status&id=${encodeURIComponent(videoId)}`,
+    "videos.list",
     { signal },
   );
 
@@ -730,24 +807,29 @@ export async function rescheduleVideo(
     );
   }
 
-  const updated = await api<VideoItem>(`${API}/videos?part=status`, {
-    method: "PUT",
-    signal,
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      id: videoId,
-      status: {
-        // Відкладений вихід існує лише для прихованого відео — те саме правило,
-        // що й при вивантаженні.
-        privacyStatus: "private",
-        publishAt: new Date(at).toISOString(),
-        selfDeclaredMadeForKids: current.madeForKids,
-        embeddable: current.embeddable,
-        license: current.license,
-        publicStatsViewable: current.publicStatsViewable,
-      },
-    }),
-  });
+  const updated = await api<VideoItem>(
+    `${API}/videos?part=status`,
+    "videos.update",
+    {
+      method: "PUT",
+      signal,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: videoId,
+        status: {
+          // Відкладений вихід існує лише для прихованого відео — те саме
+          // правило, що й при вивантаженні.
+          privacyStatus: "private",
+          publishAt: new Date(at).toISOString(),
+          selfDeclaredMadeForKids: current.madeForKids,
+          embeddable: current.embeddable,
+          license: current.license,
+          publicStatsViewable: current.publicStatsViewable,
+        },
+      }),
+    },
+    { note: "перенесення дати виходу" },
+  );
 
   return statusOf(updated);
 }

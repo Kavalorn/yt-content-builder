@@ -16,6 +16,7 @@ export const qk = {
   thumbBench: ["thumbs", "bench"] as const,
   studio: ["studio"] as const,
   youtube: ["youtube"] as const,
+  youtubeQuota: ["youtube", "quota"] as const,
   stats: (targetSec: number, musicMode: string) => ["stats", targetSec, musicMode] as const,
 
   pulse: ["pulse"] as const,

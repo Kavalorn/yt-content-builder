@@ -352,6 +352,30 @@ db.exec(`
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+
+  -- Книга витрат квоти YouTube Data API.
+  --
+  -- Google не віддає залишок ЖОДНИМ запитом: скільки лишилось на сьогодні,
+  -- можна тільки порахувати самому. Тому кожне звернення лишає тут рядок, і
+  -- цей рядок — єдине джерело відповіді на питання «чи влізе ще одна
+  -- публікація».
+  --
+  -- Посилання на jobs немає навмисно, і це не недогляд: витрачена квота не
+  -- зникає разом із задачею, яку прибрали з бази. Тисяча шістсот одиниць уже
+  -- списана в Google, і після каскадного видалення рядок мусить лишитись — з
+  -- назвою відео в note, щоб було видно, на що вони пішли.
+  CREATE TABLE IF NOT EXISTS youtube_quota (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts     INTEGER NOT NULL,
+    -- Доба квоти — 'YYYY-MM-DD' за тихоокеанським часом, а не за нашим.
+    day    TEXT NOT NULL,
+    op     TEXT NOT NULL,
+    cost   INTEGER NOT NULL DEFAULT 0,
+    job_id TEXT,
+    note   TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS youtube_quota_day_idx ON youtube_quota(day, id);
 `);
 
 /**

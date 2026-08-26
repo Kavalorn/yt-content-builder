@@ -52,7 +52,8 @@
     "redirectUri": "",
     "categoryId": "28",
     "language": "uk",
-    "privacy": "private"
+    "privacy": "private",
+    "dailyQuota": 10000
   },
   "studio": {
     "port": 3100

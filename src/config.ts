@@ -171,6 +171,12 @@ export type Config = {
     language: string;
     /** Приватність за замовчуванням. Свідомо `private`. */
     privacy: "private" | "unlisted" | "public";
+    /**
+     * Добова квота Data API. 10 000 — те, що Google дає без прохання; більше
+     * буває лише після схваленої заявки, і тоді число тут перестає збігатись
+     * із дійсністю мовчки.
+     */
+    dailyQuota?: number;
   };
   studio: { port: number };
   defaultStepModes: Record<StepKey, StepMode>;

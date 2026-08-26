@@ -99,6 +99,7 @@ import {
   rescheduleVideo,
   youtubeStatus,
 } from "./youtube";
+import { quotaState } from "./quota";
 import { getLive } from "./live";
 import { estimate, estimateJob } from "./stats";
 import { planPurge, purgeJob } from "./purge";
@@ -728,6 +729,16 @@ const server = Bun.serve({
         return json(await youtubeStatus());
       },
     },
+
+    /**
+     * Скільки квоти Data API лишилось на сьогодні.
+     *
+     * Окремо від стану підключення, бо міняється воно з іншою швидкістю: канал
+     * підключають раз і надовго, а квота тане з кожною публікацією й
+     * обнуляється опівночі за тихоокеанським часом. Мережі тут теж немає —
+     * число рахується з власної книги витрат, іншого джерела Google не дає.
+     */
+    "/api/youtube/quota": () => json(quotaState()),
 
     /** Посилання на згоду Google. Відкривається у вкладці, а не редиректом. */
     "/api/youtube/auth": {
