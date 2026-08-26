@@ -69,6 +69,10 @@ export const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} МБ`;
 
 export const time = (ts: number) => new Date(ts).toLocaleTimeString("uk-UA");
 
+/** `14:32` — час, до якого щось буде готове. Секунди в прогнозі — самообман. */
+export const hhmm = (ts: number) =>
+  new Date(ts).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
+
 /** `22 серп.` — дата в списку, де рік однаковий у всіх рядків. */
 export const day = (ts: number) =>
   new Date(ts).toLocaleDateString("uk-UA", { day: "numeric", month: "short" });

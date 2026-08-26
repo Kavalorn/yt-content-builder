@@ -103,6 +103,8 @@ export type YouTubeStatus = {
   credentialsFile: string;
   scopes: string[];
   connectedAt: number | null;
+  /** Згода дає право правити викладене — без нього дату виходу не перенести. */
+  canManage: boolean;
   problem: string | null;
 };
 
@@ -215,6 +217,57 @@ export type JobDetail = {
   steps: Step[];
   estimate: Estimate;
   queue: QueueSlot | null;
+};
+
+/**
+ * Крок, яким задача зайнята просто зараз, — у розрізі часу, а не результату.
+ *
+ * `startedAt` — мітка, а не тривалість: лічильник тікає у вкладці, інакше він
+ * смикався б на кожній відповіді сервера. `workedMs` — минулі заходи того ж
+ * кроку (перезапуск сервера, повтор після зриву), і додавати їх треба до
+ * власного відліку від мітки.
+ */
+export type PulseStep = {
+  key: StepKey;
+  status: StepStatus;
+  startedAt: number | null;
+  workedMs: number;
+  /** Скільки крок працює разом із поточним заходом — на мить відповіді. */
+  ranMs: number;
+  /** Скільки такий крок зазвичай триває на такому відео. */
+  expectedSec: number | null;
+  /** На скількох минулих прогонах побудовано прогноз. */
+  runs: number;
+};
+
+export type PulseJob = {
+  id: string;
+  title: string;
+  status: JobStatus;
+  queue: QueueSlot | null;
+  step: PulseStep | null;
+  /** Прогноз залишку самої задачі — без тих, хто стоїть попереду. */
+  leftSec: number | null;
+  /** Скільки їй ще стояти, поки дійде черга; `null` — вона нікуди не стоїть. */
+  startsInSec: number | null;
+  /** Коли має закінчитись, з урахуванням черги; `null` — рахувати нема з чого. */
+  etaAt: number | null;
+  /** Крок стоїть на людині — сам конвеєр із цього місця не рушить. */
+  needsYou: boolean;
+};
+
+/** Стан усього сервера одним знімком: хто працює, хто чекає й доки це все. */
+export type Pulse = {
+  /** Час сервера на мить відповіді — щоб було з чим звіряти мітки. */
+  now: number;
+  running: PulseJob | null;
+  /** У порядку обслуговування: перший піде наступним. */
+  queue: PulseJob[];
+  /** Спинені на людині — вони не в черзі й самі не рушать. */
+  blocked: PulseJob[];
+  /** Скільки лишилось до кінця всієї черги. */
+  totalLeftSec: number | null;
+  etaAt: number | null;
 };
 
 export type Health = {

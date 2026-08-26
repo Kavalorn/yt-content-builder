@@ -4,6 +4,7 @@ export {
   isBlocked,
   isStartGate,
   STEP_ORDER,
+  STEP_SHORT,
   STEP_TITLES,
   stepStatusLabel,
 } from "./model/steps";

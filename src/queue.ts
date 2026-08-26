@@ -260,8 +260,10 @@ async function pump() {
  */
 export function resumeInterrupted() {
   // Спершу дорахувати те, що вбитий процес не встиг записати, — інакше час
-  // перерваного кроку зникне, а лічильник у картці піде з нуля.
-  closeInterruptedSteps();
+  // перерваного кроку зникне, а лічильник у картці піде з нуля. Крок задачі, що
+  // саме зараз у слоті, при цьому не чіпаємо: сюди заходять і з гарячого
+  // перезавантаження, де він живий і дорахує себе сам, коли вийде з роботи.
+  closeInterruptedSteps(q.current ? [q.current] : []);
 
   for (const job of listJobs()) {
     if (job.status !== "running" && job.status !== "pending") continue;

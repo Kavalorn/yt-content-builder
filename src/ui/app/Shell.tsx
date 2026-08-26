@@ -11,6 +11,7 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/shared/lib";
 import { TooltipProvider } from "@/shared/ui";
 import { EnvBanner } from "@/widgets/env-banner";
+import { QueuePulse } from "@/widgets/queue-pulse";
 
 /**
  * Рама навколо будь-якого екрана: шапка, навігація, попередження про оточення.
@@ -26,6 +27,11 @@ import { EnvBanner } from "@/widgets/env-banner";
  *
  * Значки — не прикраса: у смузі з пʼяти слів однакової довжини око щоразу
  * читало всі пʼять. Форма впізнається швидше за текст.
+ *
+ * Поруч із назвою — пульс черги. Він у рамі, а не на сторінці, бо питання «чи
+ * зайнята машина» не належить жодному розділу: воно виникає й на календарі, і
+ * в каталозі музики. Звідси ж живиться заголовок вкладки — єдине, що видно,
+ * коли вкладку згорнули на годину рендеру.
  */
 const NAV: { to: string; label: string; icon: LucideIcon; under?: string[] }[] = [
   { to: "/", label: "Задачі", icon: LayoutListIcon, under: ["/jobs", "/new"] },
@@ -63,6 +69,8 @@ export function Shell() {
                 </span>
               </span>
             </Link>
+
+            <QueuePulse />
 
             <nav className="flex flex-wrap items-center gap-1 sm:ml-auto">
               {NAV.map((item) => {

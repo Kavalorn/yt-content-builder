@@ -923,18 +923,27 @@ export function resetFrom(jobId: string, key: StepKey) {
  * Скільки він устиг, знаємо з останньої його події: кроки пишуть у стрічку
  * постійно, і остання позначка — це момент, коли він ще був живий. Час, поки
  * сервер лежав, у роботу не зараховується.
+ *
+ * `alive` — задачі, крок яких ЖИВИЙ, хоч рядок і в `running`. Так буває при
+ * гарячому перезавантаженні: модуль перезапустився, а процес під кроком — ні.
+ * Без цього списку кожна правка коду під час прогону дописувала кроку весь його
+ * поточний час іще раз, і після трьох правок озвучка на сорок хвилин важила в
+ * статистиці дві години.
  */
-export function closeInterruptedSteps() {
-  db.exec(`
-    UPDATE job_steps
-       SET worked_ms = worked_ms + MAX(0, COALESCE(
-             (SELECT MAX(e.ts) FROM events e
-               WHERE e.job_id = job_steps.job_id AND e.step_key = job_steps.key),
-             (SELECT j.updated_at FROM jobs j WHERE j.id = job_steps.job_id),
-             started_at
-           ) - started_at)
-     WHERE status = 'running' AND started_at IS NOT NULL
-  `);
+export function closeInterruptedSteps(alive: string[] = []) {
+  const holes = alive.map(() => "?").join(", ");
+
+  db.query(
+    `UPDATE job_steps
+        SET worked_ms = worked_ms + MAX(0, COALESCE(
+              (SELECT MAX(e.ts) FROM events e
+                WHERE e.job_id = job_steps.job_id AND e.step_key = job_steps.key),
+              (SELECT j.updated_at FROM jobs j WHERE j.id = job_steps.job_id),
+              started_at
+            ) - started_at)
+      WHERE status = 'running' AND started_at IS NOT NULL
+        ${alive.length ? `AND job_id NOT IN (${holes})` : ""}`,
+  ).run(...alive);
 }
 
 /** Прапорець одноразовий: наступний прохід уже має право пропускати готове. */

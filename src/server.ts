@@ -95,6 +95,7 @@ import {
   completeAuth,
   disconnect as disconnectYouTube,
   refreshChannel,
+  rescheduleVideo,
   youtubeStatus,
 } from "./youtube";
 import { getLive } from "./live";
@@ -303,6 +304,145 @@ function jobSummary(job: Job) {
   };
 }
 
+/**
+ * Що конвеєр робить із однією задачею просто зараз.
+ *
+ * Слот один на весь сервер, тож стан машини — це кілька чисел, а не список
+ * карток: який крок працює, скільки вже йде і скільки зазвичай ішов. Заради
+ * цього не варто тягнути мініатюри й публікації всіх задач, тому знімок
+ * окремий від `jobSummary` і вужчий за нього.
+ *
+ * Час рахує вкладка, а не сервер: назовні їде МІТКА початку, а не тривалість.
+ * Інакше лічильник смикався б на кожній відповіді замість того, щоб тікати
+ * рівно між ними.
+ */
+function pulseJob(job: Job, now: number) {
+  const state = JSON.parse(job.state_json) as JobState;
+  const steps = listSteps(job.id);
+  const done = new Set(
+    steps.filter((s) => s.status === "done" || s.status === "skipped").map((s) => s.key),
+  );
+  const est = estimateJob(job, state, done);
+
+  /*
+   * Чим задача зайнята: робота важливіша за паузу на людині, а обидві — за
+   * крок, що впав. Той самий порядок, що й у картці списку.
+   *
+   * Останнім — перший ще не зроблений крок: у задачі, яка тільки стоїть у
+   * черзі, не працює ніщо, і без нього рядок черги казав би саме «ніщо». А
+   * питання до неї одне — з чого вона почне й наскільки це довго.
+   */
+  const busy =
+    steps.find((s) => s.status === "running") ??
+    steps.find((s) => s.status === "waiting" || s.status === "awaiting_input") ??
+    steps.find((s) => s.status === "failed") ??
+    steps.find((s) => s.status === "pending") ??
+    null;
+
+  const stat = busy ? est.steps.find((s) => s.key === busy.key) : undefined;
+
+  /*
+   * Скільки крок працює на мить відповіді.
+   *
+   * `worked_ms` — це минулі заходи (перезапуск сервера, повтор після зриву), а
+   * поточний захід рахується від мітки. Вкладка складе те саме сама й піде
+   * далі своїм годинником; тут складене число потрібне для «лишилось».
+   */
+  const ranMs =
+    busy === null
+      ? 0
+      : busy.worked_ms +
+        (busy.status === "running" && busy.started_at ? now - busy.started_at : 0);
+
+  /*
+   * «Лишилось» — без уже відпрацьованого.
+   *
+   * Прогноз рахує кроки цілком, і на другій годині рендеру він показував би ту
+   * саму цифру, що й на першій секунді. Нижче нуля не опускаємо: крок, який
+   * переріс медіану, — це «ось-ось», а не «мало б скінчитись годину тому».
+   */
+  const leftSec =
+    est.leftSec === null ? null : Math.max(0, Math.round(est.leftSec - ranMs / 1000));
+
+  return {
+    id: job.id,
+    title: job.title,
+    status: job.status,
+    queue: slotOf(job.id),
+    step: busy
+      ? {
+          key: busy.key,
+          status: busy.status,
+          /** Мітка поточного заходу; `null` — крок стоїть, і рахувати нічого. */
+          startedAt: busy.status === "running" ? busy.started_at : null,
+          workedMs: busy.worked_ms,
+          ranMs,
+          expectedSec: stat?.estimateSec ?? null,
+          runs: stat?.runs ?? 0,
+        }
+      : null,
+    leftSec,
+    /** Крок стоїть на людині — сам конвеєр із цього місця не рушить. */
+    needsYou: busy ? busy.status === "waiting" || busy.status === "awaiting_input" : false,
+  };
+}
+
+/**
+ * Уся черга одним знімком: хто працює, хто за ним і коли це скінчиться.
+ *
+ * Час старту кожної наступної задачі — сума залишків усіх, хто попереду: слот
+ * один, паралельно не йде нічого, тож черга справді додається. Це головна
+ * різниця з карткою задачі: там «лишилось» — про саму задачу, і на четвертому
+ * відео в черзі воно обіцяло б сорок хвилин замість пів дня.
+ *
+ * Задачі, що спинились на людині, у суму не входять: вони не рухаються самі й
+ * тримають не слот, а увагу. Але й мовчати про них не можна — з ними «вільно»
+ * в шапці означало б, що робити нічого, хоч робота і є.
+ */
+function pulse() {
+  const now = Date.now();
+  const jobs = new Map(listJobs().map((job) => [job.id, job]));
+
+  // Скільки роботи стоїть перед тією задачею, яку зараз рахуємо.
+  let ahead = 0;
+  const stack = (view: ReturnType<typeof pulseJob>) => {
+    const startsInSec = ahead;
+    ahead += view.leftSec ?? 0;
+    return {
+      ...view,
+      /** Скільки задачі ще стояти, поки дійде черга. */
+      startsInSec,
+      /** Коли вона має закінчитись; `null` — рахувати нема з чого. */
+      etaAt: view.leftSec === null ? null : now + ahead * 1000,
+    };
+  };
+
+  const runningId = currentJob();
+  const runningJob = runningId ? jobs.get(runningId) : undefined;
+  const running = runningJob ? stack(pulseJob(runningJob, now)) : null;
+
+  const queue = queued()
+    .map((id) => jobs.get(id))
+    .filter((job): job is Job => job !== undefined)
+    .map((job) => stack(pulseJob(job, now)));
+
+  const inQueue = new Set([runningId, ...queue.map((v) => v.id)]);
+  const blocked = [...jobs.values()]
+    .filter((job) => job.status === "waiting" && !inQueue.has(job.id))
+    .map((job) => ({ ...pulseJob(job, now), startsInSec: null, etaAt: null }));
+
+  const idle = running === null && queue.length === 0;
+
+  return {
+    now,
+    running,
+    queue,
+    blocked,
+    totalLeftSec: idle ? null : ahead,
+    etaAt: idle ? null : now + ahead * 1000,
+  };
+}
+
 /** Наскрізні налаштування — однакові й на читання, і у відповідь на правку. */
 const settings = () => ({
   autoResumeOnLimit: autoResume(),
@@ -339,6 +479,16 @@ const server = Bun.serve({
         running: currentJob(),
         queued: queued(),
       }),
+
+    /**
+     * Пульс черги: один рядок про весь сервер.
+     *
+     * Питається часто — раз на дві секунди й з фонової вкладки теж, бо годує
+     * заголовок вкладки, — тому не віддає нічого, крім часу: ні мініатюр, ні
+     * станів публікації, ні тексту помилок. Здоров'я лишається окремо: воно
+     * про те, чи сервер узагалі при собі, а це — про те, чи можна відійти.
+     */
+    "/api/pulse": () => json(pulse()),
 
     /**
      * Усе, з чим форма створення відкривається, коли задачі ще нема: моделі,
@@ -637,7 +787,7 @@ const server = Bun.serve({
           publishAt?: string | null;
           categoryId?: string;
           madeForKids?: boolean;
-          action?: "save" | "describe" | "retitle" | "publish" | "again";
+          action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule";
         };
         const action = body.action ?? "save";
 
@@ -691,6 +841,26 @@ const server = Bun.serve({
           patch.publishConfirmed = true;
         }
 
+        /*
+         * Перенесення виходу — єдина дія, що змінює вже викладене.
+         *
+         * Спершу Google, потім база: якщо канал відмовить, у себе не має
+         * лишитись дати, якої на каналі немає. Зворотний порядок був би гірший
+         * саме тут — календар показував би вихід, якого не буде.
+         */
+        if (action === "reschedule") {
+          if (!state.publishVideoId) return bad("відео ще не на каналі — переносити нічого", 409);
+          if (!sane.value.publishAt) return bad("вкажіть новий час виходу");
+
+          try {
+            const moved = await rescheduleVideo(state.publishVideoId, sane.value.publishAt);
+            patch.publishAt = moved.publishAt;
+            patch.publishStatus = moved.privacyStatus;
+          } catch (error) {
+            return bad(error instanceof Error ? error.message : String(error));
+          }
+        }
+
         if (action === "again") {
           // Слід публікації стирається повністю: інакше `isDone` вважав би крок
           // зробленим і панель більше ніколи не показала б перевірку.
@@ -726,6 +896,10 @@ const server = Bun.serve({
             delete artifacts[key];
           }
         }
+
+        // Панель показує дату виходу з артефактів кроку, а не зі стану, тож
+        // після переносу її треба поправити й там.
+        if (action === "reschedule") artifacts.scheduledAt = fresh.publishAt ?? null;
 
         setStepArtifacts(jobId, "publish", {
           ...artifacts,
@@ -798,6 +972,12 @@ const server = Bun.serve({
           const mode = body.modes?.[key];
           if (mode === "auto" || mode === "confirm") modes[key] = mode;
         }
+
+        // Ручний текст уже погоджений тим, хто його вставив: крок нічого не
+        // пише, а лише кладе цей самий текст на диск і міряє довжину. Пауза
+        // «подивіться, що вийшло» тут показувала б людині її ж абзаци — і
+        // тримала б чергу до того, як вона підійде до екрана.
+        if (scriptMode === "manual") modes.script = "auto";
 
         // Пул звіряється з каталогом: у базу має лягти лише те, що справді
         // лежить на диску, — далі цей шлях піде просто в ffmpeg. Форма його не

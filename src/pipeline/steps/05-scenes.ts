@@ -5,6 +5,7 @@ import { parseTimelineCsv, type Act } from "../../parse/timings";
 import { parseToon } from "../../parse/toon";
 import { sharedApi } from "../../parse/shared-api";
 import { run } from "../../runners/proc";
+import { remotionEnv } from "../../temp";
 import {
   scenesFixPrompt,
   scenesPrompt,
@@ -445,7 +446,13 @@ export const scenesStep: Step = {
       const res = await run(
         "npx",
         ["remotion", "still", b.compositionId, file, "--frame", String(Math.round(shot.at * 30))],
-        { cwd: myVideo.root, shell: true, signal: ctx.signal, timeoutMs: 600_000 },
+        {
+          cwd: myVideo.root,
+          env: remotionEnv(),
+          shell: true,
+          signal: ctx.signal,
+          timeoutMs: 600_000,
+        },
       );
       if (res.code !== 0) {
         // Кадр не вийшов — це не косметика, а зламаний рендер на цьому відрізку.

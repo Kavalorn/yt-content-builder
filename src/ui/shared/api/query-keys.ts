@@ -18,6 +18,8 @@ export const qk = {
   youtube: ["youtube"] as const,
   stats: (targetSec: number, musicMode: string) => ["stats", targetSec, musicMode] as const,
 
+  pulse: ["pulse"] as const,
+
   jobs: ["jobs"] as const,
   job: (id: string) => ["job", id] as const,
   jobDetail: (id: string) => ["job", id, "detail"] as const,

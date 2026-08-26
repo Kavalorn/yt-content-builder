@@ -3,7 +3,7 @@ import path from "node:path";
 import { config, myVideo } from "../../config";
 import { run } from "../../runners/proc";
 import { stopStudio } from "../../studio";
-import { remotionEnv, sweepRemotionTemp } from "../../temp";
+import { remotionEnv, remotionTemp, sweepRemotionTemp } from "../../temp";
 import type { Step } from "../types";
 
 /**
@@ -43,6 +43,8 @@ export const renderStep: Step = {
     const outFile = path.join(myVideo.out, `${slug}.mp4`);
 
     ctx.log(`рендерю ${compositionId} → ${outFile}`);
+    // Видно в логу кроку — щоб не гадати після падіння, чи підміна TEMP жива.
+    ctx.log(`тимчасова тека: ${remotionTemp}`, "debug");
     const started = Date.now();
     let lastFrame = 0;
     let totalFrames = 0;

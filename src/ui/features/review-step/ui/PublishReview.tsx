@@ -30,7 +30,7 @@ import {
   Input,
   Textarea,
 } from "@/shared/ui";
-import { ChannelBar } from "@/entities/youtube";
+import { ChannelBar, useYouTube } from "@/entities/youtube";
 import { usePublish, useRetryStep } from "@/entities/job";
 import { artifactsOf, type PublishArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
@@ -88,6 +88,12 @@ function fromInput(value: string): string | null {
   if (!value) return null;
   const at = new Date(value);
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
+}
+
+/** Час іще попереду — відео чекає свого виходу, і його ще можна перенести. */
+function ahead(iso: string): boolean {
+  const at = Date.parse(iso);
+  return Number.isFinite(at) && at > Date.now();
 }
 
 /**
@@ -531,11 +537,12 @@ function Published({ job, step }: { job: Job; step: Step }) {
         </div>
       </div>
 
-      {a.scheduledAt && (
-        <Note>
-          Вийде {new Date(a.scheduledAt).toLocaleString("uk-UA")} — доти видно тільки вам.
-        </Note>
-      )}
+      {a.scheduledAt &&
+        (ahead(a.scheduledAt) ? (
+          <Reschedule jobId={job.id} at={a.scheduledAt} />
+        ) : (
+          <Note>Вийшло {new Date(a.scheduledAt).toLocaleString("uk-UA")} — уже на каналі.</Note>
+        ))}
 
       <Note>
         Обробка на боці YouTube триває ще кілька хвилин після вивантаження: доти відео
@@ -577,5 +584,71 @@ function Published({ job, step }: { job: Job; step: Step }) {
         </div>
       )}
     </ActionPanel>
+  );
+}
+
+
+/**
+ * Перенести вихід відео, яке вже лежить на каналі й чекає своєї години.
+ *
+ * Єдине місце панелі, звідки запит іде до YouTube просто зараз, а не через
+ * чергу. Черга потрібна довгій роботі, у якої є прогрес і яку хочеться вміти
+ * зупинити; тут же один короткий виклик, і тримати заради нього робочий слот
+ * не було б за чим.
+ *
+ * Кнопка вмикається лише від справжньої зміни часу: натиснути «Перенести» з
+ * тим самим значенням означало б витратити квоту API на нічого — а вона в
+ * YouTube спільна з вивантаженням відео.
+ */
+function Reschedule({ jobId, at }: { jobId: string; at: string }) {
+  const publish = usePublish(jobId);
+  const { data: status } = useYouTube();
+  const [value, setValue] = useState(toInput(at));
+
+  const next = fromInput(value);
+  const busy = publish.isPending;
+  const changed = Boolean(next && Date.parse(next) !== Date.parse(at));
+  const future = Boolean(next && Date.parse(next) > Date.now());
+
+  return (
+    <div className="bg-sunken grid gap-2 rounded-lg border px-3 py-2.5">
+      <b className="text-sm">Вийде {new Date(at).toLocaleString("uk-UA")}</b>
+      <Note className="text-xs">
+        Доти відео видно тільки вам. Поки час не настав, вихід можна перенести — на каналі він
+        зміниться одразу.
+      </Note>
+
+      {/*
+        Право правити викладене з'явилось у згоді пізніше за саме вивантаження,
+        і старий токен про нього не знає. Сказати про це заздалегідь чесніше,
+        ніж дати натиснути кнопку й показати відмову Google.
+      */}
+      {status?.connected && !status.canManage && (
+        <Note className="text-warning text-xs">
+          Канал підключали до того, як тут з'явився перенос, і в тій згоді немає права правити
+          викладене. Перепідключіть канал у налаштуваннях — інакше YouTube відмовить.
+        </Note>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          type="datetime-local"
+          className="w-auto"
+          value={value}
+          disabled={busy}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <Button
+          variant="outline"
+          disabled={busy || !changed || !future}
+          onClick={() => publish.mutate({ action: "reschedule", publishAt: next })}
+        >
+          {busy ? "переношу…" : "Перенести"}
+        </Button>
+        {changed && !future && <span className="text-destructive text-xs">цей час уже минув</span>}
+      </div>
+
+      <ErrorNote error={publish.error} />
+    </div>
   );
 }

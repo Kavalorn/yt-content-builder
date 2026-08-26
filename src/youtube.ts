@@ -18,10 +18,26 @@ import { getSetting, setSetting } from "./db";
  * панель могла показати, КУДИ саме поїде відео.
  */
 
-/** Вивантаження + читання каналу: другий скоуп потрібен лише щоб назвати канал. */
+/**
+ * Найширший скоуп каналу — єдиний, з яким Google пускає до `videos.update`.
+ *
+ * Винесений окремо, бо потрібен не лише в списку згоди: старий токен оновлення
+ * про нього не знає — у ньому записано те, на що згода була НА МОМЕНТ
+ * підключення. Тому збережений список ще й звіряється.
+ */
+export const MANAGE_SCOPE = "https://www.googleapis.com/auth/youtube";
+
+/**
+ * Вивантаження, читання каналу й правка вже викладеного.
+ *
+ * Другий скоуп потрібен лише щоб назвати канал; третій — щоб перенести дату
+ * виходу запланованому відео. Без нього Google відповідає 403
+ * `insufficientPermissions`, і дізнавались би про це посеред переносу.
+ */
 export const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube.readonly",
+  MANAGE_SCOPE,
 ];
 
 const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -67,6 +83,14 @@ export type YouTubeStatus = {
   credentialsFile: string;
   scopes: string[];
   connectedAt: number | null;
+  /**
+   * Чи дозволяє видана згода правити вже викладене.
+   *
+   * Окремо від `problem`, бо це не поломка підключення: вантажити відео такий
+   * токен уміє, і казати «канал не налаштовано» через нього було б брехнею.
+   * Не вміє він рівно одного — переносити дату виходу.
+   */
+  canManage: boolean;
   problem: string | null;
 };
 
@@ -154,6 +178,10 @@ export function readTokens(): Tokens | null {
 function writeTokens(tokens: Tokens) {
   setSetting(TOKENS_KEY, JSON.stringify(tokens));
 }
+
+/** Чи є в збереженій згоді право правити вже викладене відео. */
+const mayManage = (tokens: Tokens | null): boolean =>
+  Boolean(tokens?.scope?.split(" ").includes(MANAGE_SCOPE));
 
 export function disconnect() {
   setSetting(TOKENS_KEY, "");
@@ -374,6 +402,7 @@ export async function youtubeStatus(): Promise<YouTubeStatus> {
     credentialsFile: credentialsPath(),
     scopes: SCOPES,
     connectedAt: tokens?.connectedAt ?? null,
+    canManage: mayManage(tokens),
     problem: creds
       ? null
       : `немає client_secret: покладіть файл із Google Cloud у ${credentialsPath()}`,
@@ -601,4 +630,124 @@ export async function setThumbnail(
   });
 
   if (!res.ok) await fail(res, `мініатюру не прийнято (${res.status})`);
+}
+
+// ── правка викладеного ──────────────────────────────────────────────────────
+
+/** Стан відео на каналі: те, чим керує поле `status` у YouTube Data API. */
+export type VideoStatus = {
+  id: string;
+  privacyStatus: string;
+  /** ISO-час відкладеного виходу. `null` — або вже вийшло, або дати не було. */
+  publishAt: string | null;
+  uploadStatus: string | null;
+  madeForKids: boolean;
+  embeddable: boolean;
+  license: string;
+  publicStatsViewable: boolean;
+};
+
+type VideoItem = {
+  id: string;
+  status?: {
+    privacyStatus?: string;
+    publishAt?: string | null;
+    uploadStatus?: string;
+    selfDeclaredMadeForKids?: boolean;
+    madeForKids?: boolean;
+    embeddable?: boolean;
+    license?: string;
+    publicStatsViewable?: boolean;
+  };
+};
+
+const statusOf = (item: VideoItem): VideoStatus => ({
+  id: item.id,
+  privacyStatus: item.status?.privacyStatus ?? "private",
+  publishAt: item.status?.publishAt ?? null,
+  uploadStatus: item.status?.uploadStatus ?? null,
+  // Перше поле бачить лише власник відео, друге — рішення YouTube; назад ми
+  // віддамо саме «заявлене», тож і читаємо в тому ж порядку.
+  madeForKids: item.status?.selfDeclaredMadeForKids ?? item.status?.madeForKids ?? false,
+  embeddable: item.status?.embeddable ?? true,
+  license: item.status?.license ?? "youtube",
+  publicStatsViewable: item.status?.publicStatsViewable ?? true,
+});
+
+/** Що зараз із відео на каналі. `null` — його там немає. */
+export async function videoStatus(
+  videoId: string,
+  signal?: AbortSignal,
+): Promise<VideoStatus | null> {
+  const data = await api<{ items?: VideoItem[] }>(
+    `${API}/videos?part=status&id=${encodeURIComponent(videoId)}`,
+    { signal },
+  );
+
+  const item = data.items?.[0];
+  return item ? statusOf(item) : null;
+}
+
+/**
+ * Перенести вихід запланованого відео.
+ *
+ * Стан читається перед правкою не заради ввічливості, а тому що `videos.update`
+ * замінює ЧАСТИНУ цілком: усе, чого не передали в `status`, YouTube скидає в
+ * типове. Відправити самий `publishAt` означало б заразом зняти «не для дітей»,
+ * вбудовування й ліцензію — тобто мовчки поміняти на каналі те, чого ніхто не
+ * чіпав.
+ *
+ * Переносити можна лише те, що ще не вийшло. Відео, у якого дати немає, — це
+ * або вже опубліковане, або приховане без плану: у першому випадку переносити
+ * нічого (воно на каналі, і його бачили), у другому дата ставиться разом із
+ * рішенням публікувати, а не окремою кнопкою.
+ */
+export async function rescheduleVideo(
+  videoId: string,
+  publishAt: string,
+  signal?: AbortSignal,
+): Promise<VideoStatus> {
+  if (!mayManage(readTokens())) {
+    throw new YouTubeError(
+      "згода каналу видана без права правити викладене — перепідключіть канал у налаштуваннях",
+    );
+  }
+
+  const at = Date.parse(publishAt);
+  if (Number.isNaN(at)) throw new YouTubeError("час публікації не читається");
+  if (at <= Date.now()) throw new YouTubeError("новий час виходу вже минув");
+
+  const current = await videoStatus(videoId, signal);
+  if (!current) {
+    throw new YouTubeError("відео немає на каналі — можливо, його прибрали руками");
+  }
+
+  if (!current.publishAt || Date.parse(current.publishAt) <= Date.now()) {
+    throw new YouTubeError(
+      current.privacyStatus === "private"
+        ? "відео лежить приховане без дати виходу — дату дає сама публікація"
+        : "відео вже вийшло на канал — переносити нічого",
+    );
+  }
+
+  const updated = await api<VideoItem>(`${API}/videos?part=status`, {
+    method: "PUT",
+    signal,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      id: videoId,
+      status: {
+        // Відкладений вихід існує лише для прихованого відео — те саме правило,
+        // що й при вивантаженні.
+        privacyStatus: "private",
+        publishAt: new Date(at).toISOString(),
+        selfDeclaredMadeForKids: current.madeForKids,
+        embeddable: current.embeddable,
+        license: current.license,
+        publicStatsViewable: current.publicStatsViewable,
+      },
+    }),
+  });
+
+  return statusOf(updated);
 }

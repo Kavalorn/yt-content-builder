@@ -61,6 +61,9 @@ export type ScenesFixInput = { notes: string; shot?: File | null };
 /**
  * Картка відео. `publish` — єдина дія, після якої щось поїде на канал, і вона
  * лише виставляє дозвіл: вантажить крок, у черзі, з прогресом.
+ *
+ * `reschedule` — єдина, що йде до YouTube просто зараз: вона переносить вихід
+ * відео, яке вже лежить на каналі й чекає своєї години.
  */
 export type PublishInput = {
   title?: string;
@@ -70,7 +73,7 @@ export type PublishInput = {
   publishAt?: string | null;
   categoryId?: string;
   madeForKids?: boolean;
-  action?: "save" | "describe" | "retitle" | "publish" | "again";
+  action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule";
 };
 
 export const jobApi = {
