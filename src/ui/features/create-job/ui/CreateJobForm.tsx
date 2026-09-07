@@ -23,7 +23,8 @@ import { useCreateJob, useOpenJob } from "@/entities/job";
 import { ModelPicker } from "@/entities/profile";
 import { defaultChoice, useDefaults } from "@/entities/settings";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
-import { draftTargetSec, useDraft } from "../model/draft-store";
+import { useDeleteDraft, useSaveDraft } from "../api/drafts";
+import { draftFilled, draftTargetSec, useDraft } from "../model/draft-store";
 
 const MUSIC_OPTIONS: { value: MusicMode; label: string }[] = [
   { value: "pick", label: "готовий трек із каталогу" },
@@ -65,6 +66,8 @@ export function CreateJobForm() {
   const { data: voices = [] } = useVoices();
   const { data: pool = [] } = useTrackPool();
   const create = useCreateJob();
+  const save = useSaveDraft();
+  const dropDraft = useDeleteDraft();
 
   // Усе, чого людина не чіпала, показується як є на сервері.
   const fallback = defaultChoice(defaults);
@@ -107,12 +110,29 @@ export function CreateJobForm() {
       },
       {
         onSuccess: (detail) => {
+          // Чернетка дійшла до задачі — тобто вже не чернетка. Лишити її в
+          // списку означало б показувати те саме відео двічі й у двох станах.
+          if (draft.savedId) dropDraft.mutate(draft.savedId);
           draft.reset();
           open(detail.job.id);
         },
       },
     );
   };
+
+  /**
+   * Зберегти те, що вже набрали.
+   *
+   * Форму заповнюють не за один підхід: текст озвучки пишуть годинами, а
+   * референси збирають між справами. До цієї кнопки все набране жило лише у
+   * вкладці й зникало від її закриття.
+   */
+  const keep = () =>
+    save.mutate(draft, { onSuccess: (row) => draft.patch({ savedId: row.id }) });
+
+  // Голос і режими кроків — налаштування, а не робота: чернетка з них одних
+  // нічим не відрізнялась би від порожньої форми.
+  const typed = draftFilled(draft);
 
   return (
     <div className="grid gap-5">
@@ -322,15 +342,32 @@ export function CreateJobForm() {
         </Note>
       )}
 
-      <ErrorNote error={create.error} />
+      <ErrorNote error={create.error ?? save.error} />
 
-      <Button
-        className="w-full"
-        disabled={create.isPending || draft.title.trim().length === 0 || (manual && !script)}
-        onClick={submit}
-      >
-        {create.isPending ? "створюю…" : "Створити"}
-      </Button>
+      <div className="flex gap-2">
+        <Button
+          className="flex-1"
+          disabled={create.isPending || draft.title.trim().length === 0 || (manual && !script)}
+          onClick={submit}
+        >
+          {create.isPending ? "створюю…" : "Створити"}
+        </Button>
+
+        {/* Чернетка не вимагає ні назви, ні повного тексту: її сенс саме в
+            тому, щоб зберегти незакінчене. Тому умова тут одна — щось написано. */}
+        <Button
+          disabled={!typed || save.isPending}
+          onClick={keep}
+          title={typed ? undefined : "у формі ще порожньо"}
+          variant="outline"
+        >
+          {save.isPending
+            ? "зберігаю…"
+            : draft.savedId
+              ? "Оновити чернетку"
+              : "Зберегти чернетку"}
+        </Button>
+      </div>
 
       <Note>Тільки озвучка двадцятихвилинного відео — близько 80 хвилин на відеокарті.</Note>
     </div>

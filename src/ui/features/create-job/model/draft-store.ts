@@ -23,9 +23,22 @@ import type { MusicMode, ScriptMode, StepKey, StepMode, ThumbMode } from "@/shar
  * тільки заважає; текст сценарію теж, бо він завжди про конкретне відео.
  * Відібрані підкладки тут не лежать зовсім: це властивість бібліотеки, і живе
  * вона на сервері.
+ *
+ * Незакінчену роботу рятує не це сховище, а чернетки на сервері (`api/drafts`):
+ * там вона лежить названою й за нею повертаються свідомо. Різниця принципова —
+ * те, що підставляється у форму саме, мусить бути безпечним і дрібним, а те,
+ * заради чого людина натиснула «зберегти», мусить пережити закриту вкладку.
  */
 
 export type Draft = {
+  /**
+   * Збережена чернетка, яку зараз правлять. `null` — форму ще нікуди не клали.
+   *
+   * Без цього поля друге «зберегти» клало б поруч копію замість того, щоб
+   * оновити те саме, і людина, яка зберігається щопівгодини, отримала б до
+   * вечора десяток однакових рядків.
+   */
+  savedId: string | null;
   title: string;
   description: string;
   /** Посилання на джерела, як їх набрали: одне в рядок. */
@@ -44,6 +57,7 @@ export type Draft = {
 };
 
 const EMPTY: Draft = {
+  savedId: null,
   title: "",
   description: "",
   refs: "",
@@ -62,7 +76,56 @@ type DraftStore = Draft & {
   patch: (patch: Partial<Draft>) => void;
   setStepMode: (key: StepKey, mode: StepMode) => void;
   reset: () => void;
+  /** Покласти у форму збережену чернетку — разом із тим, звідки її взяли. */
+  load: (saved: { id: string; body: unknown }) => void;
 };
+
+/**
+ * Поля, які людина заповнює сама, — і єдине, задля чого чернетку зберігають.
+ *
+ * Решта (голос, режими кроків, модель) — налаштування: вони й так переживають
+ * усе й самі по собі не варті запису. Тому «є що зберігати» означає рівно
+ * «щось із цих чотирьох полів написали».
+ */
+const TYPED: (keyof Draft)[] = ["title", "description", "refs", "scriptText"];
+
+/** Чи є у формі бодай щось написане руками. */
+export const draftFilled = (d: Draft): boolean =>
+  TYPED.some((key) => String(d[key] ?? "").trim().length > 0);
+
+/**
+ * Збережене тіло — назад у форму.
+ *
+ * Читається поле за полем із перевіркою типу: у базі лежить те, що колись
+ * надіслала форма, і за версію-дві її поля могли поїхати. Чого не впізнали —
+ * лишається типовим, і чернетка відкривається замість того, щоб упасти.
+ */
+function fromBody(body: unknown): Draft {
+  const raw = (body ?? {}) as Record<string, unknown>;
+  const str = (key: keyof Draft, fallback: string) =>
+    typeof raw[key] === "string" ? (raw[key] as string) : fallback;
+
+  return {
+    ...EMPTY,
+    title: str("title", ""),
+    description: str("description", ""),
+    refs: str("refs", ""),
+    scriptText: str("scriptText", ""),
+    scriptMode: raw.scriptMode === "manual" ? "manual" : "write",
+    thumbMode: raw.thumbMode === "manual" ? "manual" : "design",
+    minutes: typeof raw.minutes === "number" && raw.minutes > 0 ? raw.minutes : EMPTY.minutes,
+    voice: typeof raw.voice === "string" ? raw.voice : null,
+    musicMode: (["pick", "random", "generate"] as const).includes(raw.musicMode as MusicMode)
+      ? (raw.musicMode as MusicMode)
+      : EMPTY.musicMode,
+    modes:
+      raw.modes && typeof raw.modes === "object"
+        ? (raw.modes as Partial<Record<StepKey, StepMode>>)
+        : {},
+    model: typeof raw.model === "string" ? raw.model : null,
+    effort: typeof raw.effort === "string" ? raw.effort : null,
+  };
+}
 
 /**
  * Темп озвучки qwen3-tts — той самий, з якого рахує промпт сценарію
@@ -99,6 +162,10 @@ export const useDraft = create<DraftStore>()(
           thumbMode: s.thumbMode,
           musicMode: s.musicMode,
         })),
+      // Відкрита чернетка заміщає форму цілком, разом із режимами: її
+      // зберігали саме такою, і підмішувати сюди поточні налаштування означало
+      // б віддати не те, що клали.
+      load: ({ id, body }) => set({ ...fromBody(body), savedId: id }),
     }),
     {
       name: "ycb.draft",

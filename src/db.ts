@@ -353,6 +353,28 @@ db.exec(`
     value TEXT NOT NULL
   );
 
+  -- Незакінчена форма нового відео.
+  --
+  -- Задача заводиться однією дією, і до неї форму заповнюють довго: текст
+  -- озвучки пишуть не за один підхід, референси збирають по одному. Усе це
+  -- жило тільки в пам'яті вкладки, тобто зникало від перезавантаження
+  -- сторінки — а це найдорожчий з можливих способів утратити годину роботи.
+  --
+  -- ВМІСТ ТУТ НЕПРОЗОРИЙ навмисно. Що саме в тій формі — знає форма, і кожне
+  -- нове поле в ній не має коштувати міграції бази. Сервер дістає з JSON рівно
+  -- два рядки, і рівно тому, що список чернеток треба чимось підписати.
+  CREATE TABLE IF NOT EXISTS drafts (
+    id         TEXT PRIMARY KEY,
+    -- Назва майбутнього відео. Порожня — нормально: чернетку могли почати з
+    -- тексту озвучки, і підписом стане він.
+    title      TEXT NOT NULL DEFAULT '',
+    -- Перші рядки того, що написали, — щоб список не був стовпчиком дат.
+    hint       TEXT NOT NULL DEFAULT '',
+    body_json  TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
   -- Книга витрат квоти YouTube Data API.
   --
   -- Google не віддає залишок ЖОДНИМ запитом: скільки лишилось на сьогодні,
@@ -834,6 +856,64 @@ export function musicPool(): string[] {
 
 export function setMusicPool(paths: string[]) {
   setSetting("music_pool", JSON.stringify(paths));
+}
+
+// ── чернетки нового відео ───────────────────────────────────────────────────
+
+export type Draft = {
+  id: string;
+  title: string;
+  hint: string;
+  body_json: string;
+  created_at: number;
+  updated_at: number;
+};
+
+/** Рядок списку: без тіла, бо текст озвучки важить більше за все інше разом. */
+export type DraftRow = Omit<Draft, "body_json">;
+
+const DRAFT_ROW = `id, title, hint, created_at, updated_at`;
+
+export function listDrafts(): DraftRow[] {
+  return db.query<DraftRow, []>(`SELECT ${DRAFT_ROW} FROM drafts ORDER BY updated_at DESC`).all();
+}
+
+export function getDraft(id: string): Draft | null {
+  return db.query<Draft, [string]>(`SELECT * FROM drafts WHERE id = ?`).get(id);
+}
+
+/**
+ * Зберегти чернетку: нову або ту саму.
+ *
+ * `id` приходить від форми й означає «це та сама чернетка, яку відкривали»:
+ * друге натискання «зберегти» має оновити її, а не покласти поруч копію. Якщо
+ * id немає або запис за ним уже прибрали — заводиться нова.
+ */
+export function saveDraft(input: {
+  id?: string | null;
+  title: string;
+  hint: string;
+  body: unknown;
+}): Draft {
+  const ts = now();
+  const id = input.id && getDraft(input.id) ? input.id : crypto.randomUUID();
+
+  db.query(
+    `INSERT INTO drafts (id, title, hint, body_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       title = excluded.title,
+       hint = excluded.hint,
+       body_json = excluded.body_json,
+       updated_at = excluded.updated_at`,
+  ).run(id, input.title, input.hint, JSON.stringify(input.body), ts, ts);
+
+  return getDraft(id)!;
+}
+
+/** `false` — чернетки вже не було: її прибрали в іншій вкладці. */
+export function deleteDraft(id: string): boolean {
+  return db.query(`DELETE FROM drafts WHERE id = ?`).run(id).changes > 0;
 }
 
 

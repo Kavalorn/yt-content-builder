@@ -692,3 +692,22 @@ export type NewsSweepResult = {
   fresh: number;
   problems: string[];
 };
+
+/**
+ * Незакінчена форма нового відео.
+ *
+ * У списку — без тіла: текст озвучки важить більше за все інше в чернетці
+ * разом, а щоб вибрати потрібну, його читати не треба.
+ */
+export type DraftRow = {
+  id: string;
+  /** Назва майбутнього відео; порожня — чернетку почали не з неї. */
+  title: string;
+  /** Перші рядки написаного — підпис, за яким чернетку впізнають у списку. */
+  hint: string;
+  created_at: number;
+  updated_at: number;
+};
+
+/** Та сама чернетка з тілом: `body` — форма, як її зберегли. */
+export type DraftDetail = DraftRow & { body: unknown };

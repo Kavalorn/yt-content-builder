@@ -1,7 +1,7 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
-import { CreateJobForm, draftTargetSec, useDraft } from "@/features/create-job";
+import { CreateJobForm, DraftList, draftTargetSec, useDraft } from "@/features/create-job";
 import { TimeReport } from "@/widgets/time-report";
 
 /**
@@ -13,7 +13,8 @@ import { TimeReport } from "@/widgets/time-report";
  *
  * Чернетка переживає перехід сюди й назад: вона в zustand, а не в полях
  * компонента, — тож піти по трек у бібліотеку посеред заповнення можна без
- * втрат.
+ * втрат. Закриту вкладку переживає вже не вона, а збережені чернетки: список
+ * над формою — вхід до них.
  */
 export function NewJobPage() {
   const back = useGoBack();
@@ -28,6 +29,8 @@ export function NewJobPage() {
         </Button>
         <h2 className="text-lg font-semibold">Нове відео</h2>
       </div>
+
+      <DraftList />
 
       <Card>
         <CardContent>

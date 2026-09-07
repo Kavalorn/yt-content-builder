@@ -28,6 +28,10 @@ export const qk = {
   /** Стрічка джерел: окремий префікс — обходиться вона своїм розкладом. */
   newsBoard: (query: string) => ["news", "board", query] as const,
 
+  /** Чернетки форми: список і тіло однієї — під спільним префіксом. */
+  drafts: ["drafts"] as const,
+  draft: (id: string) => ["drafts", id] as const,
+
   jobs: ["jobs"] as const,
   job: (id: string) => ["job", id] as const,
   jobDetail: (id: string) => ["job", id, "detail"] as const,

@@ -30,13 +30,16 @@ import {
   clearProfile,
   createJob,
   defaultProfiles,
+  deleteDraft,
   deleteJob,
+  getDraft,
   getJob,
   getState,
   getStep,
   patchState,
   isKnownSession,
   listCalls,
+  listDrafts,
   listEvents,
   listJobs,
   listProfiles,
@@ -45,6 +48,7 @@ import {
   patchJob,
   resetFrom,
   retargetTrack,
+  saveDraft,
   setMusicPool,
   trackUsage,
   setStepArtifacts,
@@ -264,6 +268,34 @@ function jobPayload(id: string) {
     estimate: estimateJob(job, state, done),
     /** Смуга й місце в ній; `null` — задача не стоїть у жодній черзі. */
     queue: slotOf(id),
+  };
+}
+
+/** Скільки тексту чернетки лишається в підписі. Далі це вже не підпис, а цитата. */
+const DRAFT_HINT_LIMIT = 160;
+
+/**
+ * Чим підписати чернетку в списку.
+ *
+ * Єдине місце, де сервер зазирає всередину форми, — і воно існує через те, що
+ * чернетку починають із різного. Назва є не завжди: буває, що першим приносять
+ * готовий текст озвучки, а назву придумують під кінець. Список із самих дат
+ * змусив би відкривати чернетки по черзі, щоб згадати, котра з них про що, —
+ * тобто робити руками те, за чим сюди й приходять.
+ *
+ * Читається захищено: у тілі рівно те, що надіслала форма, і покладатись на її
+ * поля тут не можна.
+ */
+function draftLabels(body: Record<string, unknown>) {
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+  return {
+    title: text(body.title).slice(0, 200),
+    // Порядок — від найзмістовнішого: якщо є текст озвучки, він і скаже про
+    // відео більше за опис задуму.
+    hint: (text(body.scriptText) || text(body.description) || text(body.refs))
+      .replace(/\s+/g, " ")
+      .slice(0, DRAFT_HINT_LIMIT),
   };
 }
 
@@ -1215,6 +1247,46 @@ const server = Bun.serve({
         publishStateChange(jobId);
         return json(jobPayload(jobId));
       },
+    },
+
+    /*
+     * Незакінчені форми нового відео.
+     *
+     * Вміст чернетки сервер не розбирає: що в тій формі — знає форма, і
+     * додавання поля до неї не має тягти за собою правку тут. Виняток —
+     * підпис у списку: рядок дат, у якому не видно, котра чернетка про що,
+     * не вартий того, щоб його зберігати.
+     */
+    "/api/drafts": {
+      GET: () => json(listDrafts()),
+
+      POST: async (req) => {
+        const body = (await req.json()) as { id?: string | null; body?: unknown };
+
+        if (!body.body || typeof body.body !== "object" || Array.isArray(body.body)) {
+          return bad("чернетка має бути об'єктом");
+        }
+
+        const { title, hint } = draftLabels(body.body as Record<string, unknown>);
+        // Порожню чернетку зберігати нема сенсу: у списку вона була б рядком
+        // без жодної ознаки, за якою її можна впізнати й вирішити долю.
+        if (!title && !hint) return bad("у формі порожньо — нема чого зберігати");
+
+        return json(saveDraft({ id: body.id ?? null, title, hint, body: body.body }));
+      },
+    },
+
+    "/api/drafts/:id": {
+      GET: (req) => {
+        const draft = getDraft(req.params.id);
+        if (!draft) return bad("чернетки немає", 404);
+
+        const { body_json, ...row } = draft;
+        return json({ ...row, body: JSON.parse(body_json) as unknown });
+      },
+
+      DELETE: (req) =>
+        deleteDraft(req.params.id) ? json({ ok: true }) : bad("чернетки немає", 404),
     },
 
     "/api/jobs": {
