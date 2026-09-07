@@ -750,19 +750,47 @@ const statusOf = (item: VideoItem): VideoStatus => ({
   publicStatsViewable: item.status?.publicStatsViewable ?? true,
 });
 
+/** Скільки id `videos.list` бере за один раз. Обмеження Google. */
+const IDS_PER_CALL = 50;
+
+/**
+ * Стан кількох відео одним запитом.
+ *
+ * `videos.list` коштує одиницю квоти незалежно від того, одне в ньому id чи
+ * півсотні. Питати по одному означало б платити рівно стільки разів, скільки в
+ * нас відео, — за ту саму відповідь.
+ *
+ * У мапі лише те, що на каналі справді є: id, якого YouTube не повернув, — це
+ * видалене відео, і мовчазний `null` тут кращий за виняток, бо кожен id у
+ * пачці живе своїм життям.
+ */
+export async function videoStatuses(
+  ids: string[],
+  signal?: AbortSignal,
+): Promise<Map<string, VideoStatus>> {
+  const found = new Map<string, VideoStatus>();
+
+  for (let i = 0; i < ids.length; i += IDS_PER_CALL) {
+    const batch = ids.slice(i, i + IDS_PER_CALL);
+    const data = await api<{ items?: VideoItem[] }>(
+      `${API}/videos?part=status&id=${batch.map(encodeURIComponent).join(",")}`,
+      "videos.list",
+      { signal },
+    );
+
+    for (const item of data.items ?? []) found.set(item.id, statusOf(item));
+  }
+
+  return found;
+}
+
 /** Що зараз із відео на каналі. `null` — його там немає. */
 export async function videoStatus(
   videoId: string,
   signal?: AbortSignal,
 ): Promise<VideoStatus | null> {
-  const data = await api<{ items?: VideoItem[] }>(
-    `${API}/videos?part=status&id=${encodeURIComponent(videoId)}`,
-    "videos.list",
-    { signal },
-  );
-
-  const item = data.items?.[0];
-  return item ? statusOf(item) : null;
+  const found = await videoStatuses([videoId], signal);
+  return found.get(videoId) ?? null;
 }
 
 /**

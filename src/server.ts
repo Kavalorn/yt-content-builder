@@ -100,6 +100,7 @@ import {
   youtubeStatus,
 } from "./youtube";
 import { quotaState } from "./quota";
+import { syncPublishedQuietly } from "./publish-sync";
 import {
   board,
   closeInterruptedSweeps,
@@ -1217,7 +1218,16 @@ const server = Bun.serve({
     },
 
     "/api/jobs": {
-      GET: () => json(listJobs().map(jobSummary)),
+      /*
+       * Перед відповіддю догоняємо канал: відкладені відео стають публічними
+       * без нашої участі, і список — єдине місце, де цю зміну взагалі видно.
+       * Питаємо тільки про прострочені, тож у звичайному стані це нічого не
+       * коштує й нічого не чекає.
+       */
+      GET: async () => {
+        await syncPublishedQuietly();
+        return json(listJobs().map(jobSummary));
+      },
 
       POST: async (req) => {
         const body = (await req.json()) as {
@@ -1306,7 +1316,10 @@ const server = Bun.serve({
     },
 
     "/api/jobs/:id": {
-      GET: (req) => {
+      GET: async (req) => {
+        // Та сама причина, що й у списку: картка показує приватність, і вона
+        // могла змінитись на каналі, поки ми на неї не дивились.
+        await syncPublishedQuietly();
         const payload = jobPayload(req.params.id);
         return payload ? json(payload) : bad("немає такої задачі", 404);
       },
@@ -1797,14 +1810,26 @@ const server = Bun.serve({
      * завжди: той самий `thumb.png` у тій самій теці, тож решта пайплайну про
      * різницю не знає. Крок після цього не перемальовує нічого, поки не
      * натиснуть «перемалювати» явно.
+     *
+     * Черги цей маршрут не чекає — і це головне в ньому. Картинка ні від чого в
+     * конвеєрі не залежить: вона може лежати на столі ще до того, як почалась
+     * озвучка. Тож приносять її коли завгодно, хоч посеред рендеру, а крок,
+     * дійшовши, побачить готовий файл на диску й пройде наскрізь. Заборона
+     * лишається одна: коли працює САМ крок мініатюри — він пише в ті самі файли.
      */
     "/api/jobs/:id/thumb/upload": {
       POST: async (req) => {
         const jobId = req.params.id;
         const job = getJob(jobId);
         if (!job) return bad("немає такої задачі", 404);
+        // Тека мініатюр названа по slug, а його дає перший крок — раніше за
+        // нього класти картинку просто нікуди.
         if (!job.slug) return bad("у задачі ще немає slug — крок 1 не завершився");
-        if (isRunning(jobId)) return bad("задача працює — дочекайтесь або зупиніть її", 409);
+
+        const step = getStep(jobId, "thumb");
+        if (step?.status === "running") {
+          return bad("крок мініатюри саме працює — дочекайтесь або зупиніть його", 409);
+        }
 
         const form = await req.formData().catch(() => null);
         const file = form?.get("file");
@@ -1829,7 +1854,6 @@ const server = Bun.serve({
           return bad(error instanceof Error ? error.message : String(error));
         }
 
-        const step = getStep(jobId, "thumb");
         if (step) {
           const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
           const fresh = getState(jobId);
@@ -1840,9 +1864,25 @@ const server = Bun.serve({
             path: fresh.thumbPath ?? null,
             jpg: fresh.thumbJpg ?? null,
           });
-          // Крок міг узагалі не доходити до роботи — тепер його результат є,
-          // і лишається тільки підтвердити.
-          if (step.status !== "done") setStepStatus(jobId, "thumb", "waiting");
+
+          /*
+           * Принесена картинка і є відповіддю людини на цьому кроці, тож удруге
+           * питати нема про що: `interacted` знімає паузу «підтвердіть», якою
+           * крок у режимі «підтвердити» спинився б після роботи.
+           */
+          setStepInteracted(jobId, "thumb");
+
+          /*
+           * А от стан рухаємо лише в того кроку, який уже стоїть і чекає.
+           *
+           * Крок, до якого прогін ще не дійшов, лишається `pending`: перевести
+           * його зараз у `waiting` означало б спинити задачу на озвучці — автомат
+           * спиняє ВЕСЬ прогін, побачивши паузу на будь-якому кроці попереду.
+           * Дійде — `isDone` побачить файл на диску й пропустить крок.
+           */
+          if (step.status === "awaiting_input" || step.status === "failed") {
+            setStepStatus(jobId, "thumb", "waiting");
+          }
         }
 
         publishStateChange(jobId);

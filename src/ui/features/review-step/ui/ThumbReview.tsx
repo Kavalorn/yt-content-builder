@@ -52,6 +52,17 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
   const candidates = a.candidates ?? [];
   const pick = a.pick ?? 0;
 
+  /*
+   * Тека мініатюр названа по slug, а його дає крок сценарію — доти класти файл
+   * просто нікуди, і сервер такий запит однаково відхилить. Краще сказати це
+   * полем, ніж помилкою після вибору файлу.
+   */
+  const named = Boolean(job.slug);
+  const locked = upload.isPending || !named;
+
+  /** Прогін до кроку ще не дійшов — картинку приносять наперед. */
+  const queued = step.status === "pending";
+
   const text = {
     title,
     subtitle: subtitle.trim() || null,
@@ -66,14 +77,14 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
     <label
       className={cn(
         "bg-sunken hover:border-primary/50 flex cursor-pointer flex-wrap items-center gap-2 rounded-md border border-dashed p-3 text-sm transition-colors",
-        upload.isPending && "pointer-events-none opacity-50",
+        locked && "pointer-events-none opacity-50",
       )}
     >
       <input
         type="file"
         className="sr-only"
         accept="image/png,image/jpeg,image/webp"
-        disabled={upload.isPending}
+        disabled={locked}
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (!file) return;
@@ -88,7 +99,9 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
       <UploadIcon className="text-primary size-4" />
       {upload.isPending ? "завантажую…" : byHand ? "Вибрати картинку" : "Вставити свою картинку"}
       <span className="text-muted-foreground text-xs">
-        png, jpg або webp — впишеться в 1280×720
+        {named
+          ? "png, jpg або webp — впишеться в 1280×720"
+          : "теки ще немає — вона з'явиться разом зі slug, а його дає крок сценарію"}
       </span>
     </label>
   );
@@ -151,7 +164,17 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         {picker}
         <ErrorNote error={upload.error} />
 
-        {!a.path && (
+        {queued && (
+          <Note>
+            {a.path
+              ? "Картинка вже лежить на місці, хоч прогін до кроку ще не дійшов: він її просто " +
+                "візьме й піде далі, ні про що не питаючи."
+              : "Черги ця картинка не чекає — файл можна принести просто зараз, хоч посеред " +
+                "озвучки. Крок, дійшовши, візьме те, що лежить, і піде далі."}
+          </Note>
+        )}
+
+        {!a.path && !queued && (
           <Note>
             Крок стоїть і чекає картинку. Її можна не тільки вибрати тут, а й покласти файлом
             у <code className="font-mono">{a.dir ?? "теку мініатюр цього відео"}</code> під

@@ -2,6 +2,7 @@ export {
   GATED_STEPS,
   hasResult,
   isBlocked,
+  isOpenEarly,
   isStartGate,
   STEP_ORDER,
   STEP_SHORT,

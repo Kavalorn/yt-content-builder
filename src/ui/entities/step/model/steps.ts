@@ -1,4 +1,4 @@
-import type { StepKey, StepStatus } from "@/shared/api";
+import type { StepKey, StepStatus, ThumbMode } from "@/shared/api";
 
 /**
  * Кроки пайплайну.
@@ -87,3 +87,17 @@ export const isStartGate = (step: {
 /** Крок стоїть і чекає людину. */
 export const isBlocked = (status: StepStatus) =>
   status === "waiting" || status === "awaiting_input";
+
+/**
+ * Крок ще в черзі, але робити з ним уже є що.
+ *
+ * Поки що такий рівно один — ручна мініатюра: картинка ні від чого в конвеєрі
+ * не залежить, тож панель під кроком відкрита ще до того, як прогін до нього
+ * дійде. Це не косметика: приглушений рядок означає «сюди зараз не можна», а
+ * сюди — можна, і плутати ці два стани не варто.
+ */
+export const isOpenEarly = (
+  job: { thumb_mode: ThumbMode },
+  step: { key: StepKey; status: StepStatus },
+): boolean =>
+  step.key === "thumb" && job.thumb_mode === "manual" && step.status === "pending";

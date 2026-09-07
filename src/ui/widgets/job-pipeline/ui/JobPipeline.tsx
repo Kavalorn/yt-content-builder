@@ -2,7 +2,7 @@ import { AlertCircleIcon } from "lucide-react";
 import type { Estimate, Job, Step, StepStat } from "@/shared/api";
 import { cn, fmt, useNow } from "@/shared/lib";
 import { Alert, AlertDescription } from "@/shared/ui";
-import { StepDot, STEP_TITLES, stepStatusLabel } from "@/entities/step";
+import { isOpenEarly, StepDot, STEP_TITLES, stepStatusLabel } from "@/entities/step";
 import { StepControls } from "@/features/control-step";
 import { StepReview } from "@/features/review-step";
 
@@ -34,45 +34,58 @@ export function JobPipeline({
 
   return (
     <div className="grid gap-2">
-      {steps.map((step) => (
-        <section
-          key={step.key}
-          className={cn(
-            "bg-white/2 grid gap-3 rounded-lg border p-3.5 transition-colors",
-            step.status === "running" && "border-success bg-primary/5",
-            (step.status === "waiting" || step.status === "awaiting_input") &&
-              "border-warning/40 bg-warning/5",
-            step.status === "failed" && "border-destructive/40 bg-destructive/5",
-            step.status === "pending" && "opacity-70",
-          )}
-        >
-          <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <StepDot status={step.status} />
-            <span className="text-sm font-medium">{STEP_TITLES[step.key]}</span>
+      {steps.map((step) => {
+        /*
+         * Приглушений рядок читається як «сюди зараз не можна», і для кроку в
+         * черзі це правда — крім ручної мініатюри. Її панель відкрита ще до
+         * того, як прогін дійде до кроку, тож гасити рядок із робочим полем
+         * усередині означало б ховати єдину дію, яку тут можна зробити.
+         */
+        const early = isOpenEarly(job, step);
 
-            <StepTime step={step} now={now} stat={stats.get(step.key)} />
+        return (
+          <section
+            key={step.key}
+            className={cn(
+              "bg-white/2 grid gap-3 rounded-lg border p-3.5 transition-colors",
+              step.status === "running" && "border-success bg-primary/5",
+              (step.status === "waiting" || step.status === "awaiting_input") &&
+                "border-warning/40 bg-warning/5",
+              step.status === "failed" && "border-destructive/40 bg-destructive/5",
+              step.status === "pending" && !early && "opacity-70",
+            )}
+          >
+            <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <StepDot status={step.status} />
+              <span className="text-sm font-medium">{STEP_TITLES[step.key]}</span>
 
-            <span className="text-muted-foreground text-xs">
-              {[step.cost_usd > 0 ? fmt.money(step.cost_usd) : null, stepStatusLabel(step.status)]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
+              <StepTime step={step} now={now} stat={stats.get(step.key)} />
 
-            <span className="ml-auto flex flex-wrap items-center gap-2">
-              <StepControls job={job} step={step} />
-            </span>
-          </header>
+              <span className="text-muted-foreground text-xs">
+                {[
+                  step.cost_usd > 0 ? fmt.money(step.cost_usd) : null,
+                  early ? "у черзі — картинку можна принести вже" : stepStatusLabel(step.status),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
 
-          {step.error && (
-            <Alert variant="destructive">
-              <AlertCircleIcon />
-              <AlertDescription>{step.error}</AlertDescription>
-            </Alert>
-          )}
+              <span className="ml-auto flex flex-wrap items-center gap-2">
+                <StepControls job={job} step={step} />
+              </span>
+            </header>
 
-          <StepReview job={job} step={step} estimateSec={stats.get(step.key)?.estimateSec} />
-        </section>
-      ))}
+            {step.error && (
+              <Alert variant="destructive">
+                <AlertCircleIcon />
+                <AlertDescription>{step.error}</AlertDescription>
+              </Alert>
+            )}
+
+            <StepReview job={job} step={step} estimateSec={stats.get(step.key)?.estimateSec} />
+          </section>
+        );
+      })}
     </div>
   );
 }
