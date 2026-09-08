@@ -31,12 +31,13 @@ export type MusicMode = "pick" | "random" | "generate";
 export type ScriptMode = "write" | "manual";
 
 /**
- * Хто робить мініатюру: Клод із Remotion (`design`) чи людина своїм файлом.
+ * Хто робить мініатюру: Krea 2 Turbo за промптом людини (`krea`) чи людина
+ * цілком, своїм файлом (`manual`).
  *
- * `manual` — єдиний спосіб пройти крок, коли модель на лімітах: там немає ні
- * виклику, ні рендеру, лише картинка з комп'ютера.
+ * `manual` — спосіб пройти крок, коли картинка вже намальована в редакторі:
+ * там немає ні генерації, ні п'яти хвилин відеокарти, лише файл із комп'ютера.
  */
-export type ThumbMode = "design" | "manual";
+export type ThumbMode = "krea" | "manual";
 
 export type JobStatus =
   | "pending"
@@ -69,11 +70,10 @@ export type JobState = {
   scenesFix?: string;
   /** Знімок екрана до тієї правки, якщо його додали. */
   scenesFixShot?: string;
-  thumbTitle?: string;
+  thumbPrompt?: string;
   thumbPath?: string;
   thumbCandidates?: string[];
   thumbPick?: number;
-  thumbSuggestions?: string[];
   publishVideoId?: string;
   publishUrl?: string;
   publishedAt?: number;
@@ -324,7 +324,20 @@ export type Track = {
   activeUse?: number;
 };
 
-/** Пісочниця мініатюр: той самий ланцюг, що в кроці, тільки без задачі. */
+/**
+ * Еталон стилю мініатюр — файл із теки `thumb-refs`.
+ *
+ * `used` каже, чи цей файл справді доїжджає до моделі: у промпт іде лише перша
+ * четвірка за абеткою, бо кожна картинка коштує токенів.
+ */
+export type ThumbRef = {
+  name: string;
+  path: string;
+  bytes: number;
+  used: boolean;
+};
+
+/** Пісочниця мініатюр: та сама генерація, що в кроці, тільки без задачі. */
 export type ThumbBench = {
   running: boolean;
   startedAt: number | null;
@@ -332,13 +345,20 @@ export type ThumbBench = {
   progress: { done: number; total: number; etaSec?: number; message?: string } | null;
   log: { ts: number; level: string; message: string }[];
   error: string | null;
-  title: string | null;
-  subtitle: string | null;
-  badge: string | null;
-  notes: string | null;
+  prompt: string | null;
+  width: number;
+  height: number;
+  /** Токени зображення — саме в них міряється ціна вибраного розміру. */
+  tokens: number;
+  /** Скільки кадрів замовлено — щоб було видно, скількох іще чекати. */
+  count: number;
+  /** Готові кадри. Дописуються по одному, щойно модель їх віддає. */
   candidates: string[];
-  /** Чи є вже написана композиція — від цього залежить, що можна натиснути. */
-  drawn: boolean;
+  /**
+   * Місце в спільній із задачами черзі: 0 — працює зараз, 1 і далі — скільки
+   * прогонів попереду, `null` — у черзі його немає.
+   */
+  place: number | null;
 };
 
 /** Генерація підкладки поза задачею — стан єдиного прогону на сервері. */

@@ -1,24 +1,20 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { config, myVideo } from "../../config";
+import { config } from "../../config";
 import { addCost } from "../../db";
 import { toJpeg } from "../../runners/ffmpeg";
-import { videoDirName } from "../naming";
 import {
-  availableLogos,
-  designThumb,
-  headline,
+  composeThumbPrompt,
+  generateThumbs,
   installCustomThumb,
+  judgeThumbs,
   promotePick,
-  publishStills,
-  renderVariants,
-  thumbCompositionId,
+  quotedLines,
+  randomSeeds,
+  styleRefs,
   thumbPaths,
 } from "../thumb";
 import { NeedsInput, type Step, type StepContext } from "../types";
-
-/** Текст на мініатюрі: у ручному режимі він лише підпис до вже готового файлу. */
-type ThumbText = { title: string; subtitle: string | null; badge: string | null };
 
 /** Імена, під якими картинку кладуть у теку руками, повз панель. */
 const HAND_PLACED = /^(upload|manual)\.(png|jpe?g|webp)$/i;
@@ -43,7 +39,7 @@ async function handPlaced(outDir: string): Promise<string | null> {
 }
 
 /**
- * Ручна мініатюра: жодного виклику, лише файл.
+ * Ручна мініатюра: жодної генерації, лише файл.
  *
  * Диск головніший за стан у базі — так само, як із ручним сценарієм. Картинку
  * могли завантажити панеллю, а могли просто кинути в теку відео; крок бере те,
@@ -56,7 +52,6 @@ async function handPlaced(outDir: string): Promise<string | null> {
 async function layManualThumb(
   ctx: StepContext,
   paths: ReturnType<typeof thumbPaths>,
-  text: ThumbText,
 ): Promise<void> {
   ctx.progress({ done: 0, total: 1, message: "шукаю картинку" });
 
@@ -76,14 +71,12 @@ async function layManualThumb(
 
   if (!png) {
     ctx.setArtifacts({
-      ...text,
       manual: true,
       custom: true,
       candidates: [],
       pick: 0,
       path: null,
       jpg: null,
-      suggestions: [],
       dir: paths.outDir,
     });
     throw new NeedsInput(
@@ -99,27 +92,20 @@ async function layManualThumb(
   }
 
   ctx.patch({
-    thumbTitle: text.title,
-    thumbSubtitle: text.subtitle,
-    thumbBadge: text.badge,
     thumbCandidates: [],
     thumbPick: 0,
     thumbPath: png,
     thumbJpg: jpg,
     thumbCustom: true,
-    thumbStage: undefined,
-    thumbNotes: undefined,
   });
 
   ctx.setArtifacts({
-    ...text,
     manual: true,
     custom: true,
     candidates: [],
     pick: 0,
     path: png,
     jpg,
-    suggestions: [],
     dir: paths.outDir,
   });
 
@@ -128,21 +114,155 @@ async function layManualThumb(
 }
 
 /**
+ * Мініатюра в режимі `авто`: усе робить Клод.
+ *
+ * Різниця з `підтвердити` не в тому, коли спинятись, а в тому, що дивитись на
+ * кадр нема кому. Дифузійна модель малює літери добре, але не щоразу, і
+ * автомат без очей рано чи пізно вивантажив би на канал «BREKAS» замість
+ * «BREAKS». Тому Клод тут і за автора промпта, і за приймальника.
+ *
+ * Цикл простий: пачка кадрів → Клод дивиться всю пачку → або бере придатний,
+ * або каже, що зіпсовано, і йде наступна пачка. Пачками, а не по одному, бо
+ * ваги вантажаться 85 секунд на кожен ЗАПУСК процесу, а кадр у вже піднятій
+ * моделі коштує від сорока п'яти секунд: перевірка по одному платила б за
+ * завантаження стільки ж разів, скільки за самі кадри.
+ *
+ * Промпт, написаний людиною, переважує: якщо він уже є в стані, Клод його не
+ * переписує, а лише перевіряє кадри. Людина, яка вписала промпт і перемкнула
+ * крок в `авто`, просила саме цього.
+ *
+ * Спроби скінчились — крок не бере «найменш зіпсований», а стає й кличе людину.
+ * Кадри при цьому лишаються всі: вибір із восьми поганих — теж вибір, і робити
+ * його за людину, яка сказала «покличте мене», було б підміною.
+ */
+async function autoThumb(ctx: StepContext, paths: ReturnType<typeof thumbPaths>): Promise<void> {
+  const { batch, rounds } = config.thumb.auto;
+  const claude = { ...ctx, cost: (usd: number) => addCost(ctx.jobId, "thumb", usd) };
+
+  let prompt = (ctx.state.thumbPrompt ?? "").trim();
+  let top = ctx.state.thumbTop ?? "";
+  let bottom = ctx.state.thumbBottom ?? "";
+
+  if (!prompt) {
+    const excerpt = ctx.state.scriptPath
+      ? (await Bun.file(ctx.state.scriptPath).text().catch(() => "")).slice(0, 1500)
+      : "";
+
+    const made = await composeThumbPrompt(claude, {
+      title: ctx.job.title,
+      description: ctx.job.description,
+      excerpt,
+      width: config.thumb.width,
+      height: config.thumb.height,
+      refs: await styleRefs(),
+    });
+
+    prompt = made.prompt;
+    top = made.top;
+    bottom = made.bottom;
+    ctx.patch({ thumbPrompt: prompt, thumbTop: top, thumbBottom: bottom });
+    ctx.log(`текст мініатюри: «${top}» / «${bottom}»`);
+  } else if (!top && !bottom) {
+    // Промпт написала людина. Рядки для звірки дістаємо з лапок — за тим самим
+    // правилом, за яким їх ставить Клод; не вийшло — судимо за промптом.
+    const [first, second] = quotedLines(prompt);
+    top = first ?? "";
+    bottom = second ?? "";
+    if (top) ctx.log(`текст для звірки з промпта: «${top}»${bottom ? ` / «${bottom}»` : ""}`);
+    else ctx.log("у промпті немає тексту в лапках — суджу кадри за самим промптом", "warn");
+  }
+
+  let known = ctx.state.thumbCandidates ?? [];
+
+  for (let round = 1; round <= rounds; round++) {
+    const { paths: fresh } = await generateThumbs(ctx, {
+      outDir: paths.outDir,
+      prompt,
+      seeds: randomSeeds(batch),
+    });
+
+    known = [...known, ...fresh];
+    ctx.patch({ thumbCandidates: known, thumbPrompt: prompt });
+
+    const verdict = await judgeThumbs(claude, {
+      files: fresh,
+      top: top || null,
+      bottom: bottom || null,
+      prompt,
+      round,
+      rounds,
+    });
+
+    if (verdict.pick !== null) {
+      const chosen = fresh[verdict.pick]!;
+      const pick = known.indexOf(chosen);
+      const { png, jpg } = await promotePick(paths.outDir, chosen, ctx.signal);
+
+      ctx.patch({ thumbPick: pick, thumbPath: png, thumbJpg: jpg, thumbCustom: false });
+      ctx.setArtifacts({
+        prompt,
+        top,
+        bottom,
+        candidates: known,
+        pick,
+        path: png,
+        jpg,
+        dir: paths.outDir,
+        auto: true,
+        verdict: verdict.reason,
+        rounds: round,
+      });
+
+      ctx.log(`Клод узяв кадр ${pick + 1} з ${known.length}: ${verdict.reason}`);
+      return;
+    }
+
+    ctx.log(`пачка ${round}/${rounds} не пройшла: ${verdict.reason}`, "warn");
+
+    // Промпт міняється лише тоді, коли Клод бачить причину саме в ньому; інакше
+    // наступна пачка йде тим самим промптом з іншими зернами.
+    if (verdict.promptFix && verdict.promptFix !== prompt) {
+      prompt = verdict.promptFix;
+      ctx.patch({ thumbPrompt: prompt });
+      ctx.log("промпт виправлено — наступна пачка піде з ним");
+    }
+  }
+
+  ctx.setArtifacts({
+    prompt,
+    top,
+    bottom,
+    candidates: known,
+    pick: ctx.state.thumbPick ?? 0,
+    path: ctx.state.thumbPath ?? null,
+    jpg: ctx.state.thumbJpg ?? null,
+    dir: paths.outDir,
+    auto: true,
+  });
+
+  throw new NeedsInput(
+    `за ${rounds} спроб (${known.length} кадрів) Клод не знайшов кадру без вад у тексті — ` +
+      "оберіть самі в панелі кроку або перезапустіть його",
+  );
+}
+
+/**
  * Крок 7: мініатюра.
  *
- * Стоїть після рендеру навмисно — і не лише щоб не тримати конвеєр. До цього
- * моменту вже існують кадри самого відео, а кращого матеріалу для мініатюри не
- * дає жодна генерація: це буквально те, що людина побачить, натиснувши на неї.
+ * Серію кадрів малює Krea 2 Turbo за промптом, який написала людина. Крок
+ * догенеровує серію й стає в `waiting` — далі панель дає перебрати кадри,
+ * обрати придатний або замовити ще кілька зерен тим самим промптом.
  *
- * Композицію пише Клод, малює Remotion. Крок після нього рендерить варіанти й
- * стає в `waiting` — далі панель дає перебрати їх, переписати заголовок або
- * попросити перемалювати макет.
+ * Промпту немає — крок стає в `awaiting_input` і чекає. Це навмисно не помилка
+ * й не спроба скласти промпт самому: напис на мініатюрі має бути буквально
+ * тим, який просили, а вигадати його за людину нема кому.
  *
- * У ручному режимі (`thumb_mode = manual`) не викликається ніхто: ні Клод, ні
- * Remotion. Крок дивиться в теку відео, і якщо картинки там ще немає — стає в
- * `awaiting_input` і чекає файл. Це навмисно єдиний крок мініатюри, який
- * проходиться при вичерпаному ліміті моделі: уся його робота — вписати готове
+ * У ручному режимі (`thumb_mode = manual`) генерації немає зовсім: крок
+ * дивиться в теку відео й чекає файл. Уся його робота там — вписати готове
  * зображення в 1280×720 і покласти поруч jpeg для YouTube.
+ *
+ * Стоїть після рендеру, а не перед ним: до відео мініатюра нічого не додає,
+ * зате тримала б багатогодинний конвеєр заради картинки.
  */
 export const thumbStep: Step = {
   key: "thumb",
@@ -154,87 +274,64 @@ export const thumbStep: Step = {
 
   async run(ctx) {
     const slug = ctx.job.slug;
-    const compositionId = ctx.job.composition_id;
-    if (!slug || !compositionId) throw new Error("немає slug — крок 1 не завершився");
+    if (!slug) throw new Error("немає slug — крок 1 не завершився");
 
     const paths = thumbPaths(slug);
-    const variants = Math.max(1, config.thumb.variants);
-    // Свій заголовок переважує; назва задачі спершу вкорочується до обіцянки.
-    const title = (ctx.state.thumbTitle ?? headline(ctx.job.title)).trim();
-    const still = thumbCompositionId(compositionId);
 
-    const text: ThumbText = {
-      title,
-      subtitle: ctx.state.thumbSubtitle ?? null,
-      badge: ctx.state.thumbBadge ?? null,
-    };
+    if (ctx.job.thumb_mode === "manual") return layManualThumb(ctx, paths);
 
-    if (ctx.job.thumb_mode === "manual") return layManualThumb(ctx, paths, text);
+    // `Авто` — це не «швидше», а «нема кому дивитись»: там і промпт, і приймання
+    // кадру бере на себе Клод. Див. `autoThumb`.
+    if (ctx.mode === "auto") return autoThumb(ctx, paths);
 
-    // Перескладання чіпає лише текст — композиція вже написана й лежить на місці.
-    const wanted = ctx.state.thumbStage ?? "all";
-    const drawn = await Bun.file(paths.component).exists();
+    const prompt = (ctx.state.thumbPrompt ?? "").trim();
+    const known = ctx.state.thumbCandidates ?? [];
 
-    if (wanted === "compose" && drawn) {
-      ctx.log("композиція на місці — перерендерюю лише кадри");
-    } else {
-      const stills = await publishStills(slug);
-      if (stills.length) ctx.log(`${stills.length} кадрів відео доступні як матеріал`);
-
-      await designThumb(
-        { ...ctx, cost: (usd) => addCost(ctx.jobId, "thumb", usd) },
-        {
-          title: ctx.job.title,
-          description: ctx.job.description,
-          slug,
-          compositionId,
-          srcDir: myVideo.src,
-          scriptPath: ctx.state.scriptPath,
-          stills,
-          logos: await availableLogos(videoDirName(ctx.state.videoNo!)),
-          variants,
-          notes: ctx.state.thumbNotes,
-        },
-      );
-
-      if (!(await Bun.file(paths.component).exists())) {
-        throw new Error(`Клод не створив ${paths.component}`);
-      }
+    if (!prompt) {
+      ctx.setArtifacts({
+        prompt: "",
+        candidates: known,
+        pick: ctx.state.thumbPick ?? 0,
+        path: ctx.state.thumbPath ?? null,
+        jpg: ctx.state.thumbJpg ?? null,
+        dir: paths.outDir,
+      });
+      throw new NeedsInput("впишіть промпт мініатюри в панелі кроку — англійською");
     }
 
-    const candidates = await renderVariants(ctx, {
+    const count = Math.min(Math.max(ctx.state.thumbCount ?? config.thumb.count, 1), 24);
+
+    const { paths: fresh } = await generateThumbs(ctx, {
       outDir: paths.outDir,
-      compositionId: still,
-      text,
-      variants,
+      prompt,
+      seeds: randomSeeds(count),
     });
 
+    // Кадри минулих прогонів лишаються на вибір: серія — це весь набір, а не
+    // остання пачка. Зерна випадкові, тож і файли не затираються.
+    const candidates = [...known, ...fresh];
     const pick = Math.min(Math.max(ctx.state.thumbPick ?? 0, 0), candidates.length - 1);
     const { png, jpg } = await promotePick(paths.outDir, candidates[pick]!, ctx.signal);
 
     ctx.patch({
-      thumbTitle: title,
       thumbCandidates: candidates,
       thumbPick: pick,
       thumbPath: png,
       thumbJpg: jpg,
-      // Прапорці одноразові: наступний запуск має знову означати «повністю».
-      thumbStage: undefined,
-      thumbNotes: undefined,
+      thumbCustom: false,
+      // Прапорець одноразовий: наступний запуск бере число з конфігу знову.
+      thumbCount: undefined,
     });
 
     ctx.setArtifacts({
-      ...text,
+      prompt,
       candidates,
       pick,
       path: png,
       jpg,
-      component: paths.component,
-      composition: still,
-      suggestions: ctx.state.thumbSuggestions ?? [],
       dir: paths.outDir,
     });
 
-    ctx.log(`мініатюра готова: ${png}`);
+    ctx.log(`${fresh.length} кадрів дороблено, всього ${candidates.length}; обрано ${pick + 1}`);
   },
 };

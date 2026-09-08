@@ -130,8 +130,11 @@ async function candidates(
       path: path.join(myVideo.publicAudio, `${slug}-bed.mp3`),
     });
     list.push({ label: "кадри", path: path.join(myVideo.out, "stills", slug) });
+    // Кадри відео під `public/` клав старий крок мініатюри — той, що малював її
+    // Remotion'ом. Нового вони не цікавлять, але в задачах, які пройшли до
+    // заміни, лежать досі, і прибрати їх має саме прибирання.
     list.push({
-      label: "матеріали мініатюри",
+      label: "матеріали мініатюри (старі)",
       path: path.join(myVideo.root, "public", "thumb", slug),
     });
     list.push({ label: "мініатюри", path: path.join(myVideo.out, "thumbs", slug) });

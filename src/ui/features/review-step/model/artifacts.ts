@@ -67,23 +67,28 @@ export type RenderArtifacts = {
 };
 
 export type ThumbArtifacts = {
-  title?: string;
-  subtitle?: string | null;
-  badge?: string | null;
+  /** Промпт, яким намальовано серію. */
+  prompt?: string;
+  /** Два рядки тексту на кадрі — їх у режимі `авто` пише Клод. */
+  top?: string;
+  bottom?: string;
+  /** Крок пройшов у режимі `авто`: промпт і вибір кадру зробив Клод. */
+  auto?: boolean;
+  /** Чим Клод пояснив свій вибір. */
+  verdict?: string;
+  /** За скільки пачок знайшовся придатний кадр. */
+  rounds?: number;
+  /** Уся серія кадрів, найстарші перші. */
   candidates?: string[];
   pick?: number;
   path?: string | null;
   jpg?: string | null;
-  /** Файл композиції, яку написав Клод. */
-  component?: string;
-  /** Мініатюру вставили руками — намальованих кандидатів може й не бути. */
+  /** Мініатюру вставили руками — згенерованих кадрів може й не бути. */
   custom?: boolean;
-  /** Крок працював у ручному режимі: ні Клода, ні Remotion у ньому не було. */
+  /** Крок працював у ручному режимі: моделі в ньому не було. */
   manual?: boolean;
   source?: string;
-  composition?: string;
-  suggestions?: string[];
-  dir?: string;
+  dir?: string | null;
 };
 
 /**

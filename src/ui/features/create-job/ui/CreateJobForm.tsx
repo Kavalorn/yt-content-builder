@@ -45,8 +45,8 @@ const MODE_OPTIONS = [
  * тут, а не окремим списком вище: два поруч розташовані перемикачі з різними
  * словами про одне й те саме доводилось би звіряти між собою.
  *
- * Для мініатюри в цьому є ще й практичний сенс: ручний режим — єдиний, що
- * проходиться при вичерпаному ліміті моделі.
+ * Для мініатюри в цьому є ще й практичний сенс: коли обкладинка вже намальована
+ * в редакторі, п'ять хвилин відеокарти на генерацію витрачати нема за що.
  */
 const MANUAL_MODE_OPTIONS = [...MODE_OPTIONS, { value: "manual", label: "вручну" }] as const;
 
@@ -277,8 +277,8 @@ export function CreateJobForm() {
 
         {STEP_ORDER.map((key) => (
           <div className="flex flex-wrap items-center justify-between gap-2" key={key}>
-            {/* Два кроки мають власне господарство на диску — підкладки й фони
-                мініатюр. Із їхніх назв ведемо в бібліотеки. */}
+            {/* Два кроки мають власну сторінку: бібліотеку підкладок і
+                пісочницю мініатюр. Із їхніх назв ведемо туди. */}
             {key === "music" || key === "thumb" ? (
               <Link
                 className="text-primary inline-flex items-center gap-1.5 text-sm hover:underline"
@@ -313,7 +313,7 @@ export function CreateJobForm() {
                 options={MANUAL_MODE_OPTIONS}
                 onChange={(choice) => {
                   if (choice === "manual") return draft.patch({ thumbMode: "manual" });
-                  draft.patch({ thumbMode: "design" });
+                  draft.patch({ thumbMode: "krea" });
                   draft.setStepMode("thumb", choice);
                 }}
               />
@@ -337,8 +337,8 @@ export function CreateJobForm() {
 
       {handThumb && (
         <Note>
-          Мініатюру робите ви: на кроці буде поле для картинки, а сам крок не покличе ні Клода,
-          ні Remotion — тож ліміт моделі його не спиняє.
+          Мініатюру робите ви: на кроці буде поле для картинки, а сам крок нічого не генерує —
+          тож і п'ять хвилин відеокарти на нього не йдуть.
         </Note>
       )}
 

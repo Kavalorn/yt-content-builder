@@ -9,6 +9,7 @@ import {
   thumbBenchSnapshot,
   thumbBenchStatus,
 } from "./catalog/thumb-bench";
+import { listThumbRefs, removeThumbRef, saveThumbRef } from "./catalog/thumb-refs";
 import {
   assertProjects,
   config,
@@ -21,6 +22,7 @@ import {
   GATED_STEPS,
   STEP_KEYS,
   STEP_TITLES,
+  thumbRefsDir,
   ttsProject,
   type StepKey,
   type StepMode,
@@ -82,12 +84,7 @@ import {
   stopStep,
 } from "./queue";
 import { STOPPED_BY_HAND } from "./pipeline/run";
-import {
-  installCustomThumb,
-  promotePick,
-  suggestTitles,
-  thumbPaths,
-} from "./pipeline/thumb";
+import { installCustomThumb, promotePick, thumbPaths } from "./pipeline/thumb";
 import {
   cardOf,
   cardPatch,
@@ -179,7 +176,14 @@ ${ok ? "<script>setTimeout(() => window.close(), 2500)</script>" : ""}
 /** Що приймається як своя мініатюра. */
 const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp"];
 
-const READABLE_ROOTS = [myVideo.root, ttsProject.root, musicProject.root].map((p) =>
+/*
+ * Теки, з яких `/api/file` погоджується щось віддати.
+ *
+ * Три керовані проєкти — і тека еталонів мініатюр. Вона лежить у самому
+ * оркестраторі, а не в чужому проєкті, тож без окремого рядка сторінка не
+ * показала б жодної з картинок, які сама ж туди й поклала.
+ */
+const READABLE_ROOTS = [myVideo.root, ttsProject.root, musicProject.root, thumbRefsDir].map((p) =>
   path.resolve(p).toLowerCase(),
 );
 
@@ -674,25 +678,29 @@ const server = Bun.serve({
     },
 
     /**
-     * Пісочниця мініатюр: той самий ланцюг, що в кроці 7, але без задачі.
+     * Пісочниця мініатюр: та сама генерація, що в кроці 7, але без задачі.
      *
-     * `stage: "render"` перерендерює кадри з уже написаної композиції — це
-     * секунди й жодного виклику моделі; без нього Клод малює наново.
+     * Розмір тут приходить у запиті, а не береться з конфігу, — це і є головна
+     * різниця з кроком. У задачі мініатюра завжди 1280×720, бо інших YouTube не
+     * приймає; сюди ж ходять і за тим, щоб глянути, як сцена лягає в інше
+     * співвідношення сторін.
+     *
+     * POST не чекає картинок: він лише ставить прогін у спільну з задачами
+     * чергу й одразу віддає стан. Відповідь на «коли ж воно» дає GET — там і
+     * місце в черзі, і кадри, які вже готові.
      */
     "/api/thumbs/bench": {
       GET: async () => json(await thumbBenchSnapshot()),
 
       POST: async (req) => {
         const body = (await req.json()) as {
-          title?: string;
-          subtitle?: string | null;
-          badge?: string | null;
-          notes?: string;
-          variants?: number;
-          stage?: "design" | "render";
+          prompt?: string;
+          count?: number;
+          width?: number;
+          height?: number;
         };
         try {
-          return json(await startThumbTest(body));
+          return json(startThumbTest(body));
         } catch (error) {
           return bad(error instanceof Error ? error.message : String(error));
         }
@@ -701,6 +709,42 @@ const server = Bun.serve({
       DELETE: () => {
         cancelThumbTest();
         return json(thumbBenchStatus());
+      },
+    },
+
+    /**
+     * Еталони стилю мініатюр: список і завантаження.
+     *
+     * Тека маленька й керується руками, тож і маршрут простий — без бази, без
+     * ідентифікаторів, просто файли. Ім'я файлу тут значуще: у промпт іде лише
+     * перша четвірка за абеткою, тому завантаження зберігає назву, яку дали, а
+     * не вигадує свою.
+     */
+    "/api/thumbs/refs": {
+      GET: async () => json(await listThumbRefs()),
+
+      POST: async (req) => {
+        const form = await req.formData().catch(() => null);
+        const file = form?.get("file");
+        if (!(file instanceof File)) return bad("потрібен файл у полі file");
+
+        const ext = path.extname(file.name).toLowerCase();
+        if (!IMAGE_EXTS.includes(ext)) return bad(`еталон має бути ${IMAGE_EXTS.join(", ")}`);
+        if (file.size > 25_000_000) return bad("файл більший за 25 МБ");
+
+        try {
+          await saveThumbRef(file);
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+        return json(await listThumbRefs());
+      },
+    },
+
+    "/api/thumbs/refs/:name": {
+      DELETE: async (req) => {
+        if (!(await removeThumbRef(req.params.name))) return bad("немає такого еталона", 404);
+        return json(await listThumbRefs());
       },
     },
 
@@ -1377,7 +1421,7 @@ const server = Bun.serve({
           scriptText,
           // Мініатюру вручну обіцяти нема чим: файл приносять уже на кроці,
           // тож тут вистачає самого прапорця.
-          thumbMode: body.thumbMode === "manual" ? "manual" : "design",
+          thumbMode: body.thumbMode === "manual" ? "manual" : "krea",
           modes,
           profiles: profiles.value,
         });
@@ -1467,10 +1511,6 @@ const server = Bun.serve({
         }
 
         for (const key of PROFILE_KEYS) {
-          // Заголовок мініатюри — три рядки по п'ять слів. Спільний перемикач
-          // моделі задуманий для двох довгих викликів; тягнути під нього ще й
-          // це означало б платити за opus за назву картинки.
-          if (key === "thumb") continue;
           if (body.reset) {
             clearProfile(jobId, key);
             continue;
@@ -1729,6 +1769,12 @@ const server = Bun.serve({
      * Окремо від `/approve` навмисно: той знімає паузу кроку, а тут ідеться про
      * зміст. Дешеві дії робляться на місці, дорогі — через чергу, бо відеокарта
      * одна й серіалізує її саме черга.
+     *
+     * Дій рівно три, і ділить їх ціна. `save` — промпт, довжина серії й вибір
+     * кадру: усе це або запис у стан, або копія готового файлу. `generate` —
+     * п'ять хвилин відеокарти, тож іде через чергу. `clear` викидає серію зі
+     * стану, лишаючи файли на диску: вони коштували тих самих п'яти хвилин, і
+     * стирати їх назавжди через випадкове натискання зайве.
      */
     "/api/jobs/:id/thumb": {
       POST: async (req) => {
@@ -1738,25 +1784,23 @@ const server = Bun.serve({
         if (!getStep(jobId, "thumb")) return bad("крок не заведено в цій задачі", 404);
 
         const body = (await req.json()) as {
-          title?: string;
-          subtitle?: string | null;
-          badge?: string | null;
+          /** Промпт для Krea — англійською, разом із написом на кадрі. */
+          prompt?: string;
+          /** Скільки кадрів домалювати наступним прогоном. */
+          count?: number;
           pick?: number;
-          /** Побажання до макета — з ними Клод перемальовує композицію. */
-          notes?: string;
-          /** Хто робить мініатюру: Клод чи людина своїм файлом. */
+          /** Хто робить мініатюру: модель чи людина своїм файлом. */
           mode?: ThumbMode;
-          action?: "save" | "recompose" | "redraw" | "suggest";
+          action?: "save" | "generate" | "clear";
         };
         const action = body.action ?? "save";
         const mode: ThumbMode =
-          body.mode === "manual" || body.mode === "design" ? body.mode : job.thumb_mode;
+          body.mode === "manual" || body.mode === "krea" ? body.mode : job.thumb_mode;
 
-        // Дії, які кличуть Клода або відеокарту, у ручному режимі не існують —
-        // і мовчки міняти режим під ними не можна: людина просила саме те, що
-        // просила.
-        if (mode === "manual" && action !== "save") {
-          return bad("мініатюра в ручному режимі — ані Клод, ані Remotion її не чіпають");
+        // Генерації в ручному режимі не існує — і мовчки міняти режим під нею
+        // не можна: людина просила саме те, що просила.
+        if (mode === "manual" && action === "generate") {
+          return bad("мініатюра в ручному режимі — моделі в ньому немає");
         }
 
         // Скидати крок під задачею, яка саме працює, означало б переписати
@@ -1768,14 +1812,18 @@ const server = Bun.serve({
         const state = getState(jobId);
         const patch: JobState = {};
 
-        if (body.title !== undefined) {
-          const title = body.title.trim();
-          if (!title || title.length > 120) return bad("заголовок має бути від 1 до 120 символів");
-          patch.thumbTitle = title;
+        if (body.prompt !== undefined) {
+          const prompt = body.prompt.trim();
+          if (prompt.length > 2000) return bad("промпт довший за 2000 символів");
+          patch.thumbPrompt = prompt;
         }
-        if (body.subtitle !== undefined) patch.thumbSubtitle = body.subtitle?.trim() || null;
-        if (body.badge !== undefined) patch.thumbBadge = body.badge?.trim() || null;
-        if (body.notes !== undefined) patch.thumbNotes = body.notes?.trim() || undefined;
+
+        if (body.count !== undefined) {
+          if (!Number.isInteger(body.count) || body.count < 1 || body.count > 24) {
+            return bad("кадрів у серії має бути від 1 до 24");
+          }
+          patch.thumbCount = body.count;
+        }
 
         if (body.pick !== undefined) {
           const total = state.thumbCandidates?.length ?? 0;
@@ -1785,36 +1833,20 @@ const server = Bun.serve({
           patch.thumbPick = body.pick;
         }
 
-        if (action === "suggest") {
-          try {
-            const titles = await suggestTitles(
-              {
-                jobId,
-                key: "thumb",
-                signal: AbortSignal.timeout(300_000),
-                cost: (usd) => addCost(jobId, "thumb", usd),
-              },
-              {
-                title: job.title,
-                description: job.description,
-                scriptPath: state.scriptPath,
-                current: state.thumbTitle ?? job.title,
-              },
-            );
-            patch.thumbSuggestions = titles;
-          } catch (error) {
-            return bad(error instanceof Error ? error.message : String(error));
-          }
+        if (action === "clear") {
+          patch.thumbCandidates = [];
+          patch.thumbPick = 0;
         }
 
         const next = patchState(jobId, patch);
 
         /*
-         * Зміна режиму — це відповідь на «Клод на лімітах, а мініатюра потрібна
-         * зараз». Тому вона не просто пише прапорець, а й знімає крок із мілини:
-         * той, що стоїть у `awaiting_input` чи впав, має спробувати ще раз — уже
-         * по-новому. Дозвіл на запуск при цьому скидається: він стосувався
-         * попереднього режиму й іншої ціни.
+         * Зміна режиму — це відповідь на «картинка вже намальована, генерувати
+         * нема чого» або, навпаки, «намалюй». Тому вона не просто пише
+         * прапорець, а й знімає крок із мілини: той, що стоїть у
+         * `awaiting_input` чи впав, має спробувати ще раз — уже по-новому.
+         * Дозвіл на запуск при цьому скидається: він стосувався попереднього
+         * режиму й іншої ціни.
          */
         const switched = mode !== job.thumb_mode;
         if (switched) {
@@ -1824,14 +1856,16 @@ const server = Bun.serve({
             "thumb",
             mode === "manual"
               ? "мініатюра переходить у ручний режим — моделі на цьому кроці більше немає"
-              : "мініатюру знову малює Клод",
+              : "мініатюру знову малює модель",
           );
         }
 
-        if (action === "recompose" || action === "redraw") {
-          // `compose` не чіпає Клода й перерендерює лише кадри — саме цим
-          // правка заголовка коштує секунди, а не виклик моделі.
-          patchState(jobId, { thumbStage: action === "recompose" ? "compose" : "all", thumbCustom: false });
+        if (action === "generate") {
+          const prompt = (next.thumbPrompt ?? "").trim();
+          if (!prompt) return bad("порожній промпт — моделі нема що малювати");
+          // Своя картинка й генерація — це два різні відповіді на одне питання;
+          // почавши генерувати, ми більше не вважаємо мініатюру принесеною.
+          patchState(jobId, { thumbCustom: false });
           resetFrom(jobId, "thumb");
           enqueue(jobId);
         } else if (switched) {
@@ -1842,12 +1876,12 @@ const server = Bun.serve({
             enqueue(jobId);
           }
         } else if (patch.thumbPick !== undefined && next.thumbCandidates?.[patch.thumbPick]) {
-          // Кандидати вже на диску: підміна обраного — це копія файлу.
+          // Кадри вже на диску: підміна обраного — це копія файлу.
           const chosen = next.thumbCandidates[patch.thumbPick]!;
           if (!job.slug) return bad("у задачі ще немає slug — крок 1 не завершився");
           try {
             const { png, jpg } = await promotePick(thumbPaths(job.slug).outDir, chosen);
-            patchState(jobId, { thumbPath: png, thumbJpg: jpg });
+            patchState(jobId, { thumbPath: png, thumbJpg: jpg, thumbCustom: false });
           } catch (error) {
             return bad(error instanceof Error ? error.message : String(error));
           }
@@ -1860,13 +1894,13 @@ const server = Bun.serve({
           const fresh = getState(jobId);
           setStepArtifacts(jobId, "thumb", {
             ...artifacts,
-            title: fresh.thumbTitle ?? job.title,
-            subtitle: fresh.thumbSubtitle ?? null,
-            badge: fresh.thumbBadge ?? null,
+            prompt: fresh.thumbPrompt ?? "",
+            candidates: fresh.thumbCandidates ?? [],
             pick: fresh.thumbPick ?? 0,
             path: fresh.thumbPath ?? null,
             jpg: fresh.thumbJpg ?? null,
-            suggestions: fresh.thumbSuggestions ?? [],
+            custom: fresh.thumbCustom ?? false,
+            dir: job.slug ? thumbPaths(job.slug).outDir : null,
           });
         }
 
@@ -1880,8 +1914,8 @@ const server = Bun.serve({
      *
      * Приходить multipart — це єдине місце в API, куди їде не JSON. Далі все як
      * завжди: той самий `thumb.png` у тій самій теці, тож решта пайплайну про
-     * різницю не знає. Крок після цього не перемальовує нічого, поки не
-     * натиснуть «перемалювати» явно.
+     * різницю не знає. Крок після цього нічого не генерує, поки не натиснуть
+     * «згенерувати» явно.
      *
      * Черги цей маршрут не чекає — і це головне в ньому. Картинка ні від чого в
      * конвеєрі не залежить: вона може лежати на столі ще до того, як почалась

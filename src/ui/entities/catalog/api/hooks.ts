@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type { MusicBench, ThumbBench, Track } from "@/shared/api";
+import type { MusicBench, ThumbBench, ThumbRef, Track } from "@/shared/api";
 
 /**
  * Що вже є на машині: голоси qwen3-tts і музичні підкладки.
@@ -150,20 +150,23 @@ export function useThumbBench() {
   return useQuery({
     queryKey: qk.thumbBench,
     queryFn: () => http.get<ThumbBench>("/api/thumbs/bench"),
-    // Поки прогін іде — щосекунди; коли стоїть — раз на пів хвилини, щоб
-    // побачити прогін, запущений із сусідньої вкладки.
-    refetchInterval: (query) => (query.state.data?.running ? 1000 : 30_000),
+    // Поки прогін іде або чекає слот — щосекунди: кадри дописуються по одному,
+    // і саме з цього опитування вони й з'являються на сторінці. Коли не
+    // працює — раз на пів хвилини, щоб побачити прогін із сусідньої вкладки.
+    refetchInterval: (query) => {
+      const d = query.state.data;
+      // `d?.place` без `?? null` дало б `undefined !== null` на порожніх даних —
+      // тобто секундне опитування ще до першої відповіді.
+      return d?.running || (d?.place ?? null) !== null ? 1000 : 30_000;
+    },
   });
 }
 
 export type ThumbTestInput = {
-  title?: string;
-  subtitle?: string | null;
-  badge?: string | null;
-  notes?: string;
-  variants?: number;
-  /** `render` бере вже написану композицію й лише перерендерює кадри. */
-  stage?: "design" | "render";
+  prompt: string;
+  count: number;
+  width: number;
+  height: number;
 };
 
 export function useStartThumbTest() {
@@ -179,5 +182,34 @@ export function useCancelThumbTest() {
   return useMutation({
     mutationFn: () => http.del<ThumbBench>("/api/thumbs/bench"),
     onSuccess: (state) => client.setQueryData(qk.thumbBench, state),
+  });
+}
+
+// ── еталони стилю мініатюр ──────────────────────────────────────────────────
+//
+// Кожна дія віддає повний список — тека маленька, і другий запит по неї коштував
+// би дорожче за самі дані.
+
+export function useThumbRefs() {
+  return useQuery({
+    queryKey: qk.thumbRefs,
+    queryFn: () => http.get<ThumbRef[]>("/api/thumbs/refs"),
+  });
+}
+
+export function useUploadThumbRef() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => http.upload<ThumbRef[]>("/api/thumbs/refs", file),
+    onSuccess: (refs) => client.setQueryData(qk.thumbRefs, refs),
+  });
+}
+
+export function useDeleteThumbRef() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      http.del<ThumbRef[]>(`/api/thumbs/refs/${encodeURIComponent(name)}`),
+    onSuccess: (refs) => client.setQueryData(qk.thumbRefs, refs),
   });
 }

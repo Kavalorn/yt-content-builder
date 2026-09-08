@@ -10,7 +10,7 @@ import { singleton } from "./singleton";
  *
  * СЛОТ ОДИН, бо машина одна. Відеокарта: озвучка тримає 4 ГБ, ACE-Step пікує на
  * 4.6 ГБ, а всього на 3060 Ti їх вісім. Процесор: рендер віддає Remotion усі
- * ядра, мініатюра крутить той самий Remotion, розкладка ассетів — це ffmpeg.
+ * ядра, мініатюра малюється тією ж відеокартою, розкладка ассетів — це ffmpeg.
  * Будь-які двоє одночасно не роблять роботу швидше, а лише відбирають ресурс
  * одне в одного — тому паралельно не йде НІЧОГО.
  *
@@ -38,6 +38,25 @@ import { singleton } from "./singleton";
 /** `fresh` — задача ще не зробила жодного кроку, тож стоїть за початими. */
 type Entry = { id: string; fresh: boolean };
 
+/**
+ * Робота, за якою немає задачі.
+ *
+ * Поки що така одна — пісочниця мініатюр. Вона крутить ту саму відеокарту й ті
+ * самі 25 ГБ пам'яті під ваги, що й крок 7, тож поза чергою вона не «швидка
+ * дрібниця», а другий претендент на єдину машину: два завантаження ваг
+ * одночасно не роблять роботу вдвічі швидше, вони обидва падають.
+ *
+ * Іде вона ПІСЛЯ всіх смуг задач, і це те саме правило «спершу дороби почате»,
+ * за яким усередині смуги початі стоять перед новими. Задача — це відео, яке
+ * колись вийде на канал; пісочниця нічого не доводить до кінця, тож і місця
+ * попереду відео не заслуговує.
+ */
+export type Chore = {
+  id: string;
+  title: string;
+  run: (signal: AbortSignal) => Promise<void>;
+};
+
 /*
  * Ключ несе версію форми, а не лише назву.
  *
@@ -50,9 +69,14 @@ type Entry = { id: string; fresh: boolean };
  * лишається там і після зміни ключа. Зміни в самій черзі накочуються рестартом
  * сервера, а не правкою файлу.
  */
-const q = singleton("queue.slot.v1", () => ({
+const q = singleton("queue.slot.v2", () => ({
   lanes: Object.fromEntries(LANES.map((lane) => [lane, [] as Entry[]])) as Record<Lane, Entry[]>,
+  /** Роботи без задачі — після всіх смуг. */
+  chores: [] as Chore[],
   current: null as string | null,
+  /** Службова робота в слоті, якщо зараз працює саме вона. */
+  currentChore: null as string | null,
+  choreAbort: null as AbortController | null,
   pumping: false,
   controllers: new Map<string, AbortController>(),
 }));
@@ -110,7 +134,7 @@ function firstOpenStep(jobId: string) {
  * У яку смугу задачі зараз.
  *
  * Читається з бази, а не запам'ятовується, бо крок могли скинути ззовні —
- * «перемалювати мініатюру» на давно готовому відео має вести просто в `tail`,
+ * «домалювати мініатюру» на давно готовому відео має вести просто в `tail`,
  * а не через усю головну чергу.
  */
 function laneFor(jobId: string): Lane {
@@ -189,13 +213,88 @@ export function stopStep(jobId: string, key: StepKey): boolean {
   return true;
 }
 
-/** Наступний за пріоритетом смуг: `tail`, потім `render`, потім `main`. */
-function take(): { id: string; lane: Lane } | null {
+/**
+ * Скільки роботи попереду цієї службової — і чи вона вже в слоті.
+ *
+ * `place` 0 означає «працює просто зараз», решта — скільки прогонів піде
+ * перед нею. Рахуються всі смуги задач: слот один, і номер тут наскрізний
+ * рівно так само, як у `slotOf`.
+ */
+export function choreSlot(id: string): { place: number } | null {
+  if (q.currentChore === id) return { place: 0 };
+
+  const idx = q.chores.findIndex((c) => c.id === id);
+  if (idx < 0) return null;
+
+  const jobs = LANES.reduce((sum, lane) => sum + q.lanes[lane].length, 0);
+  return { place: jobs + idx + 1 + (q.current ? 1 : 0) };
+}
+
+export const choreInFlight = (id: string): boolean =>
+  q.currentChore === id || q.chores.some((c) => c.id === id);
+
+export function enqueueChore(chore: Chore) {
+  if (choreInFlight(chore.id)) return;
+  q.chores.push(chore);
+  void pump();
+}
+
+/**
+ * Зняти службову роботу — з черги або з-під роботи.
+ *
+ * `false` означає, що знімати не було чого: її вже немає ні там, ні там.
+ */
+export function cancelChore(id: string): boolean {
+  const idx = q.chores.findIndex((c) => c.id === id);
+  if (idx >= 0) {
+    q.chores.splice(idx, 1);
+    return true;
+  }
+
+  if (q.currentChore === id) {
+    q.choreAbort?.abort(new Stop());
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Наступний за пріоритетом: смуги задач (`tail`, `render`, `main`), а вже
+ * потім службові роботи.
+ */
+function take(): { id: string; lane: Lane } | { chore: Chore } | null {
   for (const lane of LANES) {
     const entry = q.lanes[lane].shift();
     if (entry) return { id: entry.id, lane };
   }
-  return null;
+
+  const chore = q.chores.shift();
+  return chore ? { chore } : null;
+}
+
+/**
+ * Службова робота в слоті.
+ *
+ * Помилку вона доповідає сама — у пісочниці це стрічка на сторінці, — тому
+ * тут її лише не даємо винести насос: черга задач не має спинятись через те,
+ * що комусь не намалювалась картинка.
+ */
+async function runChore(chore: Chore) {
+  const controller = new AbortController();
+  q.currentChore = chore.id;
+  q.choreAbort = controller;
+  announce();
+
+  try {
+    await chore.run(controller.signal);
+  } catch {
+    // Мовчки: про свій зрив робота вже сказала там, де на неї дивляться.
+  } finally {
+    q.currentChore = null;
+    q.choreAbort = null;
+    announce();
+  }
 }
 
 async function pump() {
@@ -206,6 +305,11 @@ async function pump() {
     for (;;) {
       const next = take();
       if (!next) break;
+
+      if ("chore" in next) {
+        await runChore(next.chore);
+        continue;
+      }
 
       const { id: jobId, lane } = next;
       const controller = new AbortController();

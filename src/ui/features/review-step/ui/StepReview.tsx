@@ -30,19 +30,18 @@ export function StepReview({
   estimateSec?: number | null;
 }) {
   /*
-   * Ручна мініатюра живе поза чергою — і це головний виняток на цій сторінці.
+   * Мініатюра живе поза чергою — і це головний виняток на цій сторінці.
    *
-   * Воріт запуску в неї немає: там немає ні виклику, ні відеокарти, а
-   * `awaiting_input` означає не «дозволь почати», а «принеси картинку». Але й
-   * чекати свого місця в прогоні картинці нема за чим — вона ні від чого в
-   * конвеєрі не залежить і буває готова ще до того, як почалась озвучка. Тому
-   * панель показується на будь-якому стані кроку, навіть поки він у черзі:
-   * файл кладуть наперед, а крок, дійшовши, бере те, що вже лежить, і йде далі.
+   * Ні промпт, ні своя картинка ні від чого в конвеєрі не залежать: і те, і те
+   * буває готове ще до того, як почалась озвучка. Тому панель показується на
+   * будь-якому стані кроку, навіть поки він у черзі: промпт вписують наперед,
+   * а крок, дійшовши, бере те, що вже лежить, і йде далі. `awaiting_input` тут
+   * означає не «дозволь почати», а «дай промпт» або «принеси картинку».
    *
    * Виняток із винятку один: поки працює САМ крок мініатюри, він пише в ті самі
-   * файли, і завантаження в цю мить сервер не прийме.
+   * файли, і ні завантаження, ні перезапуск у цю мить сервер не прийме.
    */
-  if (step.key === "thumb" && job.thumb_mode === "manual" && step.status !== "running") {
+  if (step.key === "thumb" && step.status !== "running") {
     return <ThumbReview job={job} step={step} />;
   }
 
@@ -50,17 +49,7 @@ export function StepReview({
   // не має що показати.
   if (isStartGate(step)) {
     return (
-      <StartBar
-        jobId={job.id}
-        step={step}
-        estimateSec={estimateSec}
-        note={
-          step.key === "thumb"
-            ? "Клод на лімітах? Перемкніть крок у «вручну» вгорі — тоді мініатюру можна " +
-              "просто завантажити файлом, без моделі."
-            : undefined
-        }
-      />
+      <StartBar jobId={job.id} step={step} estimateSec={estimateSec} />
     );
   }
 
@@ -102,15 +91,6 @@ export function StepReview({
     return <PublishReview job={job} step={step} />;
   }
 
-  /*
-   * Мініатюра — теж: саме сюди приводить вичерпаний ліміт моделі, і саме тут з
-   * нього є вихід. Ховати панель за «перезапустити» означало б пропонувати
-   * єдиний спосіб, який щойно не спрацював.
-   */
-  if (step.key === "thumb" && step.status === "failed") {
-    return <ThumbReview job={job} step={step} />;
-  }
-
   if (!hasResult(step.status) && !isBlocked(step.status)) return null;
 
   switch (step.key) {
@@ -134,8 +114,10 @@ export function StepReview({
       return <ScenesReview job={job} step={step} />;
     case "render":
       return <RenderReview jobId={job.id} step={step} />;
+    // Мініатюра сюди не доходить: її панель віддана вище, на будь-якому стані
+    // кроку, крім `running`, — а `running` до цього місця не доживає.
     case "thumb":
-      return <ThumbReview job={job} step={step} />;
+      return null;
     case "publish":
       return <PublishReview job={job} step={step} />;
   }

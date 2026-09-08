@@ -37,9 +37,9 @@ export function JobPipeline({
       {steps.map((step) => {
         /*
          * Приглушений рядок читається як «сюди зараз не можна», і для кроку в
-         * черзі це правда — крім ручної мініатюри. Її панель відкрита ще до
-         * того, як прогін дійде до кроку, тож гасити рядок із робочим полем
-         * усередині означало б ховати єдину дію, яку тут можна зробити.
+         * черзі це правда — крім мініатюри. Її панель відкрита ще до того, як
+         * прогін дійде до кроку, тож гасити рядок із робочим полем усередині
+         * означало б ховати єдину дію, яку тут можна зробити.
          */
         const early = isOpenEarly(job, step);
 
@@ -64,7 +64,7 @@ export function JobPipeline({
               <span className="text-muted-foreground text-xs">
                 {[
                   step.cost_usd > 0 ? fmt.money(step.cost_usd) : null,
-                  early ? "у черзі — картинку можна принести вже" : stepStatusLabel(step.status),
+                  early ? "у черзі — промпт чи картинку можна дати вже" : stepStatusLabel(step.status),
                 ]
                   .filter(Boolean)
                   .join(" · ")}

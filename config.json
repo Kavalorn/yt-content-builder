@@ -3,11 +3,13 @@
   "projects": {
     "myVideo": "F:\\projects\\my-video",
     "tts": "F:\\projects\\qwen3-tts",
-    "music": "F:\\projects\\Ace-Step1.5"
+    "music": "F:\\projects\\Ace-Step1.5",
+    "thumbs": "F:\\projects\\create-2-turbo"
   },
   "python": {
     "tts": "F:\\conda_envs\\qwen3-tts\\python.exe",
-    "music": "F:\\projects\\Ace-Step1.5\\.conda\\python.exe"
+    "music": "F:\\projects\\Ace-Step1.5\\.conda\\python.exe",
+    "thumbs": "F:\\projects\\create-2-turbo\\.venv\\Scripts\\python.exe"
   },
   "claude": {
     "bin": "claude",
@@ -15,7 +17,7 @@
     "models": {
       "script": "sonnet",
       "scenes": "sonnet",
-      "thumb": "haiku",
+      "thumb": "sonnet",
       "publish": "sonnet"
     },
     "sessions": {
@@ -45,7 +47,15 @@
     "concurrency": 8
   },
   "thumb": {
-    "variants": 3
+    "count": 6,
+    "width": 1280,
+    "height": 720,
+    "steps": 8,
+    "auto": {
+      "batch": 3,
+      "rounds": 3,
+      "refsDir": "thumb-refs"
+    }
   },
   "youtube": {
     "credentialsFile": ".secrets/youtube-client.json",

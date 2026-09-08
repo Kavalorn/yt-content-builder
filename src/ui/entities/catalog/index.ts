@@ -1,5 +1,8 @@
 export {
   useBench,
+  useThumbRefs,
+  useUploadThumbRef,
+  useDeleteThumbRef,
   useCancelThumbTest,
   useStartThumbTest,
   useThumbBench,

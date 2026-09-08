@@ -1,4 +1,4 @@
-import type { StepKey } from "../config";
+import type { StepKey, StepMode } from "../config";
 import type { Job, JobState } from "../db";
 
 export type Progress = {
@@ -13,6 +13,15 @@ export type StepContext = {
   jobId: string;
   key: StepKey;
   signal: AbortSignal;
+  /**
+   * Режим цього кроку — `авто` чи `підтвердити`.
+   *
+   * Автомату він потрібен, щоб знати, КОЛИ спинятись, і майже всім крокам
+   * цього досить. Мініатюрі — ні: у неї `авто` означає ще й «нема кому
+   * дивитись на кадр», тобто зовсім інший спосіб роботи, де промпт пише Клод і
+   * він же перевіряє літери. Тому режим доїжджає й у сам крок.
+   */
+  mode: StepMode;
   /** Свіжий стан пайплайну — кроки читають те, що дописали попередні. */
   state: JobState;
   patch: (patch: JobState) => void;

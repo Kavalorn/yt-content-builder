@@ -69,7 +69,7 @@ export const hasResult = (status: StepStatus) => status === "waiting" || status 
  * Список має збігатися з `GATED_STEPS` на сервері: там він вирішує, коли
  * спинити конвеєр, тут — коли намалювати кнопку запуску.
  */
-export const GATED_STEPS: readonly StepKey[] = ["render", "thumb"] as const;
+export const GATED_STEPS: readonly StepKey[] = ["render"] as const;
 
 /**
  * Крок стоїть перед роботою й чекає дозволу її почати.
@@ -91,13 +91,13 @@ export const isBlocked = (status: StepStatus) =>
 /**
  * Крок ще в черзі, але робити з ним уже є що.
  *
- * Поки що такий рівно один — ручна мініатюра: картинка ні від чого в конвеєрі
- * не залежить, тож панель під кроком відкрита ще до того, як прогін до нього
- * дійде. Це не косметика: приглушений рядок означає «сюди зараз не можна», а
- * сюди — можна, і плутати ці два стани не варто.
+ * Поки що такий рівно один — мініатюра. Ні картинка, ні промпт до неї ні від
+ * чого в конвеєрі не залежать: і те, і те буває готове ще до того, як почалась
+ * озвучка, тож панель під кроком відкрита наперед. Це не косметика:
+ * приглушений рядок означає «сюди зараз не можна», а сюди — можна, і плутати
+ * ці два стани не варто.
  */
 export const isOpenEarly = (
-  job: { thumb_mode: ThumbMode },
+  _job: { thumb_mode: ThumbMode },
   step: { key: StepKey; status: StepStatus },
-): boolean =>
-  step.key === "thumb" && job.thumb_mode === "manual" && step.status === "pending";
+): boolean => step.key === "thumb" && step.status === "pending";

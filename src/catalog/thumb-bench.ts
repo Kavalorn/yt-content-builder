@@ -1,63 +1,96 @@
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { Bench, type BenchCore } from "../bench";
 import { singleton } from "../singleton";
 import { config, myVideo } from "../config";
 import {
-  designThumb,
-  renderVariants,
-  thumbCompositionId,
+  generateThumbs,
+  imageTokens,
+  randomSeeds,
+  snapTo16,
   type ThumbRunCtx,
 } from "../pipeline/thumb";
+import { cancelChore, choreInFlight, choreSlot, enqueueChore } from "../queue";
 
 /**
  * Пісочниця мініатюр.
  *
- * Робить те саме, що крок 7, тільки без задачі: Клод пише композицію, Remotion
- * її рендерить. Функції спільні з кроком — не «схожі», а ті самі, — тож усе,
- * що тут вийшло, у справжньому прогоні вийде так само.
+ * Те саме, що крок 7, тільки без задачі: та сама `generateThumbs`, той самий
+ * `krea_run.py`, той самий процес на всю серію. Функція спільна з кроком — не
+ * «схожа», а та сама, — тож підібране тут у справжньому прогоні вийде так само.
  *
- * Заради цього тут і два різні запуски, як у панелі кроку: перерендерити кадри
- * з новим заголовком коштує секунди, а перемалювати макет — виклик Клода на
- * кілька хвилин. Саме це співвідношення й треба намацати, підбираючи вигляд.
+ * Навіщо вона, якщо мініатюра тепер прив'язана до задачі. Затим, що промпт
+ * підбирають не мініатюрою, а серіями: спершу треба намацати, як модель узагалі
+ * читає формулювання й де в неї ламаються літери, і робити це, заводячи відео,
+ * задорого.
+ *
+ * Розмір тут, на відміну від кроку, вибирається. У задачі він завжди
+ * мініатюрний 1280×720 — інших YouTube не приймає, — а пісочницею користуються
+ * ще й щоб подивитись, як та сама сцена лягає в інше співвідношення сторін.
+ *
+ * ЧЕРГА СПІЛЬНА З ЗАДАЧАМИ, і це не формальність. Пісочниця крутить ту саму
+ * відеокарту й ті самі десятки гігабайтів під ваги, що й крок 7; запущена
+ * поверх працюючої задачі, вона не «трохи сповільнює» — вона валить обидва
+ * завантаження. Тому прогін стає в чергу службовою роботою й чекає слот, як усі.
  */
 
-/** Чернетка живе під власним слагом: у пайплайні такого відео немає. */
-export const TEST_SLUG = "_thumbtest";
-export const TEST_COMPOSITION = "Test";
+/** Кадри пісочниці лежать поруч із мініатюрами задач, під власним іменем. */
+export const benchOutDir = path.join(myVideo.out, "thumbs", "_bench");
 
-export const testComponent = path.join(myVideo.src, TEST_SLUG, "Thumb.tsx");
-export const testOutDir = path.join(myVideo.out, "thumbs", TEST_SLUG);
+/** Префікс файлів: `bench_<зерно>.png`, плюс сайдкар із промптом поруч. */
+const NAME = "bench";
+const FILE = /^bench_(\d+)\.png$/i;
+
+/** Під цим іменем прогін стоїть у черзі — він один на весь верстак. */
+const CHORE = "thumb.bench";
 
 export type ThumbBenchStatus = BenchCore & {
-  title: string | null;
-  subtitle: string | null;
-  badge: string | null;
-  notes: string | null;
+  prompt: string | null;
+  width: number;
+  height: number;
+  /** Скільки токенів коштує один кадр цього розміру — і є ціна вибору. */
+  tokens: number;
+  /** Скільки кадрів замовлено — щоб було видно, скількох іще чекати. */
+  count: number;
+  /** Готові кадри. Дописуються по одному, щойно модель їх віддає. */
   candidates: string[];
-  /** Чи є вже написана композиція — від цього залежить, що можна натиснути. */
-  drawn: boolean;
+  /**
+   * Місце в черзі: 0 — працює зараз, 1 і далі — скільки прогонів попереду,
+   * `null` — у черзі його немає.
+   */
+  place: number | null;
 };
 
-// Прогін мініатюри триває хвилини й переживає перезавантаження модуля — тож
-// верстак і його підписи мусять бути одні на процес, а не на примірник.
+// Прогін триває хвилини й переживає перезавантаження модуля — тож верстак і
+// його підписи мусять бути одні на процес, а не на примірник.
 const bench = singleton("thumb.bench", () => new Bench());
 
-type Meta = Pick<
-  ThumbBenchStatus,
-  "title" | "subtitle" | "badge" | "notes" | "candidates" | "drawn"
->;
+type Meta = Pick<ThumbBenchStatus, "prompt" | "width" | "height" | "count" | "candidates">;
 
 const meta = singleton<Meta>("thumb.meta", () => ({
-  title: null,
-  subtitle: null,
-  badge: null,
-  notes: null,
+  prompt: null,
+  width: config.thumb.width,
+  height: config.thumb.height,
+  count: config.thumb.count,
   candidates: [],
-  drawn: false,
 }));
 
 export function thumbBenchStatus(): ThumbBenchStatus {
-  return { ...bench.core(), ...meta };
+  const core = bench.core();
+  const place = choreSlot(CHORE)?.place ?? null;
+  // Прогін стоїть у черзі й ще нічого не робив. Стрічка й помилка в верстаку
+  // при цьому лишились від МИНУЛОГО прогону, і показувати їх зараз означало б
+  // приписати новому чужий зрив — тож поки він чекає слот, їх немає.
+  const waiting = place !== null && place > 0 && !core.running;
+
+  return {
+    ...core,
+    ...meta,
+    log: waiting ? [] : core.log,
+    error: waiting ? null : core.error,
+    tokens: imageTokens(meta.width, meta.height),
+    place,
+  };
 }
 
 /**
@@ -66,127 +99,128 @@ export function thumbBenchStatus(): ThumbBenchStatus {
  * Стан верстака живе в пам'яті й після перезапуску сервера порожній — а кадри
  * минулого прогону лежать на місці. Сторінка, яка каже «порожньо», дивлячись на
  * теку з картинками, бреше; тому перед першою відповіддю ми туди зазираємо.
+ *
+ * Береться хвіст за часом файлу, а не за зерном: зерна тепер випадкові, і
+ * «більше зерно» більше не означає «пізніший кадр».
  */
 export async function thumbBenchSnapshot(): Promise<ThumbBenchStatus> {
-  if (!bench.running) {
-    meta.drawn = await Bun.file(testComponent).exists();
-
-    if (meta.candidates.length === 0) {
-      const found: string[] = [];
-      for (let i = 1; i <= 8; i++) {
-        const cand = path.join(testOutDir, `cand-${i}.png`);
-        if (!(await Bun.file(cand).exists())) break;
-        found.push(cand);
-      }
-      if (found.length) meta.candidates = found;
+  if (!bench.running && meta.candidates.length === 0) {
+    let names: string[];
+    try {
+      names = (await readdir(benchOutDir)).filter((n) => FILE.test(n));
+    } catch {
+      names = [];
     }
+
+    const dated = await Promise.all(
+      names.map(async (n) => {
+        const full = path.join(benchOutDir, n);
+        const when = await stat(full)
+          .then((s) => s.mtimeMs)
+          .catch(() => 0);
+        return { full, when };
+      }),
+    );
+
+    meta.candidates = dated
+      .sort((a, b) => a.when - b.when)
+      .slice(-config.thumb.count)
+      .map((f) => f.full);
   }
   return thumbBenchStatus();
 }
 
 export type ThumbTestInput = {
-  title?: string;
-  subtitle?: string | null;
-  badge?: string | null;
-  /** Побажання до макета — з ними Клод перемальовує композицію. */
-  notes?: string;
-  variants?: number;
-  /** `render` бере вже написану композицію й лише перерендерює кадри. */
-  stage?: "design" | "render";
+  prompt?: string;
+  count?: number;
+  width?: number;
+  height?: number;
 };
 
-export async function startThumbTest(input: ThumbTestInput): Promise<ThumbBenchStatus> {
-  if (bench.running) throw new Error("прогін уже триває");
+export function startThumbTest(input: ThumbTestInput): ThumbBenchStatus {
+  if (bench.running || choreInFlight(CHORE)) throw new Error("прогін уже стоїть у черзі");
 
-  const title = (input.title ?? "").trim() || "Заголовок мініатюри";
-  const variants = Math.min(Math.max(Math.round(input.variants ?? config.thumb.variants), 1), 6);
-  const drawn = await Bun.file(testComponent).exists();
-  const render = input.stage === "render";
+  const prompt = (input.prompt ?? "").trim();
+  if (!prompt) throw new Error("порожній промпт — моделі нема що малювати");
 
-  if (render && !drawn) throw new Error("композиції ще немає — спершу намалюйте її");
-
-  const signal = bench.begin({
-    done: 0,
-    total: render ? variants : variants + 1,
-    message: render ? "рендер" : "Клод малює",
-  });
+  const count = Math.min(Math.max(Math.round(input.count ?? config.thumb.count), 1), 24);
+  // Сторона кратна шістнадцяти не з примхи: інакше пайплайн округлить її сам і
+  // намалює не той розмір, який показано на сторінці.
+  const width = snapTo16(Math.min(Math.max(input.width ?? config.thumb.width, 256), 2048));
+  const height = snapTo16(Math.min(Math.max(input.height ?? config.thumb.height, 256), 2048));
 
   // Не заміна об'єкта, а правка на місці: посилання на нього роздане.
-  Object.assign(meta, {
-    title,
-    subtitle: input.subtitle?.trim() || null,
-    badge: input.badge?.trim() || null,
-    notes: input.notes?.trim() || null,
-    candidates: [],
-    drawn,
-  });
+  Object.assign(meta, { prompt, width, height, count, candidates: [] });
 
-  void run({ title, variants, render, signal });
+  enqueueChore({
+    id: CHORE,
+    title: "пісочниця мініатюр",
+    run: (signal) => run({ prompt, count, width, height, signal }),
+  });
 
   return thumbBenchStatus();
 }
 
 async function run(input: {
-  title: string;
-  variants: number;
-  render: boolean;
+  prompt: string;
+  count: number;
+  width: number;
+  height: number;
   signal: AbortSignal;
 }) {
   // Верстак підмінює контекст кроку: ті самі поля, лише пишуться в стрічку
-  // сторінки, а витрати — на службову задачу пісочниці.
-  const ctx = {
-    // Задачі під пісочницею немає — і це чесно сказано виклику: інакше облік
-    // токенів піде в таблицю з зовнішнім ключем на `jobs` і впаде.
-    jobId: null,
-    key: "thumb" as const,
-    log: (message: string, level?: string) => bench.log(message, (level as "info") ?? "info"),
-    progress: (p: Parameters<ThumbRunCtx["progress"]>[0]) => bench.progress(p),
-    signal: input.signal,
-    // Витрати пісочниці нікуди не пишуться: задачі, до якої їх додати, немає.
-    cost: () => {},
+  // сторінки, а не в журнал задачі — задачі під пісочницею немає.
+  const own = bench.begin({ done: 0, total: input.count + 1, message: "завантажую модель" });
+
+  // Черга вміє знімати роботу зі слоту; верстак — своєю кнопкою. Дві мотузки до
+  // одного дзвона, тож смикання за будь-яку має спиняти прогін.
+  const stop = () => bench.cancel();
+  input.signal.addEventListener("abort", stop);
+
+  const ctx: ThumbRunCtx = {
+    log: (message, level) => bench.log(message, (level as "info") ?? "info"),
+    progress: (p) => bench.progress(p),
+    signal: own,
   };
 
   try {
-    if (!input.render) {
-      await designThumb(ctx, {
-        title: input.title,
-        description: "Тестова мініатюра з пісочниці — справжнього відео під нею немає.",
-        slug: TEST_SLUG,
-        compositionId: TEST_COMPOSITION,
-        srcDir: myVideo.src,
-        stills: [],
-        logos: [],
-        variants: input.variants,
-        notes: meta.notes ?? undefined,
-      });
-
-      if (!(await Bun.file(testComponent).exists())) {
-        throw new Error(`Клод не створив ${testComponent}`);
-      }
-      meta.drawn = true;
-    } else {
-      bench.log("композиція на місці — перерендерюю лише кадри");
-    }
-
-    const candidates = await renderVariants(ctx, {
-      outDir: testOutDir,
-      compositionId: thumbCompositionId(TEST_COMPOSITION),
-      text: { title: input.title, subtitle: meta.subtitle, badge: meta.badge },
-      variants: input.variants,
+    const { paths } = await generateThumbs(ctx, {
+      outDir: benchOutDir,
+      prompt: input.prompt,
+      seeds: randomSeeds(input.count),
+      name: NAME,
+      width: input.width,
+      height: input.height,
+      // Кадр з'являється на сторінці, щойно ліг на диск: серія з шести іде
+      // хвилин десять, і тримати порожньо, маючи три готові, немає причин.
+      onFrame: (file) => meta.candidates.push(file),
     });
 
-    meta.candidates = candidates;
-    bench.progress({ done: 1, total: 1, message: "готово" });
-    bench.log(`${candidates.length} варіантів готово`);
+    bench.progress({ done: input.count + 1, total: input.count + 1, message: "готово" });
+    bench.log(`${paths.length} кадрів готово`);
   } catch (error) {
-    bench.fail(error);
+    // Зупинений вручну прогін уже сказав про себе рядком «зупиняю». Писати
+    // поверх нього ще й червону помилку означало б назвати аварією те, що
+    // людина щойно зробила сама.
+    if (!own.aborted) bench.fail(error);
   } finally {
+    input.signal.removeEventListener("abort", stop);
     bench.end();
   }
 }
 
+/**
+ * Зняти прогін — байдуже, чи він працює, чи ще чекає слот.
+ *
+ * Спершу черга: вона знімає прогін зі списку, а той, що вже в слоті, обриває
+ * своїм сигналом — верстак на нього підписаний і спиняється сам. Смикати після
+ * цього ще й `bench.cancel()` не можна: у стрічку лягало б два «зупиняю».
+ *
+ * Пряма зупинка лишається на випадок, якого черга не знає: верстак у роботі, а
+ * запису про нього в черзі немає.
+ */
 export function cancelThumbTest() {
-  bench.cancel();
+  if (cancelChore(CHORE)) return;
+  if (bench.running) bench.cancel();
 }
 
-export const thumbBenchBusy = () => bench.running;

@@ -49,9 +49,9 @@ export const STEP_TITLES: Record<StepKey, string> = {
  *
  * Працює завжди рівно один крок на весь сервер: машина одна, і будь-які двоє
  * одночасно тільки віднімають одне в одного. Рендер бере всі ядра
- * (`config.render.concurrency`), мініатюра крутить той самий Remotion, розкладка
- * ассетів — це ffmpeg, а озвучка з музикою ділять одну відеокарту на 8 ГБ. Тому
- * слот один, і черга вирішує не «хто з ким», а «хто перший».
+ * (`config.render.concurrency`), розкладка ассетів — це ffmpeg, а озвучка,
+ * музика й мініатюра ділять одну відеокарту на 8 ГБ. Тому слот один, і черга
+ * вирішує не «хто з ким», а «хто перший».
  *
  * Смуги ж відповідають на питання, кого брати наступним, коли слот звільнився.
  * Порядок у `LANES` і є порядком обслуговування: спершу те, що ближче до кінця.
@@ -93,12 +93,20 @@ export type StepMode = "auto" | "confirm";
  * саме те, що треба. Для рендера — ні: він годину тримає відеокарту, і питати
  * про нього постфактум пізно. Публікації тут немає, бо вона й так не робить
  * нічого без окремого дозволу — це її власний механізм, а не режим кроку.
+ *
+ * Мініатюри тут теж немає, і це не недогляд: без промпта вона нічого не
+ * генерує, а вписаний промпт і Є дозволом. Окремі ворота питали б удруге про
+ * те саме — і при цьому ДО того, як з'явиться поле, у яке цей промпт вписують.
  */
-export const GATED_STEPS: StepKey[] = ["render", "thumb"];
+export const GATED_STEPS: StepKey[] = ["render"];
 
 /**
- * Звернення до Claude: текст для озвучки, сцени Remotion і — на вимогу —
- * заголовок мініатюри та опис для каналу. Решта кроків детермінована.
+ * Звернення до Claude: текст для озвучки, сцени Remotion, мініатюра й опис для
+ * каналу. Решта кроків детермінована.
+ *
+ * Мініатюра тут не заради тексту промпта, а заради очей: дифузійна модель
+ * малює літери добре, але не щоразу, і єдиний спосіб дізнатись, чи вийшло, —
+ * подивитись на кадр. У режимі `авто` це й робить Клод.
  */
 export const PROFILE_KEYS = ["script", "scenes", "thumb", "publish"] as const;
 
@@ -107,7 +115,7 @@ export type ProfileKey = (typeof PROFILE_KEYS)[number];
 export const PROFILE_TITLES: Record<ProfileKey, string> = {
   script: "Сценарій",
   scenes: "Сцени",
-  thumb: "Заголовок мініатюри",
+  thumb: "Мініатюра",
   publish: "Опис для YouTube",
 };
 
@@ -118,8 +126,8 @@ export type Profile = { model: string; effort: string | null };
 
 export type Config = {
   port: number;
-  projects: { myVideo: string; tts: string; music: string };
-  python: { tts: string; music: string };
+  projects: { myVideo: string; tts: string; music: string; thumbs: string };
+  python: { tts: string; music: string; thumbs: string };
   claude: {
     bin: string;
     permissionMode: string;
@@ -154,8 +162,43 @@ export type Config = {
     bpm: number;
   };
   render: { concurrency: number };
-  /** Мініатюра: скільки варіантів макета малювати за один прогін. */
-  thumb: { variants: number };
+  /**
+   * Мініатюра: серія кадрів від Krea 2 Turbo.
+   *
+   * `count` — довжина серії за один прогін. Число тут не про красу, а про
+   * єдину слабку сторону моделі: літери вона малює добре, але не щоразу, і
+   * придатний напис виходить приблизно на кожному другому кадрі. Шість — це
+   * хвилин п'ять роботи й майже завжди хоч один кадр із чистим текстом.
+   */
+  thumb: {
+    count: number;
+    width: number;
+    height: number;
+    steps: number;
+    /**
+     * Режим `авто`: мініатюру веде Клод — сам пише промпт, сам дивиться на
+     * кадри й вирішує, чи літери вийшли.
+     *
+     * `batch` — скільки кадрів за один запуск моделі. Не один, бо ваги
+     * вантажаться 85 секунд на кожен запуск процесу, а кадр у вже піднятій
+     * моделі коштує від сорока п'яти секунд: перевіряти по одному означало б
+     * платити за завантаження стільки ж разів, скільки за самі кадри.
+     *
+     * `rounds` — скільки таких пачок дозволено, поки крок не спиниться й не
+     * покличе людину. Межа потрібна саме тому, що кожна пачка — це хвилини
+     * відеокарти, а не безплатна спроба.
+     */
+    auto: {
+      batch: number;
+      rounds: number;
+      /**
+       * Тека з еталонами стилю — кілька мініатюр каналу, на які Клод дивиться
+       * перед тим, як писати промпт. Шлях відносний рахується від кореня
+       * проєкту. Порожня тека не помилка: тоді стиль тримається лише словами.
+       */
+      refsDir: string;
+    };
+  };
   /**
    * Канал. Тут лише те, що не є секретом: сам client_secret лежить окремим
    * файлом поза git, бо цей конфіг у git якраз є.
@@ -274,6 +317,21 @@ export const ttsProject = {
   records: path.join(config.projects.tts, "records"),
 };
 
+/**
+ * Проєкт із Krea 2 Turbo — той самий, у якому модель підбирали руками.
+ *
+ * Ваги сюди не переїжджають і копії коду теж: `krea_run.py` лежить поруч із
+ * `krea_thumbs.py` і кличе його ж `ThumbMaker`. Тому все, що працювало в тому
+ * проєкті з ноутбука, працює тут із того самого файлу.
+ */
+export const thumbsProject = {
+  root: config.projects.thumbs,
+  runner: path.join(config.projects.thumbs, "krea_run.py"),
+};
+
+/** Еталони стилю каналу — те, на що Клод дивиться перед написанням промпта. */
+export const thumbRefsDir = path.resolve(ROOT, config.thumb.auto?.refsDir ?? "thumb-refs");
+
 export const musicProject = {
   root: config.projects.music,
   runner: path.join(config.projects.music, "music_run.py"),
@@ -293,8 +351,11 @@ export function assertProjects(): string[] {
     ["qwen3-tts/qwen3tts", path.join(ttsProject.root, "qwen3tts")],
     ["Ace-Step1.5", musicProject.root],
     ["Ace-Step1.5/checkpoints", musicProject.checkpoints],
+    ["create-2-turbo", thumbsProject.root],
+    ["create-2-turbo/krea_run.py", thumbsProject.runner],
     ["python (tts)", config.python.tts],
     ["python (music)", config.python.music],
+    ["python (thumbs)", config.python.thumbs],
   ];
 
   for (const [label, target] of required) {

@@ -1,18 +1,30 @@
 import { ArrowLeftIcon } from "lucide-react";
-import { Button, Card, CardContent, CardHeader, CardTitle } from "@/shared/ui";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
 import { ThumbForge } from "@/features/generate-thumb";
+import { ThumbRefs } from "@/features/manage-thumb-refs";
 import { ThumbCandidates } from "@/widgets/thumb-candidates";
 
 /**
  * Пісочниця мініатюр.
  *
- * Той самий ланцюг, що в кроці 7, тільки без задачі: заголовок, фон від моделі,
- * кадр від Remotion. Потрібна вона рівно для того, щоб підбирати макет і
- * формулювання, не запускаючи багатогодинний конвеєр і не чекаючи, поки дійде
- * черга до сьомого кроку.
+ * Той самий ланцюг, що в кроці 7: `krea_run.py` малює серію кадрів Krea 2 Turbo
+ * одним процесом. Різниць із кроком дві, і обидві навмисні.
  *
- * Композицію пише Клод, малює Remotion — генерації картинок у цьому ланцюзі немає.
+ * Перша: задачі немає. Промпт підбирають не мініатюрою, а серіями — спершу
+ * треба намацати, як модель читає формулювання й де в неї ламаються літери, і
+ * заводити заради цього відео задорого.
+ *
+ * Друга: розмір вибирається. У задачі мініатюра завжди 1280×720, бо інших
+ * YouTube не приймає; тут можна глянути, як та сама сцена лягає в інше
+ * співвідношення сторін — і скільки це коштує в токенах.
  */
 export function ThumbnailPage() {
   const back = useGoBack();
@@ -26,7 +38,7 @@ export function ThumbnailPage() {
         </Button>
         <h2 className="text-lg font-semibold">Мініатюри</h2>
         <span className="text-muted-foreground text-xs">
-          пісочниця: те саме, що крок 7, тільки без задачі
+          пісочниця: та сама модель, що в кроці 7, тільки без задачі
         </span>
       </div>
 
@@ -42,13 +54,29 @@ export function ThumbnailPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Кандидати</CardTitle>
+            <CardTitle>Кадри</CardTitle>
           </CardHeader>
           <CardContent>
             <ThumbCandidates />
           </CardContent>
         </Card>
       </div>
+
+      {/* Еталони — не про пісочницю, а про крок 7 у режимі «авто». Живуть вони
+          все ж тут: це єдина сторінка, де мова про мініатюри взагалі, а заводити
+          заради теки з чотирьох картинок окремий екран немає за що. */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Еталони стилю</CardTitle>
+          <CardDescription>
+            На них дивиться Клод перед тим, як писати промпт у режимі «авто» на кроці
+            мініатюри. Пісочниці вони не стосуються — тут промпт пишете ви.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ThumbRefs />
+        </CardContent>
+      </Card>
     </>
   );
 }

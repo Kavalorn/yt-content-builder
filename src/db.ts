@@ -52,16 +52,16 @@ export type ScriptMode = "write" | "manual";
 /**
  * Звідки береться мініатюра.
  *
- * `design` — композицію пише Клод, а малює Remotion. `manual` — картинку дає
- * людина: крок не кличе модель, не займає відеокарту й нічого не рендерить,
- * а лише чекає файл, вписує його в 1280×720 і кладе поруч jpeg.
+ * `krea` — серію кадрів малює Krea 2 Turbo за промптом, який написала людина, і
+ * вона ж обирає придатний. `manual` — картинку дає людина цілком: крок не
+ * займає відеокарту й нічого не генерує, а лише чекає файл, вписує його в
+ * 1280×720 і кладе поруч jpeg.
  *
  * Режим окремий від `auto`/`confirm` навмисно. Ті кажуть, КОЛИ спинитись, а
- * цей — ЧИ взагалі є кого кликати: крок, який уміє тільки через Клода, у
- * вичерпаний ліміт стає непрохідним, хоч уся його робота — покласти готовий
- * файл у теку.
+ * цей — ЧИ взагалі є що запускати: коли картинка вже намальована в редакторі,
+ * п'ять хвилин відеокарти нема за що витрачати.
  */
-export type ThumbMode = "design" | "manual";
+export type ThumbMode = "krea" | "manual";
 
 /** Довільний стан, який кроки передають один одному. Пишеться в `jobs.state_json`. */
 export type JobState = {
@@ -106,21 +106,31 @@ export type JobState = {
   scenesFixLog?: { at: number; text: string; shot?: string }[];
 
   // ── мініатюра ────────────────────────────────────────────────────────────
-  /** Заголовок на мініатюрі. Порожньо — береться назва задачі. */
-  thumbTitle?: string;
-  thumbSubtitle?: string | null;
-  thumbBadge?: string | null;
-  /** Побажання до макета — з ними Клод перемальовує композицію. */
-  thumbNotes?: string;
+  /**
+   * Промпт для Krea 2 Turbo — англійською, разом із написом, який має бути на
+   * кадрі. Пише його людина: текст на мініатюрі модель мусить відтворити
+   * буквально, і переказувати його через ще одну модель нема сенсу.
+   */
+  thumbPrompt?: string;
+  /**
+   * Два рядки тексту, які мають бути на кадрі, — верхній і нижній.
+   *
+   * Живуть окремо від промпта, хоч і входять у нього. Не для показу: саме за
+   * ними Клод у режимі `авто` звіряє готовий кадр по літерах, а виловлювати їх
+   * назад із англійського абзацу регуляркою по лапках — спосіб рано чи пізно
+   * звірити кадр не з тим текстом.
+   */
+  thumbTop?: string;
+  thumbBottom?: string;
+  /** Скільки кадрів домалювати наступним прогоном. Порожньо — число з конфігу. */
+  thumbCount?: number;
+  /** Уся серія, найстарші кадри перші. */
   thumbCandidates?: string[];
   thumbPick?: number;
   thumbPath?: string;
   thumbJpg?: string;
   /** Мініатюру вставили руками — крок її не перемальовує, поки не попросять. */
   thumbCustom?: boolean;
-  /** `compose` — перезібрати лише композицію, не чіпаючи відеокарту. */
-  thumbStage?: "all" | "compose";
-  thumbSuggestions?: string[];
 
   // ── публікація ───────────────────────────────────────────────────────────
   /** Назва на каналі. Порожньо — береться назва задачі. */
@@ -175,7 +185,7 @@ export type Job = {
   script_mode: ScriptMode;
   /** Текст, вставлений людиною при створенні. Порожньо — його пише модель. */
   script_text: string;
-  /** Хто робить мініатюру: Клод із Remotion чи людина своїм файлом. */
+  /** Хто робить мініатюру: Krea 2 Turbo за промптом чи людина своїм файлом. */
   thumb_mode: ThumbMode;
   /** Наперед відібрані треки (JSON-масив шляхів) — з них крок бере сам. */
   music_pool_json: string;
@@ -553,7 +563,12 @@ addColumn("job_steps", "started_ok", "INTEGER NOT NULL DEFAULT 0");
 addColumn("jobs", "refs_json", "TEXT NOT NULL DEFAULT '[]'");
 addColumn("jobs", "script_mode", "TEXT NOT NULL DEFAULT 'write'");
 addColumn("jobs", "script_text", "TEXT NOT NULL DEFAULT ''");
-addColumn("jobs", "thumb_mode", "TEXT NOT NULL DEFAULT 'design'");
+addColumn("jobs", "thumb_mode", "TEXT NOT NULL DEFAULT 'krea'");
+
+// Режим `design` — це Remotion із композицією від Клода, якого більше немає.
+// Задачі з ним лишились у базі, і без цього рядка вони мовчки провалювались би
+// повз обидві гілки кроку.
+db.exec(`UPDATE jobs SET thumb_mode = 'krea' WHERE thumb_mode NOT IN ('krea', 'manual')`);
 
 /**
  * Догін часу роботи на вже пройдених кроках.
@@ -653,7 +668,7 @@ export function createJob(input: {
       JSON.stringify(input.refs ?? []),
       input.scriptMode ?? "write",
       input.scriptText ?? "",
-      input.thumbMode ?? "design",
+      input.thumbMode ?? "krea",
       JSON.stringify(input.profiles ?? {}),
       ts,
       ts,

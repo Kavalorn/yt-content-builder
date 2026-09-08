@@ -1,4 +1,11 @@
-import { GATED_STEPS, STEP_LANE, STEP_TITLES, type Lane, type StepKey } from "../config";
+import {
+  GATED_STEPS,
+  STEP_LANE,
+  STEP_TITLES,
+  type Lane,
+  type StepKey,
+  type StepMode,
+} from "../config";
 import {
   addCost,
   clearRedo,
@@ -75,7 +82,12 @@ const PROGRESS_INTERVAL_MS = 2000;
  */
 export const STOPPED_BY_HAND = "зупинено вручну";
 
-function makeContext(jobId: string, key: StepKey, signal: AbortSignal): StepContext {
+function makeContext(
+  jobId: string,
+  key: StepKey,
+  mode: StepMode,
+  signal: AbortSignal,
+): StepContext {
   const job = getJob(jobId)!;
   let lastProgressAt = 0;
 
@@ -83,6 +95,7 @@ function makeContext(jobId: string, key: StepKey, signal: AbortSignal): StepCont
     job,
     jobId,
     key,
+    mode,
     signal,
     state: getState(jobId),
     patch(patch) {
@@ -155,7 +168,7 @@ export async function runJob(
     }
 
     const title = STEP_TITLES[step.key];
-    const ctx = makeContext(jobId, step.key, signal);
+    const ctx = makeContext(jobId, step.key, record.mode, signal);
 
     // Ручний перезапуск переважує диск: `redo` виставляє `resetFrom`.
     const alreadyDone = record.redo === 0 && Boolean(await step.isDone?.(ctx));
@@ -169,14 +182,8 @@ export async function runJob(
      *
      * Перевірка йде після `isDone`: просити дозвіл на роботу, якої не буде,
      * означало б смикати людину заради рядка «артефакти вже на місці».
-     *
-     * Ручна мініатюра з цього списку випадає: там немає ні виклику моделі, ні
-     * відеокарти, тож і питати нема за що — крок або знайде принесений файл,
-     * або сам спиниться й попросить його.
      */
-    const gated =
-      GATED_STEPS.includes(step.key) &&
-      !(step.key === "thumb" && ctx.job.thumb_mode === "manual");
+    const gated = GATED_STEPS.includes(step.key);
 
     if (!alreadyDone && gated && record.mode === "confirm" && record.started_ok === 0) {
       publish(jobId, step.key, `${title}: чекаю дозволу на запуск`);

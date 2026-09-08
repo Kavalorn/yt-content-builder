@@ -14,6 +14,7 @@ export const qk = {
   bench: ["tracks", "bench"] as const,
 
   thumbBench: ["thumbs", "bench"] as const,
+  thumbRefs: ["thumbs", "refs"] as const,
   studio: ["studio"] as const,
   youtube: ["youtube"] as const,
   youtubeQuota: ["youtube", "quota"] as const,

@@ -39,14 +39,14 @@ export type ApproveInput = {
 
 /** Правка мініатюри: дешеві дії — на місці, дорогі — через чергу. */
 export type ThumbInput = {
-  title?: string;
-  subtitle?: string | null;
-  badge?: string | null;
+  /** Промпт для Krea — англійською, разом із написом на кадрі. */
+  prompt?: string;
+  /** Скільки кадрів домалювати наступним прогоном. */
+  count?: number;
   pick?: number;
-  notes?: string;
-  /** Перемикання «малює Клод» ↔ «своя картинка». Без нього режим не змінюється. */
+  /** Перемикання «малює модель» ↔ «своя картинка». Без нього режим не змінюється. */
   mode?: ThumbMode;
-  action?: "save" | "recompose" | "redraw" | "suggest";
+  action?: "save" | "generate" | "clear";
 };
 
 /**
