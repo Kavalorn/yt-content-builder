@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type DragEvent } from "react";
 import { UploadIcon } from "lucide-react";
 import type { Job, Step } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
@@ -38,6 +38,17 @@ import { ContinueBar } from "./ContinueBar";
  * взяв цей кадр. Усі поля лишаються робочими — автомат не забирає в людини
  * право перебрати серію самому.
  */
+/*
+ * Ті самі розширення, що приймає сервер.
+ *
+ * Перевіряємо в себе не замість нього, а раніше за нього: відповідь про
+ * невдалий файл приходить після того, як він поїхав на сервер, а двадцять
+ * мегабайтів заради «це не картинка» — задовга дорога до очевидного. Ім'я, а
+ * не MIME: сервер розбирає саме розширення, і розходитись тут із ним означало
+ * б приймати те, що він потім відхилить.
+ */
+const IMAGE = /\.(png|jpe?g|webp)$/i;
+
 export function ThumbReview({ job, step }: { job: Job; step: Step }) {
   const a = artifactsOf<ThumbArtifacts>(step);
   const thumb = useThumb(job.id);
@@ -50,6 +61,10 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
   // Шлях до картинки сталий, а файл за ним підмінюється — без позначки браузер
   // показував би попередню.
   const [stamp, setStamp] = useState(0);
+  /** Файл тягнуть над полем просто зараз — поле має це показувати. */
+  const [over, setOver] = useState(false);
+  /** Відмова ще до відправки: не той файл або взагалі не файл. */
+  const [refused, setRefused] = useState<string | null>(null);
 
   const candidates = a.candidates ?? [];
   const pick = a.pick ?? 0;
@@ -89,11 +104,70 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
     </div>
   );
 
+  /** Файл із поля або з-під курсора — далі дорога одна. */
+  const send = (file: File | null | undefined, after?: () => void) => {
+    setRefused(null);
+    if (!file) return;
+    if (!IMAGE.test(file.name)) {
+      setRefused(`${file.name}: картинка має бути png, jpg або webp`);
+      // Поле теж чистимо: інакше повторний вибір ТОГО САМОГО файлу не викличе
+      // події, і друга спроба виглядала б так, ніби нічого не сталось.
+      after?.();
+      return;
+    }
+    upload.mutate(file, {
+      onSuccess: () => {
+        after?.();
+        setStamp(Date.now());
+      },
+    });
+  };
+
+  /*
+   * Перетягування.
+   *
+   * `dragOver` доводиться перехоплювати щоразу: без `preventDefault` браузер
+   * вважає, що тут кидати не можна, і показує курсор із перекресленим кружком
+   * — навіть коли обробник кидання на місці.
+   *
+   * З-під курсора приходить не тільки файл. Картинка, перетягнута з іншої
+   * вкладки, — це посилання, а не байти, і дістати їх ми не можемо: чужий сайт
+   * не зобов'язаний віддавати нам свій файл. Тому такий випадок називається
+   * словами, а не мовчазним нічим.
+   */
+  const drop = {
+    onDragOver: (e: DragEvent<HTMLLabelElement>) => {
+      e.preventDefault();
+      if (!locked) setOver(true);
+    },
+    onDragLeave: (e: DragEvent<HTMLLabelElement>) => {
+      // Курсор, що переповз на дитину поля, — це не вихід із поля.
+      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+      setOver(false);
+    },
+    onDrop: (e: DragEvent<HTMLLabelElement>) => {
+      e.preventDefault();
+      setOver(false);
+      if (locked) return;
+
+      const file = e.dataTransfer.files?.[0];
+      if (!file) {
+        setRefused(
+          "перетягніть файл із теки — картинку з іншої вкладки браузер віддає лише посиланням",
+        );
+        return;
+      }
+      send(file);
+    },
+  };
+
   const picker = (
     <label
+      {...drop}
       className={cn(
         "bg-sunken hover:border-primary/50 flex cursor-pointer flex-wrap items-center gap-2 rounded-md border border-dashed p-3 text-sm transition-colors",
         locked && "pointer-events-none opacity-50",
+        over && "border-primary bg-primary/5",
       )}
     >
       <input
@@ -101,22 +175,19 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         className="sr-only"
         accept="image/png,image/jpeg,image/webp"
         disabled={locked}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          upload.mutate(file, {
-            onSuccess: () => {
-              e.target.value = "";
-              setStamp(Date.now());
-            },
-          });
-        }}
+        onChange={(e) => send(e.target.files?.[0], () => (e.target.value = ""))}
       />
       <UploadIcon className="text-primary size-4" />
-      {upload.isPending ? "завантажую…" : byHand ? "Вибрати картинку" : "Вставити свою картинку"}
+      {upload.isPending
+        ? "завантажую…"
+        : over
+          ? "Відпустіть — візьму цей файл"
+          : byHand
+            ? "Вибрати картинку"
+            : "Вставити свою картинку"}
       <span className="text-muted-foreground text-xs">
         {named
-          ? "png, jpg або webp — впишеться в 1280×720"
+          ? "png, jpg або webp — перетягніть сюди файл або тицьніть; впишеться в 1280×720"
           : "теки ще немає — вона з'явиться разом зі slug, а його дає крок сценарію"}
       </span>
     </label>
@@ -140,7 +211,7 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
         {preview}
         {picker}
-        <ErrorNote error={upload.error} />
+        <ErrorNote error={refused ?? upload.error} />
 
         {queued && (
           <Note>
@@ -318,7 +389,7 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
       )}
 
       {picker}
-      <ErrorNote error={upload.error} />
+      <ErrorNote error={refused ?? upload.error} />
 
       {a.jpg && (
         <Note>
