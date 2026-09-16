@@ -3,12 +3,13 @@ import { config } from "../config";
 /**
  * Збірка опису під плеєром.
  *
- * Опис у картці — не суцільний текст, а чотири блоки з жорстким порядком:
- * обіцянка, ділова пошта, розділи з таймкодами, хештеги. Порядок не
+ * Опис у картці — не суцільний текст, а п'ять блоків із жорстким порядком:
+ * обіцянка, ділова пошта, розділи з таймкодами, джерела, хештеги. Порядок не
  * косметичний. Перші рядки видно під плеєром і в пошуку, тому обіцянка стоїть
  * перша; пошту шукають очима, тому вона одразу за нею й завжди на тому самому
  * місці; розділи мають бути суцільним блоком, бо YouTube читає їх рядок за
- * рядком і спиняється на першому, який не почався з таймкоду.
+ * рядком і спиняється на першому, який не почався з таймкоду, — а значить,
+ * джерела можуть стояти тільки після них.
  *
  * Модель сюди не пише текст цілком — вона дає шматки (обіцянку, назви розділів,
  * теги), а склеює їх цей модуль. Причина в таймкодах: числа беруться з реальної
@@ -61,6 +62,7 @@ export function sectionSec(): number {
 }
 
 const CONTACT_HEADING = "Business Inquiries:";
+const SOURCES_HEADING = "🔗Sources";
 const TIMESTAMPS_HEADING = "⏱️ Timestamps";
 
 /** Ділова пошта з конфігу. Порожньо — блоку просто не буде. */
@@ -208,6 +210,25 @@ export function hashtagLine(tags: string[], limit = 8): string {
   return out.join(" ");
 }
 
+export type Source = { n: number; title: string; url: string };
+
+/**
+ * Джерела під таймкодами.
+ *
+ * Нумерація тут своя, наскрізна, а не та, що прийшла зі сценарію: у тексті
+ * номер означає «де вперше згадано», а в описі — просто рядок списку, і дірка
+ * в ньому виглядала б як загублене джерело.
+ *
+ * Назва може й не приїхати — тоді лишається сама адреса. Рядок «1. » перед
+ * голим посиланням чесніший за вигадану назву.
+ */
+export function sourceLines(sources: Source[]): string[] {
+  return sources.map((s, i) => {
+    const title = s.title.trim();
+    return `${i + 1}. ${title ? `${title} ${s.url}` : s.url}`;
+  });
+}
+
 /** Чи вже є в тексті ділова пошта — саме та, що в конфігу. */
 export function hasContact(text: string): boolean {
   const email = contactEmail();
@@ -250,6 +271,8 @@ export function withContact(text: string): string {
 export function composeDescription(parts: {
   hook: string;
   chapters?: Chapter[];
+  /** Джерела зі сценарію — рівно ті, що бот дописав у його кінець. */
+  sources?: Source[];
   hashtags?: string[];
   durationSec?: number | null;
 }): string {
@@ -264,6 +287,13 @@ export function composeDescription(parts: {
   const chapters = cleanChapters(parts.chapters ?? [], parts.durationSec);
   if (chapters.length) {
     blocks.push([TIMESTAMPS_HEADING, ...chapterLines(chapters)].join("\n"));
+  }
+
+  // Джерела йдуть ПІСЛЯ таймкодів: розділи — це навігація по відео, і рвати їх
+  // списком посилань не можна, бо YouTube читає блок розділів суцільним.
+  const sources = parts.sources ?? [];
+  if (sources.length) {
+    blocks.push([SOURCES_HEADING, ...sourceLines(sources)].join("\n"));
   }
 
   const hashtags = hashtagLine(parts.hashtags ?? []);

@@ -15,6 +15,14 @@ export type ScriptArtifacts = {
   refs?: Reference[];
   /** Ті з джерел, які модель справді відкрила. */
   refsRead?: string[];
+  /**
+   * Джерела, дописані в кінець сценарію блоком `SOURCES_JSON`.
+   *
+   * Не те саме, що `refs`: ті дала людина на вході, а ці прийшли з текстом. У
+   * файлі їх уже немає — вони зрізані, щоб не поїхати в озвучку, — і далі їхнє
+   * єдине місце це опис під таймкодами.
+   */
+  sources?: { n: number; title: string; url: string }[];
   chars?: number;
   blocks?: number;
   chunks?: number;

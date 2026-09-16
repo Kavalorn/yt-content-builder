@@ -75,6 +75,35 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
         </div>
       )}
 
+      {(a.sources?.length ?? 0) > 0 && (
+        <div className="grid gap-1.5">
+          <Label asChild>
+            <span>Джерела зі сценарію</span>
+          </Label>
+          <Note className="text-xs">
+            Зрізані з тексту, щоб не поїхати в озвучку — стануть в опис під таймкодами.
+          </Note>
+          {a.sources!.map((src, i) => (
+            <div
+              className="bg-sunken flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md border-l-2 border-l-primary/40 p-2 text-xs"
+              key={src.url}
+            >
+              <span className="text-muted-foreground tabular-nums">{i + 1}.</span>
+              {src.title && <span className="min-w-0">{src.title}</span>}
+              <a
+                href={src.url}
+                target="_blank"
+                rel="noreferrer"
+                title={src.url}
+                className="text-primary max-w-full truncate hover:underline"
+              >
+                {src.url}
+              </a>
+            </div>
+          ))}
+        </div>
+      )}
+
       {text && (
         <pre className="bg-sunken max-h-96 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">
           {text}

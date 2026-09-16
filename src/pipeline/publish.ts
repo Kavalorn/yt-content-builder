@@ -71,6 +71,7 @@ export function defaultDescription(job: Job, state: JobState): string {
   return composeDescription({
     hook: job.description?.trim() ?? "",
     chapters,
+    sources: state.scriptSources ?? [],
     durationSec: state.voiceSec ?? null,
   });
 }
@@ -347,6 +348,9 @@ export async function suggestCard(
     ? composeDescription({
         hook: parsed.hook,
         chapters,
+        // Джерела не проходять через модель узагалі: вони вже є точним списком,
+        // а все, що модель могла б із ними зробити, — це переписати адресу.
+        sources: brief.state.scriptSources ?? [],
         hashtags: parsed.hashtags.length ? parsed.hashtags : parsed.tags,
         durationSec,
       })

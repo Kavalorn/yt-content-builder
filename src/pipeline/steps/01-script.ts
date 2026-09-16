@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { config, ttsProject } from "../../config";
 import { patchJob } from "../../db";
+import { splitSources, SOURCES_MARK } from "../../parse/sources";
 import { BLOCK_MARK, BLOCK_SPLIT } from "../../parse/timings";
 import { refsOf } from "../../refs";
 import { runPython } from "../../runners/python";
@@ -193,6 +194,37 @@ export const scriptStep: Step = {
       );
     }
 
+    /*
+     * Хвіст із джерелами — геть із файлу, і саме тут.
+     *
+     * Бот дописує в кінець сценарію рядок `SOURCES_JSON` і масив джерел. Далі
+     * по конвеєру цей файл читають як начитку: міряють довжину, ріжуть на
+     * чанки, промовляють уголос. Тобто пів кілобайта посилань стали б і
+     * зайвими секундами в оцінці, і буквально прочитаними адресами в аудіо.
+     *
+     * Різати треба ДО заміру: `planCheck` рахує символи саме цього файлу, і
+     * зрізаний після нього хвіст лишив би оцінку довшою за відео.
+     *
+     * Самі джерела не зникають — вони переїжджають у стан і звідти потрапляють
+     * в опис під таймкодами. Це єдине місце, де вони комусь потрібні.
+     */
+    const raw = await Bun.file(scriptPath).text();
+    const tail = splitSources(raw);
+    if (tail.found) {
+      await Bun.write(scriptPath, `${tail.script}
+`);
+      ctx.patch({ scriptSources: tail.sources.length ? tail.sources : undefined });
+
+      if (tail.sources.length) {
+        ctx.log(`джерел зі сценарію: ${tail.sources.length} — підуть в опис, не в озвучку`);
+      } else {
+        ctx.log(
+          `хвіст ${SOURCES_MARK} зрізано, але джерела з нього не прочитались: ${tail.broken}`,
+          "warn",
+        );
+      }
+    }
+
     ctx.progress({ done: 1, total: 2, message: "міряю довжину" });
     const check = await planCheck(ctx, project, scriptPath);
     const deviation = Math.abs(check.estimatedSec - ctx.job.target_sec) / ctx.job.target_sec;
@@ -244,6 +276,9 @@ export const scriptStep: Step = {
     ctx.setArtifacts({
       scriptPath,
       manual,
+      // Джерела зі сценарію — не те саме, що `refs`: ті дала людина на вході,
+      // а ці бот дописав у кінець тексту, і в описі під відео стануть саме вони.
+      sources: tail.sources,
       refs: manual ? [] : refs,
       refsRead: manual ? [] : [...opened].filter((u) => refs.some((r) => u.startsWith(r.url))),
       chars: check.chars,

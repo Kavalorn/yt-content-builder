@@ -59,6 +59,8 @@ export type StepStatus =
 export type JobState = {
   videoNo?: number;
   scriptPath?: string;
+  /** Джерела з хвоста сценарію — у файлі їх уже немає, в описі будуть. */
+  scriptSources?: { n: number; title: string; url: string }[];
   voiceSec?: number;
   voiceWav?: string;
   musicWav?: string;

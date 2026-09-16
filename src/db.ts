@@ -68,6 +68,14 @@ export type JobState = {
   /** Порядковий номер відео: `yt-video-<N>` у base_assets. */
   videoNo?: number;
   scriptPath?: string;
+  /**
+   * Джерела, дописані в кінець сценарію блоком `SOURCES_JSON`.
+   *
+   * З файлу вони зрізаються ще на кроці сценарію — інакше поїхали б в озвучку
+   * й були б прочитані вголос, — і живуть далі тут. Потрібні рівно в одному
+   * місці: в описі під таймкодами.
+   */
+  scriptSources?: { n: number; title: string; url: string }[];
   scriptChars?: number;
   scriptBlocks?: number;
   estimatedSec?: number;
