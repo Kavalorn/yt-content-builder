@@ -7,6 +7,7 @@ import { sharedApi } from "../../parse/shared-api";
 import { run } from "../../runners/proc";
 import { remotionEnv } from "../../temp";
 import {
+  DONE_MARK,
   scenesFixPrompt,
   scenesPrompt,
   scenesRepairPrompt,
@@ -163,6 +164,35 @@ async function sceneFiles(b: SceneBrief): Promise<string[]> {
 }
 
 /**
+ * Чого на диску ще немає.
+ *
+ * Питання, на яке треба вміти відповідати без моделі: композиція дописана чи
+ * обірвана на півдорозі? Відповідь дають файли. `Main.tsx` — це сама
+ * композиція; на кожен акт із `timeline.csv` має бути щонайменше один
+ * `Act<N>*.tsx`, бо саме за цим іменем крок потім шукає, який кадр перезняти.
+ *
+ * Кінцівку сюди не пишемо навмисно: її файл називають по-різному, і вимагати
+ * саме `Outro.tsx` означало б оголосити готову композицію недоробленою через
+ * ім'я файлу. Її перевіряє те, що й усе інше, — лінт і власний кадр.
+ */
+async function unfinished(b: SceneBrief, acts: Act[]): Promise<string[]> {
+  const gaps: string[] = [];
+
+  if (!(await Bun.file(path.join(b.srcDir, "Main.tsx")).exists())) gaps.push("Main.tsx");
+
+  const written = new Set<number>();
+  for (const name of await sceneFiles(b)) {
+    const act = /^Act(\d+)/i.exec(name)?.[1];
+    if (act) written.add(Number(act));
+  }
+  for (const act of acts) {
+    if (!written.has(act.id)) gaps.push(`сцена акта ${act.id}`);
+  }
+
+  return gaps;
+}
+
+/**
  * Які кадри перезнімати після правки.
  *
  * Кадр акта — це `remotion still` на пару хвилин, і на п'ятнадцяти актах повний
@@ -267,15 +297,98 @@ export const scenesStep: Step = {
     const known = await facts(b, ctx);
     const built = await Bun.file(mainPath).exists();
 
+    /*
+     * Композицію прийняли як є — модель на цьому кроці не кличемо взагалі.
+     *
+     * Це ручний вимикач догенерації. Буває, що на диску вже лежить те, що
+     * влаштовує, а крок усе одно рветься доробляти: ліміт обірвав виклик за
+     * секунду до кінця, і формально робота «не завершена». Кожна така
+     * догенерація — це гроші за переписування зробленого, тож людина має мати
+     * спосіб сказати «досить».
+     *
+     * Крок при цьому не стає пропущеним. Він робить усе, що робив, окрім
+     * викликів: перевіряє збірку й знімає кадри. Композиція, яка не
+     * збирається, готовою не оголошується — прийняти можна зроблене, а не
+     * зламане.
+     */
+    const accepted = ctx.state.scenesAccepted === true;
+    if (accepted) {
+      if (!built) throw new Error("приймати нема чого — композиції ще немає");
+      ctx.log("композицію прийнято як є — модель на цьому кроці не кличу");
+    }
+
+    /*
+     * Ліміт, який прийшов ПІСЛЯ роботи, а не замість неї.
+     *
+     * Зовні це одна й та сама помилка: виклик, обірваний на півдорозі, і
+     * виклик, який усе дописав і аж тоді впрів у ліміт, повертають той самий
+     * `LimitError`. Різниця — на диску, і саме там ми її й шукаємо: чи є
+     * `Main.tsx`, чи є сцена на кожен акт. Якщо все на місці, кликати модель
+     * знову нема за чим — крок іде далі сам, перевіряє збірку й знімає кадри,
+     * і не коштує жодного токена.
+     *
+     * Слово моделі (`DONE_MARK`) сюди теж приходить, але воно не вирішує, а
+     * уточнює: вирішують файли. Для дрібних викликів — правки й лагодження —
+     * навпаки: там на диску все й до виклику було на місці, тож єдиний
+     * свідок того, чи доведено роботу до кінця, — саме мітка.
+     */
+    let saidDone = false;
+    const watchDone = (text: string) => {
+      if (text.includes(DONE_MARK)) saidDone = true;
+    };
+
+    /** Ліміт, після якого крок вирішив іти далі. Далі з ним тільки лінт. */
+    let limitAfterWork: Error | null = null;
+
+    /**
+     * Виклик, після якого ліміт не обов'язково означає обрив.
+     *
+     * Повертає той ліміт, який вирішено пережити, — саме повертає, а не пише в
+     * зовнішню змінну: присвоєння зсередини замикання тут коштувало б читачеві
+     * (і перевірці типів) зайвого питання, коли ж воно спрацювало.
+     */
+    const tolerate = async (
+      what: string,
+      trust: "files" | "mark",
+      call: () => Promise<unknown>,
+    ): Promise<Error | null> => {
+      saidDone = false;
+      try {
+        await call();
+        return null;
+      } catch (error) {
+        if (!(error instanceof LimitError)) throw error;
+
+        const gaps = trust === "files" ? await unfinished(b, acts) : [];
+        const whole = trust === "files" ? gaps.length === 0 : saidDone;
+        if (!whole) {
+          if (gaps.length) ctx.log(`бракує: ${gaps.join(", ")}`, "debug");
+          throw error;
+        }
+
+        ctx.log(
+          saidDone
+            ? `${what}: модель оголосила роботу завершеною, і вже після цього скінчився ліміт`
+            : `${what}: ліміт, але на диску все, що мало бути`,
+          "warn",
+        );
+        ctx.log("догенерацію не запускаю — перевіряю збірку й знімаю кадри");
+        return error;
+      }
+    };
+
     if (!built) {
       ctx.progress({ done: 0, total, message: "будую композицію" });
-      await callClaude(ctx, "scenes", "scenes", {
-        prompt: scenesPrompt(b, acts, known),
-        profile: "scenes",
-        disallowedTools: OFF,
-        strictMcpConfig: true,
-        onTool: trace,
-      });
+      limitAfterWork = await tolerate("композиція", "files", () =>
+        callClaude(ctx, "scenes", "scenes", {
+          prompt: scenesPrompt(b, acts, known),
+          profile: "scenes",
+          disallowedTools: OFF,
+          strictMcpConfig: true,
+          onTool: trace,
+          onText: watchDone,
+        }),
+      );
 
       if (!(await Bun.file(mainPath).exists())) {
         throw new Error(`не створено ${mainPath}`);
@@ -310,7 +423,13 @@ export const scenesStep: Step = {
     const shot = ctx.state.scenesFixShot;
     const hasShot = shot ? await Bun.file(shot).exists() : false;
 
-    if (fix && !built) {
+    if (fix && accepted) {
+      // Обидва разом не мали б трапитись: маршрут правки знімає прийняття, а
+      // маршрут прийняття — правку. Але стан спільний і переживає перезапуски,
+      // тож перевага тут в останнього натиснутого за змістом: прийняття
+      // означає «без викликів», а правка — це виклик.
+      ctx.log("композицію прийнято як є — замовлену правку цього разу не вношу", "warn");
+    } else if (fix && !built) {
       ctx.log("композицію щойно написано наново — правка з минулого разу вже ні про що", "warn");
       ctx.patch({ scenesFix: undefined, scenesFixShot: undefined });
     } else if (fix) {
@@ -322,19 +441,24 @@ export const scenesStep: Step = {
       smallPass = true;
       if (cheaper) ctx.log(`правка йде на ${cheaper.model} — так дешевше, ніж на моделі кроку`);
 
-      await callClaude(ctx, "scenes-fix", "scenes", {
-        prompt: scenesFixPrompt(b, acts, {
-          text: fix,
-          shot: hasShot ? shot : null,
-          scenes: await sceneFiles(b),
-          sentences: known.sentences,
-        }),
-        profile: "scenes",
-        override: cheaper,
-        disallowedTools: OFF,
-        strictMcpConfig: true,
-        onTool: trace,
+      const prompt = scenesFixPrompt(b, acts, {
+        text: fix,
+        shot: hasShot ? shot : null,
+        scenes: await sceneFiles(b),
+        sentences: known.sentences,
       });
+
+      limitAfterWork = await tolerate("правка", "mark", () =>
+        callClaude(ctx, "scenes-fix", "scenes", {
+          prompt,
+          profile: "scenes",
+          override: cheaper,
+          disallowedTools: OFF,
+          strictMcpConfig: true,
+          onTool: trace,
+          onText: watchDone,
+        }),
+      );
 
       ctx.patch({
         scenesFix: undefined,
@@ -372,6 +496,31 @@ export const scenesStep: Step = {
 
       const tail = checked.output.split("\n").slice(-40).join("\n");
 
+      /*
+       * Два випадки, коли лагодити не можна, хоч лінт і падає.
+       *
+       * Прийнято як є — бо лагодження це виклик, а домовлялись без викликів:
+       * тут людина мала на увазі «бери що є», а не «доробляй далі за мої
+       * гроші». Ліміт — бо наступний виклик упреться в той самий ліміт і
+       * поверне ту саму помилку, тільки заплутавши журнал.
+       *
+       * В обох випадках крок падає чесно: композиція не збирається, отже
+       * готовою вона не є.
+       */
+      if (accepted) {
+        throw new Error(
+          `композицію прийнято як є, але вона не збирається:\n${tail}\n\n` +
+            "Поправте руками або зніміть прийняття й перезапустіть крок.",
+        );
+      }
+
+      if (limitAfterWork) {
+        throw new Error(
+          `ліміт моделі вичерпано, а композиція не збирається: ${limitAfterWork.message}. ` +
+            `Перезапустіть крок, коли ліміт відновиться.\n${tail}`,
+        );
+      }
+
       if (attempt >= REPAIRS) {
         throw new Error(`композиція не збирається після ${REPAIRS} спроб полагодити:\n${tail}`);
       }
@@ -383,14 +532,17 @@ export const scenesStep: Step = {
       ctx.log(tail, "debug");
 
       try {
-        await callClaude(ctx, "scenes-repair", "scenes", {
-          prompt: scenesRepairPrompt(b, tail, known),
-          profile: "scenes",
-          override: smallPass ? cheaper : null,
-          disallowedTools: OFF,
-          strictMcpConfig: true,
-          onTool: trace,
-        });
+        limitAfterWork = await tolerate("лагодження", "mark", () =>
+          callClaude(ctx, "scenes-repair", "scenes", {
+            prompt: scenesRepairPrompt(b, tail, known),
+            profile: "scenes",
+            override: smallPass ? cheaper : null,
+            disallowedTools: OFF,
+            strictMcpConfig: true,
+            onTool: trace,
+            onText: watchDone,
+          }),
+        );
       } catch (error) {
         // Ліміт — не поламаний код, і лагодити тут нічого. Кажемо про це прямо,
         // щоб людина не шукала помилку в композиції.
@@ -469,12 +621,18 @@ export const scenesStep: Step = {
     // могли й не перезнімати, а панель показує їх стрічкою по відео.
     stills.push(...shots.map((shot) => stillPath(b.slug, shot.name)));
 
-    ctx.patch({ stills });
+    // Прийняття згорає тут, а не на початку кроку. Воно означає «цього разу
+    // без моделі», і поки крок не дійшов до кінця, воно ще діє: інакше падіння
+    // на кадрах повертало б наступному запуску право переписати композицію —
+    // рівно те, що людина щойно заборонила.
+    ctx.patch({ stills, scenesAccepted: undefined });
     ctx.setArtifacts({
       srcDir: b.srcDir,
       compositionId: b.compositionId,
       acts: acts.map((a) => ({ act: a.id, start: a.start, end: a.end })),
       stills,
+      accepted,
+      limitedAfterWork: limitAfterWork !== null,
       // Панель малює артефакти, а не стан: без цього список внесених правок
       // зникав би з екрана рівно тоді, коли крок їх вносить.
       fixes: ctx.state.scenesFixLog ?? [],

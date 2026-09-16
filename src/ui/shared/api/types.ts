@@ -70,6 +70,8 @@ export type JobState = {
   scenesFix?: string;
   /** Знімок екрана до тієї правки, якщо його додали. */
   scenesFixShot?: string;
+  /** Композицію прийнято як є: крок доведеться без жодного виклику моделі. */
+  scenesAccepted?: boolean;
   thumbPrompt?: string;
   thumbPath?: string;
   thumbCandidates?: string[];

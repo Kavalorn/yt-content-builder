@@ -1,7 +1,19 @@
+import { TriangleAlertIcon } from "lucide-react";
 import type { Job, Step } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
 import { fmt } from "@/shared/lib";
-import { Stat, Stats } from "@/shared/ui";
+import {
+  ActionPanel,
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Button,
+  ErrorNote,
+  Note,
+  Stat,
+  Stats,
+} from "@/shared/ui";
+import { useAcceptScenes } from "@/entities/job";
 import { StudioPreview } from "@/features/preview-composition";
 import { artifactsOf, type ScenesArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
@@ -33,6 +45,7 @@ function stillLabel(src: string, acts: ScenesArtifacts["acts"]): string {
 export function ScenesReview({ job, step }: { job: Job; step: Step }) {
   const a = artifactsOf<ScenesArtifacts>(step);
   const compositionId = a.compositionId ?? job.composition_id;
+  const failed = step.status === "failed";
 
   // Правка перезнімає кадри в ті самі файли, тож без мітки часу браузер показав
   // би старі — тобто рівно те місце, яке щойно просили виправити.
@@ -44,6 +57,24 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
         <Stat label="актів">{a.acts?.length ?? 0}</Stat>
         <Stat label="кадрів">{a.stills?.length ?? 0}</Stat>
       </Stats>
+
+      {/*
+        Дві речі, які інакше лишились би невидимими, хоч і коштують грошей.
+        Перша — що ліміт прийшов уже після роботи й догенерації не було. Друга
+        — що композицію провели через крок без моделі взагалі.
+      */}
+      {a.limitedAfterWork && (
+        <Note>
+          Ліміт моделі скінчився вже після того, як композицію було дописано — крок дорахував
+          решту сам, без догенерації.
+        </Note>
+      )}
+      {a.accepted && <Note>Композицію прийнято як є — модель на цьому кроці не кликали.</Note>}
+      {job.state.scenesAccepted && !failed && (
+        <Note>Прийнято як є: крок доробляється без жодного виклику моделі.</Note>
+      )}
+
+      {failed && <AcceptAsIs job={job} step={step} />}
 
       {(a.stills?.length ?? 0) > 0 && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -76,11 +107,58 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
 
       <ScenesFix job={job} step={step} />
 
-      <ContinueBar
-        jobId={job.id}
-        step={step}
-        note="Перегляд вище показує все відео зі звуком. Рендер займе близько години, тож дивитись краще зараз."
-      />
+      {!failed && (
+        <ContinueBar
+          jobId={job.id}
+          step={step}
+          note="Перегляд вище показує все відео зі звуком. Рендер займе близько години, тож дивитись краще зараз."
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * «Прийняти як є» — ручний вимикач догенерації.
+ *
+ * Потрібен через те, як виглядає кінець ліміту зовні: виклик, обірваний на
+ * півдорозі, і виклик, який усе дописав і аж тоді впрів у ліміт, дають однакову
+ * помилку. Крок здебільшого розрізняє їх сам — дивиться, чи всі файли на
+ * місці, — але коли не розрізнив, вирішувати має той, хто бачив кадри.
+ *
+ * Кнопка не оголошує крок готовим і нічого не пропускає. Вона забороняє
+ * ВИКЛИКИ: крок так само перевірить збірку й зніме кадри, і композиція, яка не
+ * збирається, готовою не стане.
+ */
+function AcceptAsIs({ job, step }: { job: Job; step: Step }) {
+  const accept = useAcceptScenes(job.id);
+  // Черга на сервері одна: поки задача в роботі, прийняття не приймуть — і
+  // кнопка має гаснути одразу, а не після 409 у відповідь.
+  const busy = accept.isPending || job.status === "running" || job.status === "pending";
+
+  return (
+    <ActionPanel>
+      {step.error && (
+        <Alert variant="warning">
+          <TriangleAlertIcon />
+          <AlertTitle>Крок не дійшов до кінця</AlertTitle>
+          <AlertDescription>{step.error}</AlertDescription>
+        </Alert>
+      )}
+
+      <Note>
+        Якщо кадри вище вже такі, як треба, композицію можна прийняти як є: крок перевірить
+        збірку, зніме кадри й закінчиться — без жодного виклику моделі. Якщо ж композиція не
+        збирається, прийняття не допоможе — тоді потрібна правка словами або «Переписати».
+      </Note>
+
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={busy} onClick={() => accept.mutate()}>
+          {accept.isPending ? "приймаю…" : "Прийняти як є"}
+        </Button>
+      </div>
+
+      <ErrorNote error={accept.error} />
+    </ActionPanel>
   );
 }

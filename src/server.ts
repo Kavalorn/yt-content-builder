@@ -70,7 +70,7 @@ import { publish, publishStateChange, subscribe } from "./events";
 import { preview, previewWidth } from "./previews";
 import { parseRefs, refsOf } from "./refs";
 import { MODELS, PRICED_AT } from "./models";
-import { autoResume, setAutoResume, waiting, watchLimits } from "./limits";
+import { autoResume, clearLimit, setAutoResume, waiting, watchLimits } from "./limits";
 import { setTalk, talkOn } from "./talk";
 import {
   cancel,
@@ -1672,7 +1672,76 @@ const server = Bun.serve({
         // на порожній job_id — і сервер падав на зовнішньому ключі.
         if (!getJob(jobId)) return bad("немає такої задачі", 404);
 
+        // «Переписати» — це і є прохання покликати модель наново, тож прийняте
+        // як є тут знімається: інакше перезапуск мовчки зробив би те саме, від
+        // чого прийняття й рятувало, — пройшов би крок без жодного виклику.
+        if (STEP_KEYS.indexOf(from) <= STEP_KEYS.indexOf("scenes")) {
+          patchState(jobId, { scenesAccepted: undefined });
+        }
+
         resetFrom(jobId, from);
+        enqueue(jobId);
+        publishStateChange(jobId);
+        return json(jobPayload(jobId));
+      },
+    },
+
+    /**
+     * Прийняти композицію як є.
+     *
+     * Ручний вимикач догенерації, і потрібен він через те, як виглядає кінець
+     * ліміту зовні. Виклик, обірваний на півдорозі, і виклик, який усе дописав
+     * і аж тоді впрів у ліміт, повертають однакову помилку — крок бачить
+     * «недороблено» й після відновлення ліміту йде доробляти те, що вже
+     * зроблено. Здебільшого це ловиться само (крок дивиться, чи всі файли на
+     * місці), але коли не зловилось, рішення має бути за людиною: вона бачила
+     * кадри й знає, влаштовує її це чи ні.
+     *
+     * Прийняття не оголошує крок готовим. Воно лише забороняє виклики: крок
+     * так само перевіряє збірку й знімає кадри, і композиція, яка не
+     * збирається, готовою не стане.
+     */
+    "/api/jobs/:id/scenes/accept": {
+      POST: async (req) => {
+        const jobId = req.params.id;
+        const job = getJob(jobId);
+        if (!job) return bad("немає такої задачі", 404);
+
+        const step = getStep(jobId, "scenes");
+        if (!step) return bad("крок не заведено в цій задачі", 404);
+        if (step.status === "running") return bad("крок саме працює — спершу зупиніть його", 409);
+        if (step.status === "done") return bad("крок уже пройдено", 409);
+        if (inFlight(jobId)) return bad("задача вже в черзі — крок почнеться сам", 409);
+
+        // Та сама перевірка, що й у правці: поки композиції немає, приймати
+        // нема чого, а крок із таким прийняттям одразу б і впав.
+        const main = job.slug ? path.join(myVideo.src, job.slug, "Main.tsx") : null;
+        if (!main || !(await Bun.file(main).exists())) {
+          return bad("композиції ще немає — приймати нема чого", 409);
+        }
+
+        /*
+         * Замовлена правка тут і згорає.
+         *
+         * Правка — це прохання покликати модель, прийняття — протилежне, і
+         * лишити обидва означало б лишити в стані невидиму міну: крок,
+         * запущений колись потім із іншої причини, узявся б вносити правку,
+         * про яку вже всі забули. Текст її при цьому видно в журналі кроку.
+         */
+        const pending = getState(jobId).scenesFix;
+        if (pending) publish(jobId, "scenes", `знімаю замовлену правку: ${pending}`, "warn");
+
+        patchState(jobId, {
+          scenesAccepted: true,
+          scenesFix: undefined,
+          scenesFixShot: undefined,
+        });
+        // Мітка ліміту більше ні до чого: продовжувати після його відновлення
+        // ми не збираємось — рішення вже прийняте, і воно «без моделі».
+        clearLimit(jobId);
+
+        setStepStatus(jobId, "scenes", "pending");
+        publish(jobId, "scenes", `${STEP_TITLES.scenes}: приймаю як є — доводжу крок без моделі`);
         enqueue(jobId);
         publishStateChange(jobId);
         return json(jobPayload(jobId));
@@ -1746,7 +1815,9 @@ const server = Bun.serve({
           }
         }
 
-        patchState(jobId, { scenesFix: notes, scenesFixShot: shot });
+        // Просити правку — це просити виклик, тож прийняте як є знімається:
+        // інакше крок прийняв би правку й тут же відмовився її вносити.
+        patchState(jobId, { scenesFix: notes, scenesFixShot: shot, scenesAccepted: undefined });
 
         /*
          * Після правки крок спиняється на кадрах — навіть якщо стояв на «авто».

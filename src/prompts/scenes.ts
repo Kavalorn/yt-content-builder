@@ -162,6 +162,33 @@ const NO_STILLS = `- Do not render stills, and do not open any PNG. The pipeline
   video spent sixteen \`remotion still\` runs on it — and reading them back puts two
   megabytes of image into a context that every later turn has to carry.`;
 
+/**
+ * Слово моделі про те, що роботу завершено.
+ *
+ * Потрібне через те, як виглядає кінець ліміту зовні. Виклик, який упрів у
+ * ліміт, і виклик, який усе доробив і аж тоді впрів, повертають однакову
+ * помилку — і крок досі вважав обидва обривом. Другий випадок коштував
+ * найдорожче: композиція вже написана, а конвеєр після відновлення ліміту йшов
+ * кликати модель знову.
+ *
+ * Мітку модель друкує САМА й лише коли справді закінчила. Вірити їй на слово
+ * все одно ніхто не збирається — крок після цього перевіряє файли на диску й
+ * ганяє лінт, — але це те єдине, чого з диска не видно: чи модель вважає
+ * роботу закінченою, чи її обірвали на півдорозі.
+ */
+export const DONE_MARK = "SCENES-COMPLETE";
+
+const FINISHED = `
+When the work of this pass is done and lint passes, end your reply with this line, alone,
+with nothing after it:
+
+${DONE_MARK}
+
+Print it only when it is true. It tells the pipeline you are finished, so that a session
+limit hit one second later is not mistaken for work cut in half — and so nobody pays for
+calling you again to redo what is already on disk. If you stop early for any reason, do
+not print it: say what is left instead.`;
+
 export function scenesPrompt(b: SceneBrief, acts: Act[], facts: SceneFacts): string {
   const rows = actRows(acts);
   const script = narration(acts, facts.sentences);
@@ -285,7 +312,8 @@ ${SCREEN_TEXT}
 
 Finally, run \`npm run lint\` yourself and keep fixing until it passes. Fix the code, not
 the types: no \`any\`, no ts-ignore, and do not delete a scene to make an error go away.
-The composition has to build — a still frame gets rendered from it the moment you finish.`;
+The composition has to build — a still frame gets rendered from it the moment you finish.
+${FINISHED}`;
 }
 
 /**
@@ -343,7 +371,8 @@ ${EDITING}
 ${NO_STILLS}
 
 Finally run \`npm run lint\` and keep going until it passes. A still gets rendered from this
-composition the second you stop.`;
+composition the second you stop.
+${FINISHED}`;
 }
 
 /**
@@ -520,5 +549,6 @@ and tsc over every video in the repository and takes minutes. Fix what it says a
 you touched and keep going until those are clean. If it complains about a file you never
 opened, that error was already there: leave it alone and name it in your final message. Stills
 get re-rendered from this composition the second you stop, and the person who asked is waiting
-to look at them.`;
+to look at them.
+${FINISHED}`;
 }

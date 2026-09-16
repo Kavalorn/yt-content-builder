@@ -92,6 +92,8 @@ export const jobApi = {
     body.set("shot", input.shot);
     return http.form<JobDetail>(`/api/jobs/${id}/scenes`, body);
   },
+  /** Прийняти композицію як є — крок дійде до кінця без жодного виклику моделі. */
+  acceptScenes: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/scenes/accept`),
   uploadThumb: (id: string, file: File) =>
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/upload`, file),
   publish: (id: string, input: PublishInput) =>

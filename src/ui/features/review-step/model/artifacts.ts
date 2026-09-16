@@ -56,6 +56,10 @@ export type ScenesArtifacts = {
   compositionId?: string;
   /** Правки, які вже внесли руками, — найдавніша перша. */
   fixes?: { at: number; text: string; shot?: string }[];
+  /** Крок пройшов без моделі: композицію прийняли як є. */
+  accepted?: boolean;
+  /** Ліміт прийшов уже після роботи — крок дорахував сам, без догенерації. */
+  limitedAfterWork?: boolean;
 };
 
 export type RenderArtifacts = {

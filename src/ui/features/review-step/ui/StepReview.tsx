@@ -91,6 +91,13 @@ export function StepReview({
     return <PublishReview job={job} step={step} />;
   }
 
+  // Сцени — теж. Зрив тут найчастіше означає ліміт моделі, і саме тоді потрібне
+  // те, чого немає в шапці: подивитись на вже знятi кадри й вирішити, чи варто
+  // взагалі доганяти композицію новими викликами.
+  if (step.key === "scenes" && step.status === "failed") {
+    return <ScenesReview job={job} step={step} />;
+  }
+
   if (!hasResult(step.status) && !isBlocked(step.status)) return null;
 
   switch (step.key) {

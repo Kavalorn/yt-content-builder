@@ -78,6 +78,20 @@ export function useFixScenes(jobId: string) {
   });
 }
 
+/**
+ * Прийняти композицію як є.
+ *
+ * Відповідь уже містить крок у стані «у черзі», тож кнопка гасне сама — як і в
+ * правки, і з тієї ж причини: черга на сервері одна.
+ */
+export function useAcceptScenes(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => jobApi.acceptScenes(jobId),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
 /** Картка відео: збереження, підказки від моделі й сама публікація. */
 export function usePublish(jobId: string) {
   const client = useQueryClient();
