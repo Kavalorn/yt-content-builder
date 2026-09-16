@@ -70,6 +70,8 @@ export type JobState = {
   scenesFix?: string;
   /** Знімок екрана до тієї правки, якщо його додали. */
   scenesFixShot?: string;
+  /** Модель, обрана саме для цієї правки. Порожньо — модель кроку. */
+  scenesFixProfile?: { model: string; effort: string | null };
   /** Композицію прийнято як є: крок доведеться без жодного виклику моделі. */
   scenesAccepted?: boolean;
   thumbPrompt?: string;

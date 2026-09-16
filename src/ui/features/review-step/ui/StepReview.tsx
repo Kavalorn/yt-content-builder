@@ -67,6 +67,15 @@ export function StepReview({
     return (
       <Note>
         {step.status === "running" ? "Вношу правку" : "Правка в черзі"}: {job.state.scenesFix}
+        {job.state.scenesFixProfile && (
+          <>
+            {" "}
+            <span className="font-mono text-xs">
+              (на {job.state.scenesFixProfile.model}
+              {job.state.scenesFixProfile.effort ? ` · ${job.state.scenesFixProfile.effort}` : ""})
+            </span>
+          </>
+        )}
         {job.state.scenesFixShot && (
           <>
             {" "}

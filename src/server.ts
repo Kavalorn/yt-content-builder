@@ -1735,6 +1735,7 @@ const server = Bun.serve({
           scenesAccepted: true,
           scenesFix: undefined,
           scenesFixShot: undefined,
+          scenesFixProfile: undefined,
         });
         // Мітка ліміту більше ні до чого: продовжувати після його відновлення
         // ми не збираємось — рішення вже прийняте, і воно «без моделі».
@@ -1774,12 +1775,34 @@ const server = Bun.serve({
         const form = multipart ? await req.formData().catch(() => null) : null;
         if (multipart && !form) return bad("не вдалось розібрати форму");
 
-        const raw = form
-          ? form.get("notes")
-          : ((await req.json()) as { notes?: unknown }).notes;
+        const body = form ? null : ((await req.json()) as Record<string, unknown>);
+        const field = (name: string): unknown => (form ? form.get(name) : body?.[name]);
+
+        const raw = field("notes");
         const notes = typeof raw === "string" ? raw.trim() : "";
         if (!notes) return bad("напишіть, що саме виправити");
         if (notes.length > 4000) return bad("правка довша за 4000 символів — розбийте на кілька");
+
+        /*
+         * Модель для цієї правки.
+         *
+         * Порожньо — правка йде на моделі кроку, і це типовий випадок. Колись
+         * тут не було вибору взагалі: конвеєр сам зсував правку на дешевшу
+         * модель, бо виклик дрібний. Але дрібний він лише за кількістю ходів —
+         * руки він запускає в ту саму композицію, і слабша модель ламає її так
+         * само легко, як пише. Тепер вирішує той, хто дивився кадри.
+         */
+        const model = field("model");
+        const effort = field("effort");
+        let profile: { model: string; effort: string | null } | undefined;
+
+        if (typeof model === "string" && model.trim()) {
+          const level = typeof effort === "string" ? effort.trim() : "";
+          if (level && !EFFORT_LEVELS.includes(level as never)) {
+            return bad(`глибина має бути однією з: ${EFFORT_LEVELS.join(", ")}`);
+          }
+          profile = { model: model.trim(), effort: level || null };
+        }
 
         const picture = form?.get("shot");
         const file = picture instanceof File && picture.size > 0 ? picture : null;
@@ -1817,7 +1840,12 @@ const server = Bun.serve({
 
         // Просити правку — це просити виклик, тож прийняте як є знімається:
         // інакше крок прийняв би правку й тут же відмовився її вносити.
-        patchState(jobId, { scenesFix: notes, scenesFixShot: shot, scenesAccepted: undefined });
+        patchState(jobId, {
+          scenesFix: notes,
+          scenesFixShot: shot,
+          scenesFixProfile: profile,
+          scenesAccepted: undefined,
+        });
 
         /*
          * Після правки крок спиняється на кадрах — навіть якщо стояв на «авто».

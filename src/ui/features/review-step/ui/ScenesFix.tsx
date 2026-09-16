@@ -16,6 +16,7 @@ import {
   Textarea,
 } from "@/shared/ui";
 import { useFixScenes } from "@/entities/job";
+import { ModelPicker, useJobProfiles } from "@/entities/profile";
 import { artifactsOf, type ScenesArtifacts } from "../model/artifacts";
 
 /**
@@ -45,9 +46,13 @@ const SHOT_EXT: Record<string, string> = {
 export function ScenesFix({ job, step }: { job: Job; step: Step }) {
   const a = artifactsOf<ScenesArtifacts>(step);
   const fix = useFixScenes(job.id);
+  const { data: profiles } = useJobProfiles(job.id);
   const [text, setText] = useState("");
   const [shot, setShot] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  /** Обрано саме для правок. `null` — те саме, що в кроці. */
+  const [tuned, setTuned] = useState<{ model: string; effort: string } | null>(null);
+  const [tuning, setTuning] = useState(false);
 
   // Локальне посилання на картинку живе рівно поки вибрана вона сама: без
   // прибирання кожен наступний знімок лишав би за собою копію в памʼяті вкладки.
@@ -72,6 +77,17 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
 
   const acts = a.acts ?? [];
   const fixes = a.fixes ?? [];
+
+  /*
+   * Модель кроку — вона ж і типова модель правки.
+   *
+   * Раніше правку мовчки зсувало на дешевшу модель: виклик дрібний, ходів
+   * десяток. Дрібний він, однак, лише на вигляд — править він ту саму
+   * композицію, і слабша модель ламає її так само легко, як пише. Тому типово
+   * тут те саме, що й на всьому відео, а інше вибирає той, хто дивився кадри.
+   */
+  const base = profiles?.profiles.scenes;
+  const current = tuned ?? { model: base?.model ?? "", effort: base?.effort ?? "medium" };
 
   // Черга на сервері одна: поки задача в роботі, правку не приймуть — і кнопка
   // має гаснути одразу, а не після 409 у відповідь.
@@ -171,6 +187,52 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
         </div>
       )}
 
+      {profiles && current.model && (
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            <span className="text-muted-foreground">Правка піде на</span>
+            <Badge variant="secondary" className="font-mono">
+              {current.model}
+              {current.effort ? ` · ${current.effort}` : ""}
+            </Badge>
+            <span className="text-muted-foreground">
+              {tuned ? "— обрано для правок" : "— модель кроку"}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => setTuning((was) => !was)}
+            >
+              {tuning ? "сховати" : "змінити"}
+            </Button>
+            {tuned && (
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setTuned(null)}>
+                повернути модель кроку
+              </Button>
+            )}
+          </div>
+
+          {tuning && (
+            <div className="bg-sunken grid gap-3 rounded-md border p-3">
+              <ModelPicker
+                model={current.model}
+                effort={current.effort}
+                efforts={profiles.efforts}
+                models={profiles.models}
+                pricedAt={profiles.pricedAt}
+                disabled={busy}
+                onChange={setTuned}
+              />
+              <Note className="text-xs">
+                Діє тільки на цю правку — модель самого кроку лишається тією ж. Лагодження,
+                якщо композиція після правки не збереться, піде на ній же.
+              </Note>
+            </div>
+          )}
+        </div>
+      )}
+
       <ErrorNote error={fix.error} />
 
       <div className="flex flex-wrap items-start gap-3">
@@ -179,11 +241,14 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
           title={busy ? "задача працює — дочекайтесь або зупиніть її" : undefined}
           onClick={() =>
             fix.mutate(
-              { notes: text, shot },
+              // Порожньо означає «модель кроку»: те, чого не вибирали, не
+              // їде на сервер узагалі.
+              { notes: text, shot, model: tuned?.model, effort: tuned?.effort },
               {
                 onSuccess: () => {
                   setText("");
                   setShot(null);
+                  setTuning(false);
                 },
               },
             )

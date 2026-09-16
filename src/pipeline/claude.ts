@@ -33,42 +33,12 @@ type CallOptions = Omit<ClaudeOptions, "sessionId" | "cwd" | "signal" | "model" 
    * Чим перекрити профіль на цьому одному виклику.
    *
    * Модель вибирається на все відео, і для головної роботи це правильно. Але
-   * всередині кроку є виклики різної ваги: написати композицію з нуля — це
-   * година й сотня ходів, а підняти підпис в одному акті — десяток. Платити за
-   * другий як за перший немає за що, тож маленький виклик має право взяти
-   * дешевшу модель. Див. `fixProfile`.
+   * всередині кроку є виклики різної ваги, і буває, що для одного з них
+   * потрібна інша модель — сильніша чи дешевша. Вибирає це не код: правку
+   * композиції замовляє людина, вона ж і каже, на чому цю правку робити.
    */
   override?: Partial<Profile> | null;
 };
-
-/**
- * Модель для дрібної правки — та, що в `config.claude.fix`.
- *
- * Правило одне: тільки ВНИЗ. Якщо на відео вже стоїть щось дешевше за вказане
- * тут (haiku), нічого не міняємо — інакше «здешевлення» вийшло б подорожчанням.
- * Немає розділу в конфігу — немає й перекриття, працює як раніше.
- */
-const TIERS: [string, number][] = [
-  ["haiku", 1],
-  ["sonnet", 2],
-  ["opus", 3],
-];
-
-const tier = (model: string): number =>
-  TIERS.find(([name]) => model.toLowerCase().includes(name))?.[1] ?? 2;
-
-export function fixProfile(jobId: string | null, key: ProfileKey): Profile | null {
-  const want = config.claude.fix;
-  if (!want?.model) return null;
-
-  const base = jobId ? resolveProfile(jobId, key) : defaultProfile(key);
-  if (tier(want.model) >= tier(base.model)) return null;
-
-  return {
-    model: want.model,
-    effort: want.effort === undefined ? base.effort : want.effort,
-  };
-}
 
 /**
  * Виклику потрібні чотири поля з чотирнадцяти, і саме тому тип звужений: так

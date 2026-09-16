@@ -56,7 +56,13 @@ export type ThumbInput = {
  * описати словами, тож він їде разом із текстом, а не окремим завантаженням:
  * картинка без правки нічого не означає.
  */
-export type ScenesFixInput = { notes: string; shot?: File | null };
+export type ScenesFixInput = {
+  notes: string;
+  shot?: File | null;
+  /** Модель саме для цієї правки. Порожньо — модель кроку. */
+  model?: string | null;
+  effort?: string | null;
+};
 
 /**
  * Картка відео. `publish` — єдина дія, після якої щось поїде на канал, і вона
@@ -86,10 +92,21 @@ export const jobApi = {
   thumb: (id: string, input: ThumbInput) =>
     http.post<JobDetail>(`/api/jobs/${id}/thumb`, input),
   fixScenes: (id: string, input: ScenesFixInput) => {
-    if (!input.shot) return http.post<JobDetail>(`/api/jobs/${id}/scenes`, { notes: input.notes });
+    if (!input.shot) {
+      return http.post<JobDetail>(`/api/jobs/${id}/scenes`, {
+        notes: input.notes,
+        model: input.model ?? undefined,
+        effort: input.effort ?? undefined,
+      });
+    }
     const body = new FormData();
     body.set("notes", input.notes);
     body.set("shot", input.shot);
+    // Порожнє поле форми — це порожній рядок, а не відсутнє значення, тож
+    // те, чого не вибирали, не кладемо взагалі: інакше сервер прочитав би
+    // порожню назву моделі як вибір.
+    if (input.model) body.set("model", input.model);
+    if (input.effort) body.set("effort", input.effort);
     return http.form<JobDetail>(`/api/jobs/${id}/scenes`, body);
   },
   /** Прийняти композицію як є — крок дійде до кінця без жодного виклику моделі. */

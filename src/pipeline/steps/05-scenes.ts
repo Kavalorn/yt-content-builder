@@ -15,7 +15,7 @@ import {
   type SceneFacts,
 } from "../../prompts/scenes";
 import { LimitError } from "../../runners/claude";
-import { callClaude, fixProfile } from "../claude";
+import { callClaude } from "../claude";
 import { assetsDir, videoDirName } from "../naming";
 import type { Step, StepContext } from "../types";
 
@@ -409,11 +409,24 @@ export const scenesStep: Step = {
      * тільки правки в ньому не було б.
      */
     /*
-     * Дрібна правка має право на дешевшу модель, ніж уся композиція, — і
-     * лагодження після неї теж: воно про той самий десяток рядків, а не про
-     * п'ятнадцять актів. Тому прапорець, а не окремий виклик `fixProfile`.
+     * Модель для правки вибирає людина, а не конвеєр.
+     *
+     * Колись тут стояло автоматичне здешевлення: правка на вигляд дрібна, тож
+     * хай іде на молодшій моделі. Рахунок це справді зменшувало, але ціною не
+     * тієї помилки — правка дрібна тільки на вигляд, а руки вона запускає в ту
+     * саму композицію, і слабша модель уміє зламати її рівно так само легко,
+     * як і написати. Платити потім доводилось не грошима, а ще одним колом
+     * правок.
+     *
+     * Тому порожньо тут означає «модель кроку», а не «найдешевша»: вибір
+     * приїжджає з панелі разом із текстом правки, і зробила його людина, яка
+     * бачила кадри.
+     *
+     * Прапорець `smallPass` лишився заради лагодження ПІСЛЯ правки: воно про
+     * той самий десяток рядків, тож іде на тій самій моделі, яку обрали для
+     * правки, а не на моделі кроку.
      */
-    const cheaper = fixProfile(ctx.job.id, "scenes");
+    const wanted = ctx.state.scenesFixProfile ?? null;
     let smallPass = false;
 
     const fix = ctx.state.scenesFix?.trim();
@@ -431,7 +444,7 @@ export const scenesStep: Step = {
       ctx.log("композицію прийнято як є — замовлену правку цього разу не вношу", "warn");
     } else if (fix && !built) {
       ctx.log("композицію щойно написано наново — правка з минулого разу вже ні про що", "warn");
-      ctx.patch({ scenesFix: undefined, scenesFixShot: undefined });
+      ctx.patch({ scenesFix: undefined, scenesFixShot: undefined, scenesFixProfile: undefined });
     } else if (fix) {
       ctx.progress({ done: 0, total, message: "вношу правку" });
       ctx.log(`правка: ${fix}`);
@@ -439,7 +452,11 @@ export const scenesStep: Step = {
       else if (hasShot) ctx.log(`зі знімком: ${shot}`);
 
       smallPass = true;
-      if (cheaper) ctx.log(`правка йде на ${cheaper.model} — так дешевше, ніж на моделі кроку`);
+      if (wanted) {
+        ctx.log(
+          `правка йде на ${wanted.model}${wanted.effort ? ` / ${wanted.effort}` : ""} — так обрали в панелі`,
+        );
+      }
 
       const prompt = scenesFixPrompt(b, acts, {
         text: fix,
@@ -452,7 +469,7 @@ export const scenesStep: Step = {
         callClaude(ctx, "scenes-fix", "scenes", {
           prompt,
           profile: "scenes",
-          override: cheaper,
+          override: wanted,
           disallowedTools: OFF,
           strictMcpConfig: true,
           onTool: trace,
@@ -463,6 +480,7 @@ export const scenesStep: Step = {
       ctx.patch({
         scenesFix: undefined,
         scenesFixShot: undefined,
+        scenesFixProfile: undefined,
         scenesFixLog: [
           ...(ctx.state.scenesFixLog ?? []),
           { at: Date.now(), text: fix, ...(hasShot ? { shot } : {}) },
@@ -536,7 +554,7 @@ export const scenesStep: Step = {
           callClaude(ctx, "scenes-repair", "scenes", {
             prompt: scenesRepairPrompt(b, tail, known),
             profile: "scenes",
-            override: smallPass ? cheaper : null,
+            override: smallPass ? wanted : null,
             disallowedTools: OFF,
             strictMcpConfig: true,
             onTool: trace,
