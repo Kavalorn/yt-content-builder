@@ -34,7 +34,13 @@ export function parseTimelineCsv(text: string): Act[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   if (lines.length <= 1) return [];
 
-  const header = lines[0]!.split(",").map((h) => h.trim().toLowerCase());
+  // Шапку пише Python, і перед першою назвою колонки в ній стоїть BOM. Без
+  // цього зрізу `id` не знаходиться, а колонка часу — знаходиться: помилка
+  // виходить тиха й лише в одному полі.
+  const header = lines[0]!
+    .replace(/^\uFEFF/, "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase());
   const idx = (name: string) => header.indexOf(name);
   const iId = idx("id");
   const iStart = idx("start");

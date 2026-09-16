@@ -1,7 +1,10 @@
 import { config } from "../config";
 import type { Job, JobState } from "../db";
-import { publishPrompt, timecode } from "../prompts/publish";
+import { parseTimelineCsv, type Act } from "../parse/timings";
+import { parseToon } from "../parse/toon";
+import { publishPrompt, type Section } from "../prompts/publish";
 import { callClaude, type ClaudeCtx } from "./claude";
+import { composeDescription, sectionSec, withContact, type Chapter } from "./description";
 
 /**
  * Картка відео: те, що людина бачить перед публікацією, і те, що поїде на канал.
@@ -42,42 +45,41 @@ export type Card = {
 };
 
 /**
- * Опис за замовчуванням: бриф плюс розділи з актів.
+ * Опис за замовчуванням: бриф, пошта й розділи з актів.
  *
- * Розділи складаються без моделі, бо складати нема чого — таймкоди вже
- * пораховані, лишається підписати їх першими словами акту. Це не гарний опис,
- * але це чесний опис, у якому працює перемотка; гарний робиться кнопкою.
+ * Збирається без моделі, бо збирати нема чого — таймкоди вже пораховані,
+ * лишається підписати їх першими словами акту. Це не гарний опис, але це
+ * чесний опис, у якому працює перемотка й стоїть ділова пошта; гарний робиться
+ * кнопкою.
  */
 export function defaultDescription(job: Job, state: JobState): string {
-  const parts: string[] = [];
-  const brief = job.description?.trim();
-  if (brief) parts.push(brief);
-
   const acts = state.acts ?? [];
-  if (acts.length >= 3) {
-    const lines = acts.map((a, i) => {
-      const head = a.text
-        .replace(/\s+/g, " ")
-        .trim()
-        .split(" ")
-        .slice(0, 4)
-        .join(" ")
-        // Обрізане по слову речення часто лишається з комою чи тире на кінці —
-        // у назві розділу це виглядає як обрив, а не як скорочення.
-        .replace(/[\s,.;:—–-]+$/, "");
-      return `${timecode(i === 0 ? 0 : a.start)} ${head || `Частина ${i + 1}`}`;
-    });
-    parts.push(["Розділи:", ...lines].join("\n"));
-  }
 
-  return parts.join("\n\n");
+  const chapters: Chapter[] = acts.map((a, i) => {
+    const head = a.text
+      .replace(/\s+/g, " ")
+      .trim()
+      .split(" ")
+      .slice(0, 4)
+      .join(" ")
+      // Обрізане по слову речення часто лишається з комою чи тире на кінці —
+      // у назві розділу це виглядає як обрив, а не як скорочення.
+      .replace(/[\s,.;:—–-]+$/, "");
+    return { at: i === 0 ? 0 : a.start, title: head || `Частина ${i + 1}` };
+  });
+
+  return composeDescription({
+    hook: job.description?.trim() ?? "",
+    chapters,
+    durationSec: state.voiceSec ?? null,
+  });
 }
 
 /** Картка, зібрана з того, що вже відомо про задачу. Правки людини переважують. */
 export function cardOf(job: Job, state: JobState): Card {
   return {
     title: (state.publishTitle ?? job.title).slice(0, TITLE_MAX),
-    description: state.publishDescription ?? defaultDescription(job, state),
+    description: withContact(state.publishDescription ?? defaultDescription(job, state)),
     tags: state.publishTags ?? [],
     privacy: state.publishPrivacy ?? config.youtube.privacy ?? "private",
     publishAt: state.publishAt ?? null,
@@ -141,7 +143,9 @@ export function sanitizeCard(
 
   if (raw.description !== undefined) {
     if (typeof raw.description !== "string") return { ok: false, error: "опис має бути рядком" };
-    next.description = raw.description;
+    // Пошта дописується мовчки й тут: опис приходить і з панелі, і з чернетки,
+    // а блок «Business Inquiries» має бути в кожному відео каналу.
+    next.description = withContact(raw.description);
   }
 
   if (raw.tags !== undefined) {
@@ -209,12 +213,94 @@ export function cardPatch(card: Card): JobState {
 }
 
 /**
+ * Секції відео: блоки, на які поділено сценарій.
+ *
+ * `timeline.csv` пише озвучка, і рядок у ньому — це блок сценарію між `---`:
+ * той самий шматок, який автор задумав як окрему частину. Кращих меж для
+ * розділів не існує, бо їх провів не алгоритм, а той, хто писав текст.
+ *
+ * Запасний шлях — `.toon` із таймінгами речень, порізаний по часу. Межа там
+ * може впасти посеред теми, і промпт про це знає: він просить пропускати такі
+ * секції замість того, щоб вигадувати їм назву.
+ */
+async function sectionsOf(
+  state: JobState,
+): Promise<{ sections: Section[]; fromScript: boolean }> {
+  const acts = state.acts?.length ? state.acts : await actsOf(state);
+  if (acts.length) {
+    return {
+      sections: acts.map((a, i) => ({
+        i,
+        // Перша секція мусить починатись із нуля: озвучка починає говорити
+        // трохи згодом, а відео — ні.
+        at: i === 0 ? 0 : Math.floor(a.start),
+        text: clean(a.text),
+      })),
+      fromScript: true,
+    };
+  }
+
+  const toon = state.toonPath;
+  if (toon && (await Bun.file(toon).exists())) {
+    const parsed = parseToon(await Bun.file(toon).text().catch(() => ""));
+    if (parsed.sentences.length) {
+      return { sections: byClock(parsed.sentences), fromScript: false };
+    }
+  }
+
+  return { sections: [], fromScript: false };
+}
+
+/** Акти з `timeline.csv`. М'яко: немає файлу — немає секцій, а не помилка. */
+export async function actsOf(state: JobState): Promise<Act[]> {
+  const csv = state.timelineCsv;
+  if (!csv || !(await Bun.file(csv).exists())) return [];
+  return parseTimelineCsv(await Bun.file(csv).text().catch(() => ""));
+}
+
+/** Скільки тексту секції показувати моделі: цілий блок, але без сюрпризів. */
+const SECTION_CHARS = 2000;
+
+const clean = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, SECTION_CHARS);
+
+/**
+ * Начитка, порізана по годиннику, — коли меж сценарію немає.
+ *
+ * Речення злипаються, поки шматок не набере типової довжини секції. Це гірші
+ * межі, ніж блоки сценарію, і промпт поводиться з ними обережніше.
+ */
+function byClock(cues: { start: number; text: string }[]): Section[] {
+  const every = sectionSec();
+  const out: Section[] = [];
+
+  for (const cue of cues) {
+    const text = cue.text.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+
+    const last = out[out.length - 1];
+    if (last && cue.start - last.at < every) {
+      last.text = `${last.text} ${text}`;
+      continue;
+    }
+    out.push({ i: out.length, at: out.length === 0 ? 0 : Math.floor(cue.start), text });
+  }
+
+  for (const section of out) section.text = clean(section.text);
+  return out;
+}
+
+/**
  * Назви, опис і теги від моделі.
  *
  * Викликається кнопкою, а не в прогоні: типова картка збирається з брифу й
  * актів безкоштовно, і платити за виклик щоразу немає за що. Назву модель лише
  * пропонує — підставляти її мовчки не можна, бо назву на каналі змінити потім
  * дорожче, ніж здається.
+ *
+ * Опис збирається ТУТ, а не приходить від моделі рядком: обіцянка, пошта,
+ * таймкоди й хештеги — чотири окремі шматки, і три з них ставимо ми. Модель не
+ * бачить у своїй відповіді жодного таймкоду, тому й вигадати його не може:
+ * вона називає номер репліки, а секунду підставляє начитка.
  */
 export async function suggestCard(
   ctx: ClaudeCtx,
@@ -226,12 +312,17 @@ export async function suggestCard(
         .catch(() => "")).slice(0, 6000)
     : "";
 
+  const durationSec = brief.state.voiceSec ?? null;
+  const { sections, fromScript } = await sectionsOf(brief.state);
+
   const res = await callClaude(ctx, "publish-card", null, {
     prompt: publishPrompt({
       title: brief.job.title,
       description: brief.job.description,
+      sections,
+      fromScript,
       excerpt,
-      acts: (brief.state.acts ?? []).map((a) => ({ start: a.start, text: a.text })),
+      durationSec,
       currentTitle: brief.card.title,
       currentDescription: brief.card.description,
     }),
@@ -241,7 +332,57 @@ export async function suggestCard(
     timeoutMs: 600_000,
   });
 
-  return parseCard(res.result);
+  const parsed = parseCard(res.result);
+
+  const chapters = parsed.chapters.flatMap<Chapter>((c) => {
+    const at = chapterAt(c, sections);
+    return at === null ? [] : [{ at, title: c.title }];
+  });
+
+  // Опис одним рядком — стара форма відповіді й запасний вихід, якщо обіцянки
+  // в JSON не виявилось. Пошту в нього все одно допишемо.
+  const fallback = parsed.description ? withContact(parsed.description) : null;
+
+  const description = parsed.hook
+    ? composeDescription({
+        hook: parsed.hook,
+        chapters,
+        hashtags: parsed.hashtags.length ? parsed.hashtags : parsed.tags,
+        durationSec,
+      })
+    : fallback;
+
+  return {
+    titles: parsed.titles,
+    description: description ? description.slice(0, DESCRIPTION_MAX) : null,
+    tags: parsed.tags,
+  };
+}
+
+/**
+ * Куди ставити розділ.
+ *
+ * Домовленість — номер секції, і майже завжди приходить саме він. Але модель
+ * часом усе ж пише час, бо в описі там і стоятиме час, тож секунди й `1:23`
+ * теж приймаються: це та сама відповідь, і відкидати її через формат означало
+ * б платити за повторний виклик.
+ */
+function chapterAt(raw: { i?: number; at?: unknown }, sections: Section[]): number | null {
+  if (typeof raw.i === "number" && Number.isFinite(raw.i)) {
+    const section = sections[Math.trunc(raw.i)];
+    if (section) return section.at;
+  }
+
+  if (typeof raw.at === "number" && Number.isFinite(raw.at)) return Math.max(0, raw.at);
+
+  if (typeof raw.at === "string") {
+    const parts = raw.at.trim().split(":").map(Number);
+    if (parts.length >= 2 && parts.every((n) => Number.isFinite(n))) {
+      return parts.reduce((sum, n) => sum * 60 + n, 0);
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -257,10 +398,21 @@ export async function suggestCard(
  */
 export function parseCard(text: string): {
   titles: string[];
-  description: string | null;
+  hook: string | null;
+  chapters: { i?: number; at?: unknown; title: string }[];
   tags: string[];
+  hashtags: string[];
+  description: string | null;
 } {
-  const empty = { titles: [], description: null, tags: [] };
+  const empty = {
+    titles: [],
+    hook: null,
+    chapters: [],
+    tags: [],
+    hashtags: [],
+    description: null,
+  };
+
   const parsed = lastObject(text);
   if (!parsed) return empty;
 
@@ -271,17 +423,42 @@ export function parseCard(text: string): {
           .map((s) => s.trim())
       : [];
 
+  const chapters = Array.isArray(parsed.chapters)
+    ? parsed.chapters.flatMap((raw) => {
+        if (!raw || typeof raw !== "object") return [];
+        const c = raw as { i?: unknown; at?: unknown; title?: unknown };
+        const title = typeof c.title === "string" ? c.title.trim() : "";
+        if (!title) return [];
+        return [{ i: typeof c.i === "number" ? c.i : undefined, at: c.at, title }];
+      })
+    : [];
+
   return {
     titles: strings(parsed.titles).slice(0, 3).map((t) => t.slice(0, TITLE_MAX)),
+    // Обіцянка — це один абзац під плеєром, і переноси в ній зайві: YouTube
+    // покаже лише перші рядки, а перенос відрізає її на півслові.
+    hook:
+      typeof parsed.hook === "string" && parsed.hook.trim()
+        ? parsed.hook.replace(/\s+/g, " ").trim()
+        : null,
+    chapters,
+    tags: strings(parsed.tags).slice(0, 20),
+    hashtags: strings(parsed.hashtags).slice(0, 12),
     description:
       typeof parsed.description === "string" && parsed.description.trim()
         ? parsed.description.trim().slice(0, DESCRIPTION_MAX)
         : null,
-    tags: strings(parsed.tags).slice(0, 20),
   };
 }
 
-type Loose = { titles?: unknown; description?: unknown; tags?: unknown };
+type Loose = {
+  titles?: unknown;
+  hook?: unknown;
+  chapters?: unknown;
+  tags?: unknown;
+  hashtags?: unknown;
+  description?: unknown;
+};
 
 function lastObject(text: string): Loose | null {
   const end = text.lastIndexOf("}");

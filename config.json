@@ -63,6 +63,8 @@
     "categoryId": "28",
     "language": "uk",
     "privacy": "private",
+    "contactEmail": "devlogicman@gmail.com",
+    "sectionSec": 150,
     "dailyQuota": 10000
   },
   "trends": {

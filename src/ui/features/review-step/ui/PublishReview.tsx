@@ -239,7 +239,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
 
       <Field
         label="Опис"
-        hint={`${draft.description.length} з 5000 · перші два рядки видно під плеєром і в пошуку`}
+        hint={`${draft.description.length} з 5000 · перші два рядки видно під плеєром і в пошуку · ділова пошта дописується сама`}
       >
         <Textarea
           className="min-h-48"
@@ -367,7 +367,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         <Button
           variant="outline"
           disabled={busy}
-          title="Клод прочитає сценарій і напише опис із розділами по таймкодах"
+          title="Клод прочитає начитку й складе опис: обіцянка, пошта, таймкоди розділів, хештеги"
           onClick={() => send("describe")}
         >
           <SparklesIcon />

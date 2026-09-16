@@ -5,7 +5,7 @@ import {
   videoStudioUrl,
   youtubeStatus,
 } from "../../youtube";
-import { cardOf, cardPatch, cardProblems, PRIVACY_LABELS } from "../publish";
+import { actsOf, cardOf, cardPatch, cardProblems, PRIVACY_LABELS } from "../publish";
 import { NeedsInput, type Step } from "../types";
 
 /**
@@ -34,6 +34,16 @@ export const publishStep: Step = {
     const video = ctx.state.renderPath;
     if (!video || !(await Bun.file(video).exists())) {
       throw new Error("немає готового відео — крок 6 не завершився");
+    }
+
+    // Межі секцій лежать у `timeline.csv` поруч з озвучкою, а в стані їх досі
+    // не було: крок сцен читає той файл сам і назад нічого не кладе. Дочитуємо
+    // тут, бо саме з них складається типовий опис із розділами — той, який
+    // людина бачить ще до того, як покличе модель.
+    if (!ctx.state.acts?.length) {
+      const acts = await actsOf(ctx.state);
+      if (acts.length) ctx.patch({ acts });
+      else ctx.log("немає timeline.csv — в описі не буде розділів", "warn");
     }
 
     const file = Bun.file(video);
