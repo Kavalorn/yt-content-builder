@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { myVideo, ttsProject } from "../config";
+import { patchJob, type Job } from "../db";
 
 /**
  * Іменування нового відео.
@@ -56,4 +57,36 @@ export function pascalCase(slug: string): string {
     .filter(Boolean)
     .map((part) => part[0]!.toUpperCase() + part.slice(1))
     .join("");
+}
+
+/**
+ * Ім'я задачі на диску — завести, якщо його ще немає.
+ *
+ * `slug` заводив крок сценарію, і з цього виходило, що до першого прогону в
+ * задачі немає імені — а отже, немає й теки, куди покласти файл. Мініатюру ж
+ * приносять наперед: вона буває намальована ще до того, як написано текст, і
+ * чекати заради теки годину озвучки безглуздо.
+ *
+ * Заводити його раніше безпечно: ім'я рахується з назви, а назву після
+ * створення ніхто не міняє — маршруту для цього немає. Крок сценарію, дійшовши,
+ * побачить готовий slug і не чіпатиме його.
+ *
+ * `fallback` потрібен для назв, у яких не лишається жодної латинської літери:
+ * `slugify` такі стирає в порожній рядок. Крок сценарію передає туди
+ * `yt-video-<N>`, а хто номера ще не має — нічого, і тоді ім'я робиться з
+ * ідентифікатора задачі.
+ */
+export function ensureSlug(job: Job, fallback?: string): string {
+  if (job.slug) return job.slug;
+
+  const slug = slugify(job.title) || fallback || `job-${job.id.slice(0, 8)}`;
+  const compositionId = pascalCase(slug);
+
+  patchJob(job.id, { slug, composition_id: compositionId });
+  // Рядок задачі в пам'яті теж має знати нове ім'я: той, хто нас покликав,
+  // працює саме з ним, а не перечитує базу.
+  job.slug = slug;
+  job.composition_id = compositionId;
+
+  return slug;
 }

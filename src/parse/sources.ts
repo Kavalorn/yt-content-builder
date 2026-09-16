@@ -104,6 +104,55 @@ export function dropSite(title: string, url: string): string {
   return cut.length >= TITLE_MIN ? cut : title;
 }
 
+const isHttp = (value: string): boolean => /^https?:\/\//i.test(value);
+
+/**
+ * Адреса з поля `url`.
+ *
+ * Бот кладе туди не адресу, а markdown-посилання: `[https://a](https://a)`.
+ * Перевірка «починається з http» відкидала такі рядки всі до одного — і хвіст
+ * зрізався, лишаючи опис без джерел. Тобто розбирати обгортку тут обов'язково.
+ *
+ * З двох половинок переважує ТЕКСТ, а не ціль. Виглядає навиворіт, але саме
+ * так у цих даних: трапляється `[справжня адреса](пошук google з нею ж
+ * усередині)`, і ціль там — не джерело, а спосіб його знайти. Коли текст не
+ * адреса (звичайне markdown-посилання), береться ціль.
+ */
+function cleanUrl(raw: string): string | null {
+  let value = raw.trim().replace(/^<+|>+$/g, "").trim();
+
+  if (value.startsWith("[")) {
+    const split = value.lastIndexOf("](");
+    if (split > 0 && value.endsWith(")")) {
+      const text = value.slice(1, split).trim();
+      const target = value.slice(split + 2, -1).trim();
+      value = isHttp(text) ? text : target;
+    }
+  }
+
+  value = unwrapSearch(value.trim());
+  return isHttp(value) ? value : null;
+}
+
+/**
+ * `google.com/search?q=<адреса>` — це не джерело, а дорога до нього.
+ *
+ * У списку такий рядок виглядає як помилка: людина натискає посилання на
+ * статтю й потрапляє в пошук. Адреса всередині параметра — саме та, що треба.
+ */
+function unwrapSearch(value: string): string {
+  try {
+    const url = new URL(value);
+    if (!/(^|\.)google\.[a-z.]+$/i.test(url.hostname) || !url.pathname.startsWith("/search")) {
+      return value;
+    }
+    const q = url.searchParams.get("q") ?? "";
+    return isHttp(q) ? q : value;
+  } catch {
+    return value;
+  }
+}
+
 export function splitSources(text: string): ScriptTail {
   const at = text.search(MARK_LINE);
   if (at < 0) return { found: false, script: text, sources: [], broken: null };
@@ -152,8 +201,10 @@ function parseSources(tail: string): Source[] {
     if (!item || typeof item !== "object") continue;
     const { n, title, url } = item as { n?: unknown; title?: unknown; url?: unknown };
 
-    if (typeof url !== "string" || !/^https?:\/\//i.test(url.trim())) continue;
-    const link = url.trim();
+    if (typeof url !== "string") continue;
+    const link = cleanUrl(url);
+    if (!link) continue;
+
     const key = link.toLowerCase();
     if (seen.has(key)) continue;
 

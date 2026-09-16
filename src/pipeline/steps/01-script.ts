@@ -1,7 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { config, ttsProject } from "../../config";
-import { patchJob } from "../../db";
 import { splitSources, SOURCES_MARK } from "../../parse/sources";
 import { BLOCK_MARK, BLOCK_SPLIT } from "../../parse/timings";
 import { refsOf } from "../../refs";
@@ -10,9 +9,8 @@ import { callClaude } from "../claude";
 import { scriptPrompt, type ScriptBrief } from "../../prompts/script";
 import {
   assetsDir,
+  ensureSlug,
   nextVideoNo,
-  pascalCase,
-  slugify,
   videoDirName,
 } from "../naming";
 import type { Step, StepContext } from "../types";
@@ -152,14 +150,11 @@ export const scriptStep: Step = {
     ctx.patch({ videoNo });
 
     // Ім'я відео рахується з назви, а не питається в моделі: окремий виклик
-    // заради двох рядків не окупається жодною красою.
+    // заради двох рядків не окупається жодною красою. Його могли завести й до
+    // нас — наприклад, коли мініатюру принесли ще до першого прогону.
     if (!ctx.job.slug) {
-      const slug = slugify(ctx.job.title) || videoDirName(videoNo);
-      const compositionId = pascalCase(slug);
-      patchJob(ctx.jobId, { slug, composition_id: compositionId });
-      ctx.job.slug = slug;
-      ctx.job.composition_id = compositionId;
-      ctx.log(`slug: ${slug}, композиція: ${compositionId}`);
+      const slug = ensureSlug(ctx.job, videoDirName(videoNo));
+      ctx.log(`slug: ${slug}, композиція: ${ctx.job.composition_id}`);
     }
 
     const refs = refsOf(ctx.job.refs_json);

@@ -143,6 +143,10 @@ async function candidates(
     list.push({ label: SCENES_LABEL, path: path.join(myVideo.src, slug) });
   }
 
+  // Картинки з заміток названі за ідентифікатором задачі, а не за slug: замітку
+  // лишають і тоді, коли крок сценарію ще не проходив і slug не з'явився.
+  list.push({ label: "картинки заміток", path: path.join(myVideo.out, "notes", job.id) });
+
   if (state.renderPath) list.push({ label: "рендер", path: state.renderPath });
 
   // Підкладка видаляється, лише якщо її згенерували під це відео і на неї не

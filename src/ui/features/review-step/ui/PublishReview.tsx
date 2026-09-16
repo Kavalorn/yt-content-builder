@@ -29,6 +29,7 @@ import {
   Stats,
   Input,
   Textarea,
+  WhenPicker,
 } from "@/shared/ui";
 import { ChannelBar, useYouTube } from "@/entities/youtube";
 import { usePublish, useRetryStep } from "@/entities/job";
@@ -74,21 +75,18 @@ const PRIVACY_HINTS: Record<Privacy, string> = {
   public: "на каналі, у пошуку й у підписників у стрічці — назад це вже не забереш",
 };
 
-/** ISO → значення для `datetime-local`, тобто локальний час без зони. */
-function toInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** Те саме навпаки: браузер віддає локальний час, YouTube хоче ISO. */
-function fromInput(value: string): string | null {
-  if (!value) return null;
-  const at = new Date(value);
-  return Number.isNaN(at.getTime()) ? null : at.toISOString();
-}
+/**
+ * Година словами — та сама, що в полі, тільки однозначна.
+ *
+ * Поле дати браузер малює своїм порядком (то `17.09.2026`, то `09/17/2026`), і
+ * підпис поруч знімає це питання раз і назавжди.
+ */
+const when = (iso: string): string =>
+  new Date(iso).toLocaleString("uk-UA", {
+    dateStyle: "long",
+    timeStyle: "short",
+    hour12: false,
+  });
 
 /** Час іще попереду — відео чекає свого виходу, і його ще можна перенести. */
 function ahead(iso: string): boolean {
@@ -324,9 +322,9 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
 
       {/*
         Відкладений вихід — річ рідкісна, тож поля дати тут за замовчуванням
-        немає. Порожній `datetime-local` показує заглушку у форматі браузера
-        («mm/dd/yyyy --:-- --»), і вона стирчала на кожній публікації, хоч
-        потрібна раз на десять.
+        немає: три контроли (дата, година, хвилини) стирчали б на кожній
+        публікації заради випадку раз на десять. Галочка ставить завтрашній
+        полудень, і вже його правлять.
       */}
       <label className="flex flex-wrap items-center gap-2 text-sm">
         <Checkbox
@@ -343,35 +341,19 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       </label>
 
       {scheduled && (
-        /*
-         * `lang` тут не про переклад, а про години.
-         *
-         * `datetime-local` малює браузер, і формат він бере з мови — з англійською
-         * виходить 12-годинний із AM/PM, у якому найлегше призначити вихід на
-         * дванадцяту ночі замість полудня. Українська дає 24-годинний.
-         *
-         * Firefox і Safari дивляться на мову самого браузера, а не поля, тож
-         * поруч завжди стоїть та сама година словами — вона однозначна скрізь.
-         */
         <Field
+          as="div"
           label="Вийде о"
           hint={
             draft.publishAt
-              ? `час ваш, місцевий · ${new Date(draft.publishAt).toLocaleString("uk-UA", {
-                  dateStyle: "long",
-                  timeStyle: "short",
-                  hour12: false,
-                })}`
+              ? `час ваш, місцевий · ${when(draft.publishAt)}`
               : "час ваш, місцевий"
           }
         >
-          <Input
-            type="datetime-local"
-            lang="uk"
-            step={60}
-            value={toInput(draft.publishAt)}
+          <WhenPicker
+            value={draft.publishAt}
             disabled={busy}
-            onChange={(e) => set("publishAt", fromInput(e.target.value))}
+            onChange={(iso) => set("publishAt", iso)}
           />
         </Field>
       )}
@@ -703,9 +685,8 @@ function Published({ job, step }: { job: Job; step: Step }) {
 function Reschedule({ jobId, at }: { jobId: string; at: string }) {
   const publish = usePublish(jobId);
   const { data: status } = useYouTube();
-  const [value, setValue] = useState(toInput(at));
+  const [next, setNext] = useState<string | null>(at);
 
-  const next = fromInput(value);
   const busy = publish.isPending;
   const changed = Boolean(next && Date.parse(next) !== Date.parse(at));
   const future = Boolean(next && Date.parse(next) > Date.now());
@@ -731,13 +712,7 @@ function Reschedule({ jobId, at }: { jobId: string; at: string }) {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="datetime-local"
-          className="w-auto"
-          value={value}
-          disabled={busy}
-          onChange={(e) => setValue(e.target.value)}
-        />
+        <WhenPicker value={next} disabled={busy} onChange={setNext} />
         <Button
           variant="outline"
           disabled={busy || !changed || !future}

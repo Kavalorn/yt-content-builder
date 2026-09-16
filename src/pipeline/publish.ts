@@ -1,5 +1,6 @@
 import { config } from "../config";
 import type { Job, JobState } from "../db";
+import { splitSources, type Source } from "../parse/sources";
 import { parseTimelineCsv, type Act } from "../parse/timings";
 import { parseToon } from "../parse/toon";
 import { publishPrompt, type Section } from "../prompts/publish";
@@ -259,6 +260,37 @@ export async function actsOf(state: JobState): Promise<Act[]> {
   return parseTimelineCsv(await Bun.file(csv).text().catch(() => ""));
 }
 
+/**
+ * Джерела для опису.
+ *
+ * Звичайний шлях — стан: крок сценарію зрізає хвіст `SOURCES_JSON` і кладе
+ * розібране туди. Але цей шлях працює лише для задач, які пройшли крок ПІСЛЯ
+ * того, як хвіст навчились читати, — а ще він мовчить, коли розбір колись
+ * спіткнувся (адреси приїжджають загорнутими в markdown, і перша версія
+ * розбору відкидала їх усі).
+ *
+ * Тому далі йдуть два прихистки. Файл сценарію — на випадок, коли хвіст у
+ * ньому ще цілий. І збережений ручний текст — на випадок, коли з файлу його
+ * вже зрізали, а джерела з нього дістати не вийшло: у базі лежить те, що
+ * вставила людина, разом із хвостом.
+ *
+ * Жоден із прихистків нічого не переписує. Знайдене вертається нагору, і вже
+ * той, хто питав, вирішує, чи класти це в стан.
+ */
+export async function sourcesOf(job: Job, state: JobState): Promise<Source[]> {
+  if (state.scriptSources?.length) return state.scriptSources;
+
+  if (state.scriptPath) {
+    const text = await Bun.file(state.scriptPath)
+      .text()
+      .catch(() => "");
+    const found = splitSources(text).sources;
+    if (found.length) return found;
+  }
+
+  return job.script_mode === "manual" ? splitSources(job.script_text ?? "").sources : [];
+}
+
 /** Скільки тексту секції показувати моделі: цілий блок, але без сюрпризів. */
 const SECTION_CHARS = 2000;
 
@@ -315,6 +347,7 @@ export async function suggestCard(
 
   const durationSec = brief.state.voiceSec ?? null;
   const { sections, fromScript } = await sectionsOf(brief.state);
+  const sources = await sourcesOf(brief.job, brief.state);
 
   const res = await callClaude(ctx, "publish-card", null, {
     prompt: publishPrompt({
@@ -350,7 +383,7 @@ export async function suggestCard(
         chapters,
         // Джерела не проходять через модель узагалі: вони вже є точним списком,
         // а все, що модель могла б із ними зробити, — це переписати адресу.
-        sources: brief.state.scriptSources ?? [],
+        sources,
         hashtags: parsed.hashtags.length ? parsed.hashtags : parsed.tags,
         durationSec,
       })

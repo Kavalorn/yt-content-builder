@@ -5,6 +5,7 @@ import {
   jobApi,
   type ApproveInput,
   type CreateJobInput,
+  type NoteInput,
   type PublishInput,
   type ScenesFixInput,
   type ThumbInput,
@@ -143,6 +144,42 @@ export function useResumeStep(jobId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (step: StepKey) => jobApi.resumeStep(jobId, step),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/**
+ * Замітки до задачі.
+ *
+ * Відповідь маршруту — уся картка задачі, тож список оновлюється тим самим
+ * механізмом, що й решта екрана; окремого запиту за замітками немає.
+ */
+export function useAddNote(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NoteInput) => jobApi.addNote(jobId, input),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+export function useDeleteNote(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (noteId: string) => jobApi.deleteNote(jobId, noteId),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/**
+ * Продовжити зупинену задачу.
+ *
+ * Пара до `useCancelJob`: та спиняє прогін, ця повертає його в чергу з того
+ * самого місця. Нічого не скидає — зроблене на диску лишається зробленим.
+ */
+export function useResumeJob(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => jobApi.resume(jobId),
     onSuccess: (detail) => absorb(client, detail),
   });
 }

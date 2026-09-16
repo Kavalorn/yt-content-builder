@@ -3,6 +3,7 @@ import { Alert, AlertDescription, Card, CardContent, ErrorNote, Note } from "@/s
 import { LiveIndicator, useLiveCall } from "@/entities/claude-call";
 import { useJob } from "@/entities/job";
 import { useJobStream } from "@/features/job-stream";
+import { JobNotes } from "@/features/job-notes";
 import { ModelTuner } from "@/features/tune-model";
 import { JobLog } from "@/widgets/job-log";
 import { JobPipeline } from "@/widgets/job-pipeline";
@@ -43,7 +44,7 @@ export function JobBoard({ jobId }: { jobId: string }) {
     );
   }
 
-  const { job, steps, estimate, queue } = data;
+  const { job, steps, estimate, notes, queue } = data;
 
   return (
     <Card>
@@ -62,6 +63,10 @@ export function JobBoard({ jobId }: { jobId: string }) {
         <ModelTuner jobId={job.id} />
 
         <JobPipeline job={job} steps={steps} estimate={estimate} />
+        {/* Замітки між конвеєром і журналом навмисно: вони про це відео, як і
+            кроки, але пише їх людина — тож нижче за роботу й вище за стрічку
+            подій, у якій їх ніхто не шукатиме. */}
+        <JobNotes jobId={job.id} notes={notes ?? []} />
         <JobLog jobId={job.id} />
       </CardContent>
     </Card>

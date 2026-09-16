@@ -387,6 +387,26 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS calls_job_idx ON claude_calls(job_id, id);
   CREATE INDEX IF NOT EXISTS calls_session_idx ON claude_calls(session_id);
 
+  -- Замітки до задачі: те, що людина хоче пам'ятати про це відео.
+  --
+  -- Окремо від журналу навмисно. Журнал пише конвеєр, і він про те, що вже
+  -- сталося; замітка ж — про те, що треба не забути: «у другому акті голос
+  -- глитає закінчення», «обкладинку взяти з кадру на 3:12», посилання на
+  -- чужий приклад. Тримати це в голові між прогонами, які йдуть годинами, не
+  -- виходить, а класти в поля конвеєра нема куди.
+  --
+  -- Картинки лежать файлами на диску, а тут — лише шляхи до них: знімок екрана
+  -- важить мегабайти, і база, у якій вони лежать тілом, перестає копіюватись.
+  CREATE TABLE IF NOT EXISTS job_notes (
+    id         TEXT PRIMARY KEY,
+    job_id     TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    text       TEXT NOT NULL DEFAULT '',
+    shots_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS notes_job_idx ON job_notes(job_id, created_at);
+
   -- Дрібні наскрізні налаштування, які не належать жодній задачі: наприклад
   -- список підкладок, відібраних для автовибору. Конфіг для цього не годиться —
   -- його правлять руками у файлі, а це змінюють з інтерфейсу.
@@ -786,6 +806,67 @@ export function addCost(id: string, stepKey: StepKey, usd: number) {
     db.query(`UPDATE job_steps SET cost_usd = cost_usd + ? WHERE job_id = ? AND key = ?`)
       .run(usd, id, stepKey);
   })();
+}
+
+/**
+ * Замітка до задачі.
+ *
+ * `shots` — шляхи до картинок на диску, найдавніша перша. Порожній список
+ * нормальний: замітка з самого тексту — найчастіший випадок.
+ */
+export type JobNote = { id: string; text: string; shots: string[]; created_at: number };
+
+type NoteRow = { id: string; text: string; shots_json: string; created_at: number };
+
+const noteOf = (row: NoteRow): JobNote => ({
+  id: row.id,
+  text: row.text,
+  shots: JSON.parse(row.shots_json) as string[],
+  created_at: row.created_at,
+});
+
+/** Замітки задачі, найновіша перша: писали останнє — читають першим. */
+export function listNotes(jobId: string): JobNote[] {
+  return db
+    .query<NoteRow, [string]>(
+      `SELECT id, text, shots_json, created_at FROM job_notes
+       WHERE job_id = ? ORDER BY created_at DESC, rowid DESC`,
+    )
+    .all(jobId)
+    .map(noteOf);
+}
+
+export function addNote(jobId: string, text: string, shots: string[]): JobNote {
+  const note: JobNote = {
+    id: crypto.randomUUID(),
+    text,
+    shots,
+    created_at: Date.now(),
+  };
+
+  db.query(
+    `INSERT INTO job_notes (id, job_id, text, shots_json, created_at) VALUES (?, ?, ?, ?, ?)`,
+  ).run(note.id, jobId, note.text, JSON.stringify(note.shots), note.created_at);
+
+  return note;
+}
+
+/**
+ * Прибрати замітку й сказати, що в ній було.
+ *
+ * Повертає видалене, а не `void`: картинки лежать файлами, і той, хто стирає
+ * рядок, має дізнатись, які саме файли лишились без господаря.
+ */
+export function deleteNote(jobId: string, noteId: string): JobNote | null {
+  const row = db
+    .query<NoteRow, [string, string]>(
+      `SELECT id, text, shots_json, created_at FROM job_notes WHERE job_id = ? AND id = ?`,
+    )
+    .get(jobId, noteId);
+  if (!row) return null;
+
+  db.query(`DELETE FROM job_notes WHERE id = ?`).run(noteId);
+  return noteOf(row);
 }
 
 export function deleteJob(id: string) {

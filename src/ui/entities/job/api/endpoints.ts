@@ -56,6 +56,8 @@ export type ThumbInput = {
  * описати словами, тож він їде разом із текстом, а не окремим завантаженням:
  * картинка без правки нічого не означає.
  */
+export type NoteInput = { text: string; shots?: File[] };
+
 export type ScenesFixInput = {
   notes: string;
   shot?: File | null;
@@ -116,7 +118,21 @@ export const jobApi = {
   publish: (id: string, input: PublishInput) =>
     http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
   retry: (id: string, step: StepKey) => http.post<JobDetail>(`/api/jobs/${id}/retry`, { step }),
+  /** Замітка: сам текст або текст із картинками. */
+  addNote: (id: string, input: NoteInput) => {
+    if (!input.shots?.length) {
+      return http.post<JobDetail>(`/api/jobs/${id}/notes`, { text: input.text });
+    }
+    const body = new FormData();
+    body.set("text", input.text);
+    for (const shot of input.shots) body.append("shot", shot);
+    return http.form<JobDetail>(`/api/jobs/${id}/notes`, body);
+  },
+  deleteNote: (id: string, noteId: string) =>
+    http.del<JobDetail>(`/api/jobs/${id}/notes/${noteId}`),
   cancel: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/cancel`),
+  /** Продовжити зупинену задачу з того ж місця — нічого не скидаючи. */
+  resume: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/resume`),
   /** Обірвати один крок, що працює; задача при цьому виходить із черги. */
   stopStep: (id: string, step: StepKey) =>
     http.post<JobDetail>(`/api/jobs/${id}/steps/${step}/stop`),

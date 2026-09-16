@@ -8,7 +8,9 @@ export type {
 export { jobApi } from "./api/endpoints";
 export {
   useApproveStep,
+  useAddNote,
   useCancelJob,
+  useDeleteNote,
   useCreateJob,
   useDeleteJob,
   useAcceptScenes,
@@ -18,6 +20,7 @@ export {
   useJobs,
   usePublish,
   usePurgePlan,
+  useResumeJob,
   useResumeStep,
   useRetryStep,
   useSetStepMode,

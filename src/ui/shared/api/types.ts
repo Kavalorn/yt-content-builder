@@ -251,10 +251,24 @@ export type Estimate = {
   leftSec: number | null;
 };
 
+/**
+ * Замітка до задачі — те, що написала людина, а не конвеєр.
+ *
+ * `shots` — шляхи до картинок на диску; показуються через `/api/file`, як і
+ * решта файлів керованих проєктів.
+ */
+export type JobNote = {
+  id: string;
+  text: string;
+  shots: string[];
+  created_at: number;
+};
+
 export type JobDetail = {
   job: Job;
   steps: Step[];
   estimate: Estimate;
+  notes: JobNote[];
   queue: QueueSlot | null;
 };
 

@@ -5,7 +5,7 @@ import {
   videoStudioUrl,
   youtubeStatus,
 } from "../../youtube";
-import { actsOf, cardOf, cardPatch, cardProblems, PRIVACY_LABELS } from "../publish";
+import { actsOf, cardOf, cardPatch, cardProblems, PRIVACY_LABELS, sourcesOf } from "../publish";
 import { NeedsInput, type Step } from "../types";
 
 /**
@@ -44,6 +44,17 @@ export const publishStep: Step = {
       const acts = await actsOf(ctx.state);
       if (acts.length) ctx.patch({ acts });
       else ctx.log("немає timeline.csv — в описі не буде розділів", "warn");
+    }
+
+    // Те саме й для джерел: у задач, які проходили крок сценарію до того, як
+    // хвіст `SOURCES_JSON` навчились читати, вони лежать у файлі або в
+    // збереженому ручному тексті, а в описі мають стояти під таймкодами.
+    if (!ctx.state.scriptSources?.length) {
+      const sources = await sourcesOf(ctx.job, ctx.state);
+      if (sources.length) {
+        ctx.patch({ scriptSources: sources });
+        ctx.log(`джерел для опису: ${sources.length}`);
+      }
     }
 
     const file = Bun.file(video);

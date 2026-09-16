@@ -1,5 +1,5 @@
 import path from "node:path";
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, unlink } from "node:fs/promises";
 import index from "./ui/index.html";
 import { deleteTrack, listTracks, markFitting, renameTrack } from "./catalog/music";
 import { benchStatus, cancelGeneration, startGeneration, startLonger } from "./catalog/bench";
@@ -29,11 +29,13 @@ import {
 } from "./config";
 import {
   addCost,
+  addNote,
   clearProfile,
   createJob,
   defaultProfiles,
   deleteDraft,
   deleteJob,
+  deleteNote,
   getDraft,
   getJob,
   getState,
@@ -44,6 +46,7 @@ import {
   listDrafts,
   listEvents,
   listJobs,
+  listNotes,
   listProfiles,
   listSteps,
   musicPool,
@@ -60,6 +63,7 @@ import {
   setStepMode,
   setStepStatus,
   type Job,
+  type JobNote,
   type JobState,
   type MusicMode,
   type ProfileOverrides,
@@ -84,12 +88,14 @@ import {
   stopStep,
 } from "./queue";
 import { STOPPED_BY_HAND } from "./pipeline/run";
+import { ensureSlug } from "./pipeline/naming";
 import { installCustomThumb, promotePick, thumbPaths } from "./pipeline/thumb";
 import {
   cardOf,
   cardPatch,
   cardProblems,
   sanitizeCard,
+  sourcesOf,
   suggestCard,
 } from "./pipeline/publish";
 import {
@@ -175,6 +181,9 @@ ${ok ? "<script>setTimeout(() => window.close(), 2500)</script>" : ""}
 /** Читати з диска дозволено лише всередині проєктів, якими керує оркестратор. */
 /** Що приймається як своя мініатюра. */
 const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp"];
+
+/** Скільки картинок має сенс в одній замітці. Більше — це вже галерея. */
+const NOTE_SHOTS_MAX = 6;
 
 /*
  * Теки, з яких `/api/file` погоджується щось віддати.
@@ -273,6 +282,13 @@ function jobPayload(id: string) {
       };
     }),
     estimate: estimateJob(job, state, done),
+    /**
+     * Замітки до відео — те, що написала людина, а не конвеєр.
+     *
+     * Їдуть разом із карткою, а не окремим запитом: їх одиниці, вони маленькі,
+     * і панель має малювати їх тим самим оновленням, що й решту задачі.
+     */
+    notes: listNotes(id),
     /** Смуга й місце в ній; `null` — задача не стоїть у жодній черзі. */
     queue: slotOf(id),
   };
@@ -1222,6 +1238,22 @@ const server = Bun.serve({
            * ні змісту відео, ні тегів по суті. Тобто виклик відбувся б, гроші
            * пішли б, а картка вийшла б гіршою за ту, що складається без моделі.
            */
+          /*
+           * Джерела могли не доїхати до стану.
+           *
+           * Задачі, які пройшли крок сценарію раніше, ніж хвіст `SOURCES_JSON`
+           * навчились читати, мають його або у файлі, або у збереженому
+           * ручному тексті. Дістаємо звідти й кладемо в стан — щоб наступного
+           * разу шукати вже не довелось.
+           */
+          if (!state.scriptSources?.length) {
+            const found = await sourcesOf(job, state);
+            if (found.length) {
+              patch.scriptSources = found;
+              state.scriptSources = found;
+            }
+          }
+
           if (!state.timelineCsv && !state.acts?.length) {
             return bad(
               "таймкодів ще немає — опис із розділами пишеться після кроку «Озвучка»",
@@ -2027,9 +2059,10 @@ const server = Bun.serve({
         } else if (patch.thumbPick !== undefined && next.thumbCandidates?.[patch.thumbPick]) {
           // Кадри вже на диску: підміна обраного — це копія файлу.
           const chosen = next.thumbCandidates[patch.thumbPick]!;
-          if (!job.slug) return bad("у задачі ще немає slug — крок 1 не завершився");
+          // Кадри без імені теки не з'явились би, тож тут воно завжди готове —
+          // але заводимо тим самим викликом, що й усюди: одна дорога до імені.
           try {
-            const { png, jpg } = await promotePick(thumbPaths(job.slug).outDir, chosen);
+            const { png, jpg } = await promotePick(thumbPaths(ensureSlug(job)).outDir, chosen);
             patchState(jobId, { thumbPath: png, thumbJpg: jpg, thumbCustom: false });
           } catch (error) {
             return bad(error instanceof Error ? error.message : String(error));
@@ -2077,9 +2110,18 @@ const server = Bun.serve({
         const jobId = req.params.id;
         const job = getJob(jobId);
         if (!job) return bad("немає такої задачі", 404);
-        // Тека мініатюр названа по slug, а його дає перший крок — раніше за
-        // нього класти картинку просто нікуди.
-        if (!job.slug) return bad("у задачі ще немає slug — крок 1 не завершився");
+
+        /*
+         * Ім'я теки заводимо самі, якщо його ще немає.
+         *
+         * Тека мініатюр названа по slug, а його раніше давав лише крок
+         * сценарію — і через це картинку не можна було принести до першого
+         * прогону. А приносять її саме так: обкладинка буває намальована ще до
+         * того, як написано текст. Ім'я рахується з назви задачі й після
+         * створення не змінюється, тож завести його можна будь-коли — крок
+         * сценарію, дійшовши, візьме готове.
+         */
+        const slug = ensureSlug(job);
 
         const step = getStep(jobId, "thumb");
         if (step?.status === "running") {
@@ -2096,7 +2138,7 @@ const server = Bun.serve({
         }
         if (file.size > 25_000_000) return bad("файл більший за 25 МБ");
 
-        const paths = thumbPaths(job.slug);
+        const paths = thumbPaths(slug);
         // Оригінал лягає поруч: із нього перескладають, якщо зіпсували кадр.
         const source = path.join(paths.outDir, `upload${ext}`);
 
@@ -2145,10 +2187,143 @@ const server = Bun.serve({
       },
     },
 
+    /**
+     * Замітки до задачі.
+     *
+     * Окремо від журналу: журнал пише конвеєр і він про минуле, а замітка — про
+     * те, що треба не забути. Прогін іде годинами, і за цей час «у другому акті
+     * голос глитає закінчення» встигає забутись.
+     *
+     * Картинка тут не прикраса, а найкоротший спосіб сказати те саме: показати
+     * кадр швидше, ніж описати його словами. Файли лягають під
+     * `out/notes/<задача>` — там їх знайде і `/api/file`, і прибирання.
+     *
+     * Приймає і JSON (сам текст), і multipart (текст із картинками) — тим
+     * самим маршрутом і з тієї ж причини, що й правка сцен: замітка й знімки до
+     * неї безглузді поодинці, а два запити лишали б картинку без замітки.
+     */
+    "/api/jobs/:id/notes": {
+      POST: async (req) => {
+        const jobId = req.params.id;
+        if (!getJob(jobId)) return bad("немає такої задачі", 404);
+
+        const multipart = (req.headers.get("content-type") ?? "").includes("multipart/form-data");
+        const form = multipart ? await req.formData().catch(() => null) : null;
+        if (multipart && !form) return bad("не вдалось розібрати форму");
+
+        const raw = form ? form.get("text") : ((await req.json()) as { text?: unknown }).text;
+        const text = typeof raw === "string" ? raw.trim() : "";
+        if (text.length > 4000) return bad("замітка довша за 4000 символів");
+
+        const picked = (form?.getAll("shot") ?? []).filter(
+          (f): f is File => f instanceof File && f.size > 0,
+        );
+        if (picked.length > NOTE_SHOTS_MAX) {
+          return bad(`за раз можна додати ${NOTE_SHOTS_MAX} картинок`);
+        }
+        // Порожня замітка без картинок — це натиснута кнопка й нічого більше.
+        if (!text && picked.length === 0) return bad("напишіть замітку або додайте картинку");
+
+        for (const file of picked) {
+          const ext = path.extname(file.name).toLowerCase();
+          if (!IMAGE_EXTS.includes(ext)) return bad(`картинка має бути ${IMAGE_EXTS.join(", ")}`);
+          if (file.size > 25_000_000) return bad(`${file.name}: більша за 25 МБ`);
+        }
+
+        /*
+         * Тека названа за ідентифікатором задачі, а не за slug.
+         *
+         * Slug з'являється аж на кроці сценарію, а замітку лишають і до нього —
+         * зокрема саме тоді, коли задача ще стоїть у черзі й про неї є що
+         * сказати наперед.
+         */
+        const dir = path.join(myVideo.out, "notes", jobId);
+        const shots: string[] = [];
+
+        try {
+          if (picked.length) await mkdir(dir, { recursive: true });
+          for (const [i, file] of picked.entries()) {
+            const ext = path.extname(file.name).toLowerCase();
+            const target = path.join(dir, `note-${Date.now()}-${i + 1}${ext}`);
+            await Bun.write(target, file);
+            shots.push(target);
+          }
+        } catch (error) {
+          return bad(error instanceof Error ? error.message : String(error));
+        }
+
+        addNote(jobId, text, shots);
+        publishStateChange(jobId);
+        return json(jobPayload(jobId));
+      },
+    },
+
+    /**
+     * Прибрати замітку разом із її картинками.
+     *
+     * Файли стираються, а не лишаються на диску, як у решти прибирань: знімок
+     * до замітки більше ніде не використовується, і без неї він просто займає
+     * місце, якого ніхто вже не знайде.
+     */
+    "/api/jobs/:id/notes/:noteId": {
+      DELETE: async (req) => {
+        const jobId = req.params.id;
+        if (!getJob(jobId)) return bad("немає такої задачі", 404);
+
+        const removed: JobNote | null = deleteNote(jobId, req.params.noteId);
+        if (!removed) return bad("немає такої замітки", 404);
+
+        for (const shot of removed.shots) {
+          // Файл міг зникнути й раніше — це не привід не прибрати рядок.
+          await unlink(shot).catch(() => {});
+        }
+
+        publishStateChange(jobId);
+        return json(jobPayload(jobId));
+      },
+    },
+
     "/api/jobs/:id/cancel": {
       POST: (req) => {
         cancel(req.params.id);
         return json(jobPayload(req.params.id));
+      },
+    },
+
+    /**
+     * Продовжити зупинену задачу — з того самого місця.
+     *
+     * Пара до `/cancel`, і без неї та кнопка була пасткою. Зупинена задача
+     * лишається зі станом `cancelled`, а її крок повертається в `pending` — без
+     * помітки, бо спиняли не його, а весь прогін. Через це кнопка «продовжити»
+     * в рядку кроку (вона для `failed`) не з'являлась, і єдиним виходом
+     * лишався «перезапустити», тобто викинути зроблене: годину озвучки,
+     * написану композицію, відрендерене відео.
+     *
+     * Тут не скидається нічого. Задача просто стає в чергу, а далі `isDone`
+     * кожного кроку сам розбирається за файлами, що доробити, а що пропустити,
+     * — той самий механізм, яким прогін переживає перезапуск сервера.
+     */
+    "/api/jobs/:id/resume": {
+      POST: (req) => {
+        const jobId = req.params.id;
+        const job = getJob(jobId);
+        if (!job) return bad("немає такої задачі", 404);
+        if (job.status === "done") return bad("задача вже пройдена", 409);
+        // Слот один: те, що вже в роботі або в черзі, дійде саме.
+        if (inFlight(jobId)) return bad("задача вже в черзі — почнеться сама", 409);
+
+        /*
+         * Мітку ліміту знімаємо: далі задачу веде людина.
+         *
+         * Інакше вартовий підняв би її ще раз через годину — уже після того, як
+         * її продовжили руками, — і два прогони боролись би за один слот.
+         */
+        clearLimit(jobId);
+
+        publish(jobId, null, "продовжую з того місця, де спинились");
+        enqueue(jobId);
+        return json(jobPayload(jobId));
       },
     },
 
