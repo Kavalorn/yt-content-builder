@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { Reference } from "../refs";
+import { BLOCK_MARK } from "../parse/timings";
 
 /**
  * Промпт єдиного виклику, який пише текст для озвучки.
@@ -9,7 +10,7 @@ import type { Reference } from "../refs";
  * лише посилається на неї і додає те, чого в ній бути не може: арифметику під
  * чанкер qwen3-tts.
  *
- * Арифметика така. `q.plan` спершу ріже текст по рядках `---`, і лише потім по
+ * Арифметика така. `q.plan` спершу ріже текст по рядках `<--->`, і лише потім по
  * розміру: `n = max(ceil(total/3150), round(total/2625) or 1)`. Поки блок не
  * перевищує 3150 символів, з нього виходить рівно один чанк — а чанк стає рядком
  * `timeline.csv`, тобто актом відео. Один блок = один акт тримається саме на цьому,
@@ -116,7 +117,10 @@ not a document:
 
 - Plain English prose. No headings, no markdown, no speaker labels, no stage directions,
   no bracketed notes, no scene markers. Nothing that is not meant to be spoken out loud.
-- Split the script into exactly ${blocks} blocks separated by a line containing only ---
+- Split the script into exactly ${blocks} blocks separated by a line containing only
+  ${BLOCK_MARK} — that exact string, on a line of its own, and nothing else on that line.
+  It is not a markdown rule: a line of three dashes is ordinary punctuation and would cut
+  an act where you did not mean one.
 - Each block MUST be between ${MIN_BLOCK_CHARS} and ${MAX_BLOCK_CHARS} characters.
   Aim for about ${perBlock}. This is a hard constraint: the TTS chunker turns one block
   into one audio chunk and one act of the video, and a block over ${MAX_BLOCK_CHARS}

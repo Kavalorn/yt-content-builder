@@ -2,7 +2,7 @@ import { AlertCircleIcon } from "lucide-react";
 import type { Estimate, Job, Step, StepStat } from "@/shared/api";
 import { cn, fmt, useNow } from "@/shared/lib";
 import { Alert, AlertDescription } from "@/shared/ui";
-import { isOpenEarly, StepDot, STEP_TITLES, stepStatusLabel } from "@/entities/step";
+import { EARLY_HINT, isOpenEarly, StepDot, STEP_TITLES, stepStatusLabel } from "@/entities/step";
 import { StepControls } from "@/features/control-step";
 import { StepReview } from "@/features/review-step";
 
@@ -37,9 +37,9 @@ export function JobPipeline({
       {steps.map((step) => {
         /*
          * Приглушений рядок читається як «сюди зараз не можна», і для кроку в
-         * черзі це правда — крім мініатюри. Її панель відкрита ще до того, як
-         * прогін дійде до кроку, тож гасити рядок із робочим полем усередині
-         * означало б ховати єдину дію, яку тут можна зробити.
+         * черзі це правда — крім мініатюри й публікації. Їхні панелі відкриті
+         * ще до того, як прогін дійде до кроку, тож гасити рядок із робочим
+         * полем усередині означало б ховати єдину дію, яку тут можна зробити.
          */
         const early = isOpenEarly(job, step);
 
@@ -64,7 +64,7 @@ export function JobPipeline({
               <span className="text-muted-foreground text-xs">
                 {[
                   step.cost_usd > 0 ? fmt.money(step.cost_usd) : null,
-                  early ? "у черзі — промпт чи картинку можна дати вже" : stepStatusLabel(step.status),
+                  early ? EARLY_HINT[step.key] : stepStatusLabel(step.status),
                 ]
                   .filter(Boolean)
                   .join(" · ")}

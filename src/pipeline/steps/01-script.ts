@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { config, ttsProject } from "../../config";
 import { patchJob } from "../../db";
+import { BLOCK_MARK, BLOCK_SPLIT } from "../../parse/timings";
 import { refsOf } from "../../refs";
 import { runPython } from "../../runners/python";
 import { callClaude } from "../claude";
@@ -59,7 +60,7 @@ async function planCheck(
 async function readBlocks(scriptPath: string): Promise<string[]> {
   const text = await Bun.file(scriptPath).text();
   return text
-    .split(/^[ \t]*-{3,}[ \t]*$/m)
+    .split(BLOCK_SPLIT)
     .map((b) => b.trim())
     .filter(Boolean);
 }
@@ -202,6 +203,28 @@ export const scriptStep: Step = {
     );
 
     const blocks = await readBlocks(scriptPath);
+
+    /*
+     * Риски, що лишились у тексті.
+     *
+     * Межа блоку тепер `<--->`, а не три риски — саме тому, що три риски це
+     * звичайна горизонтальна лінія в markdown і модель ставить їх між думками
+     * сама собою. Раніше така лінія мовчки різала зайвий акт; тепер вона
+     * мовчки їде в озвучку й буде прочитана вголос. Обидва наслідки тихі, тож
+     * про них треба сказати вголос тут.
+     */
+    const strays = blocks.reduce(
+      (count, block) => count + (block.match(/^[ 	]*-{2,}[ 	]*$/gm)?.length ?? 0),
+      0,
+    );
+    if (strays > 0) {
+      ctx.log(
+        `${strays} рядк(ів) із самих рисок лишились у тексті — вони більше не ділять сценарій, ` +
+          `а поїдуть в озвучку як є. Межа блоку — рядок ${BLOCK_MARK}`,
+        "warn",
+      );
+    }
+
     const oversized = blocks.filter((x) => x.length > 3150).length;
     if (oversized > 0) {
       ctx.log(

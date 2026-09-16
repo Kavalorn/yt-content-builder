@@ -97,6 +97,24 @@ export function publishLine(job: JobSummary): PublishLine {
     return { tone: "idle", label: "публікацію пропущено", hint: null, flaw: false };
   }
 
+  /*
+   * Годину виставили наперед, а відео ще не на каналі.
+   *
+   * Картку публікації тепер заповнюють задовго до вивантаження, тож дата
+   * з'являється раніше за саме відео. Сказати про неї треба — це план каналу,
+   * — але не тими словами, що про викладене: там годину тримає YouTube, а тут
+   * поки лише ми.
+   */
+  const wanted = ahead(publish.scheduledAt);
+  if (wanted) {
+    return {
+      tone: "planned",
+      label: `намічено на ${fmt.stamp(wanted)}`,
+      hint: eta ?? "ще не на каналі",
+      flaw: false,
+    };
+  }
+
   return {
     tone: "idle",
     label: step?.mode === "confirm" ? "спитає перед вивантаженням" : "поїде на канал само",

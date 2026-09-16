@@ -21,10 +21,17 @@ import { dayKey, type Planned, type SlotKind } from "@/entities/job";
 
 const WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
 
-/** Колір події: вийшло, заплановано, прогноз. Той самий і в легенді сторінки. */
+/**
+ * Колір події: вийшло, заплановано, намічено, прогноз. Той самий і в легенді.
+ *
+ * У наміченого та сама смужка, що й у запланованого, але пунктиром: дата в них
+ * однакова, а тримають її різні — YouTube і ми. Суцільна лінія читається як
+ * домовленість, і для того, що ще навіть не залито, це було б перебільшенням.
+ */
 export const SLOT_TONE: Record<SlotKind, string> = {
   published: "border-l-primary",
   scheduled: "border-l-warning",
+  planned: "border-l-warning border-dashed",
   forecast: "border-l-muted-foreground/50",
 };
 

@@ -18,6 +18,15 @@ export type SlotKind =
   | "published"
   /** Призначено годину — YouTube перемкне сам. */
   | "scheduled"
+  /**
+   * Годину виставили в картці, але відео ще не на каналі.
+   *
+   * Окремо від `scheduled` навмисно, і різниця тут не в дрібниці: там годину
+   * тримає YouTube і перемкне її сам, а тут її тримаємо ми — і тримається вона
+   * рівно доти, доки конвеєр устигне. Дата та сама, надійність різна, і
+   * календар, який малює їх однаково, обіцяє те, чого ніхто не обіцяв.
+   */
+  | "planned"
   /** Ще робиться; дата — наша оцінка, а не домовленість. */
   | "forecast";
 
@@ -37,8 +46,11 @@ const time = (iso: string | null): number | null => {
 export function slotOf(job: JobSummary, now = Date.now()): Slot | null {
   const planned = time(job.publish.scheduledAt);
 
-  // Призначена година, яка ще попереду, — найнадійніше з усього, що є.
-  if (planned !== null && planned > now) return { at: planned, kind: "scheduled", exact: true };
+  // Призначена година, яка ще попереду. Чия вона — YouTube чи поки лише наша —
+  // видно з того, чи доїхало відео на канал.
+  if (planned !== null && planned > now) {
+    return { at: planned, kind: job.publish.videoId ? "scheduled" : "planned", exact: true };
+  }
 
   if (job.publish.publishedAt) {
     // Відкладене відео стало публічним у призначену годину, а не тоді, коли

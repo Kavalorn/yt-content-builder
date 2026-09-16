@@ -38,7 +38,8 @@ const AHEAD = 6;
 /* Класи виписані як є: Tailwind шукає їх у коді рядком, склеєних не бачить. */
 const LEGEND = [
   { kind: "published", label: "вийшло", tone: "bg-primary" },
-  { kind: "scheduled", label: "заплановано", tone: "bg-warning" },
+  { kind: "scheduled", label: "заплановано на каналі", tone: "bg-warning" },
+  { kind: "planned", label: "намічено — ще не залито", tone: "bg-warning/40" },
   { kind: "forecast", label: "прогноз", tone: "bg-muted-foreground/50" },
 ] as const;
 
@@ -114,8 +115,8 @@ export function CalendarPage() {
 
       {soon.length === 0 ? (
         <Note>
-          Попереду порожньо. Дата з'являється, коли в картці публікації виставлено годину, або доти
-          — прогнозом, поки задача ще йде конвеєром.
+          Попереду порожньо. Дата з'являється, коли в картці публікації виставлено годину — навіть
+          якщо відео ще не залито, — або доти прогнозом, поки задача йде конвеєром.
         </Note>
       ) : (
         <div className="grid gap-1.5">
@@ -124,7 +125,8 @@ export function CalendarPage() {
             // У запланованого підпис — це та сама дата, що ліворуч. Другий раз
             // вона нічого не додає, тож показуємо подробицю: чим воно є на
             // каналі, поки година не настала.
-            const said = slot.kind === "scheduled" ? (line.hint ?? line.label) : line.label;
+            const dated = slot.kind === "scheduled" || slot.kind === "planned";
+            const said = dated ? (line.hint ?? line.label) : line.label;
 
             return (
               <div

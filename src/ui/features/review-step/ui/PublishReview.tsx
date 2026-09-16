@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircleIcon, ExternalLinkIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { Job, JobDetail, Privacy, Step, VideoCard } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
@@ -116,15 +116,40 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
   const [draft, setDraft] = useState<VideoCard | null>(a.card ?? null);
   const [tagsText, setTagsText] = useState((a.card?.tags ?? []).join(", "));
   const [asking, setAsking] = useState(false);
+  /** Поля чіпали руками — з цієї миті сервер їх не перебиває. */
+  const [touched, setTouched] = useState(false);
+
+  /*
+   * Підхопити картку, поки її ще не чіпали.
+   *
+   * Панель тепер живе на екрані задовго до самого кроку, і за цей час картка на
+   * сервері змінюється без нас: крок, дійшовши, складає опис із розділами по
+   * готових таймкодах. Форма, набрана один раз при відкритті, показувала б
+   * старе — а перше ж «Зберегти» затерло б ним свіже.
+   *
+   * Щойно в поля щось вписали, синхронізація припиняється: недописаний руками
+   * опис дорожчий за будь-яке оновлення ззовні.
+   */
+  const fresh = JSON.stringify(a.card ?? null);
+  useEffect(() => {
+    if (touched || !a.card) return;
+    setDraft(a.card);
+    setTagsText(a.card.tags.join(", "));
+    // `a.card` тут навмисно не в залежностях: об'єкт новий на кожен розбір
+    // відповіді, і саме тому порівнюємо його вміст, а не посилання.
+  }, [fresh, touched]);
 
   // Відповідь мутації — уже свіжа картка: моделі є що сказати про опис і теги,
   // і поля мають показати саме її відповідь, а не те, що людина бачила до неї.
   const absorb = (detail: JobDetail) => {
-    const fresh = detail.steps.find((s) => s.key === "publish");
-    const card = (fresh?.artifacts as PublishArtifacts | undefined)?.card;
+    const saved = detail.steps.find((s) => s.key === "publish");
+    const card = (saved?.artifacts as PublishArtifacts | undefined)?.card;
     if (!card) return;
     setDraft(card);
     setTagsText(card.tags.join(", "));
+    // Відповідь сервера і є тим, що ми щойно надіслали: своє в ній уже враховане,
+    // тож далі поля знову можуть оновлюватись самі.
+    setTouched(false);
   };
 
   if (a.videoId) return <Published job={job} step={step} />;
@@ -155,13 +180,32 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       { onSuccess: absorb },
     );
 
-  const set = <K extends keyof VideoCard>(key: K, value: VideoCard[K]) =>
+  const set = <K extends keyof VideoCard>(key: K, value: VideoCard[K]) => {
+    setTouched(true);
     setDraft({ ...draft, [key]: value });
+  };
+
+  const setTags = (value: string) => {
+    setTouched(true);
+    setTagsText(value);
+  };
 
   const problems = a.problems ?? [];
-  const ready = (a.connected ?? false) && problems.length === 0 && Boolean(draft.title.trim());
+  /*
+   * Відео ще немає — картку заповнюють наперед.
+   *
+   * Ознака саме файл, а не стан кроку: усе, що потрібно для вивантаження, — це
+   * готовий рендер, і поки його немає, кнопки «Опублікувати» тут бути не може,
+   * у якому б стані крок не стояв. Решта полів при цьому робочі: вони ні від
+   * чого в конвеєрі не залежать.
+   */
+  const early = !a.video?.path;
+  const ready =
+    !early && (a.connected ?? false) && problems.length === 0 && Boolean(draft.title.trim());
   const busy = publish.isPending;
   const scheduled = Boolean(draft.publishAt);
+  // Опис із розділами пишеться по секціях начитки — до озвучки їх немає.
+  const canAsk = a.chaptersReady ?? false;
 
   return (
     <ActionPanel className="gap-4">
@@ -173,6 +217,14 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
           <AlertTitle>Публікація не вдалась</AlertTitle>
           <AlertDescription>{step.error}</AlertDescription>
         </Alert>
+      )}
+
+      {early && (
+        <Note>
+          Відео ще не готове — на канал звідси зараз нічого не поїде. Але картку можна заповнити
+          вже: збережене дочекається свого кроку, а вивантаження буде там же, окремою кнопкою.
+          {scheduled && " Виставлена година вже видно в календарі — позначкою «намічено»."}
+        </Note>
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -206,7 +258,9 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
           <Note className="text-xs">
             {a.thumb?.ready
               ? "піде на відео окремим запитом, одразу після вивантаження"
-              : "YouTube візьме кадр із відео — краще спершу зробити крок «Мініатюра»"}
+              : early
+                ? "з'явиться на своєму кроці — його черга раніша за публікацію"
+                : "YouTube візьме кадр із відео — краще спершу зробити крок «Мініатюра»"}
           </Note>
         </div>
       </div>
@@ -255,7 +309,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
           value={tagsText}
           disabled={busy}
           placeholder="локальний tts, озвучка, remotion"
-          onChange={(e) => setTagsText(e.target.value)}
+          onChange={(e) => setTags(e.target.value)}
         />
       </Field>
 
@@ -289,9 +343,32 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       </label>
 
       {scheduled && (
-        <Field label="Вийде о" hint="час ваш, місцевий">
+        /*
+         * `lang` тут не про переклад, а про години.
+         *
+         * `datetime-local` малює браузер, і формат він бере з мови — з англійською
+         * виходить 12-годинний із AM/PM, у якому найлегше призначити вихід на
+         * дванадцяту ночі замість полудня. Українська дає 24-годинний.
+         *
+         * Firefox і Safari дивляться на мову самого браузера, а не поля, тож
+         * поруч завжди стоїть та сама година словами — вона однозначна скрізь.
+         */
+        <Field
+          label="Вийде о"
+          hint={
+            draft.publishAt
+              ? `час ваш, місцевий · ${new Date(draft.publishAt).toLocaleString("uk-UA", {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                  hour12: false,
+                })}`
+              : "час ваш, місцевий"
+          }
+        >
           <Input
             type="datetime-local"
+            lang="uk"
+            step={60}
             value={toInput(draft.publishAt)}
             disabled={busy}
             onChange={(e) => set("publishAt", fromInput(e.target.value))}
@@ -345,14 +422,19 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       <ErrorNote error={publish.error ?? retry.error} />
 
       <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={busy || !ready}
-          title={a.connected ? undefined : "спершу підключіть канал"}
-          onClick={() => setAsking(true)}
-        >
-          Опублікувати
-        </Button>
-        <Button variant="outline" disabled={busy} onClick={() => send("save")}>
+        {/* Поки відео немає, кнопки немає теж — не приглушеної, а жодної:
+            приглушена кнопка обіцяє дію, до якої лишився один крок, а тут
+            лишився цілий конвеєр. */}
+        {!early && (
+          <Button
+            disabled={busy || !ready}
+            title={a.connected ? undefined : "спершу підключіть канал"}
+            onClick={() => setAsking(true)}
+          >
+            Опублікувати
+          </Button>
+        )}
+        <Button variant={early ? "default" : "outline"} disabled={busy} onClick={() => send("save")}>
           Зберегти
         </Button>
       </div>
@@ -362,12 +444,26 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         підставляється одразу — його все одно ніхто не пише руками. Назву
         модель лише пропонує: вона стоїть у стрічці поруч із мініатюрою, і
         підміняти її мовчки не можна.
+
+        Обидві мовчать, поки немає таймкодів: модель пише опис по секціях
+        начитки, і до озвучки виклик коштував би грошей за переказ брифу.
       */}
+      {!canAsk && (
+        <Note className="text-xs">
+          Опис і теги від моделі з'являться після кроку «Озвучка»: розділи з таймкодами беруться з
+          готової начитки, а не вигадуються.
+        </Note>
+      )}
+
       <div className="flex flex-wrap gap-2">
         <Button
           variant="outline"
-          disabled={busy}
-          title="Клод прочитає начитку й складе опис: обіцянка, пошта, таймкоди розділів, хештеги"
+          disabled={busy || !canAsk}
+          title={
+            canAsk
+              ? "Клод прочитає начитку й складе опис: обіцянка, пошта, таймкоди розділів, хештеги"
+              : "таймкоди з'являться після озвучки — доти опис нема з чого писати"
+          }
           onClick={() => send("describe")}
         >
           <SparklesIcon />
@@ -375,8 +471,12 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         </Button>
         <Button
           variant="ghost"
-          disabled={busy}
-          title="три варіанти назви — підставляться як підказки під полем"
+          disabled={busy || !canAsk}
+          title={
+            canAsk
+              ? "три варіанти назви — підставляться як підказки під полем"
+              : "модель читає начитку, а її ще немає"
+          }
           onClick={() => send("retitle")}
         >
           {busy && publish.variables?.action === "retitle" ? "думаю…" : "Інші назви"}

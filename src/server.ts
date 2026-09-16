@@ -265,13 +265,50 @@ function jobPayload(id: string) {
 
   return {
     job: { ...card, state, refs: refsOf(job.refs_json) },
-    steps: steps.map((s) => ({
-      ...s,
-      artifacts: JSON.parse(s.artifacts_json) as unknown,
-    })),
+    steps: steps.map((s) => {
+      const artifacts = JSON.parse(s.artifacts_json) as Record<string, unknown>;
+      return {
+        ...s,
+        artifacts: s.key === "publish" ? publishPreview(job, state, artifacts) : artifacts,
+      };
+    }),
     estimate: estimateJob(job, state, done),
     /** Смуга й місце в ній; `null` — задача не стоїть у жодній черзі. */
     queue: slotOf(id),
+  };
+}
+
+/**
+ * Картка публікації до того, як крок до неї дійшов.
+ *
+ * Панель публікації відкрита наперед — назву, опис, теги й годину виходу
+ * заповнюють задовго до готового відео. Але артефакти пише сам крок, і до
+ * першого його запуску їх немає взагалі: панелі не було б що показати.
+ *
+ * Тому картка тут не зберігається, а складається — з того самого `cardOf`, за
+ * яким її збере й крок. Другої правди про те, що поїде на канал, не з'являється:
+ * щойно людина натисне «Зберегти», сам маршрут покладе те саме в артефакти.
+ *
+ * `chaptersReady` — чи є вже таймкоди. Опис із розділами пишеться по секціях
+ * начитки, а вони з'являються разом із `timeline.csv` після озвучки; доти
+ * кликати модель нема з чим, і кнопки це знають.
+ */
+function publishPreview(
+  job: Job,
+  state: JobState,
+  artifacts: Record<string, unknown>,
+): Record<string, unknown> {
+  const chaptersReady = Boolean(state.timelineCsv || state.acts?.length);
+
+  if (artifacts.card) return { ...artifacts, chaptersReady };
+
+  const card = cardOf(job, state);
+  return {
+    ...artifacts,
+    card,
+    titleIdeas: state.publishTitleIdeas ?? [],
+    problems: cardProblems(card),
+    chaptersReady,
   };
 }
 
@@ -1179,6 +1216,19 @@ const server = Bun.serve({
          * пропонуються, а вибирає людина.
          */
         if (action === "describe" || action === "retitle") {
+          /*
+           * Опис пишеться по секціях начитки, а вони — це `timeline.csv`, який
+           * пише озвучка. Без нього модель отримала б самий бриф: ні розділів,
+           * ні змісту відео, ні тегів по суті. Тобто виклик відбувся б, гроші
+           * пішли б, а картка вийшла б гіршою за ту, що складається без моделі.
+           */
+          if (!state.timelineCsv && !state.acts?.length) {
+            return bad(
+              "таймкодів ще немає — опис із розділами пишеться після кроку «Озвучка»",
+              409,
+            );
+          }
+
           try {
             const ideas = await suggestCard(
               {

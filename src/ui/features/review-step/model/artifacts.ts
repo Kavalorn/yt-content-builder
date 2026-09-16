@@ -120,6 +120,13 @@ export type PublishArtifacts = {
   scheduledAt?: string | null;
   uploadStatus?: string | null;
   thumbOk?: boolean;
+  /**
+   * Таймкоди вже є — тобто озвучка пройшла й секції відомі.
+   *
+   * Від цього залежить, чи є сенс кликати модель: опис із розділами пишеться
+   * по секціях начитки, і без них вийшов би переказ брифу за гроші.
+   */
+  chaptersReady?: boolean;
 };
 
 export const artifactsOf = <T>(step: Step): T => step.artifacts as T;
