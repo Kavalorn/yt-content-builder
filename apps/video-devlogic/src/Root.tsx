@@ -132,12 +132,6 @@ import {
   TOTAL_DURATION as TS_TOTAL,
   sec as tsSec,
 } from "./the-40-million-bet-against-conversationa/timeline";
-import { Main as MonorepoSmokeMain } from "./monorepo-smoke-test-why-local-models-nee/Main";
-import {
-  FPS as MS_FPS,
-  TOTAL_DURATION as MS_TOTAL,
-  sec as msSec,
-} from "./monorepo-smoke-test-why-local-models-nee/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -411,14 +405,6 @@ export const RemotionRoot: React.FC = () => {
         component={TypeSafeMain}
         durationInFrames={tsSec(TS_TOTAL)}
         fps={TS_FPS}
-        width={1920}
-        height={1080}
-      />
-      <Composition
-        id="MonorepoSmokeTestWhyLocalModelsNee"
-        component={MonorepoSmokeMain}
-        durationInFrames={msSec(MS_TOTAL)}
-        fps={MS_FPS}
         width={1920}
         height={1080}
       />
