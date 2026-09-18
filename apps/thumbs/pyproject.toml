@@ -1,0 +1,51 @@
+[project]
+name = "thumbs-service"
+version = "0.1.0"
+description = "Мініатюри YouTube: Krea 2 Turbo (NF4), за HTTP"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pyservice",
+    # --- torch: збірка під CUDA 12.8, джерело нижче в [tool.uv.sources] ---
+    "torch==2.9.1",
+    "torchvision==0.24.1",
+    # --- diffusers: Krea2Pipeline є лише в main, закріплено на перевіреному коміті ---
+    "diffusers",
+    # --- текстовий енкодер Qwen3-VL потребує свіжого transformers ---
+    "transformers==5.16.1",
+    "accelerate==1.14.0",
+    "safetensors==0.8.0",
+    "sentencepiece==0.2.2",
+    "protobuf==7.36.1",
+    "pillow==12.3.0",
+    # hub 1.x качає 26 ГБ чекпоінта через Xet
+    "huggingface-hub==1.30.0",
+    # --- 4-бітна NF4-квантизація ---
+    "bitsandbytes==0.50.2",
+]
+
+[project.scripts]
+thumbs-service = "thumbs_service.app:svc.main"
+thumbs-download = "thumbs_service.download:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["src/thumbs_service", "src/krea_thumbs.py"]
+sources = ["src"]
+
+[tool.uv]
+environments = ["sys_platform == 'win32'"]
+
+[tool.uv.sources]
+pyservice = { path = "../../packages/pyservice", editable = true }
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+diffusers = { git = "https://github.com/huggingface/diffusers.git", rev = "c5469b7ceb606edd7ba6570dcd17d38590a18db6" }
+
+# explicit = true: з цього індексу беруться лише пакети, що названі вище.
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

@@ -1,0 +1,475 @@
+import "./index.css";
+import { Composition, Still } from "remotion";
+import { Thumbnail } from "./thumbnail/Thumbnail";
+import { defaultThumbProps, type ThumbProps } from "./thumbnail/props";
+import { Thumb } from "./_thumbtest/Thumb";
+import { Thumb as HowToLiveHappyThumb } from "./how-to-live-happy/Thumb";
+import { Thumb as AiIn2027Thumb } from "./ai-in-2027-what-awaits-us/Thumb";
+import { Thumb as TopMlopsThumb } from "./top-mlops-tools-in-2026/Thumb";
+import { Main as MusicAiMain } from "./music-ai/Main";
+import {
+  FPS as MA_FPS,
+  TOTAL_DURATION as MA_TOTAL,
+  sec as maSec,
+} from "./music-ai/timeline";
+import { Main as JohnWickMain } from "./how-to-live-like-john-wick/Main";
+import {
+  FPS as JW_FPS,
+  TOTAL_DURATION as JW_TOTAL,
+  sec as jwSec,
+} from "./how-to-live-like-john-wick/timeline";
+import { Main as Top5Main } from "./top-5-local-llm-tools-and-models-in-2026/Main";
+import {
+  FPS as T5_FPS,
+  TOTAL_DURATION as T5_TOTAL,
+  sec as t5Sec,
+} from "./top-5-local-llm-tools-and-models-in-2026/timeline";
+import { Main as WhyLocalTtsMain } from "./why-local-text-to-speech-drifts/Main";
+import {
+  FPS as WLTD_FPS,
+  TOTAL_DURATION as WLTD_TOTAL,
+  sec as wltdSec,
+} from "./why-local-text-to-speech-drifts/timeline";
+import { Main as HowToLiveHappyMain } from "./how-to-live-happy/Main";
+import {
+  FPS as HTLH_FPS,
+  TOTAL_DURATION as HTLH_TOTAL,
+  sec as htlhSec,
+} from "./how-to-live-happy/timeline";
+import { Main as TopMlopsMain } from "./top-mlops-tools-in-2026/Main";
+import {
+  FPS as MLOPS_FPS,
+  TOTAL_DURATION as MLOPS_TOTAL,
+  sec as mlopsSec,
+} from "./top-mlops-tools-in-2026/timeline";
+import { Main as KvCacheMain } from "./stop-wasting-gpu-vram-a-deep-dive-into-k/Main";
+import {
+  FPS as KV_FPS,
+  TOTAL_DURATION as KV_TOTAL,
+  sec as kvSec,
+} from "./stop-wasting-gpu-vram-a-deep-dive-into-k/timeline";
+import { Main as AiIn2027Main } from "./ai-in-2027-what-awaits-us/Main";
+import {
+  FPS as AI27_FPS,
+  TOTAL_DURATION as AI27_TOTAL,
+  sec as ai27Sec,
+} from "./ai-in-2027-what-awaits-us/timeline";
+import { Main as FineTuningMain } from "./llm-fine-tuning-without-millions-saving/Main";
+import {
+  FPS as FT_FPS,
+  TOTAL_DURATION as FT_TOTAL,
+  sec as ftSec,
+} from "./llm-fine-tuning-without-millions-saving/timeline";
+import { Main as BitNetMain } from "./the-end-of-gpus-why-1-58-bit-ai-is-the-f/Main";
+import {
+  FPS as BN_FPS,
+  TOTAL_DURATION as BN_TOTAL,
+  sec as bnSec,
+} from "./the-end-of-gpus-why-1-58-bit-ai-is-the-f/timeline";
+import { Main as PeftBattleMain } from "./the-peft-battle-lora-vs-dora-pissa-and-g/Main";
+import {
+  FPS as PB_FPS,
+  TOTAL_DURATION as PB_TOTAL,
+  sec as pbSec,
+} from "./the-peft-battle-lora-vs-dora-pissa-and-g/timeline";
+import { Main as JalapenoMain } from "./openai-jalape-o-better-than-nvidia-black/Main";
+import {
+  FPS as JL_FPS,
+  TOTAL_DURATION as JL_TOTAL,
+  sec as jlSec,
+} from "./openai-jalape-o-better-than-nvidia-black/timeline";
+import { Main as OpenaiBrakesMain } from "./the-real-reason-openai-just-hit-the-brak/Main";
+import {
+  FPS as OB_FPS,
+  TOTAL_DURATION as OB_TOTAL,
+  sec as obSec,
+} from "./the-real-reason-openai-just-hit-the-brak/timeline";
+import { Main as TaalasMain } from "./17-000-tokens-a-second-the-chip-that-mak/Main";
+import {
+  FPS as TL_FPS,
+  TOTAL_DURATION as TL_TOTAL,
+  sec as tlSec,
+} from "./17-000-tokens-a-second-the-chip-that-mak/timeline";
+import { Main as PhotonicsMain } from "./forget-transistors-we-are-computing-with/Main";
+import {
+  FPS as PH_FPS,
+  TOTAL_DURATION as PH_TOTAL,
+  sec as phSec,
+} from "./forget-transistors-we-are-computing-with/timeline";
+import { Main as ThreeTechMain } from "./three-technologies-that-will-finally-mak/Main";
+import {
+  FPS as TT_FPS,
+  TOTAL_DURATION as TT_TOTAL,
+  sec as ttSec,
+} from "./three-technologies-that-will-finally-mak/timeline";
+import { Main as Gpt7LeakMain } from "./the-wild-gpt-7-0-leak-that-openai-kept-q/Main";
+import {
+  FPS as G7_FPS,
+  TOTAL_DURATION as G7_TOTAL,
+  sec as g7Sec,
+} from "./the-wild-gpt-7-0-leak-that-openai-kept-q/timeline";
+import { Main as TrillionMain } from "./the-truth-about-trillion-parameter-model/Main";
+import {
+  FPS as TP_FPS,
+  TOTAL_DURATION as TP_TOTAL,
+  sec as tpSec,
+} from "./the-truth-about-trillion-parameter-model/timeline";
+import { Main as FreeTokenMain } from "./how-to-run-a-300-000-ai-model-on-your-ga/Main";
+import {
+  FPS as HR_FPS,
+  TOTAL_DURATION as HR_TOTAL,
+  sec as hrSec,
+} from "./how-to-run-a-300-000-ai-model-on-your-ga/timeline";
+import { Main as ConnectomeMain } from "./modern-ai-is-horribly-inefficient-compar/Main";
+import {
+  FPS as MI_FPS,
+  TOTAL_DURATION as MI_TOTAL,
+  sec as miSec,
+} from "./modern-ai-is-horribly-inefficient-compar/timeline";
+import { Main as TypeSafeMain } from "./the-40-million-bet-against-conversationa/Main";
+import {
+  FPS as TS_FPS,
+  TOTAL_DURATION as TS_TOTAL,
+  sec as tsSec,
+} from "./the-40-million-bet-against-conversationa/timeline";
+import { Main as MonorepoSmokeMain } from "./monorepo-smoke-test-why-local-models-nee/Main";
+import {
+  FPS as MS_FPS,
+  TOTAL_DURATION as MS_TOTAL,
+  sec as msSec,
+} from "./monorepo-smoke-test-why-local-models-nee/timeline";
+
+/* Unused in-progress compositions */
+/* import { Main as FrontendAiMain } from "./frontend-ai/Main";
+import {
+  AUDIO_DURATION as FA_DURATION,
+  FPS as FA_FPS,
+  sec as faSec,
+} from "./frontend-ai/timeline";
+import { Main as PendingClarificationMain } from "./pending-clarification/Main";
+import { Main as Qwen27BMain } from "./qwen-27b/Main";
+import {
+  FPS as QW_FPS,
+  TOTAL_DURATION as QW_TOTAL,
+  sec as qwSec,
+} from "./qwen-27b/timeline";
+import {
+  FPS as PC_FPS,
+  TOTAL_DURATION as PC_TOTAL,
+  sec as pcSec,
+} from "./pending-clarification/timeline";
+import { Main as DriftMain } from "./tts-drift/Main";
+import {
+  FPS as DR_FPS,
+  TOTAL_DURATION as DR_TOTAL,
+  sec as drSec,
+} from "./tts-drift/timeline";
+import { Main as StorytellingMain } from "./tts-storytelling/Main";
+import {
+  FPS as ST_FPS,
+  TOTAL_DURATION as ST_TOTAL,
+  sec as stSec,
+} from "./tts-storytelling/timeline";
+import { Main } from "./tts-showdown/Main";
+import { AUDIO_DURATION, FPS, sec } from "./tts-showdown/timeline"; */
+
+export const RemotionRoot: React.FC = () => {
+  return (
+    <>
+      {/* Одна мініатюра на весь проєкт: вона нічого не знає про конкретне
+          відео, усе приходить у props. Відкривається в Studio як /Thumbnail,
+          тож розкладку можна доводити наживо, без пайплайну. */}
+      <Still
+        id="Thumbnail"
+        component={Thumbnail}
+        width={1280}
+        height={720}
+        defaultProps={defaultThumbProps}
+      />
+      <Still
+        id="ThumbTest"
+        component={Thumb}
+        width={1280}
+        height={720}
+        defaultProps={{
+          title: "Suno vs Udio vs MiniMax",
+          subtitle: null,
+          background: null,
+          accent: "#15F2D6",
+          badge: "AI Music",
+          logo: true,
+          variant: 0,
+        } as ThumbProps}
+      />
+      <Still
+        id="ThumbHowToLiveHappy"
+        component={HowToLiveHappyThumb}
+        width={1280}
+        height={720}
+        defaultProps={{
+          title: "How to Live Happy",
+          subtitle: null,
+          background: null,
+          accent: "#15F2D6",
+          badge: null,
+          logo: true,
+          variant: 0,
+        } as ThumbProps}
+      />
+      <Still
+        id="ThumbAiIn2027WhatAwaitsUs"
+        component={AiIn2027Thumb}
+        width={1280}
+        height={720}
+        defaultProps={{
+          title: "Two endings",
+          subtitle: "One of them ends us",
+          background: null,
+          accent: "#15F2D6",
+          badge: "AI 2027 · forecast",
+          logo: true,
+          variant: 0,
+        } as ThumbProps}
+      />
+      <Still
+        id="ThumbTopMlopsToolsIn2026"
+        component={TopMlopsThumb}
+        width={1280}
+        height={720}
+        defaultProps={{
+          title: "Nine tools. One goes first",
+          subtitle: "The stack serious teams actually run",
+          background: null,
+          accent: "#15F2D6",
+          badge: "MLOps · 2026",
+          logo: true,
+          variant: 0,
+        } as ThumbProps}
+      />
+      <Composition
+        id="StopWastingGpuVramADeepDiveIntoK"
+        component={KvCacheMain}
+        durationInFrames={kvSec(KV_TOTAL)}
+        fps={KV_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TopMlopsToolsIn2026"
+        component={TopMlopsMain}
+        durationInFrames={mlopsSec(MLOPS_TOTAL)}
+        fps={MLOPS_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="AiIn2027WhatAwaitsUs"
+        component={AiIn2027Main}
+        durationInFrames={ai27Sec(AI27_TOTAL)}
+        fps={AI27_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="MusicAI"
+        component={MusicAiMain}
+        durationInFrames={maSec(MA_TOTAL)}
+        fps={MA_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Top5LocalLlmToolsAndModelsIn2026"
+        component={Top5Main}
+        durationInFrames={t5Sec(T5_TOTAL)}
+        fps={T5_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="WhyLocalTextToSpeechDrifts"
+        component={WhyLocalTtsMain}
+        durationInFrames={wltdSec(WLTD_TOTAL)}
+        fps={WLTD_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="HowToLiveHappy"
+        component={HowToLiveHappyMain}
+        durationInFrames={htlhSec(HTLH_TOTAL)}
+        fps={HTLH_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="HowToLiveLikeJohnWick"
+        component={JohnWickMain}
+        durationInFrames={jwSec(JW_TOTAL)}
+        fps={JW_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="LlmFineTuningWithoutMillionsSaving"
+        component={FineTuningMain}
+        durationInFrames={ftSec(FT_TOTAL)}
+        fps={FT_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TheEndOfGpusWhy158BitAiIsTheF"
+        component={BitNetMain}
+        durationInFrames={bnSec(BN_TOTAL)}
+        fps={BN_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="ThePeftBattleLoraVsDoraPissaAndG"
+        component={PeftBattleMain}
+        durationInFrames={pbSec(PB_TOTAL)}
+        fps={PB_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="OpenaiJalapeOBetterThanNvidiaBlack"
+        component={JalapenoMain}
+        durationInFrames={jlSec(JL_TOTAL)}
+        fps={JL_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TheRealReasonOpenaiJustHitTheBrak"
+        component={OpenaiBrakesMain}
+        durationInFrames={obSec(OB_TOTAL)}
+        fps={OB_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="17000TokensASecondTheChipThatMak"
+        component={TaalasMain}
+        durationInFrames={tlSec(TL_TOTAL)}
+        fps={TL_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="ForgetTransistorsWeAreComputingWith"
+        component={PhotonicsMain}
+        durationInFrames={phSec(PH_TOTAL)}
+        fps={PH_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="ThreeTechnologiesThatWillFinallyMak"
+        component={ThreeTechMain}
+        durationInFrames={ttSec(TT_TOTAL)}
+        fps={TT_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TheWildGpt70LeakThatOpenaiKeptQ"
+        component={Gpt7LeakMain}
+        durationInFrames={g7Sec(G7_TOTAL)}
+        fps={G7_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TheTruthAboutTrillionParameterModel"
+        component={TrillionMain}
+        durationInFrames={tpSec(TP_TOTAL)}
+        fps={TP_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="HowToRunA300000AiModelOnYourGa"
+        component={FreeTokenMain}
+        durationInFrames={hrSec(HR_TOTAL)}
+        fps={HR_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="ModernAiIsHorriblyInefficientCompar"
+        component={ConnectomeMain}
+        durationInFrames={miSec(MI_TOTAL)}
+        fps={MI_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="The40MillionBetAgainstConversationa"
+        component={TypeSafeMain}
+        durationInFrames={tsSec(TS_TOTAL)}
+        fps={TS_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="MonorepoSmokeTestWhyLocalModelsNee"
+        component={MonorepoSmokeMain}
+        durationInFrames={msSec(MS_TOTAL)}
+        fps={MS_FPS}
+        width={1920}
+        height={1080}
+      />
+      {/* <Composition
+        id="Qwen27B"
+        component={Qwen27BMain}
+        durationInFrames={qwSec(QW_TOTAL)}
+        fps={QW_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="FrontendAI"
+        component={FrontendAiMain}
+        durationInFrames={faSec(FA_DURATION) + 20}
+        fps={FA_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="PendingClarification"
+        component={PendingClarificationMain}
+        durationInFrames={pcSec(PC_TOTAL)}
+        fps={PC_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TtsDrift"
+        component={DriftMain}
+        durationInFrames={drSec(DR_TOTAL)}
+        fps={DR_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TTSStorytelling"
+        component={StorytellingMain}
+        durationInFrames={stSec(ST_TOTAL)}
+        fps={ST_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TTSShowdown"
+        component={Main}
+        durationInFrames={sec(AUDIO_DURATION) + 20}
+        fps={FPS}
+        width={1920}
+        height={1080}
+      /> */}
+    </>
+  );
+};

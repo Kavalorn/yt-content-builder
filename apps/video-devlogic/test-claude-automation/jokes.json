@@ -1,0 +1,22 @@
+[
+  {
+    "id": 1,
+    "joke": "There are two hard things in computer science: cache invalidation, naming things, and off-by-one errors."
+  },
+  {
+    "id": 2,
+    "joke": "\"It works on my machine.\" \"Fine, we'll ship your machine.\" And that's how Docker was born."
+  },
+  {
+    "id": 3,
+    "joke": "A junior developer deletes production. A senior developer deletes production and has a backup. That's the entire career ladder."
+  },
+  {
+    "id": 4,
+    "joke": "My feature has been 90% done for three sprints. Turns out the last 10% is a load-bearing wall."
+  },
+  {
+    "id": 5,
+    "joke": "Git lets you undo any mistake, then strands you in a detached HEAD to think about what you've done."
+  }
+]

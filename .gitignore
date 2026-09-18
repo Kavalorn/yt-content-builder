@@ -1,7 +1,12 @@
 node_modules
-# Оточення генератора мініатюр: ставиться `uv sync --frozen` з uv.lock
-tools/*/.venv/
-tools/*/__pycache__/
+
+# Python-оточення сервісів: ставляться `uv sync --frozen` з uv.lock кожної аппи
+apps/*/.venv/
+__pycache__/
+*.pyc
 
 # Секрети: client_secret Google лежить поруч із конфігом, але не в git
 .secrets/
+
+# Кеші, які пакети моделей пишуть відносно робочої теки
+.cache/

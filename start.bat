@@ -31,13 +31,17 @@ start "" /b cmd /c call "%~f0" --open %PORT%
 
 rem The server binds 0.0.0.0, so it answers on the machine's LAN address too:
 rem printing it here saves looking it up whenever the page is opened from a phone.
-echo Starting: bun src/server.ts
+echo Starting: bun apps/web/src/server.ts
 echo   local: http://localhost:%PORT%/
 for /f "usebackq delims=" %%u in (`bun -e "const os=require('os');const p=process.argv[1];const n=os.networkInterfaces();for(const k of Object.keys(n)){for(const i of n[k]){if(i.family==='IPv4'){if(!i.internal){console.log('http://'+i.address+':'+p+'/')}}}}" %PORT% 2^>nul`) do echo   LAN:   %%u
 echo.
+rem The web app runs from its own folder: bunfig.toml there wires Tailwind
+rem into the bundler. Python services are started by the server on demand.
+pushd apps\web
 bun src/server.ts
-
 set "CODE=%ERRORLEVEL%"
+popd
+
 if not "%CODE%"=="0" (
   echo.
   echo [ERROR] Server exited with code %CODE%

@@ -1,15 +1,24 @@
 {
   "port": 4321,
-  "projects": {
-    "myVideo": "F:\\projects\\my-video",
-    "tts": "F:\\projects\\qwen3-tts",
-    "music": "F:\\projects\\Ace-Step1.5",
-    "thumbs": "F:\\projects\\create-2-turbo"
+  "services": {
+    "tts": {
+      "port": 4331,
+      "data": "F:\\projects\\qwen3-tts",
+      "idleUnloadSec": 900
+    },
+    "music": {
+      "port": 4332,
+      "data": "F:\\projects\\Ace-Step1.5",
+      "idleUnloadSec": 900
+    },
+    "thumbs": {
+      "port": 4333,
+      "data": "F:\\projects\\create-2-turbo",
+      "idleUnloadSec": 900
+    }
   },
-  "python": {
-    "tts": "F:\\conda_envs\\qwen3-tts\\python.exe",
-    "music": "F:\\projects\\Ace-Step1.5\\.conda\\python.exe",
-    "thumbs": "F:\\projects\\create-2-turbo\\.venv\\Scripts\\python.exe"
+  "video": {
+    "app": "apps/video-devlogic"
   },
   "claude": {
     "bin": "claude",

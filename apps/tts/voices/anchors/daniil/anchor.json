@@ -1,0 +1,11 @@
+{
+  "voice": "daniil",
+  "ref_text": "Hey everyone, welcome back. Today we're looking at how to deploy local AI models, and why bridging software architecture with custom hardware opens up a whole new level of control. Let's dive right into the code.",
+  "language": "English",
+  "duration": 13.0,
+  "sr": 24000,
+  "sha1": "4c8bd9e16afc2876",
+  "sec_per_char": 0.06132,
+  "source": "F:\\projects\\qwen3-tts\\records\\daniil\\daniil.wav",
+  "created": "2026-08-06T17:43:41"
+}

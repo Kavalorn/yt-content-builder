@@ -1,0 +1,305 @@
+"""Сервіс озвучки: пакет `qwen3tts` за HTTP.
+
+Колишній `qwen3-tts/tts_run.py`, лише без argparse: модель живе в процесі між
+викликами, а аргументи приходять JSON-тілом. Послідовність та сама, що в
+ноутбуці `qwen3-tts-clean.ipynb`: plan → generate → assemble → word_times.
+
+Дві речі, яких у пакеті немає і які додано саме тут:
+
+**Відновлення.** Озвучка 20-хвилинного відео — це ~80 хвилин GPU (заміряно: RTF 4.0).
+Падіння на девʼятому чанку не має коштувати вісім попередніх, тому цикл генерації
+власний: готові чанки читаються з диска й пропускаються. Через це замість
+`Studio.generate()` викликається `Studio._make()` — публічний `generate` вміє лише
+«усе за один прохід», а на зрізаному списку неправильно виставив би head/tail
+першому чанку і зіпсував шов.
+
+**Вибіркові ретраї.** `Studio.qc` лише позначає проблеми, перегенерацію пакет не
+робить. Регенерувати все підряд — марно: у виданого `yt-video-3` пʼять чанків із
+дванадцяти мали `problems` (переважно `pitch(-1.5st)` рівно на порозі), і відео
+вийшло з ними. Тому ретраї тільки на тому, що чути: зрив голосу, довга тиша,
+кліпінг, груба розбіжність тривалості.
+"""
+from __future__ import annotations
+
+import random
+import shutil
+import time
+from pathlib import Path
+
+from pyservice import Service, check_cancel, emit, log
+
+
+def _load():
+    import qwen3tts as q
+
+    cfg = q.Config(project_root=svc.data)
+    log(f"завантажую модель {cfg.model}")
+    return q.load_model(cfg, verbose=True)
+
+
+svc = Service("tts", load=_load)
+
+
+@svc.setup
+def _seed_voices(_args) -> None:
+    """Еталони голосу лежать у git; у data їх кладемо лише тоді, коли там порожньо.
+
+    Сирий запис (`records/`) потрібен, щоб створити anchor, а готовий anchor — щоб
+    не створювати його наново: це детермінований, але все одно прохід моделі.
+    """
+    bundled = Path(__file__).resolve().parents[2] / "voices"
+    pairs = [
+        (bundled / "records", svc.data / "records"),
+        (bundled / "anchors", svc.data / "output" / "voices"),
+    ]
+    for src_root, dst_root in pairs:
+        if not src_root.exists():
+            continue
+        for voice in src_root.iterdir():
+            dst = dst_root / voice.name
+            if voice.is_dir() and not dst.exists():
+                shutil.copytree(voice, dst)
+                log(f"голос {voice.name}: скопійовано в {dst}")
+
+
+# ── класифікація проблем QC ─────────────────────────────────────────────────
+
+#: Проблеми, які справді чути у фіналі. `pitch` навмисно не тут: поріг 1.5 півтона
+#: спрацьовує на нормальному аудіо, а кожен зайвий ретрай — це ще один прохід
+#: моделі по всьому чанку (кілька хвилин GPU).
+HARD_KINDS = ("voice_drift", "silence", "clipping")
+
+#: Наскільки тривалість може розійтися з очікуваною, перш ніж це стане ретраєм.
+DUR_TOLERANCE = 0.25
+
+#: Секунд генерації на символ. `cfg.gen_sec_per_char` = 0.073 занижує втричі:
+#: заміряно на виданому yt-video-3 — 16328 символів пішли 3798 с (RTF 4.04).
+#: Оркестратор показує цей ETA користувачеві, тож брехати тут дорого.
+MEASURED_GEN_SEC_PER_CHAR = 0.233
+
+
+def parse_problem(problem: str) -> tuple[str, float | None]:
+    """`too_long(1.28)` → `("too_long", 1.28)`; `silence(11.3s)` → `("silence", 11.3)`."""
+    kind, _, rest = problem.partition("(")
+    value = None
+    if rest:
+        try:
+            value = float(rest.rstrip(")").rstrip("s").lstrip("+"))
+        except ValueError:
+            value = None
+    return kind, value
+
+
+def hard_problems(problems: list[str]) -> list[str]:
+    hard = []
+    for p in problems or []:
+        kind, value = parse_problem(p)
+        if kind in HARD_KINDS:
+            hard.append(p)
+        elif kind in ("too_short", "too_long"):
+            if value is None or abs(value - 1.0) > DUR_TOLERANCE:
+                hard.append(p)
+    return hard
+
+
+# ── допоміжне ───────────────────────────────────────────────────────────────
+
+def read_script(path: Path) -> str:
+    """utf-8-sig: сценарій з відео-аппи цілком може приїхати з BOM."""
+    return path.read_text(encoding="utf-8-sig")
+
+
+def default_anchor_source(cfg) -> Path | None:
+    """Сирий запис голосу — потрібен лише коли anchor ще не створений."""
+    candidate = svc.data / "records" / cfg.voice_name / f"{cfg.voice_name}.wav"
+    return candidate if candidate.exists() else None
+
+
+def chunk_summary(meta: dict) -> dict:
+    return {
+        "id": meta["id"],
+        "chars": meta["chars"],
+        "duration": meta.get("duration"),
+        "similarity": meta.get("similarity"),
+        "pitch_st": meta.get("pitch_st"),
+        "ratio": meta.get("ratio"),
+        "problems": meta.get("problems", []),
+    }
+
+
+def make_config(body: dict):
+    import qwen3tts as q
+
+    cfg = q.Config(
+        project_root=svc.data,
+        voice_name=body.get("voice") or "daniil",
+        project_name=body["project"],
+    )
+    if body.get("seed") is not None:
+        cfg.seed = int(body["seed"])
+    return cfg
+
+
+def load_script(cfg, body: dict) -> str:
+    if body.get("script"):
+        return read_script(Path(body["script"]))
+    if cfg.script_txt.exists():
+        return cfg.script_txt.read_text(encoding="utf-8")
+    raise ValueError("не задано script і немає збереженого script.txt")
+
+
+# ── кроки ───────────────────────────────────────────────────────────────────
+
+def do_plan(q, cfg, script: str, save: bool):
+    chunks = q.plan(cfg, script, save=save)
+    est = q.estimate(cfg, chunks)
+    est["gen_sec_measured"] = est["chars"] * MEASURED_GEN_SEC_PER_CHAR
+    emit(
+        "progress",
+        stage="plan",
+        done=0,
+        total=len(chunks),
+        eta_sec=round(est["gen_sec_measured"]),
+        message=f"{len(chunks)} чанків, {est['chars']} символів, ~{est['total'] / 60:.1f} хв аудіо",
+    )
+    return chunks, est
+
+
+def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool) -> list[dict]:
+    """Власний цикл: пропускає готове, перезапускає тільки зіпсоване."""
+    from qwen3tts import store
+
+    total_chars = sum(c.chars for c in chunks)
+    metas: list[dict] = []
+    prev: dict | None = None
+    done_chars = 0
+    started = time.perf_counter()
+
+    for index, chunk in enumerate(chunks):
+        # Між чанками — єдине місце, де зупинка нічого не ламає: готові чанки
+        # лежать на диску й підхопляться наступним прогоном.
+        check_cancel()
+        head = chunk.id != chunks[0].id
+        tail = chunk.id != chunks[-1].id
+
+        existing = store.read_meta(cfg, chunk.id) if resume else None
+        if existing is not None and not hard_problems(existing.get("problems", [])):
+            # Темп QC міряється на власних чанках прогону; без цього виклику
+            # відновлений прогін рахував би expected по anchor і сипав too_short.
+            studio._recalibrate(existing)
+            meta = existing
+            log(f"чанк #{chunk.id:04d} вже готовий — пропускаю")
+        else:
+            meta = studio._make(chunk, head=head, tail=tail, prev_meta=prev)
+
+            attempt = 0
+            while attempt < retries and hard_problems(meta.get("problems", [])):
+                check_cancel()
+                attempt += 1
+                shift = random.randint(1, 10**6)
+                log(
+                    f"чанк #{chunk.id:04d}: {', '.join(hard_problems(meta['problems']))}"
+                    f" → спроба {attempt}/{retries} (seed_shift={shift})",
+                    level="warn",
+                )
+                meta = studio._make(
+                    chunk, head=head, tail=tail, prev_meta=prev, seed_shift=shift
+                )
+
+        metas.append(meta)
+        prev = meta
+        done_chars += chunk.chars
+
+        elapsed = time.perf_counter() - started
+        remaining = (
+            elapsed / done_chars * (total_chars - done_chars) if done_chars else 0.0
+        )
+        emit(
+            "progress",
+            stage="tts",
+            done=index + 1,
+            total=len(chunks),
+            eta_sec=round(remaining),
+            chunk=chunk_summary(meta),
+        )
+
+    store.save_manifest(cfg, chunks, studio.anchor)
+    return metas
+
+
+# ── операції ────────────────────────────────────────────────────────────────
+
+@svc.op("plan")
+def plan(body: dict) -> dict:
+    """Лише розбити текст на чанки — без моделі, за секунди."""
+    import qwen3tts as q
+
+    cfg = make_config(body)
+    chunks, est = do_plan(q, cfg, load_script(cfg, body), save=False)
+    return {
+        "project": body["project"],
+        "chunks": [{"id": c.id, "chars": c.chars, "seed": c.seed} for c in chunks],
+        "estimate": est,
+    }
+
+
+@svc.op("synthesize")
+def synthesize(body: dict) -> dict:
+    import qwen3tts as q
+
+    cfg = make_config(body)
+    retries = int(body.get("retries", 2))
+    resume = not body.get("no_resume", False)
+    chunks, _ = do_plan(q, cfg, load_script(cfg, body), save=True)
+
+    studio = q.Studio(cfg, verbose=True, tts=svc.model())
+
+    anchor_source = body.get("anchor_source")
+    if anchor_source is None and not cfg.anchor_json.exists():
+        found = default_anchor_source(cfg)
+        if found is None:
+            raise ValueError(f"немає anchor для голосу «{cfg.voice_name}» і нічого в records/")
+        anchor_source = str(found)
+    studio.ensure_anchor(anchor_source)
+
+    metas = generate_chunks(q, studio, cfg, chunks, retries, resume)
+
+    # Модель більше не потрібна, а вирівнювач нижче сам вирішує cuda/cpu за вільною
+    # VRAM: тримати 4 ГБ ваг заради нічого — значить зіпхнути wav2vec2 на CPU.
+    # Наступна озвучка підніме її знову — для 1.7B це секунди, а не хвилини.
+    del studio
+    svc.unload()
+
+    check_cancel()
+    emit("progress", stage="assemble", done=0, total=2, message="склеюю чанки")
+    final_wav = q.assemble(cfg, chunks)
+    emit("artifact", key="wav", path=str(final_wav))
+
+    mp3 = final_wav.with_suffix(".mp3")
+    if mp3.exists():
+        emit("artifact", key="mp3", path=str(mp3))
+    timeline_csv = cfg.final_dir / "timeline.csv"
+    if timeline_csv.exists():
+        emit("artifact", key="timeline_csv", path=str(timeline_csv))
+
+    check_cancel()
+    emit("progress", stage="assemble", done=1, total=2, message="рахую тайминги слів")
+    timing = q.word_times(cfg, chunks, sentences=not body.get("no_sentences", False), verbose=True)
+    toon = cfg.final_dir / f"{cfg.project_name}.toon"
+    if toon.exists():
+        emit("artifact", key="toon", path=str(toon))
+
+    problems = [m["id"] for m in metas if m.get("problems")]
+    return {
+        "project": body["project"],
+        "voice": cfg.voice_name,
+        "wav": str(final_wav),
+        "mp3": str(mp3) if mp3.exists() else None,
+        "toon": str(toon) if toon.exists() else None,
+        "timeline_csv": str(timeline_csv) if timeline_csv.exists() else None,
+        "duration": timing.get("duration"),
+        "sentences": len(timing.get("sentences") or []),
+        "words": len(timing.get("words") or []),
+        "chunks": [chunk_summary(m) for m in metas],
+        "chunks_with_problems": problems,
+    }

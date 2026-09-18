@@ -1,0 +1,22 @@
+{
+  "voice": "it_narrator_v1",
+  "ref_text": "In this video we will look at how a deployment pipeline actually works, step by step, without the usual marketing noise. I will show you the parts that matter, and the parts you can safely ignore.",
+  "language": "English",
+  "duration": 11.57,
+  "sr": 24000,
+  "sha1": "d99f659c85a857e6",
+  "sec_per_char": 0.05901,
+  "created": "2026-08-04T14:27:26",
+  "source": {
+    "kind": "custom_voice",
+    "name": "cand_aiden_20260804",
+    "speaker": "Aiden",
+    "seed": 20260804,
+    "text": "In this video we will look at how a deployment pipeline actually works, step by step, without the usual marketing noise. I will show you the parts that matter, and the parts you can safely ignore.",
+    "instruct": "Speak as a calm, confident IT educator narrating a YouTube tutorial. Clear articulation, steady unhurried pace, neutral studio tone, friendly but not salesy, no exaggerated excitement.",
+    "language": "English",
+    "duration": 11.57,
+    "gen_sec": 73.9,
+    "model": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+  }
+}

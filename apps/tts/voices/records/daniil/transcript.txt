@@ -1,0 +1,1 @@
+Hey everyone, welcome back. Today we’re looking at how to deploy local AI models, and why bridging software architecture with custom hardware opens up a whole new level of control. Let’s dive right into the code.
