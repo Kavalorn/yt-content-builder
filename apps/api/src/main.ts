@@ -4,6 +4,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import express from "express";
 import { config } from "./platform/config";
 import { runMigrations } from "./platform/database/migrate";
+import { logger } from "./platform/logging";
 
 /** Порт API. Інтерфейс тримає 4321, тож сервер даних стоїть поруч. */
 const PORT = Number(process.env.API_PORT ?? config.api?.port ?? 4320);
@@ -23,8 +24,9 @@ async function bootstrap(): Promise<void> {
   const { AppModule } = await import("./app.module");
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    // Тіло помилок складає власний фільтр, а логер Nest лишається як є.
+    // Тіло помилок складає власний фільтр; логер пише і у вікно, і у файл дня.
     bodyParser: false,
+    logger,
   });
 
   /*
@@ -65,7 +67,30 @@ async function bootstrap(): Promise<void> {
   server.headersTimeout = 0;
   server.setTimeout(0);
 
-  console.log(`yt-content-builder api → http://${HOST}:${PORT}`);
+  logger.log(`yt-content-builder api → http://${HOST}:${PORT}`, "Bootstrap");
 }
+
+/**
+ * Зрив у фоні не має валити процес мовчки.
+ *
+ * Сторожі лімітів, трендів і новин прокидаються за таймером і нікому не
+ * доповідають: необроблена відмова всередині них — це `unhandledRejection`, а
+ * з ним Node просто закриває процес. Уночі це виглядало як «сервер чомусь не
+ * працює зранку», без жодного рядка про причину.
+ *
+ * Тому відмова записується, а робота триває: черга, задачі й відкриті стрічки
+ * подій переживуть збій одного сторожа. Виняток — `uncaughtException`: після
+ * нього стан процесу невідомий, тож там лишається тільки чесно впасти, але вже
+ * із записом у журналі.
+ */
+process.on("unhandledRejection", (reason) => {
+  const error = reason instanceof Error ? reason : new Error(String(reason));
+  logger.error(`необроблена відмова у фоні: ${error.message}`, error.stack, "Process");
+});
+
+process.on("uncaughtException", (error) => {
+  logger.error(`необроблений виняток: ${error.message}`, error.stack, "Process");
+  process.exit(1);
+});
 
 void bootstrap();

@@ -1,8 +1,9 @@
-import { median } from "../trends/score";
-import { freshVideos, listChannels } from "../trends/store";
-import { probeFeed } from "./feeds";
-import { coverage, lexicon, statusOf, type CoverageStatus, type Video } from "./match";
-import { scoreStory, sortStories, type ScoredStory, type StorySort } from "./score";
+import type { NewsSweepRow as WireNewsSweep } from "@ycb/contracts";
+import { median } from "../../domain/trends/score";
+import { freshVideos, listChannels } from "../../infrastructure/trends/store";
+import { probeFeed } from "../../infrastructure/news/feeds";
+import { coverage, lexicon, statusOf, type CoverageStatus, type Video } from "../../domain/news/match";
+import { scoreStory, sortStories, type ScoredStory, type StorySort } from "../../domain/news/score";
 import {
   addSource,
   getSource,
@@ -14,7 +15,7 @@ import {
   setStoryHidden,
   type NewsSweepRow,
   type SourceRow,
-} from "./store";
+} from "../../infrastructure/news/store";
 import { newsProgress, nextNewsSweepAt, windowDays } from "./sweep";
 
 /**
@@ -60,6 +61,26 @@ export type NewsSource = {
   fresh: number;
 };
 
+/**
+ * Обхід — назовні.
+ *
+ * Поля тут `started_at`/`finished_at`, як і було, коли рядок бази летів у
+ * відповідь без змін: стрічка новин на них дивиться. Тип — зі спільного
+ * пакета, тож розходження стане помилкою збірки, а не порожнім рядком у
+ * підписі під дошкою.
+ */
+const wireSweep = (row: NewsSweepRow | null): WireNewsSweep | null =>
+  row && {
+    id: row.id,
+    started_at: row.startedAt,
+    finished_at: row.finishedAt,
+    reason: row.reason,
+    sources: row.sources,
+    stories: row.stories,
+    fresh: row.fresh,
+    error: row.error,
+  };
+
 export type NewsBoard = {
   stories: NewsStory[];
   sources: NewsSource[];
@@ -69,7 +90,7 @@ export type NewsBoard = {
     total: number;
     source: string | null;
     startedAt: number;
-    last: NewsSweepRow | null;
+    last: WireNewsSweep | null;
     nextAt: number | null;
   };
   window: { days: number; videoDays: number };
@@ -100,8 +121,8 @@ function nicheVideos(now: number): Video[] {
     id: row.id,
     title: row.title,
     url: `https://www.youtube.com/watch?v=${row.id}`,
-    channelTitle: channels.get(row.channel_id) ?? "",
-    publishedAt: row.published_at,
+    channelTitle: channels.get(row.channelId) ?? "",
+    publishedAt: row.publishedAt,
   }));
 }
 
@@ -120,10 +141,10 @@ export function newsBoard(filters: NewsFilters = {}): NewsBoard {
   const scored: NewsStory[] = [];
 
   for (const row of rows) {
-    const source = sources.get(row.source_id);
+    const source = sources.get(row.sourceId);
     if (!source) continue;
 
-    const found = coverage({ title: row.title, publishedAt: row.published_at }, videos, lex);
+    const found = coverage({ title: row.title, publishedAt: row.publishedAt }, videos, lex);
 
     scored.push({
       ...scoreStory(row, source, now),
@@ -159,7 +180,7 @@ export function newsBoard(filters: NewsFilters = {}): NewsBoard {
     sources: [...sources.values()].map((s) => toNewsSource(s, perSource.get(s.id) ?? 0)),
     sweep: {
       ...newsProgress(),
-      last: lastNewsSweep(),
+      last: wireSweep(lastNewsSweep()),
       nextAt: nextNewsSweepAt(),
     },
     window: { days, videoDays: VIDEO_WINDOW_DAYS },
@@ -178,8 +199,8 @@ const toNewsSource = (s: SourceRow, fresh: number): NewsSource => ({
   title: s.title,
   url: s.url,
   enabled: s.enabled === 1,
-  addedAt: s.added_at,
-  checkedAt: s.checked_at,
+  addedAt: s.addedAt,
+  checkedAt: s.checkedAt,
   median: s.median,
   sample: s.sample,
   error: s.error,
@@ -224,5 +245,5 @@ export const toggleSource = (id: string, enabled: boolean) => setSourceEnabled(i
 export const hideStory = (id: string, hidden: boolean) => setStoryHidden(id, hidden);
 
 export { sweepNews, watchNews, seedSources, closeInterruptedNewsSweeps } from "./sweep";
-export type { CoverageStatus } from "./match";
-export type { StorySort } from "./score";
+export type { CoverageStatus } from "../../domain/news/match";
+export type { StorySort } from "../../domain/news/score";

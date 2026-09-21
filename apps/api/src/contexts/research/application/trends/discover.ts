@@ -1,6 +1,6 @@
-import { singleton } from "../../../platform/singleton";
-import { channelBriefs, searchChannels, type ChannelBrief } from "../../publishing/public-api";
-import { getChannel } from "./store";
+import { singleton } from "../../../../platform/singleton";
+import { channelBriefs, searchChannels, type ChannelBrief } from "../../../publishing/public-api";
+import { getChannel } from "../../infrastructure/trends/store";
 
 /**
  * Пошук каналів ніші — щоб список не доводилось складати вручну.

@@ -1,3 +1,4 @@
+import { CHARS_PER_SEC } from "@ycb/contracts";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { MusicMode, ScriptMode, StepKey, StepMode, ThumbMode } from "@/shared/api";
@@ -128,12 +129,12 @@ function fromBody(body: unknown): Draft {
 }
 
 /**
- * Темп озвучки qwen3-tts — той самий, з якого рахує промпт сценарію
- * (`CHARS_PER_SEC` у `src/prompts/script.ts`). Тут він потрібен, щоб сказати
- * довжину вставленого тексту одразу, а не після кроку: точний замір робить
- * чанкер, але порядок хвилин видно й так.
+ * Темп озвучки qwen3-tts. Число одне на обидві сторони й лежить у спільному
+ * пакеті: сервер рахує з нього довжину сценарію, який просить у моделі, а тут
+ * воно каже довжину вставленого тексту одразу, не чекаючи кроку. Точний замір
+ * робить чанкер, але порядок хвилин видно й так.
  */
-export const CHARS_PER_SEC = 17.5;
+export { CHARS_PER_SEC };
 
 /**
  * Ціль по довжині для задачі.

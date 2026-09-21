@@ -1,3 +1,4 @@
+import { CHARS_PER_SEC } from "@ycb/contracts";
 import path from "node:path";
 import type { Reference } from "../../domain/refs";
 import { BLOCK_MARK } from "../../domain/parse/timings";
@@ -18,7 +19,7 @@ import { BLOCK_MARK } from "../../domain/parse/timings";
  * Темп моделі — 17.5 символів/с, звідси `символів ≈ секунди × 17.5`.
  */
 
-export const CHARS_PER_SEC = 17.5;
+export { CHARS_PER_SEC } from "@ycb/contracts";
 
 /** Верхня межа блока з запасом: 3150 — це поріг, за яким чанк ділиться навпіл. */
 export const MAX_BLOCK_CHARS = 2800;

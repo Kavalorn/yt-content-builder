@@ -3,7 +3,7 @@ import { config, musicProject } from "../../../platform/config";
 import { callService } from "../../media/public-api";
 import { singleton } from "../../../platform/singleton";
 import { freeTrackName, insideOutputs, noteParent, trackAt, validTrackName } from "./tracks";
-import { bfile } from "../../../platform/bunfile";
+import { exists } from "../../../platform/files";
 
 /**
  * Генерація підкладки поза задачею.
@@ -122,7 +122,7 @@ export async function startGeneration(input: GenerateInput): Promise<BenchStatus
   if (!name) throw new Error("ім'я має бути з букв, цифр, пробілів, крапок або дефісів");
 
   const out = path.join(musicProject.outputs, `${name}.wav`);
-  if (await bfile(out).exists()) throw new Error(`трек із таким іменем уже є: ${name}`);
+  if (await exists(out)) throw new Error(`трек із таким іменем уже є: ${name}`);
 
   begin({ name, prompt, targetSec, source: null, message: `генерую ${targetSec} с` });
   log(`${name}: ${targetSec} с, ${bpm} bpm`);

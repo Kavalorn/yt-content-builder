@@ -14,14 +14,14 @@ import {
 } from "../thumb";
 import { generateThumbs, randomSeeds } from "../../../../media/public-api";
 import { NeedsInput, type Step, type StepContext } from "../types";
-import { bfile } from "../../../../../platform/bunfile";
+import { exists, readText } from "../../../../../platform/files";
 
 /** Імена, під якими картинку кладуть у теку руками, повз панель. */
 const HAND_PLACED = /^(upload|manual)\.(png|jpe?g|webp)$/i;
 
 async function firstOnDisk(candidates: (string | undefined)[]): Promise<string | null> {
   for (const p of candidates) {
-    if (p && (await bfile(p).exists())) return p;
+    if (p && (await exists(p))) return p;
   }
   return null;
 }
@@ -145,7 +145,7 @@ async function autoThumb(ctx: StepContext, paths: ReturnType<typeof thumbPaths>)
 
   if (!prompt) {
     const excerpt = ctx.state.scriptPath
-      ? (await bfile(ctx.state.scriptPath).text().catch(() => "")).slice(0, 1500)
+      ? (await readText(ctx.state.scriptPath).catch(() => "")).slice(0, 1500)
       : "";
 
     const made = await composeThumbPrompt(claude, {
@@ -269,7 +269,7 @@ export const thumbStep: Step = {
 
   async isDone(ctx) {
     const p = ctx.state.thumbPath;
-    return Boolean(p && (await bfile(p).exists()));
+    return Boolean(p && (await exists(p)));
   },
 
   async run(ctx) {

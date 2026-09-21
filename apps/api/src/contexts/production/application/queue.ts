@@ -104,9 +104,9 @@ export const inFlight = (jobId: string): boolean =>
  * рівно те, що здається, — попереду ще двоє. Смуга ж каже, ЧОГО задача чекає:
  * рендеру, публікації чи свого місця в загальному конвеєрі.
  */
-export type QueueSlot = { lane: Lane; place: number };
+export type { QueueSlot } from "@ycb/contracts";
 
-export function slotOf(jobId: string): QueueSlot | null {
+export function slotOf(jobId: string): { lane: Lane; place: number } | null {
   if (q.current === jobId) return { lane: laneFor(jobId), place: 0 };
 
   let ahead = 0;

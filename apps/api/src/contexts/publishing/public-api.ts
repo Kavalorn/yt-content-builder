@@ -49,6 +49,7 @@ export {
   markExhausted,
   quotaState,
   QUOTA_COSTS,
+  seedSpentToday,
   type QuotaOp,
   type QuotaState,
 } from "./application/quota";

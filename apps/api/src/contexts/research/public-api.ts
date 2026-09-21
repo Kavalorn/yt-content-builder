@@ -28,7 +28,7 @@ export {
   type BoardFilters,
   type SortKey,
   type TrendBoard,
-} from "./trends/index";
+} from "./application/trends/board";
 
 export {
   addFeed,
@@ -45,4 +45,4 @@ export {
   type NewsSource,
   type NewsStory,
   type StorySort,
-} from "./news/index";
+} from "./application/news/board";

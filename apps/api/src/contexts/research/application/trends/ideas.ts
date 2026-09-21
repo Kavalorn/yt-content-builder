@@ -1,8 +1,8 @@
-import { config, videoApp } from "../../../platform/config";
-import { callClaude } from "../../assistant/public-api";
+import { config, videoApp } from "../../../../platform/config";
+import { callClaude } from "../../../assistant/public-api";
 import { trendIdeasPrompt } from "./ideas-prompt";
-import type { Phrase } from "./phrases";
-import type { ScoredVideo } from "./score";
+import type { Phrase } from "../../domain/trends/phrases";
+import type { ScoredVideo } from "../../domain/trends/score";
 
 /**
  * Необов'язковий останній крок: назвати теми словами.

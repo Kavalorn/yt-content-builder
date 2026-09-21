@@ -2,7 +2,7 @@ import { mkdir, readdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { Upload } from "../../../platform/upload";
 import { thumbRefsDir } from "../../../platform/config";
-import { bfile, bwrite } from "../../../platform/bunfile";
+import { exists, writeFile } from "../../../platform/files";
 
 /**
  * Еталони стилю мініатюр — маленький каталог файлів, і нічого більше.
@@ -78,12 +78,12 @@ export async function saveThumbRef(file: Upload): Promise<ThumbRef> {
   const base = name.slice(0, name.length - ext.length);
 
   let unique = name;
-  for (let i = 2; await bfile(path.join(thumbRefsDir, unique)).exists(); i++) {
+  for (let i = 2; await exists(path.join(thumbRefsDir, unique)); i++) {
     unique = `${base}-${i}${ext}`;
   }
 
   const full = path.join(thumbRefsDir, unique);
-  await bwrite(full, file.bytes);
+  await writeFile(full, file.bytes);
 
   const all = await listThumbRefs();
   return all.find((r) => r.name === unique) ?? { name: unique, path: full, bytes: file.size, used: false };

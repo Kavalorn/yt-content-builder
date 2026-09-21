@@ -3,7 +3,7 @@ import path from "node:path";
 import { config, videoApp } from "../../../../platform/config";
 import { singleton } from "../../../../platform/singleton";
 import { remotionEnv } from "./temp";
-import { bfile } from "../../../../platform/bunfile";
+import { exists, readText } from "../../../../platform/files";
 import { sleep } from "../../../../platform/runtime";
 
 /**
@@ -64,19 +64,18 @@ export async function studioStatus(): Promise<{
  */
 async function missingScenes(slug: string): Promise<string[]> {
   const timeline = path.join(videoApp.src, slug, "timeline.ts");
-  const file = bfile(timeline);
-  if (!(await file.exists())) return [`src/${slug}/timeline.ts`];
+  if (!(await exists(timeline))) return [`src/${slug}/timeline.ts`];
 
-  const source = await file.text();
+  const source = await readText(timeline);
   const missing: string[] = [];
 
   for (const m of source.matchAll(/from\s+"\.\/([^"]+)"/g)) {
     const ref = m[1]!;
     const base = path.join(videoApp.src, slug, ref);
     const found =
-      (await bfile(`${base}.tsx`).exists()) ||
-      (await bfile(`${base}.ts`).exists()) ||
-      (await bfile(base).exists());
+      (await exists(`${base}.tsx`)) ||
+      (await exists(`${base}.ts`)) ||
+      (await exists(base));
     if (!found) missing.push(`src/${slug}/${ref}`);
   }
 

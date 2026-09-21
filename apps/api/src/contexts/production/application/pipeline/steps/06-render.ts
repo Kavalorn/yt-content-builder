@@ -5,7 +5,7 @@ import { run } from "../../../../../platform/process";
 import { stopStudio } from "../../../../media/public-api";
 import { remotionEnv, remotionTemp, sweepRemotionTemp } from "../../../../media/public-api";
 import type { Step } from "../types";
-import { bfile } from "../../../../../platform/bunfile";
+import { exists, fileSize } from "../../../../../platform/files";
 
 /**
  * Крок 6: рендер.
@@ -25,7 +25,7 @@ export const renderStep: Step = {
 
   async isDone(ctx) {
     const p = ctx.state.renderPath;
-    return Boolean(p && (await bfile(p).exists()));
+    return Boolean(p && (await exists(p)));
   },
 
   async run(ctx) {
@@ -99,8 +99,7 @@ export const renderStep: Step = {
       );
     }
 
-    const file = bfile(outFile);
-    if (!(await file.exists())) throw new Error(`рендер не створив ${outFile}`);
+    if (!(await exists(outFile))) throw new Error(`рендер не створив ${outFile}`);
 
     const elapsedSec = Math.round((Date.now() - started) / 1000);
     const fps = totalFrames ? totalFrames / Math.max(elapsedSec, 1) : null;
@@ -108,14 +107,14 @@ export const renderStep: Step = {
     ctx.patch({ renderPath: outFile, renderFps: fps ?? undefined });
     ctx.setArtifacts({
       path: outFile,
-      bytes: file.size,
+      bytes: fileSize(outFile),
       frames: totalFrames || null,
       elapsedSec,
       fps: fps ? Math.round(fps * 10) / 10 : null,
     });
 
     ctx.log(
-      `готово за ${Math.round(elapsedSec / 60)} хв: ${(file.size / 1e6).toFixed(0)} МБ` +
+      `готово за ${Math.round(elapsedSec / 60)} хв: ${(fileSize(outFile) / 1e6).toFixed(0)} МБ` +
         (fps ? `, ${fps.toFixed(1)} к/с` : ""),
     );
   },

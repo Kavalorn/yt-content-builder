@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from "@nestjs/common";
 import type { Response } from "express";
+import { logger } from "../logging";
 
 /**
  * Помилка з тим самим тілом, що й раніше: `{ "error": "…" }`.
@@ -69,7 +70,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     const message = exception instanceof Error ? exception.message : String(exception);
-    console.error(exception);
+    logger.error(String(exception), undefined, "HTTP");
     res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ error: message });
   }
 }

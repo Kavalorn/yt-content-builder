@@ -1,6 +1,8 @@
 import { Module } from "@nestjs/common";
 import { FilesController } from "./interface/http/files.controller";
+import { DraftsController } from "./interface/http/drafts.controller";
 import { JobsController } from "./interface/http/jobs.controller";
+import { StepsController } from "./interface/http/steps.controller";
 import { MetaController } from "./interface/http/meta.controller";
 
 /**
@@ -10,5 +12,13 @@ import { MetaController } from "./interface/http/meta.controller";
  * прогноз часу. Решта контекстів або постачають йому вміння (моделі, рушії,
  * бібліотека), або живуть із його результату (публікація).
  */
-@Module({ controllers: [JobsController, MetaController, FilesController] })
+@Module({
+  controllers: [
+    JobsController,
+    StepsController,
+    DraftsController,
+    MetaController,
+    FilesController,
+  ],
+})
 export class ProductionModule {}

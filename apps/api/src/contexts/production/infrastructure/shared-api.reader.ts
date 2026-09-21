@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { bfile } from "../../../platform/bunfile";
+import { readText } from "../../../platform/files";
 
 /**
  * Довідник `src/shared/` — назва, призначення, пропси.
@@ -153,7 +153,7 @@ export async function sharedApi(dir: string): Promise<string> {
   const blocks: string[] = [];
 
   for (const name of files) {
-    const text = await bfile(path.join(dir, name)).text();
+    const text = await readText(path.join(dir, name));
     const exports = parseSharedFile(name, text);
     if (exports.length === 0) continue;
 

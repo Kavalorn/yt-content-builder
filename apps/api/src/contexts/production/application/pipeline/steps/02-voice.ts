@@ -3,7 +3,7 @@ import { config, ttsProject } from "../../../../../platform/config";
 import { callService } from "../../../../media/public-api";
 import { videoDirName } from "../../../domain/naming";
 import type { Step } from "../types";
-import { bfile } from "../../../../../platform/bunfile";
+import { exists } from "../../../../../platform/files";
 
 /**
  * Крок 2: озвучка.
@@ -40,7 +40,7 @@ export const voiceStep: Step = {
   async isDone(ctx) {
     const { voiceWav, toonPath } = ctx.state;
     if (!voiceWav || !toonPath) return false;
-    return (await bfile(voiceWav).exists()) && (await bfile(toonPath).exists());
+    return (await exists(voiceWav)) && (await exists(toonPath));
   },
 
   async run(ctx) {

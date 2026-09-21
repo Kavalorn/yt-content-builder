@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { bfile } from "../../../../platform/bunfile";
+import { exists, fileSize, openStream } from "../../../../platform/files";
 
 /**
  * Читання стрічок Claude Code з диска.
@@ -26,7 +26,7 @@ const located = new Map<string, string>();
 
 export async function locateSession(sessionId: string): Promise<string | null> {
   const cached = located.get(sessionId);
-  if (cached && (await bfile(cached).exists())) return cached;
+  if (cached && (await exists(cached))) return cached;
 
   let dirs: string[];
   try {
@@ -39,7 +39,7 @@ export async function locateSession(sessionId: string): Promise<string | null> {
 
   for (const dir of dirs) {
     const candidate = path.join(PROJECTS_DIR, dir, `${sessionId}.jsonl`);
-    if (await bfile(candidate).exists()) {
+    if (await exists(candidate)) {
       located.set(sessionId, candidate);
       return candidate;
     }
@@ -154,8 +154,7 @@ export async function readSession(
   if (!file) return null;
 
   const limit = Math.min(Math.max(opts.limit ?? 400, 1), 1000);
-  const handle = bfile(file);
-  const stream = handle.stream();
+  const stream = openStream(file);
   const decoder = new TextDecoder();
 
   const kept: SessionEntry[] = [];
@@ -223,7 +222,7 @@ export async function readSession(
   return {
     sessionId,
     file,
-    bytes: handle.size,
+    bytes: fileSize(file),
     total: index,
     from: kept[0]?.i ?? 0,
     entries: kept,

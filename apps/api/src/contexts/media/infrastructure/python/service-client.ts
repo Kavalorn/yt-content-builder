@@ -3,9 +3,11 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { config, REPO_ROOT, type ServiceName } from "../../../../platform/config";
 import { singleton } from "../../../../platform/singleton";
+import { createGpuLock, type GpuLock } from "../../domain/gpu-lock";
 import { ProcError } from "../../../../platform/process";
 import { sleep } from "../../../../platform/runtime";
 import { PATIENT } from "../../../../platform/http";
+import { logger } from "../../../../platform/logging";
 
 /**
  * Python-аппи монорепо — `apps/tts`, `apps/music`, `apps/thumbs` — як HTTP-сервіси.
@@ -56,8 +58,7 @@ type ServiceState = {
   starting: Partial<Record<ServiceName, Promise<void>>>;
   /** Хвіст консолі сервісу — на випадок, коли він упав, не встигнувши сказати `error`. */
   tails: Partial<Record<ServiceName, string[]>>;
-  gpu: Promise<void>;
-  gpuHolder: string | null;
+  gpu: GpuLock;
 };
 
 // Дочірні процеси переживають гаряче перезавантаження модуля, тож і ручки до них.
@@ -65,8 +66,7 @@ const state = singleton<ServiceState>("services.state", () => ({
   procs: {},
   starting: {},
   tails: {},
-  gpu: Promise.resolve(),
-  gpuHolder: null,
+  gpu: createGpuLock(),
 }));
 
 export const SERVICES: ServiceName[] = ["tts", "music", "thumbs"];
@@ -132,7 +132,7 @@ export async function ensureService(name: ServiceName): Promise<void> {
       "--idle-unload-sec",
       String(svc.idleUnloadSec ?? 900),
     ];
-    console.log(`[${name}] uv ${args.join(" ")}`);
+    logger.log(`uv ${args.join(" ")}`, name);
     mkdirSync(svc.data, { recursive: true });
 
     const child = spawn("uv", args, {
@@ -155,13 +155,13 @@ export async function ensureService(name: ServiceName): Promise<void> {
         for (const line of lines) {
           if (!line.trim()) continue;
           remember(name, line);
-          console.log(`[${name}] ${line}`);
+          logger.log(line, name);
         }
       });
     }
     child.on("exit", (code) => {
       if (state.procs[name] === child) delete state.procs[name];
-      console.log(`[${name}] сервіс завершився з кодом ${code}`);
+      logger.log(`сервіс завершився з кодом ${code}`, name);
     });
 
     // Старт — це імпорт torch і FastAPI, секунд десять-двадцять. Модель
@@ -222,29 +222,32 @@ singleton("services.exitHook", () => {
 // ── відеокарта ──────────────────────────────────────────────────────────────
 
 /**
- * Відеокарта одна на всіх. Задачі йдуть по черзі, а перед кожною інші сервіси
- * вивантажують свої моделі: Krea в NF4 і ACE-Step разом у пам'ять не влазять.
- * Черга потрібна не лише для конвеєра — сторінка музики й сторінка мініатюр
- * працюють паралельно з ним.
+ * Узяти відеокарту — і звільнити під себе пам'ять.
+ *
+ * Сама черга живе в `domain/gpu-lock`: хто став раніше, той і піде перший.
+ * Тут до неї додається те, заради чого вона й потрібна саме в цьому місці —
+ * сусідні сервіси вивантажують свої моделі, бо Krea в NF4 і ACE-Step разом у
+ * вісім гігабайтів не влазять.
+ *
+ * Черга потрібна не лише конвеєру: сторінка музики й сторінка мініатюр
+ * працюють паралельно з ним, і кожна з них — ще один претендент на ту саму
+ * карту.
  */
 async function acquireGpu(
   name: ServiceName,
   what: string,
   onEvent?: (e: PyEvent) => void,
 ): Promise<() => void> {
-  const previous = state.gpu;
-  let release!: () => void;
-  state.gpu = new Promise<void>((resolve) => (release = resolve));
-
-  if (state.gpuHolder) {
+  const busy = state.gpu.holder();
+  if (busy) {
     onEvent?.({
       event: "log",
-      message: `чекаю на відеокарту — зараз на ній ${state.gpuHolder}`,
+      message: `чекаю на відеокарту — зараз на ній ${busy}`,
       level: "info",
     });
   }
-  await previous;
-  state.gpuHolder = `${name}/${what}`;
+
+  const release = await state.gpu.acquire(`${name}/${what}`);
 
   await Promise.all(
     SERVICES.filter((other) => other !== name).map(async (other) => {
@@ -262,10 +265,7 @@ async function acquireGpu(
     }),
   );
 
-  return () => {
-    state.gpuHolder = null;
-    release();
-  };
+  return release;
 }
 
 // ── виклик ──────────────────────────────────────────────────────────────────
@@ -426,7 +426,7 @@ async function settleCancel(name: ServiceName) {
 
   // Задача застрягла всередині кроку, де точки відміни немає (завантаження ваг,
   // один довгий виклик моделі). Колись тут убивався підпроцес — так і лишається.
-  console.log(`[${name}] задача не відпустила відеокарту за 15 с — перезапускаю сервіс`);
+  logger.warn(`задача не відпустила відеокарту за 15 с — перезапускаю сервіс`, name);
   if (state.procs[name]) {
     stopService(name);
   } else {

@@ -1,8 +1,8 @@
-import { config } from "../../../platform/config";
-import { settingsService } from "../../settings/public-api";
-import { singleton } from "../../../platform/singleton";
-import { readSource } from "./feeds";
-import { sourceBase } from "./score";
+import { config } from "../../../../platform/config";
+import { settingsService } from "../../../settings/public-api";
+import { singleton } from "../../../../platform/singleton";
+import { readSource } from "../../infrastructure/news/feeds";
+import { sourceBase } from "../../domain/news/score";
 import {
   addSource,
   closeInterruptedNewsSweeps,
@@ -16,7 +16,7 @@ import {
   startNewsSweep,
   upsertStories,
   type SourceKind,
-} from "./store";
+} from "../../infrastructure/news/store";
 
 /**
  * Обхід джерел.
@@ -144,7 +144,7 @@ export function nextNewsSweepAt(): number | null {
 
   const last = lastNewsSweep();
   if (!last) return Date.now();
-  return last.started_at + hours * 3_600_000;
+  return last.startedAt + hours * 3_600_000;
 }
 
 function tick() {

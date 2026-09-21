@@ -3,7 +3,7 @@ import { mkdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { runOrThrow } from "../../../platform/process";
-import { bfile } from "../../../platform/bunfile";
+import { exists } from "../../../platform/files";
 
 /**
  * Зменшені копії картинок для інтерфейсу.
@@ -65,7 +65,7 @@ export async function preview(src: string, width: number): Promise<string | null
       .digest("hex");
 
     const dest = path.join(CACHE_DIR, `${key}.jpg`);
-    if (await bfile(dest).exists()) return dest;
+    if (await exists(dest)) return dest;
 
     const running = inFlight.get(dest) ?? shrink(src, dest, width).finally(() => inFlight.delete(dest));
     inFlight.set(dest, running);

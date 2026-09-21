@@ -1,10 +1,11 @@
-import { config } from "../../../platform/config";
-import { affordable, quotaState } from "../../publishing/public-api";
-import { lookupChannel, type ChannelBrief } from "../../publishing/public-api";
+import type { TrendSweepRow } from "@ycb/contracts";
+import { config } from "../../../../platform/config";
+import { affordable, quotaState } from "../../../publishing/public-api";
+import { lookupChannel, type ChannelBrief } from "../../../publishing/public-api";
 import { recall } from "./discover";
 import { ideasEnabled } from "./ideas";
-import { phrases, type Phrase } from "./phrases";
-import { scoreVideo, sortScored, type ScoredVideo, type SortKey } from "./score";
+import { phrases, type Phrase } from "../../domain/trends/phrases";
+import { scoreVideo, sortScored, type ScoredVideo, type SortKey } from "../../domain/trends/score";
 import {
   addChannel,
   freshVideos,
@@ -16,7 +17,7 @@ import {
   setHidden,
   type ChannelRow,
   type SweepRow,
-} from "./store";
+} from "../../infrastructure/trends/store";
 import {
   CHANNEL_COST,
   matureDays,
@@ -54,13 +55,34 @@ export type BoardChannel = {
   fresh: number;
 };
 
+/**
+ * Обхід — назовні.
+ *
+ * Імена полів тут не такі, як у таблиці, і це навмисно: у відповіді вони
+ * `started_at`/`finished_at` з тих часів, коли рядок бази летів у відповідь як
+ * є. Дошка на них дивиться, тож перейменування було б не косметикою, а зміною
+ * договору. Тип — зі спільного пакета, тому розходження помітить компілятор.
+ */
+const wireSweep = (row: SweepRow | null): TrendSweepRow | null =>
+  row && {
+    id: row.id,
+    started_at: row.startedAt,
+    finished_at: row.finishedAt,
+    reason: row.reason,
+    channels: row.channels,
+    videos: row.videos,
+    fresh: row.fresh,
+    units: row.units,
+    error: row.error,
+  };
+
 export type BoardSweep = {
   running: boolean;
   done: number;
   total: number;
   channel: string | null;
   startedAt: number;
-  last: SweepRow | null;
+  last: TrendSweepRow | null;
   /** Скільки одиниць квоти забере наступний обхід. */
   cost: number;
   /** Чи вистачить на нього квоти, не чіпаючи відкладеного під публікацію. */
@@ -114,7 +136,7 @@ export function board(filters: BoardFilters = {}): TrendBoard {
 
   const scored: ScoredVideo[] = [];
   for (const row of rows) {
-    const channel = channels.get(row.channel_id);
+    const channel = channels.get(row.channelId);
     // Канал прибрали зі списку, а каскад ще не дійшов — показувати нема від чийого імені.
     if (!channel) continue;
     scored.push(scoreVideo(row, channel, { now, shortMaxSec: shortMaxSec() }));
@@ -165,7 +187,7 @@ export function board(filters: BoardFilters = {}): TrendBoard {
     channels: [...channels.values()].map((c) => toBoardChannel(c, freshPerChannel.get(c.id) ?? 0)),
     sweep: {
       ...progress,
-      last: lastSweep(),
+      last: wireSweep(lastSweep()),
       cost,
       affordable: affordable(cost),
       nextAt: nextSweepAt(),
@@ -202,8 +224,8 @@ const toBoardChannel = (c: ChannelRow, fresh: number): BoardChannel => ({
   thumb: c.thumb,
   subs: c.subs,
   enabled: c.enabled === 1,
-  addedAt: c.added_at,
-  checkedAt: c.checked_at,
+  addedAt: c.addedAt,
+  checkedAt: c.checkedAt,
   median: c.median,
   sample: c.sample,
   error: c.error,
@@ -268,6 +290,6 @@ export { CHANNEL_COST, sweep, watchTrends } from "./sweep";
 export { discover, type Candidate, type Discovery } from "./discover";
 export { ideasEnabled, suggestIdeas, type Idea } from "./ideas";
 export { suggest } from "./suggest";
-export { closeInterruptedSweeps } from "./store";
-export type { Phrase } from "./phrases";
-export type { ScoredVideo, SortKey } from "./score";
+export { closeInterruptedSweeps } from "../../infrastructure/trends/store";
+export type { Phrase } from "../../domain/trends/phrases";
+export type { ScoredVideo, SortKey } from "../../domain/trends/score";

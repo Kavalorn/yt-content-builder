@@ -1,22 +1,18 @@
+import { GATED_STEPS, STEP_KEYS } from "@ycb/contracts";
 import type { StepKey, StepStatus, ThumbMode } from "@/shared/api";
 
 /**
- * Кроки пайплайну.
+ * Кроки пайплайну: порядок і ворота — зі спільного пакета, підписи — тут.
  *
- * Порядок і назви — знання про предметну область, а не про верстку, тож вони
- * лежать тут, а не в компонентах, які їх малюють.
+ * Поділ не формальний. Порядок кроків і список тих, що питають дозволу ДО
+ * роботи, — це та сама домовленість, за якою сервер спиняє конвеєр; підписи ж
+ * («Музична підкладка» проти «Музика») існують лише тому, що в шапці на них є
+ * десяток символів, а в картці — рядок.
  */
 
-export const STEP_ORDER: readonly StepKey[] = [
-  "script",
-  "voice",
-  "music",
-  "assets",
-  "scenes",
-  "render",
-  "thumb",
-  "publish",
-] as const;
+export { GATED_STEPS };
+
+export const STEP_ORDER: readonly StepKey[] = STEP_KEYS;
 
 export const STEP_TITLES: Record<StepKey, string> = {
   script: "Сценарій",
@@ -62,14 +58,6 @@ export const stepStatusLabel = (status: StepStatus) => STATUS_LABELS[status] ?? 
 
 /** Крок відпрацював і показує результат — байдуже, з паузою чи без. */
 export const hasResult = (status: StepStatus) => status === "waiting" || status === "done";
-
-/**
- * Кроки, які в режимі «підтвердити» питають ДО роботи.
- *
- * Список має збігатися з `GATED_STEPS` на сервері: там він вирішує, коли
- * спинити конвеєр, тут — коли намалювати кнопку запуску.
- */
-export const GATED_STEPS: readonly StepKey[] = ["render"] as const;
 
 /**
  * Крок стоїть перед роботою й чекає дозволу її почати.

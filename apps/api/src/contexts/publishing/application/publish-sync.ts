@@ -8,6 +8,7 @@ import {
   type JobState,
 } from "../../production/public-api";
 import { readTokens, videoStatuses } from "../infrastructure/youtube/youtube-api";
+import { logger } from "../../../platform/logging";
 
 /**
  * Догнати YouTube там, де він перемкнув відео без нас.
@@ -120,6 +121,6 @@ export async function syncPublishedQuietly(): Promise<void> {
   try {
     await syncPublished();
   } catch (error) {
-    console.error("не вдалося перечитати стан відео на каналі:", error);
+    logger.error(`не вдалося перечитати стан відео на каналі: ${String(error)}`, undefined, "Publishing");
   }
 }

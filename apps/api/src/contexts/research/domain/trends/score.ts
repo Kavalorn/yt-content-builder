@@ -1,4 +1,4 @@
-import type { ChannelRow, VideoRow } from "./store";
+import type { Channel, Video } from "./types";
 
 /**
  * Що вважати трендом.
@@ -33,12 +33,12 @@ const MIN_SAMPLE = 5;
  * свіжина ще не набрала, — і оголосити вибухом кожне друге відео каналу.
  */
 export function channelBase(
-  videos: VideoRow[],
+  videos: Video[],
   now: number,
   matureDays: number,
 ): { median: number | null; sample: number } {
   const border = now - matureDays * 86_400_000;
-  const mature = videos.filter((v) => v.published_at <= border).map((v) => v.views);
+  const mature = videos.filter((v) => v.publishedAt <= border).map((v) => v.views);
 
   if (mature.length < MIN_SAMPLE) return { median: null, sample: mature.length };
   return { median: Math.round(median(mature)!), sample: mature.length };
@@ -94,22 +94,22 @@ export type ScoreOptions = {
 };
 
 export function scoreVideo(
-  video: VideoRow,
-  channel: ChannelRow,
+  video: Video,
+  channel: Channel,
   opts: ScoreOptions,
 ): ScoredVideo {
-  const ageHours = Math.max(1, (opts.now - video.published_at) / 3_600_000);
+  const ageHours = Math.max(1, (opts.now - video.publishedAt) / 3_600_000);
   const outlier = channel.median ? video.views / channel.median : null;
 
   const vph = video.views / ageHours;
 
   const gapHours =
-    video.prev_seen && video.seen_at > video.prev_seen
-      ? (video.seen_at - video.prev_seen) / 3_600_000
+    video.prevSeen && video.seenAt > video.prevSeen
+      ? (video.seenAt - video.prevSeen) / 3_600_000
       : null;
   const growth =
-    gapHours && video.prev_views !== null
-      ? Math.max(0, video.views - video.prev_views) / gapHours
+    gapHours && video.prevViews !== null
+      ? Math.max(0, video.views - video.prevViews) / gapHours
       : null;
 
   const decay = 0.5 ** (ageHours / 24 / HALF_LIFE_DAYS);
@@ -122,11 +122,11 @@ export function scoreVideo(
     channelId: channel.id,
     channelTitle: channel.title,
     channelUrl: `https://www.youtube.com/channel/${channel.id}`,
-    publishedAt: video.published_at,
+    publishedAt: video.publishedAt,
     ageHours,
-    durationSec: video.duration_sec,
+    durationSec: video.durationSec,
     // Нуль означає «довжини не знаємо», і зараховувати таке в шортси не можна.
-    isShort: video.duration_sec > 0 && video.duration_sec <= opts.shortMaxSec,
+    isShort: video.durationSec > 0 && video.durationSec <= opts.shortMaxSec,
     views: video.views,
     likes: video.likes,
     comments: video.comments,

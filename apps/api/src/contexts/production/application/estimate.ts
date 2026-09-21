@@ -1,5 +1,7 @@
 import { STEP_KEYS, type StepKey } from "../../../platform/config";
-import { legacyDb as db } from "../../../platform/database/connection";
+import { desc, eq, gt } from "drizzle-orm";
+import { db } from "../../../platform/database/connection";
+import { jobs, jobSteps } from "../infrastructure/persistence/schema";
 import type { Job, JobState, MusicMode } from "../infrastructure/persistence/jobs.repository";
 
 /**
@@ -88,22 +90,17 @@ const median = (values: number[]): number | null => {
  */
 function samples(): Map<StepKey, Sample[]> {
   const rows = db
-    .query<
-      {
-        key: string;
-        worked_ms: number;
-        target_sec: number;
-        music_mode: MusicMode;
-        state_json: string;
-      },
-      []
-    >(
-      `SELECT s.key, s.worked_ms, j.target_sec, j.music_mode, j.state_json
-         FROM job_steps s
-         JOIN jobs j ON j.id = s.job_id
-        WHERE s.worked_ms > 0
-        ORDER BY s.finished_at DESC, s.started_at DESC`,
-    )
+    .select({
+      key: jobSteps.key,
+      workedMs: jobSteps.workedMs,
+      targetSec: jobs.targetSec,
+      musicMode: jobs.musicMode,
+      stateJson: jobs.stateJson,
+    })
+    .from(jobSteps)
+    .innerJoin(jobs, eq(jobs.id, jobSteps.jobId))
+    .where(gt(jobSteps.workedMs, 0))
+    .orderBy(desc(jobSteps.finishedAt), desc(jobSteps.startedAt))
     .all();
 
   const out = new Map<StepKey, Sample[]>();
@@ -115,15 +112,15 @@ function samples(): Map<StepKey, Sample[]> {
     const bucket = out.get(key) ?? [];
     if (bucket.length >= WINDOW) continue;
 
-    let videoSec = row.target_sec;
+    let videoSec = row.targetSec;
     try {
-      const state = JSON.parse(row.state_json) as JobState;
+      const state = JSON.parse(row.stateJson) as JobState;
       if (state.voiceSec) videoSec = state.voiceSec;
     } catch {
       /* биті дані не привід валити статистику */
     }
 
-    bucket.push({ sec: row.worked_ms / 1000, videoSec, musicMode: row.music_mode });
+    bucket.push({ sec: row.workedMs / 1000, videoSec, musicMode: row.musicMode as MusicMode });
     out.set(key, bucket);
   }
 

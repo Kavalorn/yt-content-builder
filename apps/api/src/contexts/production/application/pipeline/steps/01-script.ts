@@ -9,7 +9,7 @@ import { scriptPrompt, type ScriptBrief } from "../../prompts/script";
 import { assetsDir, videoDirName } from "../../../domain/naming";
 import { ensureSlug, nextVideoNo } from "../../naming";
 import type { Step, StepContext } from "../types";
-import { bfile, bwrite } from "../../../../../platform/bunfile";
+import { exists, readText, writeFile } from "../../../../../platform/files";
 
 /**
  * Крок 1: текст для озвучки. Один виклик Claude і жодного більше.
@@ -52,7 +52,7 @@ async function planCheck(
 }
 
 async function readBlocks(scriptPath: string): Promise<string[]> {
-  const text = await bfile(scriptPath).text();
+  const text = await readText(scriptPath);
   return text
     .split(BLOCK_SPLIT)
     .map((b) => b.trim())
@@ -68,10 +68,8 @@ async function readBlocks(scriptPath: string): Promise<string[]> {
  */
 async function layManualScript(ctx: StepContext, scriptPath: string): Promise<void> {
   const text = ctx.job.script_text.trim();
-  const file = bfile(scriptPath);
-
-  if (await file.exists()) {
-    const onDisk = (await file.text()).trim();
+  if (await exists(scriptPath)) {
+    const onDisk = (await readText(scriptPath)).trim();
     if (onDisk) {
       if (text && onDisk !== text) {
         ctx.log("на диску інший текст — беру його, а не вставлений у формі", "warn");
@@ -88,7 +86,7 @@ async function layManualScript(ctx: StepContext, scriptPath: string): Promise<vo
     );
   }
 
-  await bwrite(scriptPath, `${text}\n`);
+  await writeFile(scriptPath, `${text}\n`);
   ctx.log(`текст із форми: ${text.length} символів → ${scriptPath}`);
 }
 
@@ -136,7 +134,7 @@ export const scriptStep: Step = {
 
   async isDone(ctx) {
     const p = ctx.state.scriptPath;
-    return Boolean(p && (await bfile(p).exists()));
+    return Boolean(p && (await exists(p)));
   },
 
   async run(ctx) {
@@ -178,7 +176,7 @@ export const scriptStep: Step = {
       opened = await writeScript(ctx, b);
     }
 
-    if (!(await bfile(scriptPath).exists())) {
+    if (!(await exists(scriptPath))) {
       throw new Error(
         manual ? `не вийшло покласти ${scriptPath}` : `claude не створив ${scriptPath}`,
       );
@@ -198,10 +196,10 @@ export const scriptStep: Step = {
      * Самі джерела не зникають — вони переїжджають у стан і звідти потрапляють
      * в опис під таймкодами. Це єдине місце, де вони комусь потрібні.
      */
-    const raw = await bfile(scriptPath).text();
+    const raw = await readText(scriptPath);
     const tail = splitSources(raw);
     if (tail.found) {
-      await bwrite(scriptPath, `${tail.script}
+      await writeFile(scriptPath, `${tail.script}
 `);
       ctx.patch({ scriptSources: tail.sources.length ? tail.sources : undefined });
 

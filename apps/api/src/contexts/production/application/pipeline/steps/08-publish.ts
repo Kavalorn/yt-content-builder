@@ -7,7 +7,7 @@ import {
 } from "../../../../publishing/public-api";
 import { actsOf, cardOf, cardPatch, cardProblems, PRIVACY_LABELS, sourcesOf } from "../../../../publishing/public-api";
 import { NeedsInput, type Step } from "../types";
-import { bfile } from "../../../../../platform/bunfile";
+import { exists, fileSize } from "../../../../../platform/files";
 
 /**
  * Крок 8: публікація на канал.
@@ -33,7 +33,7 @@ export const publishStep: Step = {
 
   async run(ctx) {
     const video = ctx.state.renderPath;
-    if (!video || !(await bfile(video).exists())) {
+    if (!video || !(await exists(video))) {
       throw new Error("немає готового відео — крок 6 не завершився");
     }
 
@@ -58,17 +58,17 @@ export const publishStep: Step = {
       }
     }
 
-    const file = bfile(video);
+    const bytes = fileSize(video);
     const card = cardOf(ctx.job, ctx.state);
     const status = await youtubeStatus();
 
     // JPEG переважує PNG навмисно: YouTube не приймає мініатюру важчу за два
     // мегабайти, а PNG 1280×720 із фотофоном у них не завжди влазить.
     const thumb = ctx.state.thumbJpg ?? ctx.state.thumbPath ?? null;
-    const thumbReady = Boolean(thumb && (await bfile(thumb).exists()));
+    const thumbReady = Boolean(thumb && (await exists(thumb)));
 
     const preview = {
-      video: { path: video, bytes: file.size, durationSec: ctx.state.voiceSec ?? null },
+      video: { path: video, bytes, durationSec: ctx.state.voiceSec ?? null },
       thumb: { path: ctx.state.thumbPath ?? null, jpg: thumb, ready: thumbReady },
       card,
       channel: status.channel,
@@ -102,7 +102,7 @@ export const publishStep: Step = {
     const problems = cardProblems(card);
     if (problems.length) throw new Error(`картка не годиться: ${problems.join("; ")}`);
 
-    const total = file.size;
+    const total = bytes;
     ctx.log(
       `вивантажую ${(total / 1e6).toFixed(0)} МБ на «${status.channel?.title ?? "канал"}» — ` +
         (card.publishAt

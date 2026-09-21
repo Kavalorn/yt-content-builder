@@ -1,7 +1,7 @@
 import { readdir, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 import { musicProject } from "../../../platform/config";
-import { bfile, bwrite } from "../../../platform/bunfile";
+import { exists, fileSize, readChunk, readJson, writeFile } from "../../../platform/files";
 
 /**
  * Каталог уже згенерованих підкладок.
@@ -55,8 +55,8 @@ type WavInfo = { durationSec: number; sampleRate: number; channels: number };
  * тому йдемо саме списком, а не фіксованими зсувами.
  */
 async function readWavHeader(file: string): Promise<WavInfo | null> {
-  const handle = bfile(file);
-  const head = new DataView(await handle.slice(0, 4096).arrayBuffer());
+  const chunk = await readChunk(file, 0, 4096);
+  const head = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
   if (head.byteLength < 44) return null;
 
   const tag = (offset: number) =>
@@ -88,7 +88,7 @@ async function readWavHeader(file: string): Promise<WavInfo | null> {
       // `data` завжди останній, тож його розмір беремо з файлу: у треках, обірваних
       // на записі, поле розміру в заголовку лишається нульовим.
       const declared = size;
-      const actual = handle.size - (cursor + 8);
+      const actual = fileSize(file) - (cursor + 8);
       const bytes = declared > 0 && declared <= actual ? declared : actual;
       if (!byteRate) return null;
       return { durationSec: bytes / byteRate, sampleRate, channels };
@@ -102,10 +102,9 @@ async function readWavHeader(file: string): Promise<WavInfo | null> {
 
 async function readSidecar(wavPath: string) {
   const sidecar = wavPath.replace(/\.wav$/i, ".meta.json");
-  const file = bfile(sidecar);
-  if (!(await file.exists())) return null;
+  if (!(await exists(sidecar))) return null;
   try {
-    return (await file.json()) as Record<string, unknown>;
+    return (await readJson(sidecar)) as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -123,7 +122,7 @@ async function describe(full: string): Promise<Track> {
   return {
     name: path.basename(full).replace(/\.wav$/i, ""),
     path: full,
-    bytes: bfile(full).size,
+    bytes: fileSize(full),
     durationSec: header ? Math.round(header.durationSec * 100) / 100 : null,
     sampleRate: header?.sampleRate ?? null,
     channels: header?.channels ?? null,
@@ -163,7 +162,7 @@ export async function listTracks(): Promise<Track[]> {
  */
 export async function trackAt(file: string): Promise<Track | null> {
   const full = path.resolve(file);
-  if (!(await bfile(full).exists())) return null;
+  if (!(await exists(full))) return null;
   return describe(full);
 }
 
@@ -236,7 +235,7 @@ export async function freeTrackName(wanted: string): Promise<string> {
   for (let n = 1; n < 100; n++) {
     const name = n === 1 ? base : `${base}-${n}`;
     const file = path.join(musicProject.outputs, `${name}.wav`);
-    if (!(await bfile(file).exists())) return name;
+    if (!(await exists(file))) return name;
   }
 
   throw new Error(`сотня треків з іменем ${base} — час прибрати зайві`);
@@ -262,7 +261,7 @@ const sidecarOf = (wav: string) => wav.replace(/\.wav$/i, ".meta.json");
 export async function noteParent(wav: string, source: string): Promise<void> {
   const file = sidecarOf(wav);
   const meta = (await readSidecar(wav)) ?? {};
-  await bwrite(file, JSON.stringify({ ...meta, extended_from: path.resolve(source) }, null, 1));
+  await writeFile(file, JSON.stringify({ ...meta, extended_from: path.resolve(source) }, null, 1));
 }
 
 /**
@@ -298,12 +297,12 @@ export async function renameTrack(from: string, name: string): Promise<string> {
 
   const to = path.join(musicProject.outputs, `${clean}.wav`);
   if (to.toLowerCase() === from.toLowerCase()) return from;
-  if (await bfile(to).exists()) throw new Error(`трек із таким іменем уже є: ${clean}`);
-  if (!(await bfile(from).exists())) throw new Error("файлу вже немає на диску");
+  if (await exists(to)) throw new Error(`трек із таким іменем уже є: ${clean}`);
+  if (!(await exists(from))) throw new Error("файлу вже немає на диску");
 
   await rename(from, to);
   // Сайдкар необов'язковий: половина каталогу лежить без нього ще з ручних прогонів.
-  if (await bfile(sidecarOf(from)).exists()) {
+  if (await exists(sidecarOf(from))) {
     await rename(sidecarOf(from), sidecarOf(to)).catch(() => {});
   }
   await retargetChildren(from, to);
@@ -313,7 +312,7 @@ export async function renameTrack(from: string, name: string): Promise<string> {
 
 export async function deleteTrack(file: string) {
   if (!insideOutputs(file)) throw new Error("цей файл не з каталогу підкладок");
-  if (!(await bfile(file).exists())) throw new Error("файлу вже немає на диску");
+  if (!(await exists(file))) throw new Error("файлу вже немає на диску");
   await unlink(file);
   await unlink(sidecarOf(file)).catch(() => {});
 }

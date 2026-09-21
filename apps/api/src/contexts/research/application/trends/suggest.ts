@@ -1,4 +1,4 @@
-import { singleton } from "../../../platform/singleton";
+import { singleton } from "../../../../platform/singleton";
 
 /**
  * Як це формулюють люди — підказки з рядка пошуку YouTube.

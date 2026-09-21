@@ -9,7 +9,7 @@ import {
 import { callService } from "../../../../media/public-api";
 import { videoDirName } from "../../../domain/naming";
 import { NeedsInput, type Step } from "../types";
-import { bfile } from "../../../../../platform/bunfile";
+import { exists } from "../../../../../platform/files";
 
 /**
  * Крок 3: музична підкладка.
@@ -42,7 +42,7 @@ export const musicStep: Step = {
 
   async isDone(ctx) {
     const p = ctx.state.musicWav;
-    return Boolean(p && (await bfile(p).exists()));
+    return Boolean(p && (await exists(p)));
   },
 
   async run(ctx) {
@@ -83,7 +83,7 @@ export const musicStep: Step = {
         throw new NeedsInput("оберіть трек у списку");
       }
       const chosen = ctx.job.music_track;
-      if (!(await bfile(chosen).exists())) {
+      if (!(await exists(chosen))) {
         throw new Error(`обраного треку немає на диску: ${chosen}`);
       }
       ctx.patch({ musicWav: chosen });

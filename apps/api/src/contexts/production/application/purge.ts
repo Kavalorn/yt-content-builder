@@ -5,7 +5,7 @@ import { videoApp, ttsProject, musicProject } from "../../../platform/config";
 import { getState, trackUsedByOthers, type Job, type JobState } from "../infrastructure/persistence/jobs.repository";
 import { assetsDir, videoDirName } from "../domain/naming";
 import { locateSession } from "../../assistant/public-api";
-import { bfile, bwrite } from "../../../platform/bunfile";
+import { readText, writeFile } from "../../../platform/files";
 
 /**
  * Видалення відео разом із усім, що воно по собі лишило.
@@ -279,12 +279,12 @@ export function stripVideoSection(text: string, compositionId: string): string |
 
 /** Правка файлу чистою функцією. `false` — трансформація не змогла. */
 async function edit(file: string, transform: (text: string) => string | null): Promise<boolean> {
-  const original = await bfile(file).text().catch(() => null);
+  const original = await readText(file).catch(() => null);
   if (original === null) return false;
 
   const next = transform(original);
   if (next === null) return false;
-  if (next !== original) await bwrite(file, next);
+  if (next !== original) await writeFile(file, next);
   return true;
 }
 

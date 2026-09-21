@@ -1,5 +1,7 @@
 import { config } from "../../../platform/config";
-import { legacyDb as db } from "../../../platform/database/connection";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { db } from "../../../platform/database/connection";
+import { youtubeQuota } from "../infrastructure/persistence/schema";
 import { settingsService } from "../../settings/public-api";
 import { getState, listJobs } from "../../production/public-api";
 
@@ -127,9 +129,16 @@ export function charge(op: QuotaOp, spend: Spend = {}): number {
   const cost = QUOTA_COSTS[op];
   const ts = spend.at ?? Date.now();
 
-  db.query(
-    `INSERT INTO youtube_quota (ts, day, op, cost, job_id, note) VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(ts, quotaDay(ts), op, cost, spend.jobId ?? null, spend.note ?? null);
+  db.insert(youtubeQuota)
+    .values({
+      ts,
+      day: quotaDay(ts),
+      op,
+      cost,
+      jobId: spend.jobId ?? null,
+      note: spend.note ?? null,
+    })
+    .run();
 
   return cost;
 }
@@ -142,9 +151,9 @@ export function charge(op: QuotaOp, spend: Spend = {}): number {
  * «вичерпано» за фактом, а не за арифметикою.
  */
 export function markExhausted(note?: string | null) {
-  db.query(
-    `INSERT INTO youtube_quota (ts, day, op, cost, job_id, note) VALUES (?, ?, ?, 0, NULL, ?)`,
-  ).run(Date.now(), quotaDay(), EXHAUSTED, note ?? null);
+  db.insert(youtubeQuota)
+    .values({ ts: Date.now(), day: quotaDay(), op: EXHAUSTED, cost: 0, jobId: null, note: note ?? null })
+    .run();
 }
 
 // ── стан для панелі ─────────────────────────────────────────────────────────
@@ -182,15 +191,6 @@ export type QuotaState = {
   since: number | null;
 };
 
-type Row = {
-  id: number;
-  ts: number;
-  op: string;
-  cost: number;
-  job_id: string | null;
-  note: string | null;
-};
-
 /** Скільки рядків показуємо за добу. Більше в смужку каналу все одно не вміститься. */
 const ENTRIES_LIMIT = 60;
 
@@ -199,33 +199,36 @@ export function quotaState(now: number = Date.now()): QuotaState {
   const limit = config.youtube?.dailyQuota || DEFAULT_LIMIT;
 
   const rows = db
-    .query<Row, [string, number]>(
-      `SELECT id, ts, op, cost, job_id, note FROM youtube_quota
-        WHERE day = ? ORDER BY id DESC LIMIT ?`,
-    )
-    .all(day, ENTRIES_LIMIT);
+    .select()
+    .from(youtubeQuota)
+    .where(eq(youtubeQuota.day, day))
+    .orderBy(desc(youtubeQuota.id))
+    .limit(ENTRIES_LIMIT)
+    .all();
 
   const spent =
     db
-      .query<{ total: number | null }, [string]>(
-        `SELECT SUM(cost) AS total FROM youtube_quota WHERE day = ?`,
-      )
-      .get(day)?.total ?? 0;
+      .select({ total: sql<number | null>`sum(${youtubeQuota.cost})` })
+      .from(youtubeQuota)
+      .where(eq(youtubeQuota.day, day))
+      .get()?.total ?? 0;
 
   const exhausted = Boolean(
     db
-      .query<{ n: number }, [string, string]>(
-        `SELECT COUNT(*) AS n FROM youtube_quota WHERE day = ? AND op = ?`,
-      )
-      .get(day, EXHAUSTED)?.n,
+      .select({ n: sql<number>`count(*)` })
+      .from(youtubeQuota)
+      .where(and(eq(youtubeQuota.day, day), eq(youtubeQuota.op, EXHAUSTED)))
+      .get()?.n,
   );
 
   const history = db
-    .query<{ day: string; spent: number }, [string]>(
-      `SELECT day, SUM(cost) AS spent FROM youtube_quota
-        WHERE day < ? GROUP BY day ORDER BY day DESC LIMIT 7`,
-    )
-    .all(day);
+    .select({ day: youtubeQuota.day, spent: sql<number>`sum(${youtubeQuota.cost})` })
+    .from(youtubeQuota)
+    .where(lt(youtubeQuota.day, day))
+    .groupBy(youtubeQuota.day)
+    .orderBy(desc(youtubeQuota.day))
+    .limit(7)
+    .all();
 
   const left = Math.max(0, limit - spent);
   const since = Number(settingsService.get(SEEDED_KEY)) || null;
@@ -245,7 +248,7 @@ export function quotaState(now: number = Date.now()): QuotaState {
       op: r.op,
       label: LABELS[r.op] ?? r.op,
       cost: r.cost,
-      jobId: r.job_id,
+      jobId: r.jobId,
       note: r.note,
     })),
     history,
@@ -282,28 +285,32 @@ export function affordable(units: number, reserve: number = QUOTA_COSTS["videos.
  * вивантаження, зробленого годину тому, — тобто рівно те число, заради якого
  * все й затівалось, і рівно неправильне. Джерело тут надійне: стан задачі
  * зберігає мить публікації й те, чи пішла мініатюра.
+ *
+ * Кличе це `AppModule` на старті, а не файл під час імпорту: запис у базу з
+ * імпорту означав би, що будь-яка згадка про квоту — навіть із тесту чи з
+ * консолі — править дані.
  */
-const seedOnce = db.transaction(() => {
-  if (settingsService.get(SEEDED_KEY)) return;
+export function seedSpentToday(): void {
+  db.transaction(() => {
+    if (settingsService.get(SEEDED_KEY)) return;
 
-  const today = quotaDay();
-  let since = Date.now();
+    const today = quotaDay();
+    let since = Date.now();
 
-  for (const job of listJobs()) {
-    const state = getState(job.id);
-    if (!state.publishedAt || quotaDay(state.publishedAt) !== today) continue;
+    for (const job of listJobs()) {
+      const state = getState(job.id);
+      if (!state.publishedAt || quotaDay(state.publishedAt) !== today) continue;
 
-    charge("videos.insert", { jobId: job.id, note: job.title, at: state.publishedAt });
-    if (state.publishThumbOk) {
-      charge("thumbnails.set", { jobId: job.id, note: job.title, at: state.publishedAt });
+      charge("videos.insert", { jobId: job.id, note: job.title, at: state.publishedAt });
+      if (state.publishThumbOk) {
+        charge("thumbnails.set", { jobId: job.id, note: job.title, at: state.publishedAt });
+      }
+      since = Math.min(since, state.publishedAt);
     }
-    since = Math.min(since, state.publishedAt);
-  }
 
-  // Догін іде транзакцією саме заради цього рядка: обірваний посеред роботи
-  // запуск не має лишити ні половини витрат, ні позначки, що догін відбувся, —
-  // інакше наступний старт нарахував би ті самі публікації вдруге.
-  settingsService.set(SEEDED_KEY, String(since));
-});
-
-seedOnce();
+    // Догін іде транзакцією саме заради цього рядка: обірваний посеред роботи
+    // запуск не має лишити ні половини витрат, ні позначки, що догін відбувся, —
+    // інакше наступний старт нарахував би ті самі публікації вдруге.
+    settingsService.set(SEEDED_KEY, String(since));
+  });
+}

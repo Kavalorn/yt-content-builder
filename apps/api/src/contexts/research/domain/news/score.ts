@@ -1,5 +1,5 @@
 import { median } from "../trends/score";
-import type { SourceRow, StoryRow } from "./store";
+import type { Source, Story } from "./types";
 
 /**
  * Наскільки це помітно — і чи це ще розганяється.
@@ -30,12 +30,12 @@ const MIN_SAMPLE = 8;
  * година життя — не привід вважати матеріал слабким.
  */
 export function sourceBase(
-  stories: StoryRow[],
+  stories: Story[],
   now: number,
 ): { median: number | null; sample: number } {
   const border = now - MATURE_HOURS * 3_600_000;
   const mature = stories
-    .filter((s) => s.published_at <= border && s.score !== null)
+    .filter((s) => s.publishedAt <= border && s.score !== null)
     .map((s) => s.score!);
 
   if (mature.length < MIN_SAMPLE) return { median: null, sample: mature.length };
@@ -68,39 +68,39 @@ export type ScoredStory = {
 };
 
 export function scoreStory(
-  story: StoryRow,
-  source: SourceRow,
+  story: Story,
+  source: Source,
   now: number,
 ): ScoredStory {
-  const ageHours = Math.max(0.5, (now - story.published_at) / 3_600_000);
+  const ageHours = Math.max(0.5, (now - story.publishedAt) / 3_600_000);
   const decay = 0.5 ** (ageHours / HALF_LIFE_HOURS);
 
   const outlier =
     source.median && story.score !== null ? story.score / source.median : null;
 
   const gapHours =
-    story.prev_seen && story.seen_at > story.prev_seen
-      ? (story.seen_at - story.prev_seen) / 3_600_000
+    story.prevSeen && story.seenAt > story.prevSeen
+      ? (story.seenAt - story.prevSeen) / 3_600_000
       : null;
 
   const growth =
-    gapHours && story.prev_score !== null && story.score !== null
-      ? Math.max(0, story.score - story.prev_score) / gapHours
+    gapHours && story.prevScore !== null && story.score !== null
+      ? Math.max(0, story.score - story.prevScore) / gapHours
       : null;
 
   const perHour = story.score === null ? null : story.score / ageHours;
 
   return {
     id: story.id,
-    sourceId: story.source_id,
+    sourceId: story.sourceId,
     sourceTitle: source.title,
     title: story.title,
     url: story.url,
     discussion: story.discussion,
     author: story.author,
-    publishedAt: story.published_at,
+    publishedAt: story.publishedAt,
     ageHours,
-    firstSeen: story.first_seen,
+    firstSeen: story.firstSeen,
     score: story.score,
     comments: story.comments,
     hidden: story.hidden === 1,

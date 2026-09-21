@@ -26,6 +26,14 @@ export {
   stopStep,
 } from "./application/queue";
 
+/**
+ * Догін кроків у задачах, створених до появи нового ключа.
+ *
+ * Стоїть поруч із `resumeInterrupted`, бо це теж робота старту: одноразове
+ * вирівнювання бази під нинішній список кроків.
+ */
+export { backfillSteps } from "./infrastructure/persistence/jobs.repository";
+
 export { publish, publishStateChange, publishLive, subscribe } from "./application/journal";
 
 export { STOPPED_BY_HAND } from "./application/pipeline/run";

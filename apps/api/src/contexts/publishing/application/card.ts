@@ -10,7 +10,7 @@ import {
 import { publishPrompt, type Section } from "./card-prompt";
 import { callClaude, type ClaudeCtx } from "../../assistant/public-api";
 import { composeDescription, sectionSec, withContact, type Chapter } from "../domain/description";
-import { bfile } from "../../../platform/bunfile";
+import { exists, readText } from "../../../platform/files";
 
 /**
  * Картка відео: те, що людина бачить перед публікацією, і те, що поїде на канал.
@@ -248,8 +248,8 @@ async function sectionsOf(
   }
 
   const toon = state.toonPath;
-  if (toon && (await bfile(toon).exists())) {
-    const parsed = parseToon(await bfile(toon).text().catch(() => ""));
+  if (toon && (await exists(toon))) {
+    const parsed = parseToon(await readText(toon).catch(() => ""));
     if (parsed.sentences.length) {
       return { sections: byClock(parsed.sentences), fromScript: false };
     }
@@ -261,8 +261,8 @@ async function sectionsOf(
 /** Акти з `timeline.csv`. М'яко: немає файлу — немає секцій, а не помилка. */
 export async function actsOf(state: JobState): Promise<Act[]> {
   const csv = state.timelineCsv;
-  if (!csv || !(await bfile(csv).exists())) return [];
-  return parseTimelineCsv(await bfile(csv).text().catch(() => ""));
+  if (!csv || !(await exists(csv))) return [];
+  return parseTimelineCsv(await readText(csv).catch(() => ""));
 }
 
 /**
@@ -286,9 +286,7 @@ export async function sourcesOf(job: Job, state: JobState): Promise<Source[]> {
   if (state.scriptSources?.length) return state.scriptSources;
 
   if (state.scriptPath) {
-    const text = await bfile(state.scriptPath)
-      .text()
-      .catch(() => "");
+    const text = await readText(state.scriptPath).catch(() => "");
     const found = splitSources(text).sources;
     if (found.length) return found;
   }
@@ -345,9 +343,7 @@ export async function suggestCard(
   brief: { job: Job; state: JobState; card: Card },
 ): Promise<{ titles: string[]; description: string | null; tags: string[] }> {
   const excerpt = brief.state.scriptPath
-    ? (await bfile(brief.state.scriptPath)
-        .text()
-        .catch(() => "")).slice(0, 6000)
+    ? (await readText(brief.state.scriptPath).catch(() => "")).slice(0, 6000)
     : "";
 
   const durationSec = brief.state.voiceSec ?? null;

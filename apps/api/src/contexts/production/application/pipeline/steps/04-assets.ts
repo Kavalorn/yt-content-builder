@@ -4,7 +4,7 @@ import { videoApp } from "../../../../../platform/config";
 import { toMp3 } from "../../../../../platform/ffmpeg";
 import { assetsDir } from "../../../domain/naming";
 import type { Step } from "../types";
-import { bfile } from "../../../../../platform/bunfile";
+import { exists } from "../../../../../platform/files";
 
 /**
  * Крок 4: розкласти готове по місцях, яких чекає Remotion.
@@ -27,7 +27,7 @@ export const assetsStep: Step = {
   async isDone(ctx) {
     const { voiceWav, musicMp3 } = ctx.state;
     if (!voiceWav || !musicMp3) return false;
-    return (await bfile(voiceWav).exists()) && (await bfile(musicMp3).exists());
+    return (await exists(voiceWav)) && (await exists(musicMp3));
   },
 
   async run(ctx) {

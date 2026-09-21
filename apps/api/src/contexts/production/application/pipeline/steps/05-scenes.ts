@@ -18,7 +18,7 @@ import { LimitError } from "../../../../assistant/public-api";
 import { callClaude } from "../../../../assistant/public-api";
 import { assetsDir, videoDirName } from "../../../domain/naming";
 import type { Step, StepContext } from "../types";
-import { bfile } from "../../../../../platform/bunfile";
+import { exists, readText } from "../../../../../platform/files";
 
 /**
  * Крок 5: сцени Remotion. Один виклик Claude на все відео.
@@ -61,9 +61,8 @@ async function brief(ctx: StepContext): Promise<SceneBrief> {
 }
 
 async function readActs(b: SceneBrief): Promise<Act[]> {
-  const file = bfile(b.timelineCsvPath);
-  if (!(await file.exists())) return [];
-  return parseTimelineCsv(await file.text());
+  if (!(await exists(b.timelineCsvPath))) return [];
+  return parseTimelineCsv(await readText(b.timelineCsvPath));
 }
 
 const stillPath = (slug: string, name: string) =>
@@ -84,9 +83,8 @@ const actStill = (slug: string, act: number) => stillPath(slug, shotName(act));
 async function facts(b: SceneBrief, ctx: StepContext): Promise<SceneFacts> {
   const out: SceneFacts = { sentences: [], sharedApi: "" };
 
-  const toon = bfile(b.toonPath);
-  if (await toon.exists()) {
-    out.sentences = parseToon(await toon.text()).sentences;
+  if (await exists(b.toonPath)) {
+    out.sentences = parseToon(await readText(b.toonPath)).sentences;
   }
   if (out.sentences.length === 0) {
     ctx.log(`не читаються таймінги ${b.toonPath} — модель шукатиме їх сама`, "warn");
@@ -179,7 +177,7 @@ async function sceneFiles(b: SceneBrief): Promise<string[]> {
 async function unfinished(b: SceneBrief, acts: Act[]): Promise<string[]> {
   const gaps: string[] = [];
 
-  if (!(await bfile(path.join(b.srcDir, "Main.tsx")).exists())) gaps.push("Main.tsx");
+  if (!(await exists(path.join(b.srcDir, "Main.tsx")))) gaps.push("Main.tsx");
 
   const written = new Set<number>();
   for (const name of await sceneFiles(b)) {
@@ -247,18 +245,17 @@ export const scenesStep: Step = {
     if (!slug || ctx.state.videoNo === undefined) return false;
 
     const csv = path.join(assetsDir(ctx.state.videoNo), "timeline.csv");
-    const file = bfile(csv);
-    if (!(await file.exists())) return false;
+    if (!(await exists(csv))) return false;
 
-    const acts = parseTimelineCsv(await file.text());
+    const acts = parseTimelineCsv(await readText(csv));
     if (acts.length === 0) return false;
 
     for (const act of acts) {
-      if (!(await bfile(actStill(slug, act.id)).exists())) return false;
+      if (!(await exists(actStill(slug, act.id)))) return false;
     }
     // Кінцівка теж має кадр: вона не акт, і без цього єдиний шматок відео, який
     // ніхто не бачив до рендеру, — саме вона.
-    return bfile(stillPath(slug, "outro")).exists();
+    return exists(stillPath(slug, "outro"));
   },
 
   async run(ctx) {
@@ -296,7 +293,7 @@ export const scenesStep: Step = {
     };
 
     const known = await facts(b, ctx);
-    const built = await bfile(mainPath).exists();
+    const built = await exists(mainPath);
 
     /*
      * Композицію прийняли як є — модель на цьому кроці не кличемо взагалі.
@@ -391,7 +388,7 @@ export const scenesStep: Step = {
         }),
       );
 
-      if (!(await bfile(mainPath).exists())) {
+      if (!(await exists(mainPath))) {
         throw new Error(`не створено ${mainPath}`);
       }
     }
@@ -435,7 +432,7 @@ export const scenesStep: Step = {
     // вона його сама. Файл міг і зникнути — тоді краще правка без картинки, ніж
     // виклик, який починається з ходу в порожнечу.
     const shot = ctx.state.scenesFixShot;
-    const hasShot = shot ? await bfile(shot).exists() : false;
+    const hasShot = shot ? await exists(shot) : false;
 
     if (fix && accepted) {
       // Обидва разом не мали б трапитись: маршрут правки знімає прийняття, а
@@ -604,7 +601,7 @@ export const scenesStep: Step = {
     const only = built ? reshoot(b, touched) : null;
     const plan: typeof shots = [];
     for (const shot of shots) {
-      const has = await bfile(stillPath(b.slug, shot.name)).exists();
+      const has = await exists(stillPath(b.slug, shot.name));
       if (!has || !only || only.has(shot.name)) plan.push(shot);
     }
     if (plan.length < shots.length) {

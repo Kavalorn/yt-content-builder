@@ -35,6 +35,10 @@ import { estimateJob } from "../../application/estimate";
 
 
 /** Скільки картинок має сенс в одній замітці. Більше — це вже галерея. */
+/** Текст помилки, хай там що прилетіло: контролери показують саме його. */
+export const message = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
 export const NOTE_SHOTS_MAX = 6;
 
 

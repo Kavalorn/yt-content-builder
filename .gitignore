@@ -14,8 +14,20 @@ __pycache__/
 # Збірки: сервер даних і інтерфейс збираються з вихідників
 apps/api/dist/
 apps/api/tsconfig.tsbuildinfo
+packages/contracts/dist/
 apps/web/.next/
 apps/web/next-env.d.ts
 
 # Знімок договору API — робочий файл перевірки, а не частина коду
 scripts/.contract.json
+
+# База: єдина копія робочих даних, а не вихідний код. Лежала в git і тягла за
+# собою 6.6 МБ на коміт, токен каналу всередині та вічно брудне дерево — файли
+# `-wal`/`-shm` міняються з кожного запуску. Копії робить `bun run backup`.
+/yt-content-builder.sqlite
+/yt-content-builder.sqlite-shm
+/yt-content-builder.sqlite-wal
+/backups/
+
+# Журнал сервера: пишеться на диск, щоб нічне падіння не зникало разом із вікном
+/logs/

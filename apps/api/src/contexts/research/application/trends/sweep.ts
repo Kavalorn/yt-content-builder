@@ -1,14 +1,14 @@
-import { config } from "../../../platform/config";
-import { affordable, quotaState } from "../../publishing/public-api";
-import { singleton } from "../../../platform/singleton";
+import { config } from "../../../../platform/config";
+import { affordable, quotaState } from "../../../publishing/public-api";
+import { singleton } from "../../../../platform/singleton";
 import {
   channelBrief,
   readTokens,
   recentUploads,
   videoFacts,
   YouTubeError,
-} from "../../publishing/public-api";
-import { channelBase } from "./score";
+} from "../../../publishing/public-api";
+import { channelBase } from "../../domain/trends/score";
 import {
   addChannel,
   channelVideos,
@@ -20,7 +20,7 @@ import {
   startSweep,
   upsertVideos,
   type ChannelRow,
-} from "./store";
+} from "../../infrastructure/trends/store";
 
 /**
  * Обхід ніші: пройти по всіх каналах списку й забрати їхні свіжі завантаження.
@@ -89,7 +89,7 @@ class SweepError extends Error {}
 async function walk(channel: ChannelRow, now: number): Promise<{ videos: number; fresh: number }> {
   // Картку каналу перепитуємо рідко: назва змінюється раз на рік, а одиниця
   // щодня на кожен канал — це вже третина вартості всього обходу.
-  const stale = !channel.checked_at || now - channel.checked_at > REFRESH_DAYS * 86_400_000;
+  const stale = !channel.checkedAt || now - channel.checkedAt > REFRESH_DAYS * 86_400_000;
   if (stale) {
     const brief = await channelBrief(channel.id);
     if (brief) addChannel(brief);
@@ -204,7 +204,7 @@ export function nextSweepAt(): number | null {
 
   const last = lastSweep();
   if (!last) return Date.now();
-  return last.started_at + hours * 3_600_000;
+  return last.startedAt + hours * 3_600_000;
 }
 
 function tick() {

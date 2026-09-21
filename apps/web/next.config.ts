@@ -10,6 +10,7 @@ const config = JSON.parse(readFileSync(path.join(ROOT, "config.json"), "utf8")) 
 const API = `http://127.0.0.1:${config.api?.port ?? 4320}`;
 
 const nextConfig: NextConfig = {
+
   /*
    * Дані йдуть тим самим походженням, що й сторінка.
    *
