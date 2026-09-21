@@ -1,3 +1,0 @@
-# Tailwind проходить через збирач Bun — і в режимі розробки, і в збірці.
-[serve.static]
-plugins = ["bun-plugin-tailwind"]

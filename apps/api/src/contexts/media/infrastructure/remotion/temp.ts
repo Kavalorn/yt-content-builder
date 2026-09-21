@@ -1,0 +1,73 @@
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import path from "node:path";
+import { videoApp } from "../../../../platform/config";
+
+/**
+ * Тимчасова тека Remotion — на робочому диску, а не в системному `%TEMP%`.
+ *
+ * Remotion розкладає в тимчасовій теці все проміжне: витягнуті доріжки, скрипт
+ * фільтра, зведений `merged.wav`, бандл вебпака. Теку під зведення він створює
+ * на початку рендера, а пише в неї аж наприкінці — тобто півгодини вона стоїть
+ * порожня.
+ *
+ * Саме на цьому рендер і згорів: `C:` був забитий на 96%, Storage Sense
+ * увімкнений «під час нестачі місця на диску» з галочкою «видаляти тимчасові
+ * файли, які не використовуються моїми додатками», — і посеред роботи він
+ * прибрав ту порожню теку як нікому не потрібну. За вісім хвилин ffmpeg домішав
+ * доріжки, пішов писати результат і не знайшов, куди: `No such file or
+ * directory`, код -2, увесь рендер під три чверті години — на смітник.
+ *
+ * Тому TEMP для всього, що запускає Remotion, вказує сюди: `out/` лежить на
+ * тому ж диску, що й самі відео, місця там достатньо, а прибиральник Windows
+ * туди не заглядає.
+ */
+export const remotionTemp = path.join(videoApp.out, ".tmp");
+
+/**
+ * Оточення для процесів Remotion.
+ *
+ * `os.tmpdir()` на Windows бере `TEMP`, тож підміна цих двох змінних розвертає
+ * і сам CLI, і його дітей — headless-Chrome та ffmpeg із компоузитора.
+ */
+export function remotionEnv(): NodeJS.ProcessEnv {
+  mkdirSync(remotionTemp, { recursive: true });
+  return { ...process.env, TEMP: remotionTemp, TMP: remotionTemp };
+}
+
+/** Скільки чекати, перш ніж вважати теку покинутою. */
+const STALE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Прибирання за перерваними прогонами.
+ *
+ * За собою Remotion прибирає сам, але рендер, який упав чи якого спинили,
+ * лишає сотні мегабайт wav. У системному `%TEMP%` їх рано чи пізно зносила
+ * Windows; тут не зносить ніхто, тож це доводиться робити самим.
+ *
+ * Викликається тільки з кроку рендера — він перед стартом гасить studio, а це
+ * єдиний процес Remotion, який живе довше за добу й міг би тримати теку,
+ * котра за віком уже здається покинутою.
+ */
+export function sweepRemotionTemp(): string[] {
+  const dropped: string[] = [];
+  let entries: string[];
+
+  try {
+    entries = readdirSync(remotionTemp);
+  } catch {
+    return dropped;
+  }
+
+  for (const name of entries) {
+    const target = path.join(remotionTemp, name);
+    try {
+      if (Date.now() - statSync(target).mtimeMs < STALE_MS) continue;
+      rmSync(target, { recursive: true, force: true });
+      dropped.push(name);
+    } catch {
+      /* не віддається — не привід валити рендер, спробуємо наступного разу */
+    }
+  }
+
+  return dropped;
+}

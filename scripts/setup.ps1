@@ -34,6 +34,7 @@ function Wants($name) { return ($Only -eq "") -or ($Only -eq $name) }
 Step "Перевіряю інструменти"
 Need git    "https://git-scm.com/download/win"
 Need bun    "powershell -c `"irm bun.sh/install.ps1 | iex`""
+Need node   "https://nodejs.org — на Node працює сервер даних (Nest) і збірка інтерфейсу"
 Need npm    "https://nodejs.org (Remotion у відео-аппах ставиться через npm)"
 Need uv     "powershell -c `"irm https://astral.sh/uv/install.ps1 | iex`""
 Need ffmpeg "winget install -e --id Gyan.FFmpeg  (потрібен озвучці, музиці й рендеру)"
@@ -66,9 +67,18 @@ $config = Get-Content (Join-Path $Root "config.json") -Raw -Encoding UTF8 | Conv
 
 # ── JS ───────────────────────────────────────────────────────────────────────
 if (Wants "web") {
-    Step "bun install (web)"
+    Step "bun install (api + web)"
     bun install
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    # Версія Node важлива не сама по собі, а через `better-sqlite3`: він
+    # нативний, і готові збірки є лише під актуальні версії.
+    $node = (& node --version) -replace "^v", ""
+    if ([int]($node -split "\.")[0] -lt 20) {
+        Write-Host "[ПОМИЛКА] Node $node застарий — потрібен 20 або новіший." -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "Node $node"
 
     # Відео-аппи — на npm зі своїм package-lock, як і були: конвеєр кличе в них
     # `npx remotion` і `npm run lint`, а bun кладе в node_modules/.bin свої

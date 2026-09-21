@@ -10,3 +10,12 @@ __pycache__/
 
 # Кеші, які пакети моделей пишуть відносно робочої теки
 .cache/
+
+# Збірки: сервер даних і інтерфейс збираються з вихідників
+apps/api/dist/
+apps/api/tsconfig.tsbuildinfo
+apps/web/.next/
+apps/web/next-env.d.ts
+
+# Знімок договору API — робочий файл перевірки, а не частина коду
+scripts/.contract.json

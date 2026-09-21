@@ -1,0 +1,382 @@
+import Link from "next/link";
+import { ImageIcon, MusicIcon } from "lucide-react";
+import type { MusicMode } from "@/shared/api";
+import { cn, fmt } from "@/shared/lib";
+import {
+  Button,
+  ErrorNote,
+  Field,
+  FieldRow,
+  Input,
+  Label,
+  Note,
+  Segmented,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
+} from "@/shared/ui";
+import { useTrackPool, useVoices } from "@/entities/catalog";
+import { useCreateJob, useOpenJob } from "@/entities/job";
+import { ModelPicker } from "@/entities/profile";
+import { defaultChoice, useDefaults } from "@/entities/settings";
+import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
+import { useDeleteDraft, useSaveDraft } from "../api/drafts";
+import { draftFilled, draftTargetSec, useDraft } from "../model/draft-store";
+
+const MUSIC_OPTIONS: { value: MusicMode; label: string }[] = [
+  { value: "pick", label: "готовий трек із каталогу" },
+  { value: "random", label: "випадковий, що підходить за довжиною" },
+  { value: "generate", label: "згенерувати під довжину озвучки" },
+];
+
+const MODE_OPTIONS = [
+  { value: "auto", label: "авто" },
+  { value: "confirm", label: "підтвердити" },
+] as const;
+
+/**
+ * Два кроки мають третій режим, якого немає в решти: їхню роботу може зробити
+ * людина. Сценарій — вставленим текстом, мініатюра — своєю картинкою. Технічно
+ * це не режим кроку (крок усе одно міряє довжину чи кладе файл), але для того,
+ * хто заповнює форму, це один і той самий вибір: «хто це робить». Тому воно
+ * тут, а не окремим списком вище: два поруч розташовані перемикачі з різними
+ * словами про одне й те саме доводилось би звіряти між собою.
+ *
+ * Для мініатюри в цьому є ще й практичний сенс: коли обкладинка вже намальована
+ * в редакторі, п'ять хвилин відеокарти на генерацію витрачати нема за що.
+ */
+const MANUAL_MODE_OPTIONS = [...MODE_OPTIONS, { value: "manual", label: "вручну" }] as const;
+
+type ManualChoice = (typeof MANUAL_MODE_OPTIONS)[number]["value"];
+
+/**
+ * Блоки сценарію — те, що чанкер поріже на акти; межа — рядок `<--->`.
+ *
+ * Той самий рядок, що й у `src/parse/timings.ts`, і переписаний він тут
+ * навмисно: інтерфейс збирається окремо від сервера й нічого з нього не
+ * імпортує. Розійтись їм не можна — тоді форма рахувала б одні блоки, а
+ * озвучка різала інші.
+ */
+const blocksOf = (text: string) =>
+  text
+    .split(/^[ \t]*<--->[ \t]*$/m)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+export function CreateJobForm() {
+  const draft = useDraft();
+  const open = useOpenJob();
+  const { data: defaults } = useDefaults();
+  const { data: voices = [] } = useVoices();
+  const { data: pool = [] } = useTrackPool();
+  const create = useCreateJob();
+  const save = useSaveDraft();
+  const dropDraft = useDeleteDraft();
+
+  // Усе, чого людина не чіпала, показується як є на сервері.
+  const fallback = defaultChoice(defaults);
+  const model = draft.model ?? fallback.model;
+  const effort = draft.effort ?? fallback.effort;
+  const voice = draft.voice ?? defaults?.voice ?? voices[0] ?? "";
+  const modeOf = (key: (typeof STEP_ORDER)[number]) =>
+    draft.modes[key] ?? defaults?.stepModes[key] ?? "auto";
+
+  // Ручний текст робить опис і джерела зайвими: писати нема чого й нема кому.
+  const manual = draft.scriptMode === "manual";
+  // Мініатюра своєю картинкою: тут обіцяти нічого не треба — файл приносять уже
+  // на кроці, коли видно, з чого його робити.
+  const handThumb = draft.thumbMode === "manual";
+  const script = draft.scriptText.trim();
+  const blocks = manual ? blocksOf(draft.scriptText) : [];
+  const longest = blocks.reduce((max, b) => Math.max(max, b.length), 0);
+  // При ручному тексті ціль не питається, а рахується з нього ж.
+  const targetSec = draftTargetSec(draft);
+
+  const submit = () => {
+    create.mutate(
+      {
+        title: draft.title.trim(),
+        description: manual ? "" : draft.description.trim(),
+        refs: manual ? [] : draft.refs.split("\n"),
+        scriptMode: draft.scriptMode,
+        scriptText: manual ? script : "",
+        thumbMode: draft.thumbMode,
+        targetSec,
+        voice,
+        musicMode: draft.musicMode,
+        modes: Object.fromEntries(STEP_ORDER.map((key) => [key, modeOf(key)])) as Record<
+          (typeof STEP_ORDER)[number],
+          "auto" | "confirm"
+        >,
+        profiles: Object.fromEntries(
+          Object.keys(defaults?.profiles ?? {}).map((key) => [key, { model, effort }]),
+        ),
+      },
+      {
+        onSuccess: (detail) => {
+          // Чернетка дійшла до задачі — тобто вже не чернетка. Лишити її в
+          // списку означало б показувати те саме відео двічі й у двох станах.
+          if (draft.savedId) dropDraft.mutate(draft.savedId);
+          draft.reset();
+          open(detail.job.id);
+        },
+      },
+    );
+  };
+
+  /**
+   * Зберегти те, що вже набрали.
+   *
+   * Форму заповнюють не за один підхід: текст озвучки пишуть годинами, а
+   * референси збирають між справами. До цієї кнопки все набране жило лише у
+   * вкладці й зникало від її закриття.
+   */
+  const keep = () =>
+    save.mutate(draft, { onSuccess: (row) => draft.patch({ savedId: row.id }) });
+
+  // Голос і режими кроків — налаштування, а не робота: чернетка з них одних
+  // нічим не відрізнялась би від порожньої форми.
+  const typed = draftFilled(draft);
+
+  return (
+    <div className="grid gap-5">
+      <Field label="Назва">
+        <Input
+          value={draft.title}
+          onChange={(e) => draft.patch({ title: e.target.value })}
+          placeholder="Best local TTS for storytelling"
+        />
+      </Field>
+
+      {manual && (
+        <Field
+          label="Текст для озвучки"
+          hint={
+            script
+              ? `${script.length} символів ≈ ${fmt.clock(targetSec)} озвучки · ` +
+                `${blocks.length} блок(ів)` +
+                (longest > 3150
+                  ? ` · найдовший ${longest} символів — чанкер поділить його навпіл, ` +
+                    "і акт відео вже не збігатиметься з блоком"
+                  : "")
+              : "Абзаци як є; рядок із <---> ділить текст на блоки, а блок стає актом відео."
+          }
+        >
+          <Textarea
+            value={draft.scriptText}
+            onChange={(e) => draft.patch({ scriptText: e.target.value })}
+            placeholder={"Перший блок тексту.\n\n<--->\n\nДругий блок."}
+            rows={10}
+          />
+        </Field>
+      )}
+
+      <Field
+        label="Опис — про що воно і який кут"
+        className={cn(manual && "opacity-50")}
+        hint={manual ? "не потрібен: текст уже написаний" : undefined}
+      >
+        <Textarea
+          value={manual ? "" : draft.description}
+          disabled={manual}
+          onChange={(e) => draft.patch({ description: e.target.value })}
+          placeholder="Порівняння локальних моделей озвучки на довгих текстах: що ламається на сороковій хвилині і чому демо по десять секунд нічого не доводять."
+        />
+      </Field>
+
+      <Field
+        label="Референси — звідки брати факти"
+        className={cn(manual && "opacity-50")}
+        hint={
+          manual
+            ? "не потрібні: фактів моделі ніхто не замовляє"
+            : "Одне посилання в рядок. Після посилання можна дописати, що саме звідти взяти. Порожньо — модель пише з пам'яті."
+        }
+      >
+        <Textarea
+          value={manual ? "" : draft.refs}
+          disabled={manual}
+          onChange={(e) => draft.patch({ refs: e.target.value })}
+          placeholder={
+            "https://example.com/benchmark — цифри по VRAM\nhttps://example.com/post — історія з релізом"
+          }
+          rows={3}
+        />
+      </Field>
+
+      <FieldRow>
+        <Field
+          label="Тривалість, хв"
+          className={cn(manual && "opacity-50")}
+          hint={manual ? "рахується з тексту: скільки написано, стільки й буде" : undefined}
+        >
+          <Input
+            type="number"
+            min={1}
+            max={60}
+            disabled={manual}
+            value={manual ? (targetSec / 60).toFixed(1) : draft.minutes}
+            onChange={(e) => draft.patch({ minutes: Number(e.target.value) })}
+          />
+        </Field>
+
+        <Field label="Голос" as="div">
+          <Select value={voice} onValueChange={(next) => draft.patch({ voice: next })}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {voices.length === 0 && <SelectItem value={voice}>{voice}</SelectItem>}
+              {voices.map((v) => (
+                <SelectItem key={v} value={v}>
+                  {v}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </FieldRow>
+
+      <Field
+        as="div"
+        label="Музична підкладка"
+        hint={
+          draft.musicMode === "pick"
+            ? pool.length > 0
+              ? `${pool.length} відібрано для автовибору`
+              : "нічого не відібрано — крок спитає"
+            : undefined
+        }
+      >
+        <Select
+          value={draft.musicMode}
+          onValueChange={(next) => draft.patch({ musicMode: next as MusicMode })}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {MUSIC_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+
+      <ModelPicker
+        model={model}
+        effort={effort}
+        efforts={defaults?.efforts ?? []}
+        models={defaults?.models ?? []}
+        pricedAt={defaults?.pricedAt}
+        onChange={(next) => draft.patch(next)}
+      />
+
+      <div className="grid gap-2">
+        <Label asChild>
+          <span>Режим кроків</span>
+        </Label>
+
+        {STEP_ORDER.map((key) => (
+          <div className="flex flex-wrap items-center justify-between gap-2" key={key}>
+            {/* Два кроки мають власну сторінку: бібліотеку підкладок і
+                пісочницю мініатюр. Із їхніх назв ведемо туди. */}
+            {key === "music" || key === "thumb" ? (
+              <Link
+                className="text-primary inline-flex items-center gap-1.5 text-sm hover:underline"
+                href={key === "music" ? "/music" : "/thumbs"}
+              >
+                {STEP_TITLES[key]}
+                {key === "music" ? (
+                  <MusicIcon className="size-3.5" />
+                ) : (
+                  <ImageIcon className="size-3.5" />
+                )}
+              </Link>
+            ) : (
+              <span className="text-sm">{STEP_TITLES[key]}</span>
+            )}
+
+            {key === "script" ? (
+              <Segmented<ManualChoice>
+                value={manual ? "manual" : modeOf("script")}
+                options={MANUAL_MODE_OPTIONS}
+                onChange={(choice) => {
+                  // Режим самого кроку при переході на «вручну» не чіпаємо: з
+                  // нього ще вертатись, і повертатись треба туди ж, звідки пішли.
+                  if (choice === "manual") return draft.patch({ scriptMode: "manual" });
+                  draft.patch({ scriptMode: "write" });
+                  draft.setStepMode("script", choice);
+                }}
+              />
+            ) : key === "thumb" ? (
+              <Segmented<ManualChoice>
+                value={handThumb ? "manual" : modeOf("thumb")}
+                options={MANUAL_MODE_OPTIONS}
+                onChange={(choice) => {
+                  if (choice === "manual") return draft.patch({ thumbMode: "manual" });
+                  draft.patch({ thumbMode: "krea" });
+                  draft.setStepMode("thumb", choice);
+                }}
+              />
+            ) : (
+              <Segmented
+                value={modeOf(key)}
+                options={MODE_OPTIONS}
+                onChange={(mode) => draft.setStepMode(key, mode)}
+              />
+            )}
+          </div>
+        ))}
+
+        {manual && (
+          <Note className="text-xs">
+            Ручний сценарій проходить без підтвердження: крок лише кладе ваш текст на диск і міряє
+            довжину — дивитись у ньому нема на що, а пауза тримала б чергу до вашого повернення.
+          </Note>
+        )}
+      </div>
+
+      {handThumb && (
+        <Note>
+          Мініатюру робите ви: на кроці буде поле для картинки, а сам крок нічого не генерує —
+          тож і п'ять хвилин відеокарти на нього не йдуть.
+        </Note>
+      )}
+
+      <ErrorNote error={create.error ?? save.error} />
+
+      <div className="flex gap-2">
+        <Button
+          className="flex-1"
+          disabled={create.isPending || draft.title.trim().length === 0 || (manual && !script)}
+          onClick={submit}
+        >
+          {create.isPending ? "створюю…" : "Створити"}
+        </Button>
+
+        {/* Чернетка не вимагає ні назви, ні повного тексту: її сенс саме в
+            тому, щоб зберегти незакінчене. Тому умова тут одна — щось написано. */}
+        <Button
+          disabled={!typed || save.isPending}
+          onClick={keep}
+          title={typed ? undefined : "у формі ще порожньо"}
+          variant="outline"
+        >
+          {save.isPending
+            ? "зберігаю…"
+            : draft.savedId
+              ? "Оновити чернетку"
+              : "Зберегти чернетку"}
+        </Button>
+      </div>
+
+      <Note>Тільки озвучка двадцятихвилинного відео — близько 80 хвилин на відеокарті.</Note>
+    </div>
+  );
+}
