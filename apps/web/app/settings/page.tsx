@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { settingsScreen } from "../screens";
 
 /*
  * Екран вантажиться лише в браузері.
@@ -9,7 +10,7 @@ import dynamic from "next/dynamic";
  * це на сервері нема з чого, а спроба закінчилась би розбіжністю розмітки —
  * годинник, локаль і збережені в браузері налаштування там інші.
  */
-const SettingsPage = dynamic(() => import("@/views/settings").then((m) => m.SettingsPage), { ssr: false });
+const SettingsPage = dynamic(() => settingsScreen().then((m) => m.SettingsPage), { ssr: false });
 
 export default function Page() {
   return <SettingsPage />;

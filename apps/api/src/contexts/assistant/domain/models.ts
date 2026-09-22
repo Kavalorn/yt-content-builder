@@ -38,6 +38,7 @@ export const CLAUDE_MODELS: ModelInfo[] = [
     confirm: false,
     vision: true,
     reasoning: true,
+    tools: true,
   },
   {
     provider: "anthropic",
@@ -52,6 +53,7 @@ export const CLAUDE_MODELS: ModelInfo[] = [
     confirm: false,
     vision: true,
     reasoning: true,
+    tools: true,
   },
   {
     provider: "anthropic",
@@ -66,6 +68,7 @@ export const CLAUDE_MODELS: ModelInfo[] = [
     confirm: false,
     vision: true,
     reasoning: true,
+    tools: true,
   },
 ];
 

@@ -1,0 +1,134 @@
+import {
+  CalendarDaysIcon,
+  ImageIcon,
+  LayoutListIcon,
+  MusicIcon,
+  SettingsIcon,
+  TrendingUpIcon,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import {
+  calendarScreen,
+  jobScreen,
+  jobsScreen,
+  musicScreen,
+  newJobScreen,
+  newsScreen,
+  settingsScreen,
+  thumbsScreen,
+  trendSourcesScreen,
+  trendsScreen,
+} from "./screens";
+
+/**
+ * Розділи застосунку — і те, які адреси кожному належать.
+ *
+ * Список тут, а не в шапці, бо читають його двоє: сама шапка (щоб підсвітити
+ * поточний розділ) і перехід між сторінками (щоб знати, у який бік гортати).
+ * Дві копії цього списку розійшлися б мовчки — і підсвічений розділ поїхав би
+ * в один бік, а сторінка в інший.
+ *
+ * Сторінки задачі й створення в навігації немає навмисно: у першу заходять зі
+ * списку, у другу — кнопкою звідти ж, і обидві мають зрозумілий шлях назад.
+ *
+ * `under` — адреси, які теж належать розділу, хоч і не збігаються з ним.
+ * Сторінка задачі — продовження списку, а не окремий розділ: підсвічувати в
+ * навігації треба те, звідки людина прийшла.
+ *
+ * Значки — не прикраса: у смузі з пʼяти слів однакової довжини око щоразу
+ * читало всі пʼять. Форма впізнається швидше за текст.
+ *
+ * У кожного розділу поруч лежить `load` — та сама стрілка, якою його тягне
+ * власна сторінка, взята зі `screens.ts`. Вона тут не для краси: без неї перший
+ * захід у розділ виглядає зламаним. Екрани вантажаться ліниво, і при першому
+ * кліку обгортка зʼявляється порожня, програє на порожнечі весь перехід, і вже
+ * потім приїжджає вміст — тобто анімації наче й не було, а вміст наче вискочив.
+ * Погрівши код наперед, ми робимо перший перехід таким, як усі наступні.
+ *
+ * Береться вона зі спільного місця, а не пишеться тут ще раз: складальник
+ * ділить код за місцем виклику, і другий такий самий `import()` дав би другий
+ * шматок — гріли б ми один, а вантажився б інший.
+ */
+export const SECTIONS: {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  under?: string[];
+  load: () => Promise<unknown>;
+}[] = [
+  {
+    to: "/",
+    label: "Задачі",
+    icon: LayoutListIcon,
+    under: ["/jobs", "/new"],
+    load: jobsScreen,
+  },
+  { to: "/calendar", label: "Календар", icon: CalendarDaysIcon, load: calendarScreen },
+  {
+    to: "/trends",
+    label: "Тренди",
+    icon: TrendingUpIcon,
+    under: ["/trends"],
+    load: trendsScreen,
+  },
+  { to: "/thumbs", label: "Мініатюри", icon: ImageIcon, load: thumbsScreen },
+  { to: "/music", label: "Музика", icon: MusicIcon, load: musicScreen },
+  { to: "/settings", label: "Налаштування", icon: SettingsIcon, load: settingsScreen },
+];
+
+/**
+ * Екрани, у які заходять зсередини розділів, а не зі смуги.
+ *
+ * Їхніх посилань у шапці немає, тобто навести на них заздалегідь неможливо, —
+ * а в задачу заходять частіше, ніж у будь-який розділ. Тому вони гріються
+ * разом з усіма, коли браузерові однаково нічого робити.
+ */
+const DEEP: (() => Promise<unknown>)[] = [
+  jobScreen,
+  newJobScreen,
+  newsScreen,
+  trendSourcesScreen,
+];
+
+/** Тихо: не зігрілось — значить, зайде звичайним шляхом, з очікуванням. */
+const warm = (load: () => Promise<unknown>): void => void load().catch(() => {});
+
+/** Погріти код одного розділу — на наведення чи на фокус, поки не клацнули. */
+export const warmSection = (i: number): void => {
+  const section = SECTIONS[i];
+  if (section) warm(section.load);
+};
+
+/**
+ * Погріти все, коли браузер вільний.
+ *
+ * Наведенням покрито не всі шляхи: у розділ заходять і з клавіатури, і з
+ * телефона, де наведення немає взагалі. Простій — єдиний момент, коли можна
+ * забрати мережу й нічого не відкласти; через це саме `requestIdleCallback`, а
+ * не таймер.
+ */
+export function warmAll(): () => void {
+  const all = [...SECTIONS.map((s) => s.load), ...DEEP];
+  const run = () => all.forEach(warm);
+
+  if (typeof requestIdleCallback !== "function") {
+    const timer = setTimeout(run, 2_000);
+    return () => clearTimeout(timer);
+  }
+
+  const idle = requestIdleCallback(run, { timeout: 5_000 });
+  return () => cancelIdleCallback(idle);
+}
+
+/**
+ * Котрий це розділ за порядком у шапці; `-1` — жоден.
+ *
+ * Номер, а не назва, бо питання до нього одне: цей розділ лівіше чи правіше за
+ * той, де людина щойно була.
+ */
+export function sectionOf(pathname: string): number {
+  return SECTIONS.findIndex(
+    ({ to, under = [] }) =>
+      pathname === to || under.some((p) => pathname === p || pathname.startsWith(p + "/")),
+  );
+}

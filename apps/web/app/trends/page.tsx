@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { trendsScreen } from "../screens";
 
 /*
  * Екран вантажиться лише в браузері.
@@ -9,7 +10,7 @@ import dynamic from "next/dynamic";
  * це на сервері нема з чого, а спроба закінчилась би розбіжністю розмітки —
  * годинник, локаль і збережені в браузері налаштування там інші.
  */
-const TrendsPage = dynamic(() => import("@/views/trends").then((m) => m.TrendsPage), { ssr: false });
+const TrendsPage = dynamic(() => trendsScreen().then((m) => m.TrendsPage), { ssr: false });
 
 export default function Page() {
   return <TrendsPage />;

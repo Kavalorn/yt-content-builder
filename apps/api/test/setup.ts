@@ -23,6 +23,9 @@ process.env.YCB_NO_WORKERS = "1";
 // Ключі провайдерів — теж у тимчасову теку: тест, який заводить ключ, не має
 // права переписати робочий `.secrets/providers.json`.
 process.env.YCB_SECRETS_DIR = path.join(dir, "secrets");
+// Каталог моделей — зі знімка pi, без походу в OpenRouter: інакше договір API
+// перезнімався б щоразу, коли чужий каталог поповнять новою моделлю.
+process.env.YCB_NO_LIVE_CATALOG = "1";
 
 vi.useFakeTimers({ toFake: ["Date"], now: FROZEN });
 

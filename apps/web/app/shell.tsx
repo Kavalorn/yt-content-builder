@@ -3,49 +3,26 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  CalendarDaysIcon,
-  ImageIcon,
-  LayoutListIcon,
-  MusicIcon,
-  PlayIcon,
-  SettingsIcon,
-  TrendingUpIcon,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { cn, countStep } from "@/shared/lib";
+import { PlayIcon } from "lucide-react";
+import { countStep } from "@/shared/lib";
 import { TooltipProvider } from "@/shared/ui";
 import { EnvBanner } from "@/widgets/env-banner";
 import { QueuePulse } from "@/widgets/queue-pulse";
+import { PageTransition } from "./page-transition";
+import { SectionNav } from "./section-nav";
 
 /**
  * Рама навколо будь-якого екрана: шапка, навігація, попередження про оточення.
  *
- * Розділи, які людина відкриває сама. Сторінки задачі й створення в навігації
- * немає навмисно: у першу заходять із списку, у другу — кнопкою звідти ж, і
- * обидві мають зрозумілий шлях назад.
- *
- * `under` — адреси, які теж належать розділу, хоч і не збігаються з ним.
- * Сторінка задачі — продовження списку, а не окремий розділ: підсвічувати в
- * навігації треба те, звідки людина прийшла. Через це не годиться готове
- * `activeProps` у `Link`: воно знає лише про власну адресу.
- *
- * Значки — не прикраса: у смузі з пʼяти слів однакової довжини око щоразу
- * читало всі пʼять. Форма впізнається швидше за текст.
+ * Смуга розділів винесена в `section-nav.tsx`, а самі розділи — у `sections.ts`:
+ * список читає не лише вона, а й перехід між сторінками, якому треба знати,
+ * котрий розділ лівіший.
  *
  * Поруч із назвою — пульс черги. Він у рамі, а не на сторінці, бо питання «чи
  * зайнята машина» не належить жодному розділу: воно виникає й на календарі, і
  * в каталозі музики. Звідси ж живиться заголовок вкладки — єдине, що видно,
  * коли вкладку згорнули на годину рендеру.
  */
-const NAV: { to: string; label: string; icon: LucideIcon; under?: string[] }[] = [
-  { to: "/", label: "Задачі", icon: LayoutListIcon, under: ["/jobs", "/new"] },
-  { to: "/calendar", label: "Календар", icon: CalendarDaysIcon },
-  { to: "/trends", label: "Тренди", icon: TrendingUpIcon, under: ["/trends"] },
-  { to: "/thumbs", label: "Мініатюри", icon: ImageIcon },
-  { to: "/music", label: "Музика", icon: MusicIcon },
-  { to: "/settings", label: "Налаштування", icon: SettingsIcon },
-];
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -60,9 +37,6 @@ export function Shell({ children }: { children: ReactNode }) {
     if (entered.current) countStep();
     else entered.current = true;
   }, [pathname]);
-
-  const isCurrent = (to: string, under: string[] = []) =>
-    pathname === to || under.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
   return (
     <TooltipProvider>
@@ -89,28 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
             <QueuePulse />
 
-            <nav className="flex flex-wrap items-center gap-1 sm:ml-auto">
-              {NAV.map((item) => {
-                const Icon = item.icon;
-                const current = isCurrent(item.to, item.under);
-
-                return (
-                  <Link
-                    key={item.to}
-                    href={item.to}
-                    className={cn(
-                      "flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors",
-                      current
-                        ? "bg-primary/10 text-primary ring-primary/20 font-medium ring-1"
-                        : "text-muted-foreground hover:text-foreground hover:bg-accent/60",
-                    )}
-                  >
-                    <Icon className={cn("size-4", !current && "opacity-70")} />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
+            <SectionNav />
           </div>
 
           {/* Неонова нитка замість другої лінії межі: під розмиттям сама межа
@@ -118,10 +71,16 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="via-primary/40 h-px bg-gradient-to-r from-transparent to-transparent" />
         </header>
 
-        <main className="mx-auto flex w-full max-w-[1500px] flex-1 flex-col gap-5 p-4 md:p-6">
+        {/*
+          * Обріз по горизонталі — через перегортання: сторінка заїжджає збоку,
+          * і на вузькому вікні той зсув на мить виставляв би смугу прокрутки
+          * унизу. `clip`, а не `hidden`: він нічого не робить прокручуваним і
+          * не чіпає липку шапку, яка лишилась зовні.
+          */}
+        <main className="mx-auto flex w-full max-w-[1500px] flex-1 flex-col gap-5 overflow-x-clip p-4 md:p-6">
           <EnvBanner />
 
-          {children}
+          <PageTransition>{children}</PageTransition>
         </main>
       </div>
     </TooltipProvider>

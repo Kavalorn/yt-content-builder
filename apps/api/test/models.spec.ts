@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { modelFits, type Ability, type ModelInfo } from "@ycb/contracts";
 import { engineOf, needsConfirm, sortModels } from "../src/contexts/assistant/domain/model-choice";
 import { explainProviderError } from "../src/contexts/assistant/domain/provider-error";
+import { readCatalog } from "../src/contexts/assistant/infrastructure/pi/openrouter-live";
 
 /**
  * Правила вибору моделі.
@@ -25,6 +26,7 @@ const model = (patch: Partial<ModelInfo>): ModelInfo => ({
   confirm: false,
   vision: false,
   reasoning: true,
+  tools: true,
   ...patch,
 });
 
@@ -69,6 +71,11 @@ describe("чи годиться модель для задачі", () => {
     ["з картинками — суддя", model({ vision: true }), "vision", null],
     ["мале вікно — не агент", model({ contextK: 32 }), "agent", "замале вікно контексту для роботи з файлами"],
     ["велике вікно — агент", model({ contextK: 256 }), "agent", null],
+    // Без інструментів крок сцен не впав би, а мовчки нічого не зробив: модель
+    // розповіла б, що саме треба написати, і на тому скінчила.
+    ["без інструментів — не агент", model({ tools: false }), "agent", "не вміє інструментів"],
+    ["без інструментів текст можна", model({ tools: false }), "text", null],
+    ["без інструментів картинки можна", model({ tools: false, vision: true }), "vision", null],
     // Невідоме вікно (нуль) не привід відмовляти: так підписані моделі
     // підписки, у яких контекст не рахується токенами каталогу.
     ["невідоме вікно не блокує", model({ contextK: 0 }), "agent", null],
@@ -129,5 +136,125 @@ describe("розбір відмови провайдера", () => {
 
   it("відмова без JSON переказується як є", () => {
     expect(explainProviderError("fetch failed").text).toBe("fetch failed");
+  });
+});
+
+/*
+ * Живий каталог OpenRouter.
+ *
+ * Зразки — з живої відповіді `GET /api/v1/models`, а не вигадані: тут чужий
+ * JSON стає нашими числами, і помилка в перерахунку ціни не падає, а тихо
+ * записує модель у безкоштовні. Саме так `openrouter/fusion` — нарада восьми
+ * моделей ціною в п'ять звичайних відповідей — стояв у списку зеленим.
+ */
+describe("живий каталог OpenRouter", () => {
+  const catalog = (...rows: unknown[]) => readCatalog({ data: rows });
+
+  const row = (patch: Record<string, unknown>) => ({
+    id: "vendor/model",
+    name: "Vendor: Model",
+    context_length: 262144,
+    top_provider: { max_completion_tokens: 235929 },
+    pricing: { prompt: "0", completion: "0" },
+    architecture: { input_modalities: ["text"] },
+    supported_parameters: ["tools", "reasoning"],
+    ...patch,
+  });
+
+  it("ціна за токен стає ціною за мільйон", () => {
+    const [m] = catalog(
+      row({ pricing: { prompt: "0.0000006496", completion: "0.0000020416", input_cache_read: "0.00000012064" } }),
+    );
+    expect(m?.cost.input).toBeCloseTo(0.6496, 6);
+    expect(m?.cost.output).toBeCloseTo(2.0416, 6);
+    expect(m?.cost.cacheRead).toBeCloseTo(0.12064, 6);
+  });
+
+  it("безкоштовна лишається нулем з обох боків", () => {
+    const [m] = catalog(row({ pricing: { prompt: "0", completion: "0" } }));
+    expect(m?.cost).toMatchObject({ input: 0, output: 0, cacheRead: 0 });
+  });
+
+  /*
+   * `-1` в OpenRouter означає «залежить від того, куди поїде запит». Саме за
+   * цією ознакою маршрутизатори випадають зі списку, тож від'ємне має лишитись
+   * від'ємним, а не перетворитись на нуль дорогою.
+   */
+  it("невідома ціна лишається від'ємною", () => {
+    const [m] = catalog(row({ id: "openrouter/fusion", pricing: { prompt: "-1", completion: "-1" } }));
+    expect(m?.cost.input).toBeLessThan(0);
+    expect(m?.cost.output).toBeLessThan(0);
+  });
+
+  it("ціни немає взагалі — теж невідома, а не безкоштовна", () => {
+    const [m] = catalog(row({ pricing: undefined }));
+    expect(m?.cost.input).toBeLessThan(0);
+  });
+
+  it("інструменти беруться з переліку параметрів", () => {
+    expect(catalog(row({ supported_parameters: ["tools"] }))[0]?.tools).toBe(true);
+    expect(catalog(row({ supported_parameters: ["max_tokens"] }))[0]?.tools).toBe(false);
+  });
+
+  it("вхід звужується до того, що вміє pi", () => {
+    const [m] = catalog(row({ architecture: { input_modalities: ["text", "image", "video"] } }));
+    expect(m?.input).toEqual(["text", "image"]);
+  });
+
+  it("текст на вході є завжди", () => {
+    expect(catalog(row({ architecture: null }))[0]?.input).toEqual(["text"]);
+  });
+
+  it("без вікна контексту рядок не береться: рахувати з нього нічого", () => {
+    expect(catalog(row({ context_length: 0 })).length).toBe(0);
+    expect(catalog(row({ id: "" })).length).toBe(0);
+  });
+
+  it("мовчазний постачальник не лишає модель без стелі відповіді", () => {
+    const [m] = catalog(row({ context_length: 200000, top_provider: null }));
+    expect(m?.maxTokens).toBeGreaterThan(0);
+    expect(m?.maxTokens).toBeLessThanOrEqual(200000);
+  });
+
+  /*
+   * Глибина міркування, яку панель показує повзунком, мусить бути тією, яку
+   * модель справді приймає. Для моделей зі знімка pi карта вже є; будується
+   * вона тут лише для нових — і взята з чужого зразка обіцяла б рівні, на яких
+   * запит просто відхилять.
+   */
+  describe("глибини міркування", () => {
+    const thinking = (reasoning: unknown) => catalog(row({ reasoning }))[0]?.thinking;
+
+    it("береться те, що модель перелічила, решта — недоступна", () => {
+      expect(thinking({ mandatory: false, supported_efforts: ["xhigh", "high"] })).toEqual({
+        off: "none",
+        minimal: null,
+        low: null,
+        medium: null,
+        high: "high",
+        xhigh: "xhigh",
+        max: null,
+      });
+    });
+
+    it("модель, яка міркує завжди, не вміє вимкнутись", () => {
+      expect(thinking({ mandatory: true, supported_efforts: ["low"] })?.off).toBe(null);
+      expect(thinking({ mandatory: false, supported_efforts: ["low"] })?.off).toBe("none");
+    });
+
+    it("мовчить про глибини — карти немає, вирішує постачальник", () => {
+      expect(thinking({ mandatory: false, default_enabled: true })).toBeUndefined();
+      expect(thinking(undefined)).toBeUndefined();
+    });
+
+    it("міркує завжди й мовчить про глибини — відомо лише, що вимкнути не можна", () => {
+      expect(thinking({ mandatory: true })).toEqual({ off: null });
+    });
+  });
+
+  it("чужа відповідь не тієї форми — порожній список, а не виняток", () => {
+    expect(readCatalog(null)).toEqual([]);
+    expect(readCatalog({ data: "не масив" })).toEqual([]);
+    expect(readCatalog({})).toEqual([]);
   });
 });

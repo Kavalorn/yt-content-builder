@@ -97,6 +97,52 @@
   --radius-xl: calc(var(--radius) + 2px);
 
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  /*
+   * Перегортання сторінок. Вибір лише з-поміж зсуву й прозорості навмисно: це
+   * єдина пара, яку браузер малює, не перераховуючи розкладку, — а сторінка
+   * тут буває на тисячу рядків журналу.
+   *
+   * Шлях короткий (22px) і час малий: перехід має підказати бік, а не показати
+   * себе. Плавність узята з кінця — сторінка різко рушає й м'яко зупиняється,
+   * бо помітна саме зупинка.
+   */
+  --animate-page-next: page-next 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-page-prev: page-prev 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-page-deep: page-deep 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-page-out: page-out 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Розділ правіше за той, де щойно були, — сторінка приходить справа. */
+@keyframes page-next {
+  from {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0);
+  }
+}
+
+/* Лівіше — зліва. */
+@keyframes page-prev {
+  from {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0);
+  }
+}
+
+/* Углиб того самого розділу: нікуди не гортали, тому не вбік, а знизу. */
+@keyframes page-deep {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+
+/* Назад із глибини — дзеркально, згори: інакше вихід відчувається як вхід. */
+@keyframes page-out {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
 }
 
 @layer base {

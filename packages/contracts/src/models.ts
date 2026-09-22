@@ -60,6 +60,14 @@ export type ModelInfo = {
   /** Приймає картинки на вхід. */
   vision: boolean;
   reasoning: boolean;
+  /**
+   * Вміє викликати інструменти.
+   *
+   * Не про силу моделі, а про сам протокол: у каталозі OpenRouter є моделі, які
+   * взагалі не приймають поля `tools` — класифікатори, генератори музики. Крок
+   * сцен на такій не впаде відразу, він просто ніколи нічого не напише.
+   */
+  tools: boolean;
 };
 
 /** Чи готовий провайдер до роботи — і якщо ні, то чого бракує. */
@@ -106,6 +114,7 @@ export type Profile = {
  */
 export function modelFits(model: ModelInfo, ability: Ability): string | null {
   if (ability === "vision" && !model.vision) return "не приймає картинки";
+  if (ability === "agent" && !model.tools) return "не вміє інструментів";
   if (ability === "agent" && model.contextK > 0 && model.contextK < 64) {
     return "замале вікно контексту для роботи з файлами";
   }
