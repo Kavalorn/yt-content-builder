@@ -1,7 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { which } from "./runtime";
-import type { Ability, Lane, Profile, ProviderId, StepKey, StepMode } from "@ycb/contracts";
+import type {
+  Ability,
+  Lane,
+  Profile,
+  ProfilePreset,
+  ProviderId,
+  StepKey,
+  StepMode,
+} from "@ycb/contracts";
 
 /**
  * Словник кроків і смуг живе в `@ycb/contracts`: ним говорять і сервер, і
@@ -74,6 +82,9 @@ export const PROFILE_TITLES: Record<ProfileKey, string> = {
   publish: "Опис для YouTube",
 };
 
+/** Частковий вибір моделі з конфігу: чого немає — береться з типового. */
+export type ProfilePatch = { provider?: ProviderId; model?: string; effort?: string | null };
+
 /** Рівні міркування, які приймає `claude --effort`. */
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
@@ -122,9 +133,25 @@ export type Config = {
    * без єдиної правки.
    */
   assistant?: {
-    defaults?: Partial<
-      Record<ProfileKey, { provider?: ProviderId; model?: string; effort?: string | null }>
-    >;
+    defaults?: Partial<Record<ProfileKey, ProfilePatch>>;
+    /**
+     * Готові набори моделей на всі види виклику одразу.
+     *
+     * Вибір моделі — це чотири рішення, які мають сенс лише разом: сильна
+     * модель на сцени й слабка на сценарій дає гірший результат, ніж рівна
+     * пара посередині. А щоб порівняти два таких набори, їх треба перемикати
+     * цілком — інакше порівнюються не набори, а те, що встигло змінитись між
+     * ними.
+     *
+     * Живуть у конфігу, а не в базі, навмисно: це не налаштування на день, а
+     * записаний дослід, який має пережити і перезапуск, і чисту базу.
+     */
+    presets?: {
+      id: string;
+      label: string;
+      note?: string;
+      profiles: Partial<Record<ProfileKey, ProfilePatch>>;
+    }[];
     /**
      * Скільки разів перепитати провайдера, коли він відповів помилкою.
      *
@@ -272,6 +299,19 @@ export type Config = {
      */
     sweepHours?: number;
   };
+  /**
+   * Аналітика власного каналу.
+   *
+   * Обхід коштує три одиниці квоти з десяти тисяч на добу, тож ходити можна
+   * часто. Сенсу в цьому, втім, мало: числа YouTube оновлює із затримкою в
+   * години, а крива будується по днях.
+   */
+  analytics?: {
+    /** Через скільки годин оновлювати самому. 0 або відсутнє — лише кнопкою. */
+    sweepHours?: number;
+    /** Скільки днів історії тримати. Старіше прибирається обходом. */
+    historyDays?: number;
+  };
   studio: { port: number };
   /**
    * Порт сервера даних. Інтерфейс лишається на `port` — там зареєстрована
@@ -307,13 +347,39 @@ if (process.env.PORT) config.port = Number(process.env.PORT) || config.port;
 
 /** Профіль виклику з конфігу — основа, яку задача може перекрити. */
 export function defaultProfile(key: ProfileKey): Profile {
-  const chosen = config.assistant?.defaults?.[key];
+  return fill(key, config.assistant?.defaults?.[key]);
+}
+
+/** Частковий вибір, доповнений типовим: у пресеті може бути названо не все. */
+function fill(key: ProfileKey, patch: ProfilePatch | undefined): Profile {
   return {
-    provider: chosen?.provider ?? "anthropic",
-    model: chosen?.model ?? config.claude.models[key] ?? "sonnet",
-    effort: chosen?.effort === undefined ? (config.claude.effort?.[key] ?? null) : chosen.effort,
+    provider: patch?.provider ?? "anthropic",
+    model: patch?.model ?? config.claude.models[key] ?? "sonnet",
+    effort: patch?.effort === undefined ? (config.claude.effort?.[key] ?? null) : patch.effort,
     overridden: false,
   };
+}
+
+/**
+ * Набори моделей із конфігу — розгорнуті до повного вибору на кожен вид.
+ *
+ * Розгортаються тут, а не в панелі: пресет, у якому названо два кроки з
+ * чотирьох, мусить означати те саме, що й той, у якому названо всі чотири, —
+ * інакше «застосувати» лишало б половину вибору від попереднього набору, і
+ * порівняння двох пресетів перестало б бути порівнянням.
+ */
+export function modelPresets(): ProfilePreset[] {
+  return (config.assistant?.presets ?? []).map((preset) => ({
+    id: preset.id,
+    label: preset.label,
+    note: preset.note ?? null,
+    profiles: Object.fromEntries(
+      PROFILE_KEYS.map((key) => {
+        const { provider, model, effort } = fill(key, preset.profiles[key]);
+        return [key, { provider, model, effort }];
+      }),
+    ),
+  }));
 }
 
 /**

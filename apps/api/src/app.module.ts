@@ -3,6 +3,7 @@ import { APP_FILTER } from "@nestjs/core";
 import { ApiExceptionFilter } from "./platform/http/errors";
 import { assertProjects } from "./platform/config";
 import { logger } from "./platform/logging";
+import { AnalyticsModule } from "./contexts/analytics/analytics.module";
 import { AssistantModule } from "./contexts/assistant/assistant.module";
 import { LibraryModule } from "./contexts/library/library.module";
 import { MediaModule } from "./contexts/media/media.module";
@@ -10,6 +11,7 @@ import { ProductionModule } from "./contexts/production/production.module";
 import { PublishingModule } from "./contexts/publishing/publishing.module";
 import { ResearchModule } from "./contexts/research/research.module";
 import { SettingsModule } from "./contexts/settings/settings.module";
+import { watchChannel } from "./contexts/analytics/public-api";
 import { watchLimits } from "./contexts/assistant/public-api";
 import { stopAllServices, stopStudio } from "./contexts/media/public-api";
 import { seedSpentToday } from "./contexts/publishing/public-api";
@@ -39,6 +41,7 @@ export const WORKERS_ON = process.env.YCB_NO_WORKERS !== "1";
     LibraryModule,
     PublishingModule,
     ResearchModule,
+    AnalyticsModule,
     SettingsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
@@ -75,6 +78,7 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     seedSources();
     closeInterruptedNewsSweeps();
     watchNews();
+    watchChannel();
   }
 
   /**

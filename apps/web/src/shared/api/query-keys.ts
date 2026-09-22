@@ -26,6 +26,9 @@ export const qk = {
   trendBoard: (query: string) => ["trends", "board", query] as const,
   trendSuggest: (query: string) => ["trends", "suggest", query] as const,
 
+  /** Аналітика каналу: один запит на всю сторінку, свій префікс. */
+  analytics: ["analytics"] as const,
+
   /** Стрічка джерел: окремий префікс — обходиться вона своїм розкладом. */
   newsBoard: (query: string) => ["news", "board", query] as const,
 

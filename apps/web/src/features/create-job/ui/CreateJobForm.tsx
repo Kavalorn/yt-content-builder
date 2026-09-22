@@ -287,6 +287,11 @@ export function CreateJobForm() {
                 confirmPaid: draft.confirmPaid || confirmedPaid,
               })
             }
+            onPreset={(profiles, confirmedPaid) =>
+              // Набір лягає цілком, а не дописується до попереднього вибору:
+              // половина одного набору й половина іншого — це не третій набір.
+              draft.patch({ profiles, confirmPaid: draft.confirmPaid || confirmedPaid })
+            }
           />
         </div>
       )}

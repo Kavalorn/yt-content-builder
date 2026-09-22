@@ -35,6 +35,9 @@ export function ModelTuner({ jobId }: { jobId: string }) {
         onChange={(key, choice, confirmedPaid) =>
           update.mutate({ key, choice, confirmPaid: confirmedPaid })
         }
+        onPreset={(profiles, confirmedPaid) =>
+          update.mutate({ profiles, confirmPaid: confirmedPaid })
+        }
       />
       <ErrorNote error={update.error} />
     </div>

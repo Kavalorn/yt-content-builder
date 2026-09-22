@@ -437,8 +437,25 @@ export type LiveCall = {
   };
 };
 
+/**
+ * Готовий набір моделей на всі види виклику одразу.
+ *
+ * Вибір моделі — це чотири рішення, і сенс вони мають лише разом. Пресет
+ * перемикає всі чотири одним рухом; саме так один набір можна чесно порівняти
+ * з іншим, а не з тим, що лишилось від попереднього.
+ */
+export type ProfilePreset = {
+  id: string;
+  label: string;
+  /** Чим цей набір відрізняється — рядок для людини, не для коду. */
+  note: string | null;
+  profiles: Record<string, { provider: ProviderId; model: string; effort: string | null }>;
+};
+
 export type ProfilesPayload = {
   profiles: Record<string, Profile>;
+  /** Набори з конфігу. Порожній список — їх там не описали. */
+  presets: ProfilePreset[];
   titles: Record<string, string>;
   /** Що кожен вид виклику вимагає від моделі: текст, картинки чи інструменти. */
   abilities: Record<string, Ability>;
@@ -736,3 +753,74 @@ export type DraftRow = {
 
 /** Та сама чернетка з тілом: `body` — форма, як її зберегли. */
 export type DraftDetail = DraftRow & { body: unknown };
+
+// ── аналітика власного каналу ───────────────────────────────────────────────
+
+/**
+ * Відео каналу з усім, що про нього порахували.
+ *
+ * Підсумки тут сусідять із похідними — темпом, частками, відривом від
+ * звичайного, — і рахуються вони на сервері. Це не економія: правило «що
+ * вважати вдалим відео» має бути одне, і повторене в браузері воно одного дня
+ * розійшлося б із тим, за яким сортується список.
+ */
+export type AnalyticsVideo = {
+  id: string;
+  title: string;
+  thumb: string | null;
+  publishedAt: number;
+  durationSec: number;
+  views: number;
+  likes: number | null;
+  comments: number | null;
+  /** Перегляди за добу життя — єдине чесне порівняння свіжого зі старим. */
+  perDay: number;
+  /** Приріст переглядів за минулу добу. `null` — учорашнього знімка ще немає. */
+  dayViews: number | null;
+  /** Частка від переглядів; `null` — YouTube сховав лічильник. */
+  likeRate: number | null;
+  commentRate: number | null;
+  /** У скільки разів темп вищий за звичайний для цього каналу. */
+  outlier: number | null;
+  /** Задача, якою це відео зробили. `null` — викладали не цим конвеєром. */
+  jobId: string | null;
+  url: string;
+  studioUrl: string;
+};
+
+/** Точка кривої каналу: один календарний день. */
+export type AnalyticsDay = {
+  /** `YYYY-MM-DD` за місцевим часом. */
+  day: string;
+  subs: number | null;
+  views: number;
+};
+
+export type AnalyticsBoard = {
+  /** Канал підключено — інакше показувати нічого й нема звідки взяти. */
+  ready: boolean;
+  /** Чому порожньо, якщо порожньо. */
+  note: string | null;
+  channel: { id: string; title: string; url: string } | null;
+  sweep: { running: boolean; startedAt: number | null; at: number | null };
+  /** Коли піде наступне автоматичне оновлення. `null` — лише кнопкою. */
+  nextAt: number | null;
+  totals: {
+    subs: number | null;
+    /** Приріст за минулу добу. `null` — порівняти ще нема з чим. */
+    subsDay: number | null;
+    views: number;
+    viewsDay: number | null;
+    videos: number;
+  };
+  /** Медіанний темп каналу: планка, з якою порівнюється кожне відео. */
+  pace: number | null;
+  /** З якого дня є історія. `null` — її ще немає. */
+  since: string | null;
+  history: AnalyticsDay[];
+  /** Скільки днів історії зібрано. Крива на одній точці — ще не крива. */
+  days: number;
+  videos: AnalyticsVideo[];
+};
+
+export type AnalyticsSweepResult = { videos: number; units: number; at: number };

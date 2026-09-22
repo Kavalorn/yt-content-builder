@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ProfilesPayload, ProviderState } from "@ycb/contracts";
 import { startApi, type Api } from "./harness";
@@ -226,7 +228,19 @@ describe("типовий вибір моделі", () => {
     expect(String((body as { error: string }).error)).toContain("не приймає картинки");
   });
 
+  /*
+   * Очікуване береться з самого `config.json`, а не вписане іменем моделі.
+   * Перевіряється тут шлях скидання, а не те, яка модель зараз типова: вписана
+   * іменем, ця перевірка падала б щоразу, коли типовий вибір міняють, — і
+   * падала б там, де нічого не зламалось.
+   */
   it("скидання повертає до конфігу", async () => {
+    const config = JSON.parse(
+      readFileSync(path.resolve(import.meta.dirname, "..", "..", "..", "config.json"), "utf8"),
+    ) as { assistant?: { defaults?: Record<string, { provider?: string; model?: string }> } };
+    const want = config.assistant?.defaults?.thumb;
+    if (!want?.model) throw new Error("у config.json немає типового вибору для мініатюри");
+
     const model = free();
     await api.send("PATCH", "/api/defaults/profiles", {
       thumb: { provider: model.provider, model: model.id },
@@ -234,6 +248,9 @@ describe("типовий вибір моделі", () => {
 
     const { body } = await api.send("PATCH", "/api/defaults/profiles", { reset: true });
     const defaults = body as ProfilesPayload;
-    expect(defaults.profiles.thumb).toMatchObject({ provider: "anthropic", model: "sonnet" });
+    expect(defaults.profiles.thumb).toMatchObject({
+      provider: want.provider ?? "anthropic",
+      model: want.model,
+    });
   });
 });

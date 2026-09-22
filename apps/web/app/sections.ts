@@ -1,5 +1,6 @@
 import {
   CalendarDaysIcon,
+  ChartLineIcon,
   ImageIcon,
   LayoutListIcon,
   MusicIcon,
@@ -8,6 +9,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
+  analyticsScreen,
   calendarScreen,
   jobScreen,
   jobsScreen,
@@ -64,6 +66,7 @@ export const SECTIONS: {
     load: jobsScreen,
   },
   { to: "/calendar", label: "Календар", icon: CalendarDaysIcon, load: calendarScreen },
+  { to: "/analytics", label: "Аналітика", icon: ChartLineIcon, load: analyticsScreen },
   {
     to: "/trends",
     label: "Тренди",

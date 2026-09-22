@@ -32,6 +32,15 @@ export type ChannelBrief = {
   thumb: string | null;
   /** Підписники. `null` — канал їх ховає. */
   subs: number | null;
+  /**
+   * Перегляди каналу за весь час. `null` — YouTube про них змовчав.
+   *
+   * Трендам це число ні до чого — вони питають про чуже й дивляться на окремі
+   * відео. Потрібне воно аналітиці власного каналу, і береться саме тут, бо
+   * приїжджає воно тією ж відповіддю, що й підписники: не питати про нього
+   * означало б викинути вже оплачене.
+   */
+  views: number | null;
   videoCount: number | null;
   /** Опис каналу. Потрібен лише пошуку — щоб було видно, про що канал. */
   description: string | null;
@@ -46,7 +55,12 @@ type ChannelItem = {
     thumbnails?: { default?: { url?: string }; medium?: { url?: string } };
   };
   contentDetails?: { relatedPlaylists?: { uploads?: string } };
-  statistics?: { subscriberCount?: string; videoCount?: string; hiddenSubscriberCount?: boolean };
+  statistics?: {
+    subscriberCount?: string;
+    viewCount?: string;
+    videoCount?: string;
+    hiddenSubscriberCount?: boolean;
+  };
 };
 
 const CHANNEL_PARTS = "part=snippet,contentDetails,statistics";
@@ -68,6 +82,7 @@ function briefOf(item: ChannelItem): ChannelBrief | null {
     handle: item.snippet?.customUrl ?? null,
     thumb: item.snippet?.thumbnails?.default?.url ?? null,
     subs: item.statistics?.hiddenSubscriberCount ? null : num(item.statistics?.subscriberCount),
+    views: num(item.statistics?.viewCount),
     videoCount: num(item.statistics?.videoCount),
     description: item.snippet?.description?.trim() || null,
   };

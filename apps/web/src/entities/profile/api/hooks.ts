@@ -35,17 +35,32 @@ export const useJobProfiles = (jobId: string) =>
 export type ProfileUpdate = {
   /** Вид виклику; без нього вибір лягає на всі одразу. */
   key?: string;
-  choice: ProfileChoice;
+  choice?: ProfileChoice;
+  /**
+   * Кілька видів одразу — так лягає готовий набір.
+   *
+   * Одним запитом, а не чотирма: сервер приймає їх разом, а чотири окремі
+   * лишали б задачу в напівзастосованому наборі рівно стільки, скільки йде
+   * найповільніший із них.
+   */
+  profiles?: Record<string, ProfileChoice>;
   confirmPaid?: boolean;
+};
+
+/** Тіло запиту: один вид, кілька видів або одне значення на всі. */
+const bodyOf = ({ key, choice, profiles, confirmPaid }: ProfileUpdate) => {
+  if (profiles) return { ...profiles, confirmPaid };
+  if (key && choice) return { [key]: choice, confirmPaid };
+  return { ...choice, confirmPaid };
 };
 
 export function useUpdateProfiles(jobId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ key, choice, confirmPaid }: ProfileUpdate) =>
+    mutationFn: (update: ProfileUpdate) =>
       http.patch<{ profiles: Record<string, Profile> }>(
         `/api/jobs/${jobId}/profiles`,
-        key ? { [key]: choice, confirmPaid } : { ...choice, confirmPaid },
+        bodyOf(update),
       ),
     onSuccess: ({ profiles }) => {
       client.setQueryData<ProfilesPayload>(qk.jobProfiles(jobId), (prev) =>

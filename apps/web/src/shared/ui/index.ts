@@ -29,6 +29,7 @@ export {
 export { Field, FieldRow } from "./field";
 export { Input } from "./input";
 export { Label } from "./label";
+export { LineChart, type Point } from "./line-chart";
 export { LogBox, LogLine } from "./log";
 export { ErrorNote, Note } from "./note";
 export { Progress } from "./progress";

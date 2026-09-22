@@ -1,0 +1,169 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { AnalyticsBoard } from "@ycb/contracts";
+import { startApi, type Api } from "./harness";
+
+/**
+ * Аналітика каналу на рівні HTTP.
+ *
+ * Перевіряється тут насамперед те, чого не видно з юніт-тестів: що три нові
+ * таблиці справді створюються міграцією й що запити до них працюють. Міграцію
+ * для цих таблиць довелось писати руками — drizzle-kit на цій базі пропонував
+ * заразом перебудувати половину наявних, — і саме такі, написані руками, мають
+ * перевірятись піднятою базою, а не оком.
+ *
+ * Друга половина — порожній стан. Сторінка відкривається до першого обходу
+ * частіше, ніж після нього: саме так її побачать уперше. Вона має пояснити, чого
+ * чекати, а не показати нулі, схожі на правду.
+ */
+
+let api: Api;
+
+beforeAll(async () => {
+  api = await startApi();
+}, 60_000);
+
+afterAll(async () => {
+  await api?.close();
+});
+
+describe("сторінка аналітики", () => {
+  it("відповідає до першого обходу й пояснює, чому порожньо", async () => {
+    const { status, body } = await api.ask("/api/analytics");
+    const board = body as AnalyticsBoard;
+
+    expect(status).toBe(200);
+    // Канал у тимчасовій базі не підключений — і саме це має бути сказано.
+    expect(board.ready).toBe(false);
+    expect(board.note).toContain("не підключено");
+    expect(board.videos).toEqual([]);
+    expect(board.history).toEqual([]);
+    expect(board.days).toBe(0);
+  });
+
+  it("числа на порожньому каналі — нулі й прочерки, а не вигадки", async () => {
+    const board = (await api.ask("/api/analytics")).body as AnalyticsBoard;
+
+    expect(board.totals).toMatchObject({ subs: null, subsDay: null, views: 0, viewsDay: null });
+    expect(board.pace).toBe(null);
+    expect(board.since).toBe(null);
+    expect(board.sweep).toMatchObject({ running: false, at: null });
+  });
+
+  /*
+   * Три таблиці мають існувати після міграції. Питаємо базу прямо, бо порожня
+   * відповідь вище виглядала б однаково і тоді, коли таблиць немає, — помилка
+   * просто перетворилась би на порожній список.
+   */
+  it("таблиці аналітики створені міграцією", () => {
+    const names = api.sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all()
+      .map((row) => (row as { name: string }).name);
+
+    expect(names).toContain("channel_videos");
+    expect(names).toContain("channel_days");
+    expect(names).toContain("video_days");
+  });
+
+  /*
+   * Обхід без підключеного каналу мусить відмовити словами. Мовчазна згода тут
+   * була б гіршою за відмову: кнопка вдавала б роботу, а чисел не з'являлось би.
+   */
+  it("оновлення без підключеного каналу відмовляє зрозуміло", async () => {
+    const { status, body } = await api.send("POST", "/api/analytics/sweep");
+
+    expect(status).toBe(400);
+    expect(JSON.stringify(body)).toContain("не підключено");
+  });
+});
+
+/*
+ * Підрахунки на засіяних даних.
+ *
+ * Обхід сюди не ходить — він упирається в YouTube, — але все, що він робить із
+ * принесеним, перевіряється так само: записати два дні й подивитись, що
+ * порахувалось. Саме тут живуть числа, які людина читатиме як правду: приріст
+ * за добу, темп і відрив від звичайного для каналу.
+ */
+describe("підрахунки над зібраним", () => {
+  const DAY = 86_400_000;
+
+  /** Відео потрібного віку з потрібними переглядами. */
+  const video = (id: string, days: number, views: number) => ({
+    id,
+    channelId: "UC-test",
+    title: `відео ${id}`,
+    publishedAt: Date.now() - days * DAY,
+    durationSec: 600,
+    views,
+    likes: Math.round(views * 0.05),
+    comments: Math.round(views * 0.01),
+    thumb: null,
+  });
+
+  let board: () => Promise<AnalyticsBoard>;
+
+  beforeAll(async () => {
+    const store = await import("../src/contexts/analytics/infrastructure/channel/store");
+    const { localDay, dayBefore } = await import("../src/contexts/analytics/domain/stats");
+    ({ board } = await import("../src/contexts/analytics/application/board"));
+
+    const now = Date.now();
+    const today = localDay(now);
+    const yesterday = dayBefore(today);
+
+    /*
+     * Три дозрілі відео з темпами 10, 10 і 40 переглядів за добу. Медіана — 10,
+     * тож третє має дати відрив рівно вчетверо. Числа підібрані так, щоб
+     * правильну відповідь можна було порахувати в голові.
+     */
+    const fresh = [video("a", 100, 1000), video("b", 100, 1000), video("c", 100, 4000)];
+    const before = [video("a", 100, 900), video("b", 100, 1000), video("c", 100, 3500)];
+
+    store.saveVideos(fresh, new Map([["c", "job-1"]]), now);
+    store.saveVideoDays(yesterday, now - DAY, before);
+    store.saveVideoDays(today, now, fresh);
+    store.saveChannelDay({ day: yesterday, ts: now - DAY, subs: 1200, views: 5400, videoCount: 3 });
+    store.saveChannelDay({ day: today, ts: now, subs: 1240, views: 6000, videoCount: 3 });
+  });
+
+  it("приріст за добу — різниця з учорашнім знімком", async () => {
+    const b = await board();
+    expect(b.totals.subsDay).toBe(40);
+    expect(b.totals.viewsDay).toBe(600);
+    expect(b.videos.find((v) => v.id === "a")?.dayViews).toBe(100);
+    // Відео, яке не зрушило, має показати нуль, а не прочерк: нуль — теж відповідь.
+    expect(b.videos.find((v) => v.id === "b")?.dayViews).toBe(0);
+  });
+
+  it("темп — перегляди за добу життя", async () => {
+    const b = await board();
+    expect(b.videos.find((v) => v.id === "a")?.perDay).toBeCloseTo(10, 1);
+    expect(b.videos.find((v) => v.id === "c")?.perDay).toBeCloseTo(40, 1);
+  });
+
+  it("відрив рахується від медіани каналу, а не від середнього", async () => {
+    const b = await board();
+    // Середнє тут 20, медіана 10 — і саме медіана дає чесну четвірку.
+    expect(b.pace).toBeCloseTo(10, 1);
+    expect(b.videos.find((v) => v.id === "c")?.outlier).toBeCloseTo(4, 1);
+  });
+
+  it("видно, яке відео зробив конвеєр", async () => {
+    const b = await board();
+    expect(b.videos.find((v) => v.id === "c")?.jobId).toBe("job-1");
+    expect(b.videos.find((v) => v.id === "a")?.jobId).toBe(null);
+  });
+
+  it("частки рахуються від переглядів", async () => {
+    const b = await board();
+    expect(b.videos.find((v) => v.id === "a")?.likeRate).toBeCloseTo(0.05, 3);
+    expect(b.videos.find((v) => v.id === "a")?.commentRate).toBeCloseTo(0.01, 3);
+  });
+
+  it("історія стала кривою на два дні", async () => {
+    const b = await board();
+    expect(b.days).toBe(2);
+    expect(b.history.at(-1)).toMatchObject({ subs: 1240, views: 6000 });
+  });
+});

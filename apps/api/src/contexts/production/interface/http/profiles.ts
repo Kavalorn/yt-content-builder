@@ -2,6 +2,7 @@ import type { ModelInfo, Profile, ProfilesPayload, ProviderId } from "@ycb/contr
 import { PROVIDER_IDS } from "@ycb/contracts";
 import {
   EFFORT_LEVELS,
+  modelPresets,
   PROFILE_ABILITIES,
   PROFILE_KEYS,
   PROFILE_TITLES,
@@ -28,6 +29,7 @@ export async function profilesPayload(
 ): Promise<ProfilesPayload> {
   return {
     profiles,
+    presets: modelPresets(),
     titles: PROFILE_TITLES,
     abilities: PROFILE_ABILITIES,
     efforts: [...EFFORT_LEVELS],

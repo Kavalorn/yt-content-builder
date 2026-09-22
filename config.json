@@ -27,21 +27,75 @@
     "bin": "claude",
     "permissionMode": "bypassPermissions",
     "models": {
-      "script": "sonnet",
-      "scenes": "sonnet",
-      "thumb": "sonnet",
-      "publish": "sonnet"
+      "script": "opus",
+      "scenes": "opus",
+      "thumb": "opus",
+      "publish": "opus"
     },
     "sessions": {
       "enabled": true
     },
     "timeoutMs": 3600000,
     "effort": {
-      "script": "medium",
-      "scenes": "medium"
+      "script": "max",
+      "scenes": "max",
+      "thumb": "max",
+      "publish": "max"
     }
   },
   "assistant": {
+    "defaults": {
+      "script": { "provider": "anthropic", "model": "opus", "effort": "max" },
+      "scenes": { "provider": "anthropic", "model": "opus", "effort": "max" },
+      "thumb": { "provider": "anthropic", "model": "opus", "effort": "max" },
+      "publish": { "provider": "anthropic", "model": "opus", "effort": "max" }
+    },
+    "presets": [
+      {
+        "id": "opus",
+        "label": "Опус усюди",
+        "note": "найсильніша модель на кожному кроці, глибина max — з нею і зроблено типовий вибір",
+        "profiles": {
+          "script": { "provider": "anthropic", "model": "opus", "effort": "max" },
+          "scenes": { "provider": "anthropic", "model": "opus", "effort": "max" },
+          "thumb": { "provider": "anthropic", "model": "opus", "effort": "max" },
+          "publish": { "provider": "anthropic", "model": "opus", "effort": "max" }
+        }
+      },
+      {
+        "id": "strong-where-hard",
+        "label": "Сильне там, де важко",
+        "note": "опус на текст і сцени, сонет на мініатюру й картку — там робота коротша й дешевша за помилку",
+        "profiles": {
+          "script": { "provider": "anthropic", "model": "opus", "effort": "max" },
+          "scenes": { "provider": "anthropic", "model": "opus", "effort": "max" },
+          "thumb": { "provider": "anthropic", "model": "sonnet", "effort": "medium" },
+          "publish": { "provider": "anthropic", "model": "sonnet", "effort": "medium" }
+        }
+      },
+      {
+        "id": "cheap",
+        "label": "Дешевий прогін",
+        "note": "гайку на все й мала глибина — прогін на перевірку конвеєра, не на канал",
+        "profiles": {
+          "script": { "provider": "anthropic", "model": "haiku", "effort": "low" },
+          "scenes": { "provider": "anthropic", "model": "haiku", "effort": "low" },
+          "thumb": { "provider": "anthropic", "model": "haiku", "effort": "low" },
+          "publish": { "provider": "anthropic", "model": "haiku", "effort": "low" }
+        }
+      },
+      {
+        "id": "free",
+        "label": "Безкоштовні моделі",
+        "note": "OpenRouter без грошей: вміє інструменти й картинки, але спільний пул буває зайнятий годинами",
+        "profiles": {
+          "script": { "provider": "openrouter", "model": "qwen/qwen3.8-27b:free", "effort": "medium" },
+          "scenes": { "provider": "openrouter", "model": "qwen/qwen3.8-27b:free", "effort": "medium" },
+          "thumb": { "provider": "openrouter", "model": "qwen/qwen3.8-27b:free", "effort": "medium" },
+          "publish": { "provider": "openrouter", "model": "qwen/qwen3.8-27b:free", "effort": "medium" }
+        }
+      }
+    ],
     "retry": {
       "enabled": true,
       "maxRetries": 100,
@@ -97,6 +151,10 @@
   "news": {
     "windowDays": 7,
     "sweepHours": 1
+  },
+  "analytics": {
+    "sweepHours": 6,
+    "historyDays": 400
   },
   "studio": {
     "port": 3100

@@ -30,29 +30,139 @@ exports[`договір API > /api/defaults 1`] = `
         "моделей": 377,
       },
     },
+    "presets": [
+      {
+        "id": "opus",
+        "label": "Опус усюди",
+        "note": "найсильніша модель на кожному кроці, глибина max — з нею і зроблено типовий вибір",
+        "profiles": {
+          "publish": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "scenes": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "script": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "thumb": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+        },
+      },
+      {
+        "id": "strong-where-hard",
+        "label": "Сильне там, де важко",
+        "note": "опус на текст і сцени, сонет на мініатюру й картку — там робота коротша й дешевша за помилку",
+        "profiles": {
+          "publish": {
+            "effort": "medium",
+            "model": "sonnet",
+            "provider": "anthropic",
+          },
+          "scenes": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "script": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "thumb": {
+            "effort": "medium",
+            "model": "sonnet",
+            "provider": "anthropic",
+          },
+        },
+      },
+      {
+        "id": "cheap",
+        "label": "Дешевий прогін",
+        "note": "гайку на все й мала глибина — прогін на перевірку конвеєра, не на канал",
+        "profiles": {
+          "publish": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+          "scenes": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+          "script": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+          "thumb": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+        },
+      },
+      {
+        "id": "free",
+        "label": "Безкоштовні моделі",
+        "note": "OpenRouter без грошей: вміє інструменти й картинки, але спільний пул буває зайнятий годинами",
+        "profiles": {
+          "publish": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+          "scenes": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+          "script": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+          "thumb": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+        },
+      },
+    ],
     "pricedAt": "серпень 2026",
     "profiles": {
       "publish": {
-        "effort": null,
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
       "scenes": {
-        "effort": "medium",
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
       "script": {
-        "effort": "medium",
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
       "thumb": {
-        "effort": null,
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
@@ -641,29 +751,139 @@ exports[`договір API > /api/jobs/job-paused/profiles 1`] = `
         "моделей": 377,
       },
     },
+    "presets": [
+      {
+        "id": "opus",
+        "label": "Опус усюди",
+        "note": "найсильніша модель на кожному кроці, глибина max — з нею і зроблено типовий вибір",
+        "profiles": {
+          "publish": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "scenes": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "script": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "thumb": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+        },
+      },
+      {
+        "id": "strong-where-hard",
+        "label": "Сильне там, де важко",
+        "note": "опус на текст і сцени, сонет на мініатюру й картку — там робота коротша й дешевша за помилку",
+        "profiles": {
+          "publish": {
+            "effort": "medium",
+            "model": "sonnet",
+            "provider": "anthropic",
+          },
+          "scenes": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "script": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "thumb": {
+            "effort": "medium",
+            "model": "sonnet",
+            "provider": "anthropic",
+          },
+        },
+      },
+      {
+        "id": "cheap",
+        "label": "Дешевий прогін",
+        "note": "гайку на все й мала глибина — прогін на перевірку конвеєра, не на канал",
+        "profiles": {
+          "publish": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+          "scenes": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+          "script": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+          "thumb": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+        },
+      },
+      {
+        "id": "free",
+        "label": "Безкоштовні моделі",
+        "note": "OpenRouter без грошей: вміє інструменти й картинки, але спільний пул буває зайнятий годинами",
+        "profiles": {
+          "publish": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+          "scenes": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+          "script": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+          "thumb": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+        },
+      },
+    ],
     "pricedAt": "серпень 2026",
     "profiles": {
       "publish": {
-        "effort": null,
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
       "scenes": {
-        "effort": "medium",
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
       "script": {
-        "effort": "medium",
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
       "thumb": {
-        "effort": null,
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
@@ -1042,29 +1262,139 @@ exports[`договір API > /api/jobs/job-rendered/profiles 1`] = `
         "моделей": 377,
       },
     },
+    "presets": [
+      {
+        "id": "opus",
+        "label": "Опус усюди",
+        "note": "найсильніша модель на кожному кроці, глибина max — з нею і зроблено типовий вибір",
+        "profiles": {
+          "publish": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "scenes": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "script": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "thumb": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+        },
+      },
+      {
+        "id": "strong-where-hard",
+        "label": "Сильне там, де важко",
+        "note": "опус на текст і сцени, сонет на мініатюру й картку — там робота коротша й дешевша за помилку",
+        "profiles": {
+          "publish": {
+            "effort": "medium",
+            "model": "sonnet",
+            "provider": "anthropic",
+          },
+          "scenes": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "script": {
+            "effort": "max",
+            "model": "opus",
+            "provider": "anthropic",
+          },
+          "thumb": {
+            "effort": "medium",
+            "model": "sonnet",
+            "provider": "anthropic",
+          },
+        },
+      },
+      {
+        "id": "cheap",
+        "label": "Дешевий прогін",
+        "note": "гайку на все й мала глибина — прогін на перевірку конвеєра, не на канал",
+        "profiles": {
+          "publish": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+          "scenes": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+          "script": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+          "thumb": {
+            "effort": "low",
+            "model": "haiku",
+            "provider": "anthropic",
+          },
+        },
+      },
+      {
+        "id": "free",
+        "label": "Безкоштовні моделі",
+        "note": "OpenRouter без грошей: вміє інструменти й картинки, але спільний пул буває зайнятий годинами",
+        "profiles": {
+          "publish": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+          "scenes": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+          "script": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+          "thumb": {
+            "effort": "medium",
+            "model": "qwen/qwen3.8-27b:free",
+            "provider": "openrouter",
+          },
+        },
+      },
+    ],
     "pricedAt": "серпень 2026",
     "profiles": {
       "publish": {
-        "effort": null,
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
       "scenes": {
-        "effort": "medium",
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
       "script": {
-        "effort": "medium",
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },
       "thumb": {
-        "effort": null,
-        "model": "sonnet",
+        "effort": "max",
+        "model": "opus",
         "overridden": false,
         "provider": "anthropic",
       },

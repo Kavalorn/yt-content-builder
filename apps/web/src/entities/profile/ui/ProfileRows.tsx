@@ -5,6 +5,7 @@ import type { Ability, ModelInfo, ProfilesPayload } from "@/shared/api";
 import { Button, Note } from "@/shared/ui";
 import { ModelPicker } from "./ModelPicker";
 import { PaidConfirm } from "./PaidConfirm";
+import { PresetBar } from "./PresetBar";
 import type { ProfileChoice } from "../api/hooks";
 
 /**
@@ -23,6 +24,7 @@ export function ProfileRows({
   disabled,
   note,
   onChange,
+  onPreset,
 }: {
   payload: ProfilesPayload;
   value: Record<string, ProfileChoice>;
@@ -30,6 +32,13 @@ export function ProfileRows({
   /** Рядок під розгорнутим вибором — у різних місцях він різний. */
   note?: string;
   onChange: (key: string, choice: ProfileChoice, confirmedPaid: boolean) => void;
+  /**
+   * Застосувати готовий набір — увесь вибір одним рухом.
+   *
+   * Необов'язковий: місце, яке не вміє записати чотири види одразу, просто не
+   * показує панель наборів. Краще без неї, ніж кнопка, яка перемикає половину.
+   */
+  onPreset?: (choices: Record<string, ProfileChoice>, confirmedPaid: boolean) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ key: string; choice: ProfileChoice; model: ModelInfo } | null>(
@@ -50,6 +59,10 @@ export function ProfileRows({
 
   return (
     <div className="grid gap-2">
+      {onPreset && (
+        <PresetBar payload={payload} value={value} disabled={disabled} onApply={onPreset} />
+      )}
+
       {Object.keys(payload.profiles).map((key) => {
         const choice = value[key] ?? {
           provider: payload.profiles[key]?.provider ?? "anthropic",

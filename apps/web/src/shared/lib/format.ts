@@ -124,3 +124,20 @@ export function age(hours: number): string {
   const days = Math.round(hours / 24);
   return days === 1 ? "вчора" : `${days} дн.`;
 }
+
+/**
+ * Ціле число з проміжками: 17 384, а не 17384 і не «17 тис.».
+ *
+ * Підписники й перегляди читають точно — різниця між 1 204 і 1 240 і є та
+ * подія, заради якої на сторінку заходять. Скорочення до тисяч цю різницю
+ * стирає рівно там, де вона важить найбільше.
+ */
+export const whole = (n: number): string => Math.round(n).toLocaleString("uk-UA");
+
+/** Приріст зі знаком: «+12», «−3», «0». Знак тут і є сенсом. */
+export const delta = (n: number): string =>
+  n === 0 ? "0" : `${n > 0 ? "+" : "−"}${whole(Math.abs(n))}`;
+
+/** Частка у відсотках із однією цифрою після коми: «4,7 %». */
+export const percent = (part: number): string =>
+  `${(part * 100).toLocaleString("uk-UA", { maximumFractionDigits: 1 })} %`;

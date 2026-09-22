@@ -22,6 +22,7 @@ export const jobsScreen = () => import("@/views/jobs");
 export const jobScreen = () => import("@/views/job");
 export const newJobScreen = () => import("@/views/new-job");
 export const calendarScreen = () => import("@/views/calendar");
+export const analyticsScreen = () => import("@/views/analytics");
 export const trendsScreen = () => import("@/views/trends");
 export const newsScreen = () => import("@/views/news");
 export const trendSourcesScreen = () => import("@/views/trend-sources");

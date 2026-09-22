@@ -51,6 +51,9 @@ export function DefaultModels() {
         onChange={(key, choice, confirmedPaid) =>
           save.mutate({ [key]: choice, confirmPaid: confirmedPaid })
         }
+        onPreset={(profiles, confirmedPaid) =>
+          save.mutate({ ...profiles, confirmPaid: confirmedPaid })
+        }
       />
 
       <ErrorNote error={save.error} />
