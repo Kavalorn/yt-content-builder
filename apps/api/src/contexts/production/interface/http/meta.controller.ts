@@ -1,17 +1,14 @@
-import { All, Controller, Req } from "@nestjs/common";
+import { All, Body, Controller, Patch, Req } from "@nestjs/common";
 import type { Request } from "express";
-import {
-  EFFORT_LEVELS,
-  PROFILE_TITLES,
-  assertProjects,
-  config,
-} from "../../../../platform/config";
+import { assertProjects, config } from "../../../../platform/config";
 import { defaultProfiles, type MusicMode } from "../../infrastructure/persistence/jobs.repository";
-import { MODELS, PRICED_AT } from "../../../assistant/public-api";
+import { settingsService } from "../../../settings/public-api";
+import { bad } from "../../../../platform/http/errors";
 import { currentJob, queued } from "../../application/queue";
 import { servicesStatus } from "../../../media/public-api";
 import { estimate } from "../../application/estimate";
 import { pulse } from "./shared";
+import { profilesPayload, sanitizeProfiles, spreadProfiles } from "./profiles";
 import { qs } from "../../../../platform/http/request";
 
 @Controller("api")
@@ -45,16 +42,44 @@ export class MetaController {
    * рівні міркування, режими кроків і голос.
    */
   @All("defaults")
-  defaults() {
+  async defaults() {
     return {
-      profiles: defaultProfiles(),
-      titles: PROFILE_TITLES,
-      efforts: EFFORT_LEVELS,
-      models: MODELS,
-      pricedAt: PRICED_AT,
+      ...(await profilesPayload(defaultProfiles())),
       stepModes: config.defaultStepModes,
       voice: config.tts.voice,
     };
+  }
+
+  /**
+   * Типовий вибір моделі — той, з яким створюються нові задачі.
+   *
+   * Перевірка та сама, що й у картці задачі: модель мусить існувати, вміти
+   * потрібне цьому кроку, а платна — приїхати з підтвердженням. Інакше тут
+   * можна було б завести вибір, який панель задачі не прийняла б.
+   */
+  @Patch("defaults/profiles")
+  async setDefaults(
+    @Body()
+    body: {
+      provider?: string;
+      model?: string;
+      effort?: string | null;
+      reset?: boolean;
+      confirmPaid?: boolean;
+    } & Record<string, unknown>,
+  ) {
+    if (body?.reset) {
+      settingsService.resetAssistantDefaults();
+      return this.defaults();
+    }
+
+    const wanted = await sanitizeProfiles(spreadProfiles(body ?? {}), {
+      confirmPaid: body?.confirmPaid === true,
+    });
+    if (!wanted.ok) throw bad(wanted.error, wanted.status);
+
+    settingsService.setAssistantDefaults(wanted.value);
+    return this.defaults();
   }
 
   /**

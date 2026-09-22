@@ -1,4 +1,10 @@
 import { FLAG_KEYS, readFlag, writeFlag, type FlagName } from "../domain/flags";
+import {
+  ASSISTANT_DEFAULTS_KEY,
+  readDefaults,
+  writeDefaults,
+  type SavedProfile,
+} from "../domain/assistant-defaults";
 import type { SettingsStore } from "../domain/ports/settings-store.port";
 
 /**
@@ -19,6 +25,26 @@ export class SettingsService {
 
   setFlag(name: FlagName, on: boolean): void {
     this.store.set(FLAG_KEYS[name], writeFlag(on));
+  }
+
+  /** Типовий вибір моделі на кожен вид виклику; порожньо — як у конфігу. */
+  assistantDefaults(): Record<string, SavedProfile> {
+    return readDefaults(this.store.get(ASSISTANT_DEFAULTS_KEY));
+  }
+
+  /**
+   * Дописати вибір. Види виклику, яких у латці немає, лишаються як були —
+   * панель надсилає те, що змінили, а не весь набір.
+   */
+  setAssistantDefaults(patch: Record<string, SavedProfile>): Record<string, SavedProfile> {
+    const next = { ...this.assistantDefaults(), ...patch };
+    this.store.set(ASSISTANT_DEFAULTS_KEY, writeDefaults(next));
+    return next;
+  }
+
+  /** Повернутись до того, що в конфігу. */
+  resetAssistantDefaults(): void {
+    this.store.set(ASSISTANT_DEFAULTS_KEY, writeDefaults({}));
   }
 
   get(key: string): string | null {

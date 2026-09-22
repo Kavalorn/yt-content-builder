@@ -9,7 +9,12 @@
  * Друге і є суттю: дифузійна модель малює текст добре, але не щоразу, і
  * дізнатись про зайву літеру в слові можна лише подивившись. Автомат без цих
  * очей публікував би на канал мініатюри з «BREKAS» замість «BREAKS».
+ *
+ * Текст промптів англійською, як і в решті кроків: на них ходять і чужі
+ * моделі, а на англійській вони тримаються помітно краще.
  */
+
+import type { Dialect } from "../../../assistant/public-api";
 
 export type ThumbBrief = {
   title: string;
@@ -29,20 +34,21 @@ export type ThumbBrief = {
  * автор промпта. Два списки вимог, які розійшлись на одне слово, дають
  * нескінченний цикл — кадр щоразу «не відповідає», хоч промпт виконано.
  */
-const TEMPLATE = `ШАБЛОН МІНІАТЮРИ КАНАЛУ (обов'язковий):
-- Рівно два текстові рядки: ОДИН УГОРІ кадру й ОДИН УНИЗУ. Більше жодного тексту.
-- Верхній — гачок, великими літерами, коротко (2–5 слів). Часто питання.
-- Нижній — уточнення чи обіцянка, звичайним регістром, до шести слів.
-- Обидва рядки АНГЛІЙСЬКОЮ. Кирилицю модель ламає майже завжди — це не стиль, це обмеження.
-- Між рядками — те, про що відео: схема, пристрій, порівняння, графік. Воно й займає центр.
+const TEMPLATE = `THE CHANNEL THUMBNAIL TEMPLATE (mandatory):
+- Exactly two lines of text: ONE ACROSS THE TOP and ONE ACROSS THE BOTTOM. No other text.
+- The top line is the hook, in capitals, short (2-5 words). Often a question.
+- The bottom line is the qualifier or the promise, sentence case, up to six words.
+- Both lines in ENGLISH. The model mangles Cyrillic almost every time — that is a
+  limitation, not a style choice.
+- Between the lines goes what the video is about: a diagram, a device, a comparison, a
+  chart. That is what fills the centre of the frame.
 
-СТИЛЬ КАНАЛУ:
-- Темний фон — майже чорний із синьо-зеленим відтінком, часто з ледь помітними
-  доріжками друкованої плати.
-- Акцент один: мʼятно-бірюзовий (близько #15F2D6). Ним світяться лінії, підписи
-  й окремі слова.
-- Текст білий, важкий, без засічок; акцентне слово може бути бірюзовим.
-- Ніякого фотостоку з людьми, ніяких емодзі, ніяких рамок «дивись мене».`;
+THE CHANNEL STYLE:
+- Dark background — near black with a blue-green cast, often with faint circuit traces.
+- One accent colour: mint turquoise (around #15F2D6). It lights the lines, the labels and
+  the occasional word.
+- Text is white, heavy, sans-serif; the accented word may be turquoise.
+- No stock photography of people, no emoji, no "look at me" frames or borders.`;
 
 /**
  * Перше звернення: скласти промпт для Krea 2 Turbo.
@@ -51,34 +57,36 @@ const TEMPLATE = `ШАБЛОН МІНІАТЮРИ КАНАЛУ (обов'язк�
  * містити обидва рядки в лапках — інакше дифузійна модель напише щось своє, а
  * суддя не матиме з чим звіряти.
  */
-export function thumbComposePrompt(b: ThumbBrief): string {
+export function thumbComposePrompt(b: ThumbBrief, d: Dialect): string {
   const refs = b.refs.length
-    ? `Спершу ВІДКРИЙ ці мініатюри каналу інструментом Read і подивись на них — це еталон стилю:
+    ? `First OPEN these channel thumbnails with the ${d.read} tool and look at them — they are
+the style reference:
 ${b.refs.map((r) => `- ${r}`).join("\n")}`
-    : `Еталонних мініатюр на диску немає — тримай стиль за описом нижче.`;
+    : `There are no reference thumbnails on disk — hold the style from the description below.`;
 
-  return `Ти складаєш промпт для дифузійної моделі Krea 2 Turbo, яка намалює мініатюру
-YouTube для цього відео. Кадр ${b.width}×${b.height}.
+  return `You are writing a prompt for the Krea 2 Turbo diffusion model, which will draw the
+YouTube thumbnail for this video. The frame is ${b.width}x${b.height}.
 
 ${refs}
 
-Відео:
-- Назва: ${b.title}
-- Опис: ${b.description || "—"}
-${b.excerpt ? `- Початок сценарію:\n${b.excerpt}` : ""}
+The video:
+- Title: ${b.title}
+- Description: ${b.description || "—"}
+${b.excerpt ? `- Opening of the script:\n${b.excerpt}` : ""}
 
 ${TEMPLATE}
 
-ЯК ПИСАТИ ПРОМПТ:
-- Англійською, одним абзацом, без переліків.
-- Обидва рядки тексту — у подвійних лапках, слово в слово так, як вони мають
-  з'явитися на кадрі. Саме за цими лапками кадр потім і перевірятимуть.
-- Опиши, що в центрі, яке світло, яка композиція. Krea добре тримає конкретику
-  й погано — абстракції на кшталт "beautiful" чи "professional".
-- Не проси нічого, чого не буває на кадрі: водяних знаків, підписів автора, рамок.
+HOW TO WRITE THE PROMPT:
+- In English, one paragraph, no bullet lists.
+- Both lines of text go in double quotes, word for word as they must appear in the frame.
+  Those quotes are exactly what the frame will be checked against afterwards.
+- Describe what is in the centre, what the light is, what the composition is. Krea holds
+  concrete detail well and abstractions like "beautiful" or "professional" badly.
+- Do not ask for anything that does not belong in the frame: watermarks, artist
+  signatures, borders.
 
-Віддай ЛИШЕ JSON, без пояснень до чи після:
-{"top": "верхній рядок", "bottom": "нижній рядок", "prompt": "повний промпт англійською"}`;
+Return ONLY JSON, with nothing before or after it:
+{"top": "the top line", "bottom": "the bottom line", "prompt": "the full prompt in English"}`;
 }
 
 export type JudgeBrief = {
@@ -106,56 +114,56 @@ export type JudgeBrief = {
  * а на мініатюрі саме «майже» і вбиває: глядач бачить не слово, а помилку.
  * Тому питання поставлене як звірка по літерах, а не як «чи гарно».
  */
-export function thumbJudgePrompt(b: JudgeBrief): string {
+export function thumbJudgePrompt(b: JudgeBrief, d: Dialect): string {
   const list = b.files.map((f, i) => `${i}: ${f}`).join("\n");
 
   // Еталон тексту буває невідомий: промпт міг написати чоловік і не взяти
   // рядки в лапки. Тоді звіряти нема з чим, і вимога звужується до правопису.
   const lines = [
-    b.top ? `- угорі: "${b.top}"` : null,
-    b.bottom ? `- унизу: "${b.bottom}"` : null,
+    b.top ? `- top: "${b.top}"` : null,
+    b.bottom ? `- bottom: "${b.bottom}"` : null,
   ].filter(Boolean);
 
   const wanted = lines.length
-    ? `Текст, який МУСИТЬ бути на кадрі, слово в слово:
+    ? `The text that MUST be in the frame, word for word:
 ${lines.join("\n")}`
-    : `Точного тексту тут не задано — промпт писала людина. Звіряй із самим
-промптом: на кадрі має бути той текст, який він просить.`;
+    : `No exact text was given here — a person wrote the prompt. Check against the prompt
+itself: the frame must carry the text it asks for.`;
 
   const letters =
     b.top || b.bottom
-      ? `Прочитай кожне слово по буквах і звір із зразком вище.`
-      : `Прочитай кожне слово по буквах і перевір, що це справжні слова без
-   помилок, а не схожий на текст візерунок.`;
+      ? `Read every word letter by letter and compare it against the reference above.`
+      : `Read every word letter by letter and check that these are real words spelled
+   correctly, not a pattern that merely looks like text.`;
 
-  return `ВІДКРИЙ кожен із цих кадрів інструментом Read і подивись на них уважно.
-Це пачка ${b.round} з ${b.rounds}, згенерована за одним промптом різними зернами.
+  return `OPEN each of these frames with the ${d.read} tool and look at them carefully.
+This is batch ${b.round} of ${b.rounds}, generated from one prompt with different seeds.
 
 ${list}
 
-Промпт, за яким їх малювали:
+The prompt they were drawn from:
 ${b.prompt}
 
 ${wanted}
 
-ПЕРЕВІР КОЖЕН КАДР, саме в такому порядку:
-1. Літери. ${letters} Зайва літера,
-   пропущена, перевернута, злиплі слова, обрізаний край рядка — усе це брак.
-   Дифузійна модель помиляється саме так, і "майже правильно" тут не рахується.
-2. Обидва рядки на місці — один угорі, один унизу. Немає зайвого тексту, якого
-   ніхто не просив (підписи, водяні знаки, випадкові написи на предметах).
-3. Читається в стрічці. Уяви цей кадр завширшки 168 пікселів: якщо верхній
-   рядок у цьому розмірі перетворюється на сіру смугу — він завеликий чи затонкий.
-4. Стиль каналу: темний фон, бірюзовий акцент, без людей і емодзі.
+CHECK EVERY FRAME, in this order:
+1. The letters. ${letters} An extra letter, a missing
+   one, a flipped one, words run together, a line cropped at the edge — each of those is a
+   reject. That is exactly how a diffusion model fails, and "almost right" does not count.
+2. Both lines are present — one at the top, one at the bottom. No extra text nobody asked
+   for (captions, watermarks, stray writing on objects).
+3. It reads in the feed. Picture this frame 168 pixels wide: if the top line turns into a
+   grey smear at that size, it is too long or too thin.
+4. The channel style: dark background, turquoise accent, no people, no emoji.
 
-Придатний кадр — той, що пройшов усі чотири пункти. Якщо таких кілька, бери
-найчитабельніший у стрічці, а не найкрасивіший на весь екран.
+A usable frame is one that passed all four points. If several passed, take the one that
+reads best in the feed, not the one that looks best full screen.
 
-Віддай ЛИШЕ JSON, без пояснень до чи після:
-{"pick": <індекс придатного кадру або null>, "reason": "одне речення: чому саме цей, або що зіпсовано в кожному>", "promptFix": "<виправлений промпт, якщо винен саме промпт — інакше null>"}
+Return ONLY JSON, with nothing before or after it:
+{"pick": <index of the usable frame, or null>, "reason": "one sentence: why this one, or what is wrong with each", "promptFix": "<the corrected prompt, if the prompt itself is at fault — otherwise null>"}
 
-Про "promptFix": міняй промпт лише тоді, коли брак повторюється в усіх кадрах і
-причина в формулюванні — задовгий рядок, забагато слів, текст просять там, де
-його нікуди подіти. Якщо ж кадри просто не пощастили із зерном, лишай null:
-наступна пачка піде тим самим промптом з іншими зернами.`;
+About "promptFix": change the prompt only when the same fault repeats across every frame
+and the cause is the wording — a line too long, too many words, text asked for where there
+is nowhere to put it. If the frames were merely unlucky with their seeds, leave it null:
+the next batch goes with the same prompt and different seeds.`;
 }

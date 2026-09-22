@@ -7,13 +7,23 @@
  * їхня справа не стосується.
  */
 
-export { callClaude, type ClaudeCtx, type CallOptions } from "./application/call-claude";
+export { callModel, dialectFor, profileFor, type CallCtx, type CallOptions } from "./application/call-model";
+export { catalog, modelOf, providers, providerReady } from "./application/catalog";
+export {
+  checkProviderKey,
+  dropProviderKey,
+  saveProviderKey,
+  type SaveResult,
+} from "./application/provider-keys";
+export type { Dialect } from "./application/dialect";
+export { engineOf, needsConfirm, sortModels, unfit } from "./domain/model-choice";
+export type { ModelResult } from "./domain/ports/model-engine.port";
 export { getLive } from "./application/live-call.store";
 export type { LiveCall, LivePhase, LiveUsage } from "./domain/live-call";
-export { MODELS, PRICED_AT, type ModelInfo } from "./domain/models";
+export { CLAUDE_MODELS, PRICED_AT } from "./domain/models";
 export { SAYS, talkLine } from "./domain/talk";
 export { setTalk, talkOn } from "./application/talk-flag";
-export { isLimit, LimitError, type ClaudeResult, type ClaudeUsage } from "./infrastructure/cli/claude-cli";
+export { isLimit, LimitError } from "./domain/limit";
 export {
   autoResume,
   clearLimit,

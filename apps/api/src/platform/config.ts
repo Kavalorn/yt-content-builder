@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { which } from "./runtime";
-import type { Lane, StepKey, StepMode } from "@ycb/contracts";
+import type { Ability, Lane, Profile, ProviderId, StepKey, StepMode } from "@ycb/contracts";
 
 /**
  * Словник кроків і смуг живе в `@ycb/contracts`: ним говорять і сервер, і
@@ -9,7 +9,7 @@ import type { Lane, StepKey, StepMode } from "@ycb/contracts";
  * Тут він лише проходить наскрізь — щоб решта сервера, як і раніше, брала
  * `STEP_KEYS` із конфігу, а не знала про пакет.
  */
-export type { Lane, StepKey, StepMode } from "@ycb/contracts";
+export type { Ability, Lane, Profile, ProviderId, StepKey, StepMode } from "@ycb/contracts";
 export { CHARS_PER_SEC, GATED_STEPS, LANES, STEP_KEYS, STEP_LANE } from "@ycb/contracts";
 
 /**
@@ -48,6 +48,25 @@ export const PROFILE_KEYS = ["script", "scenes", "thumb", "publish"] as const;
 
 export type ProfileKey = (typeof PROFILE_KEYS)[number];
 
+/**
+ * Що кожен вид виклику вимагає від моделі.
+ *
+ * Оголошується тут, бо це знання спільне: сервер за ним відмовляє в непридатній
+ * моделі, панель — показує рядок недоступним. Значення мусять збігатися з тим,
+ * що передає саме місце виклику (`needs` у `callModel`), і саме тому їх чотири,
+ * а не сорок: видів виклику стільки ж, скільки профілів.
+ */
+export const PROFILE_ABILITIES: Record<ProfileKey, Ability> = {
+  // Пише сценарій у файл і читає джерела — інструменти й веб.
+  script: "agent",
+  // Будує композицію Remotion: файли, збірка, лінт.
+  scenes: "agent",
+  // Дивиться на кадри мініатюри — без картинок тут нема про що говорити.
+  thumb: "vision",
+  // Картка публікації: усе потрібне вже в промпті.
+  publish: "text",
+};
+
 export const PROFILE_TITLES: Record<ProfileKey, string> = {
   script: "Сценарій",
   scenes: "Сцени",
@@ -58,7 +77,7 @@ export const PROFILE_TITLES: Record<ProfileKey, string> = {
 /** Рівні міркування, які приймає `claude --effort`. */
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
-export type Profile = { model: string; effort: string | null };
+
 
 export type ServiceName = "tts" | "music" | "thumbs";
 
@@ -94,6 +113,32 @@ export type Config = {
      */
     sessions: { enabled: boolean };
     timeoutMs: number;
+  };
+  /**
+   * Типовий вибір моделі на кожен вид виклику.
+   *
+   * Секції може не бути зовсім — тоді типовим лишається те, що в `claude`, і
+   * це підписка. Так конфіг, написаний до появи чужих провайдерів, працює далі
+   * без єдиної правки.
+   */
+  assistant?: {
+    defaults?: Partial<
+      Record<ProfileKey, { provider?: ProviderId; model?: string; effort?: string | null }>
+    >;
+    /**
+     * Скільки разів перепитати провайдера, коли він відповів помилкою.
+     *
+     * Ті самі чотири числа, що й у налаштуваннях pi, і з тим самим змістом:
+     * затримка росте вдвічі від `baseDelayMs` і впирається в `maxAgentDelayMs`.
+     */
+    retry?: {
+      enabled?: boolean;
+      maxRetries?: number;
+      baseDelayMs?: number;
+      maxAgentDelayMs?: number;
+      sharedPoolDelayMs?: number;
+      maxStallMs?: number;
+    };
   };
   tts: { voice: string; retries: number };
   music: {
@@ -262,9 +307,48 @@ if (process.env.PORT) config.port = Number(process.env.PORT) || config.port;
 
 /** Профіль виклику з конфігу — основа, яку задача може перекрити. */
 export function defaultProfile(key: ProfileKey): Profile {
+  const chosen = config.assistant?.defaults?.[key];
   return {
-    model: config.claude.models[key] ?? "sonnet",
-    effort: config.claude.effort?.[key] ?? null,
+    provider: chosen?.provider ?? "anthropic",
+    model: chosen?.model ?? config.claude.models[key] ?? "sonnet",
+    effort: chosen?.effort === undefined ? (config.claude.effort?.[key] ?? null) : chosen.effort,
+    overridden: false,
+  };
+}
+
+/**
+ * Політика перепитування чужих провайдерів.
+ *
+ * Безкоштовна модель відмовляє часто й не по справі: «rate limit» раз на
+ * хвилину, «provider returned error» на ровному місці, обрив з'єднання посеред
+ * потоку. Падати на першій такій відповіді означає втратити годину роботи
+ * кроку через секундну заминку на чужому боці.
+ *
+ * Числа за замовчуванням — сто спроб, старт із десяти секунд, стеля десять
+ * хвилин. Це майже дві години очікування в найгіршому разі, і саме так це й
+ * задумано: крок сцен однаково йде годинами, а ліміт безкоштовної моделі
+ * відпускає сам.
+ */
+export function retryPolicy(): {
+  enabled: boolean;
+  maxRetries: number;
+  baseDelayMs: number;
+  maxAgentDelayMs: number;
+  sharedPoolDelayMs: number;
+  maxStallMs: number;
+} {
+  const own = config.assistant?.retry ?? {};
+  return {
+    enabled: own.enabled !== false,
+    maxRetries: own.maxRetries ?? 100,
+    baseDelayMs: own.baseDelayMs ?? 10_000,
+    maxAgentDelayMs: own.maxAgentDelayMs ?? 600_000,
+    // П'яте число — не з налаштувань pi, а наше: стеля паузи для відмов
+    // спільного пулу. Чому воно потрібне окремо, написано в `retry.ts`.
+    sharedPoolDelayMs: own.sharedPoolDelayMs ?? 30_000,
+    // Скільки терпіти глухий простій поспіль. Далі крок падає з лімітом, і
+    // автодоводка бере його за чверть години — замість години очікування.
+    maxStallMs: own.maxStallMs ?? 600_000,
   };
 }
 

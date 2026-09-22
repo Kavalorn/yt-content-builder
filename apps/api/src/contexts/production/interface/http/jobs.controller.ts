@@ -18,12 +18,11 @@ import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { Request, Response } from "express";
 import {
-  EFFORT_LEVELS,
   PROFILE_KEYS,
-  PROFILE_TITLES,
   STEP_KEYS,
   config,
   videoApp,
+  type ProfileKey,
   type StepMode,
 } from "../../../../platform/config";
 import {
@@ -43,7 +42,7 @@ import {
   type ThumbMode,
 } from "../../infrastructure/persistence/jobs.repository";
 import { publishStateChange, subscribe } from "../../application/journal";
-import { callLog, getLive, MODELS, PRICED_AT } from "../../../assistant/public-api";
+import { callLog, getLive } from "../../../assistant/public-api";
 import { knownTracks, musicPool } from "../../../library/public-api";
 import { writeFile } from "../../../../platform/files";
 import { cancel, enqueue, isRunning } from "../../application/queue";
@@ -51,7 +50,8 @@ import { planPurge, purgeJob } from "../../application/purge";
 import { parseRefs } from "../../domain/refs";
 import { syncPublishedQuietly } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
-import { NOTE_SHOTS_MAX, jobPayload, jobSummary, message, sanitizeProfiles } from "./shared";
+import { NOTE_SHOTS_MAX, jobPayload, jobSummary, message } from "./shared";
+import { profilesPayload, sanitizeProfiles, spreadProfiles } from "./profiles";
 import { IMAGE_EXTS, IMAGE_MAX_BYTES, type Upload } from "../../../../platform/upload";
 import { qs, upload } from "../../../../platform/http/request";
 
@@ -94,6 +94,8 @@ export class JobsController {
       thumbMode?: ThumbMode;
       modes?: Record<string, StepMode>;
       profiles?: unknown;
+      /** Людина бачила ціну платної моделі й погодилась. */
+      confirmPaid?: boolean;
     },
   ) {
     if (!body?.title?.trim()) throw bad("потрібна назва");
@@ -102,8 +104,8 @@ export class JobsController {
       throw bad("тривалість має бути не менше 30 секунд");
     }
 
-    const profiles = sanitizeProfiles(body.profiles);
-    if (!profiles.ok) throw bad(profiles.error);
+    const profiles = await sanitizeProfiles(body.profiles, { confirmPaid: body.confirmPaid === true });
+    if (!profiles.ok) throw bad(profiles.error, profiles.status);
 
     // Ручний режим — це обіцянка дати текст: без нього крок став би на першій
     // же секунді, вже після того, як задача пішла в чергу.
@@ -210,39 +212,44 @@ export class JobsController {
   @Get("jobs/:id/profiles")
   profiles(@Param("id") id: string) {
     if (!getJob(id)) throw bad("немає такої задачі", 404);
-    return {
-      profiles: listProfiles(id),
-      titles: PROFILE_TITLES,
-      efforts: EFFORT_LEVELS,
-      models: MODELS,
-      pricedAt: PRICED_AT,
-    };
+    return profilesPayload(listProfiles(id));
   }
 
+  /**
+   * Змінити вибір моделі вже створеній задачі.
+   *
+   * Приймає дві форми. Окремо по видах виклику — так тепер говорить панель:
+   * сценарій може йти на підписці, а картка публікації на безкоштовній моделі.
+   * І одним значенням на всі — так говорить вкладка правки композиції, де
+   * вибирають одну модель на цю правку.
+   */
   @Patch("jobs/:id/profiles")
-  setProfiles(
+  async setProfiles(
     @Param("id") jobId: string,
-    @Body() body: { model?: string; effort?: string | null; reset?: boolean },
+    @Body()
+    body: {
+      provider?: string;
+      model?: string;
+      effort?: string | null;
+      reset?: boolean;
+      confirmPaid?: boolean;
+    } & Record<string, unknown>,
   ) {
     if (!getJob(jobId)) throw bad("немає такої задачі", 404);
 
-    // Вибір робиться один раз на все відео, тож одне значення лягає на всі види
-    // викликів. Окремо по видах нікому не потрібно.
-    if (body?.effort !== undefined && body.effort !== null) {
-      if (!EFFORT_LEVELS.includes(body.effort as never)) {
-        throw bad(`рівень міркування має бути одним із: ${EFFORT_LEVELS.join(", ")}`);
-      }
+    if (body?.reset) {
+      for (const key of PROFILE_KEYS) clearProfile(jobId, key);
+      publishStateChange(jobId);
+      return { profiles: listProfiles(jobId) };
     }
 
-    for (const key of PROFILE_KEYS) {
-      if (body?.reset) {
-        clearProfile(jobId, key);
-        continue;
-      }
-      const patch: { model?: string; effort?: string | null } = {};
-      if (typeof body?.model === "string" && body.model.trim()) patch.model = body.model.trim();
-      if (body?.effort !== undefined) patch.effort = body.effort;
-      if (Object.keys(patch).length) setProfile(jobId, key, patch);
+    const wanted = await sanitizeProfiles(spreadProfiles(body ?? {}), {
+      confirmPaid: body?.confirmPaid === true,
+    });
+    if (!wanted.ok) throw bad(wanted.error, wanted.status);
+
+    for (const [key, patch] of Object.entries(wanted.value)) {
+      setProfile(jobId, key as ProfileKey, patch);
     }
 
     publishStateChange(jobId);

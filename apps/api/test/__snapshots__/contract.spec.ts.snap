@@ -3,6 +3,12 @@
 exports[`договір API > /api/defaults 1`] = `
 {
   "body": {
+    "abilities": {
+      "publish": "text",
+      "scenes": "agent",
+      "script": "agent",
+      "thumb": "vision",
+    },
     "efforts": [
       "low",
       "medium",
@@ -10,70 +16,76 @@ exports[`договір API > /api/defaults 1`] = `
       "xhigh",
       "max",
     ],
-    "models": [
-      {
-        "contextK": 1000,
-        "id": "opus",
-        "power": 3,
-        "price": {
-          "cacheRead": 0.5,
-          "input": 5,
-          "output": 25,
-        },
-        "purpose": "коли текст мусить бути точним, а сцени складні",
-        "rank": "найсильніша",
-        "title": "Opus 5",
+    "models": {
+      "anthropic": {
+        "безкоштовних": 0,
+        "моделей": 3,
       },
-      {
-        "contextK": 1000,
-        "id": "sonnet",
-        "power": 2,
-        "price": {
-          "cacheRead": 0.3,
-          "input": 3,
-          "output": 15,
-        },
-        "purpose": "типовий вибір — тримає весь конвеєр",
-        "rank": "робоча",
-        "title": "Sonnet 5",
+      "groq": {
+        "безкоштовних": 0,
+        "моделей": 7,
       },
-      {
-        "contextK": 200,
-        "id": "haiku",
-        "power": 1,
-        "price": {
-          "cacheRead": 0.1,
-          "input": 1,
-          "output": 5,
-        },
-        "purpose": "прогін «на перевірку»: дешево, але текст простіший",
-        "rank": "найдешевша",
-        "title": "Haiku 4.5",
+      "openrouter": {
+        "безкоштовних": 21,
+        "моделей": 377,
       },
-    ],
+    },
     "pricedAt": "серпень 2026",
     "profiles": {
       "publish": {
         "effort": null,
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
       "scenes": {
         "effort": "medium",
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
       "script": {
         "effort": "medium",
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
       "thumb": {
         "effort": null,
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
     },
+    "providers": [
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "anthropic",
+        "key": "<залежить від машини>",
+        "needsKey": false,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Claude (підписка)",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "openrouter",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "OpenRouter",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "groq",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Groq",
+      },
+    ],
     "stepModes": {
       "assets": "auto",
       "music": "confirm",
@@ -581,6 +593,7 @@ exports[`договір API > /api/jobs/job-paused/calls 1`] = `
       "model": "sonnet",
       "num_turns": 7,
       "out_tokens": 9100,
+      "provider": "anthropic",
       "resumed": 0,
       "session_id": "sess-paused",
       "step_key": "script",
@@ -601,6 +614,12 @@ exports[`договір API > /api/jobs/job-paused/live 1`] = `
 exports[`договір API > /api/jobs/job-paused/profiles 1`] = `
 {
   "body": {
+    "abilities": {
+      "publish": "text",
+      "scenes": "agent",
+      "script": "agent",
+      "thumb": "vision",
+    },
     "efforts": [
       "low",
       "medium",
@@ -608,70 +627,76 @@ exports[`договір API > /api/jobs/job-paused/profiles 1`] = `
       "xhigh",
       "max",
     ],
-    "models": [
-      {
-        "contextK": 1000,
-        "id": "opus",
-        "power": 3,
-        "price": {
-          "cacheRead": 0.5,
-          "input": 5,
-          "output": 25,
-        },
-        "purpose": "коли текст мусить бути точним, а сцени складні",
-        "rank": "найсильніша",
-        "title": "Opus 5",
+    "models": {
+      "anthropic": {
+        "безкоштовних": 0,
+        "моделей": 3,
       },
-      {
-        "contextK": 1000,
-        "id": "sonnet",
-        "power": 2,
-        "price": {
-          "cacheRead": 0.3,
-          "input": 3,
-          "output": 15,
-        },
-        "purpose": "типовий вибір — тримає весь конвеєр",
-        "rank": "робоча",
-        "title": "Sonnet 5",
+      "groq": {
+        "безкоштовних": 0,
+        "моделей": 7,
       },
-      {
-        "contextK": 200,
-        "id": "haiku",
-        "power": 1,
-        "price": {
-          "cacheRead": 0.1,
-          "input": 1,
-          "output": 5,
-        },
-        "purpose": "прогін «на перевірку»: дешево, але текст простіший",
-        "rank": "найдешевша",
-        "title": "Haiku 4.5",
+      "openrouter": {
+        "безкоштовних": 21,
+        "моделей": 377,
       },
-    ],
+    },
     "pricedAt": "серпень 2026",
     "profiles": {
       "publish": {
         "effort": null,
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
       "scenes": {
         "effort": "medium",
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
       "script": {
         "effort": "medium",
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
       "thumb": {
         "effort": null,
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
     },
+    "providers": [
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "anthropic",
+        "key": "<залежить від машини>",
+        "needsKey": false,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Claude (підписка)",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "openrouter",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "OpenRouter",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "groq",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Groq",
+      },
+    ],
     "titles": {
       "publish": "Опис для YouTube",
       "scenes": "Сцени",
@@ -969,6 +994,7 @@ exports[`договір API > /api/jobs/job-rendered/calls 1`] = `
       "model": "sonnet",
       "num_turns": 14,
       "out_tokens": 21000,
+      "provider": "anthropic",
       "resumed": 0,
       "session_id": "sess-rendered",
       "step_key": "scenes",
@@ -989,6 +1015,12 @@ exports[`договір API > /api/jobs/job-rendered/live 1`] = `
 exports[`договір API > /api/jobs/job-rendered/profiles 1`] = `
 {
   "body": {
+    "abilities": {
+      "publish": "text",
+      "scenes": "agent",
+      "script": "agent",
+      "thumb": "vision",
+    },
     "efforts": [
       "low",
       "medium",
@@ -996,70 +1028,76 @@ exports[`договір API > /api/jobs/job-rendered/profiles 1`] = `
       "xhigh",
       "max",
     ],
-    "models": [
-      {
-        "contextK": 1000,
-        "id": "opus",
-        "power": 3,
-        "price": {
-          "cacheRead": 0.5,
-          "input": 5,
-          "output": 25,
-        },
-        "purpose": "коли текст мусить бути точним, а сцени складні",
-        "rank": "найсильніша",
-        "title": "Opus 5",
+    "models": {
+      "anthropic": {
+        "безкоштовних": 0,
+        "моделей": 3,
       },
-      {
-        "contextK": 1000,
-        "id": "sonnet",
-        "power": 2,
-        "price": {
-          "cacheRead": 0.3,
-          "input": 3,
-          "output": 15,
-        },
-        "purpose": "типовий вибір — тримає весь конвеєр",
-        "rank": "робоча",
-        "title": "Sonnet 5",
+      "groq": {
+        "безкоштовних": 0,
+        "моделей": 7,
       },
-      {
-        "contextK": 200,
-        "id": "haiku",
-        "power": 1,
-        "price": {
-          "cacheRead": 0.1,
-          "input": 1,
-          "output": 5,
-        },
-        "purpose": "прогін «на перевірку»: дешево, але текст простіший",
-        "rank": "найдешевша",
-        "title": "Haiku 4.5",
+      "openrouter": {
+        "безкоштовних": 21,
+        "моделей": 377,
       },
-    ],
+    },
     "pricedAt": "серпень 2026",
     "profiles": {
       "publish": {
         "effort": null,
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
       "scenes": {
         "effort": "medium",
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
       "script": {
         "effort": "medium",
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
       "thumb": {
         "effort": null,
         "model": "sonnet",
         "overridden": false,
+        "provider": "anthropic",
       },
     },
+    "providers": [
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "anthropic",
+        "key": "<залежить від машини>",
+        "needsKey": false,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Claude (підписка)",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "openrouter",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "OpenRouter",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "groq",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Groq",
+      },
+    ],
     "titles": {
       "publish": "Опис для YouTube",
       "scenes": "Сцени",
@@ -1432,6 +1470,35 @@ exports[`договір API > /api/settings 1`] = `
     "autoResumeOnLimit": true,
     "limited": [],
     "logTalk": true,
+    "providers": [
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "anthropic",
+        "key": "<залежить від машини>",
+        "needsKey": false,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Claude (підписка)",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "openrouter",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "OpenRouter",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "groq",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Groq",
+      },
+    ],
   },
   "status": 200,
 }

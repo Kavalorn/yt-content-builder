@@ -58,6 +58,7 @@ import {
 import { rescheduleVideo, youtubeStatus } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { jobPayload, message } from "./shared";
+import { sanitizeProfiles } from "./profiles";
 import { IMAGE_EXTS, IMAGE_MAX_BYTES, type Upload } from "../../../../platform/upload";
 import { upload } from "../../../../platform/http/request";
 
@@ -227,16 +228,22 @@ export class StepsController {
      * дешевшу модель, бо виклик дрібний. Але дрібний він лише за кількістю
      * ходів — руки він запускає в ту саму композицію.
      */
-    const model = body?.model;
-    const effort = body?.effort;
-    let profile: { model: string; effort: string | null } | undefined;
+    const model = typeof body?.model === "string" ? body.model.trim() : "";
+    let profile: JobState["scenesFixProfile"];
 
-    if (typeof model === "string" && model.trim()) {
-      const level = typeof effort === "string" ? effort.trim() : "";
-      if (level && !EFFORT_LEVELS.includes(level as never)) {
-        throw bad(`глибина має бути однією з: ${EFFORT_LEVELS.join(", ")}`);
+    if (model) {
+      // Та сама перевірка, що й у панелі вибору: модель мусить існувати, вміти
+      // потрібне кроку сцен, а платна — приїхати з підтвердженням. Тіло тут
+      // multipart, тож «так» приїжджає рядком.
+      const wanted = await sanitizeProfiles(
+        { scenes: { provider: body.provider, model, effort: body.effort } },
+        { confirmPaid: body.confirmPaid === true || body.confirmPaid === "true" },
+      );
+      if (!wanted.ok) throw bad(wanted.error, wanted.status);
+      const checked = wanted.value.scenes;
+      if (checked?.model) {
+        profile = { provider: checked.provider, model: checked.model, effort: checked.effort ?? null };
       }
-      profile = { model: model.trim(), effort: level || null };
     }
 
     const file = upload(files.find((f) => f.fieldname === "shot"));

@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { REPO_ROOT } from "../../../../platform/config";
 import { exists, fileSize, openStream } from "../../../../platform/files";
 
 /**
@@ -19,6 +20,12 @@ import { exists, fileSize, openStream } from "../../../../platform/files";
 
 const PROJECTS_DIR = path.join(os.homedir(), ".claude", "projects");
 
+/**
+ * Стрічки чужих моделей пише сам сервер — і пише їх у тому самому форматі,
+ * тому далі по файлу різниці між ними немає жодної.
+ */
+const PI_SESSIONS = path.join(REPO_ROOT, "logs", "pi-sessions");
+
 /** Обрізка тіла інструмента: у перегляді потрібен слід, а не весь вміст файлу. */
 const BLOCK_LIMIT = 4000;
 
@@ -27,6 +34,12 @@ const located = new Map<string, string>();
 export async function locateSession(sessionId: string): Promise<string | null> {
   const cached = located.get(sessionId);
   if (cached && (await exists(cached))) return cached;
+
+  const own = path.join(PI_SESSIONS, `${sessionId}.jsonl`);
+  if (await exists(own)) {
+    located.set(sessionId, own);
+    return own;
+  }
 
   let dirs: string[];
   try {

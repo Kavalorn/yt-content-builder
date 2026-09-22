@@ -1,5 +1,7 @@
 import { config } from "../../../../platform/config";
 import { run, ProcError } from "../../../../platform/process";
+import { isLimit, LimitError } from "../../domain/limit";
+import { estimateTokens } from "../../domain/live-call";
 
 /**
  * Headless-виклик Claude Code.
@@ -51,6 +53,15 @@ export type ClaudeLive = {
   phase: "starting" | "thinking" | "writing" | "tool";
   tool: string | null;
   turns: number;
+  /**
+   * Коли від моделі востаннє щось прийшло.
+   *
+   * Фаза каже «думає», але не каже, чи вона справді думає. Провайдери, які
+   * шифрують міркування, не шлють жодного значущого байта, і лічильники
+   * стоять — на екрані це не відрізнити від зависання. Тут час, а час іде
+   * завжди: якщо він росте, рух припинився.
+   */
+  movedAt: number;
   usage: ClaudeUsage & { thinking: number };
 };
 
@@ -170,28 +181,6 @@ function errorTextOf(event: ClaudeEvent): string {
   return String(event.result ?? "claude повернув помилку");
 }
 
-/**
- * Скінчився ліміт, а не зламався код.
- *
- * Різниця не косметична. Помилку композиції має сенс віддати моделі на
- * лагодження, а впертий у ліміт виклик не полагодить ніхто: до вказаної години
- * кожна наступна спроба поверне те саме, тільки згорить решта прогону. Тому це
- * окремий тип — крок його впізнає й не витрачає на нього спроби.
- */
-export class LimitError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "LimitError";
-  }
-}
-
-const LIMIT_MARKERS = ["session limit", "usage limit", "rate limit", "quota", "resets "];
-
-export const isLimit = (text: string): boolean => {
-  const lower = text.toLowerCase();
-  return LIMIT_MARKERS.some((marker) => lower.includes(marker));
-};
-
 /** Частота живих оновлень: смисл у тому, щоб бачити рух, а не кожну дельту. */
 const LIVE_INTERVAL_MS = 500;
 
@@ -204,8 +193,17 @@ export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<strin
     phase: "starting",
     tool: null,
     turns: 0,
+    movedAt: Date.now(),
     usage: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, thinking: 0 },
   };
+  /*
+   * Підтверджене окремо від оцінки на льоту: справжнє число виходу приходить
+   * аж у `message_delta`, тобто коли репліка вже дописана. До того лічильник
+   * стояв — а репліка пишеться хвилинами, і збоку це не відрізнити від
+   * зависання.
+   */
+  let committedOut = 0;
+  let guessed = 0;
   let liveAt = 0;
 
   const pushLive = (force = false) => {
@@ -222,6 +220,8 @@ export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<strin
    * витрати приходить у `result` наприкінці й лягає в `claude_calls`.
    */
   const handleStream = (event: Record<string, unknown>) => {
+    // Будь-яка подія потоку — доказ, що на тому боці щось відбувається.
+    live.movedAt = Date.now();
     const type = event.type;
 
     if (type === "message_start") {
@@ -265,6 +265,8 @@ export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<strin
         );
       } else if (delta.type === "text_delta") {
         live.phase = "writing";
+        guessed += estimateTokens(typeof delta.text === "string" ? delta.text : "");
+        live.usage.output = committedOut + guessed;
       }
       pushLive();
       return;
@@ -272,7 +274,10 @@ export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<strin
 
     if (type === "message_delta") {
       const u = (event.usage ?? {}) as Record<string, unknown>;
-      live.usage.output += Number(u.output_tokens ?? 0) || 0;
+      committedOut += Number(u.output_tokens ?? 0) || 0;
+      // Репліка дописана: оцінку викидаємо, лишається справжнє число.
+      guessed = 0;
+      live.usage.output = committedOut;
       const details = (u.output_tokens_details ?? {}) as Record<string, unknown>;
       live.usage.thinking += Number(details.thinking_tokens ?? 0) || 0;
       pushLive(true);

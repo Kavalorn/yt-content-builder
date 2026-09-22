@@ -1,3 +1,4 @@
+import type { ProfileChoice } from "@/entities/profile";
 import { CHARS_PER_SEC } from "@ycb/contracts";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -53,8 +54,10 @@ export type Draft = {
   voice: string | null;
   musicMode: MusicMode;
   modes: Partial<Record<StepKey, StepMode>>;
-  model: string | null;
-  effort: string | null;
+  /** Модель на кожен вид виклику; порожньо — те, що в конфігу. */
+  profiles: Record<string, ProfileChoice>;
+  /** Людина бачила ціну платної моделі й погодилась. */
+  confirmPaid: boolean;
 };
 
 const EMPTY: Draft = {
@@ -69,8 +72,8 @@ const EMPTY: Draft = {
   voice: null,
   musicMode: "pick",
   modes: {},
-  model: null,
-  effort: null,
+  profiles: {},
+  confirmPaid: false,
 };
 
 type DraftStore = Draft & {
@@ -123,8 +126,13 @@ function fromBody(body: unknown): Draft {
       raw.modes && typeof raw.modes === "object"
         ? (raw.modes as Partial<Record<StepKey, StepMode>>)
         : {},
-    model: typeof raw.model === "string" ? raw.model : null,
-    effort: typeof raw.effort === "string" ? raw.effort : null,
+    // Чернетка, збережена до появи провайдерів, знає одну модель на все — і це
+    // модель підписки: іншої тоді не було.
+    profiles:
+      raw.profiles && typeof raw.profiles === "object"
+        ? (raw.profiles as Record<string, ProfileChoice>)
+        : {},
+    confirmPaid: raw.confirmPaid === true,
   };
 }
 

@@ -8,9 +8,11 @@ import {
   STEP_KEYS,
   type Profile,
   type ProfileKey,
+  type ProviderId,
   type StepKey,
   type StepMode,
 } from "../../../../platform/config";
+import { settingsService } from "../../../settings/public-api";
 import type {
   JobStatus,
   MusicMode,
@@ -97,7 +99,7 @@ export type JobState = {
    *
    * Живе стільки ж, скільки сама правка: знімається разом із нею.
    */
-  scenesFixProfile?: { model: string; effort: string | null };
+  scenesFixProfile?: { provider?: ProviderId; model: string; effort: string | null };
   /** Внесені правки — панель показує їх списком, моделі вони не йдуть. */
   scenesFixLog?: { at: number; text: string; shot?: string }[];
   /**
@@ -801,36 +803,61 @@ function readOverrides(jobId: string): ProfileOverrides {
 }
 
 /**
+ * Типовий вибір: конфіг, поверх нього — те, що обрали в налаштуваннях.
+ *
+ * Два шари, а не один, бо це різні за природою рішення. Конфіг — шар машини:
+ * що встановлено й чим запускати. Налаштування — рішення людини, яка дивиться
+ * на рахунок, і міняють його з панелі, а не редактором.
+ */
+export function configuredProfile(key: ProfileKey): Profile {
+  const base = defaultProfile(key);
+  const saved = settingsService.assistantDefaults()[key];
+  if (!saved) return base;
+
+  return {
+    // Модель без провайдера — це вибір, зроблений до появи чужих провайдерів.
+    provider: (saved.provider as Profile["provider"]) ?? (saved.model ? "anthropic" : base.provider),
+    model: saved.model ?? base.model,
+    effort: saved.effort === undefined ? base.effort : saved.effort,
+    overridden: false,
+  };
+}
+
+/**
  * Яка модель і який рівень міркування піде на цей виклик.
  *
- * Конфіг задає основу, задача її перекриває. Порядок саме такий, а не навпаки:
- * конфіг — це «як зазвичай», а перекриття в базі — свідоме рішення людини для
- * конкретного відео, і воно має перемагати.
+ * Типовий вибір задає основу, задача її перекриває. Порядок саме такий, а не
+ * навпаки: типове — це «як зазвичай», а перекриття в базі — свідоме рішення
+ * людини для конкретного відео, і воно має перемагати.
  */
 export function resolveProfile(jobId: string, key: ProfileKey): Profile {
-  const base = defaultProfile(key);
+  const base = configuredProfile(key);
   const over = readOverrides(jobId)[key];
   if (!over) return base;
   return {
+    // Перекриття, записане до появи чужих провайдерів, знає лише модель — і це
+    // модель підписки: іншої тоді не було.
+    provider: over.provider ?? (over.model ? "anthropic" : base.provider),
     model: over.model ?? base.model,
     effort: over.effort === undefined ? base.effort : over.effort,
+    overridden: true,
   };
 }
 
 /** Усі профілі задачі — для інтерфейсу, з уже застосованими перекриттями. */
-export function listProfiles(jobId: string): Record<string, Profile & { overridden: boolean }> {
+export function listProfiles(jobId: string): Record<string, Profile> {
   const over = readOverrides(jobId);
-  const out: Record<string, Profile & { overridden: boolean }> = {};
+  const out: Record<string, Profile> = {};
   for (const key of PROFILE_KEYS) {
     out[key] = { ...resolveProfile(jobId, key), overridden: over[key] !== undefined };
   }
   return out;
 }
 
-/** Профілі з конфігу, без прив'язки до задачі — для форми створення. */
-export function defaultProfiles(): Record<string, Profile & { overridden: boolean }> {
-  const out: Record<string, Profile & { overridden: boolean }> = {};
-  for (const key of PROFILE_KEYS) out[key] = { ...defaultProfile(key), overridden: false };
+/** Типові профілі, без прив'язки до задачі — для форми створення й налаштувань. */
+export function defaultProfiles(): Record<string, Profile> {
+  const out: Record<string, Profile> = {};
+  for (const key of PROFILE_KEYS) out[key] = configuredProfile(key);
   return out;
 }
 

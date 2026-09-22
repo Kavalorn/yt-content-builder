@@ -1,5 +1,5 @@
 import { config, videoApp } from "../../../../platform/config";
-import { callClaude } from "../../../assistant/public-api";
+import { callModel } from "../../../assistant/public-api";
 import { trendIdeasPrompt } from "./ideas-prompt";
 import type { Phrase } from "../../domain/trends/phrases";
 import type { ScoredVideo } from "../../domain/trends/score";
@@ -33,12 +33,12 @@ export type Idea = {
 const HITS = 20;
 const PHRASES = 15;
 
-const outlierText = (v: ScoredVideo) => (v.outlier ? `${v.outlier.toFixed(1)}×` : "невідомо");
+const outlierText = (v: ScoredVideo) => (v.outlier ? `${v.outlier.toFixed(1)}x` : "unknown");
 
 const ageText = (v: ScoredVideo) => {
   const days = Math.round(v.ageHours / 24);
-  if (days <= 0) return "сьогодні";
-  return days === 1 ? "вчора" : `${days} дн. тому`;
+  if (days <= 0) return "today";
+  return days === 1 ? "yesterday" : `${days} days ago`;
 };
 
 export async function suggestIdeas(input: {
@@ -66,7 +66,7 @@ export async function suggestIdeas(input: {
     })),
   });
 
-  const res = await callClaude(
+  const res = await callModel(
     // Задачі тут немає й бути не може: тема ще не стала відео. Через це виклик
     // не лягає в `claude_calls` — рахувати його нема до чого.
     { key: "script", jobId: null, signal: input.signal ?? new AbortController().signal, cost: () => {} },
@@ -75,12 +75,11 @@ export async function suggestIdeas(input: {
     {
       prompt,
       profile: "script",
+      needs: "text",
       cwd: videoApp.root,
       // Уся фактура вже в промпті. Диск і мережа тут тільки додали б моделі
       // спокуси дописати те, чого в даних немає.
-      allowedTools: [],
-      disallowedTools: ["Task", "WebSearch", "WebFetch"],
-      strictMcpConfig: true,
+      tools: "none",
       timeoutMs: 300_000,
       override: config.trends?.ideas?.model
         ? { model: config.trends.ideas.model, effort: config.trends.ideas.effort ?? null }

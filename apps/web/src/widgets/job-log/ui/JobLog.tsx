@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MaximizeIcon, MinimizeIcon } from "lucide-react";
 import { cn } from "@/shared/lib";
 import { Button, Checkbox, Label, LogBox, LogLine, Note } from "@/shared/ui";
+import { LiveIndicator, useLiveCall } from "@/entities/claude-call";
 import { useSaveSettings, useSettings } from "@/entities/settings";
 import { useJobLog } from "@/features/job-stream";
 
@@ -22,6 +23,14 @@ import { useJobLog } from "@/features/job-stream";
  */
 export function JobLog({ jobId }: { jobId: string }) {
   const all = useJobLog(jobId);
+  /*
+   * Той самий знімок, що й угорі картки.
+   *
+   * Дублювання тут навмисне: журнал розгортають на весь екран і читають саме
+   * його, а плашка лишається вгорі сторінки — тобто там, куди в цей момент
+   * ніхто не дивиться. Запит один на двох: ключ той самий, кеш спільний.
+   */
+  const { data: live } = useLiveCall(jobId);
   const { data: settings } = useSettings();
   const save = useSaveSettings();
   const [full, setFull] = useState(false);
@@ -64,11 +73,13 @@ export function JobLog({ jobId }: { jobId: string }) {
       )}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Label asChild className="mr-auto">
+        <Label asChild>
           <span>Журнал</span>
         </Label>
 
-        <label className="text-muted-foreground flex items-center gap-2 text-xs">
+        {live && <LiveIndicator live={live} />}
+
+        <label className="text-muted-foreground ml-auto flex items-center gap-2 text-xs">
           <Checkbox
             checked={talk}
             disabled={save.isPending || !settings}

@@ -1,4 +1,5 @@
 import { CHARS_PER_SEC } from "@ycb/contracts";
+import type { Dialect } from "../../../assistant/public-api";
 import path from "node:path";
 import type { Reference } from "../../domain/refs";
 import { BLOCK_MARK } from "../../domain/parse/timings";
@@ -62,7 +63,7 @@ function blockPlan(targetSec: number) {
  * Останнє — головне. Мовчазна вигадка на місці недоступного джерела гірша за
  * відсутнє джерело: її не видно ні в логах, ні в тексті.
  */
-function sourcesBlock(refs: Reference[]): string {
+function sourcesBlock(refs: Reference[], d: Dialect): string {
   if (refs.length === 0) return "";
 
   const list = refs
@@ -74,7 +75,7 @@ SOURCES — ${refs.length} link(s) the author picked for this video:
 
 ${list}
 
-Read every single one with WebFetch BEFORE you write a line of the script. These are
+Read every single one with ${d.web} BEFORE you write a line of the script. These are
 the factual base: names, numbers, dates, mechanisms and concrete examples come from
 here, not from memory.
 
@@ -96,7 +97,7 @@ here, not from memory.
 `;
 }
 
-export function scriptPrompt(b: ScriptBrief): string {
+export function scriptPrompt(b: ScriptBrief, d: Dialect): string {
   const { chars, blocks, perBlock } = blockPlan(b.targetSec);
   const scriptPath = path.join(b.assetsDir, "script-en.md");
 
@@ -110,7 +111,7 @@ Read CLAUDE.md in this repository first and follow its rules — especially rule
 and 14. ${
     b.refs.length > 0 ? "Build every fact on the sources below." : "Use what you know."
   } Do not invent specific figures you are not sure of.
-${sourcesBlock(b.refs)}
+${sourcesBlock(b.refs, d)}
 Write the result to ${scriptPath}.
 
 FORMAT — this is fed straight into a TTS model, so the file is a performance score,

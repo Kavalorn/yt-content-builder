@@ -15,6 +15,13 @@
       "when": 1789983351123,
       "tag": "0001_data_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1790018534899,
+      "tag": "0002_provider",
+      "breakpoints": true
     }
   ]
 }

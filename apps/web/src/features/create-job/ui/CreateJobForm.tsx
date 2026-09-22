@@ -20,7 +20,7 @@ import {
 } from "@/shared/ui";
 import { useTrackPool, useVoices } from "@/entities/catalog";
 import { useCreateJob, useOpenJob } from "@/entities/job";
-import { ModelPicker } from "@/entities/profile";
+import { ProfileRows } from "@/entities/profile";
 import { defaultChoice, useDefaults } from "@/entities/settings";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
 import { useDeleteDraft, useSaveDraft } from "../api/drafts";
@@ -77,9 +77,14 @@ export function CreateJobForm() {
   const dropDraft = useDeleteDraft();
 
   // Усе, чого людина не чіпала, показується як є на сервері.
-  const fallback = defaultChoice(defaults);
-  const model = draft.model ?? fallback.model;
-  const effort = draft.effort ?? fallback.effort;
+  // Вибір моделі на кожен вид виклику: те, чого у формі не чіпали, лишається
+  // типовим із конфігу.
+  const choices = Object.fromEntries(
+    Object.keys(defaults?.profiles ?? {}).map((key) => [
+      key,
+      draft.profiles[key] ?? defaultChoice(defaults, key),
+    ]),
+  );
   const voice = draft.voice ?? defaults?.voice ?? voices[0] ?? "";
   const modeOf = (key: (typeof STEP_ORDER)[number]) =>
     draft.modes[key] ?? defaults?.stepModes[key] ?? "auto";
@@ -111,9 +116,8 @@ export function CreateJobForm() {
           (typeof STEP_ORDER)[number],
           "auto" | "confirm"
         >,
-        profiles: Object.fromEntries(
-          Object.keys(defaults?.profiles ?? {}).map((key) => [key, { model, effort }]),
-        ),
+        profiles: choices,
+        confirmPaid: draft.confirmPaid,
       },
       {
         onSuccess: (detail) => {
@@ -268,14 +272,24 @@ export function CreateJobForm() {
         </Select>
       </Field>
 
-      <ModelPicker
-        model={model}
-        effort={effort}
-        efforts={defaults?.efforts ?? []}
-        models={defaults?.models ?? []}
-        pricedAt={defaults?.pricedAt}
-        onChange={(next) => draft.patch(next)}
-      />
+      {defaults && (
+        <div className="grid gap-2">
+          <Label asChild>
+            <span>Моделі</span>
+          </Label>
+          <ProfileRows
+            payload={defaults}
+            value={choices}
+            note="Сценарій і сцени працюють інструментами — там потрібна модель, яка їх уміє."
+            onChange={(key, choice, confirmedPaid) =>
+              draft.patch({
+                profiles: { ...draft.profiles, [key]: choice },
+                confirmPaid: draft.confirmPaid || confirmedPaid,
+              })
+            }
+          />
+        </div>
+      )}
 
       <div className="grid gap-2">
         <Label asChild>

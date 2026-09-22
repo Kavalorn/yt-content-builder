@@ -1,3 +1,4 @@
+import type { Dialect } from "../../../assistant/public-api";
 import type { Act } from "../../domain/parse/timings";
 import type { Cue } from "../../domain/parse/toon";
 
@@ -60,6 +61,17 @@ export type SceneBrief = {
 export type SceneFacts = {
   sentences: Cue[];
   sharedApi: string;
+  /**
+   * Що вже лежить у теці композиції від обірваної спроби.
+   *
+   * Крок агентний і йде годину; його обриває і ліміт, і перезапуск сервера, і
+   * межа часу. Наступний запуск починає з чистого промпта — і модель, не
+   * знаючи про зроблене, пише ті самі файли наново. У журналі це виглядає так,
+   * ніби вона забуває: «write: timeline.ts» після кожної тиші.
+   *
+   * Порожньо — коли теки ще немає, і тоді промпт мовчить про це зовсім.
+   */
+  leftovers: string[];
 };
 
 /** Акти списком — межі з реальної озвучки, щоб було видно, який де. */
@@ -100,7 +112,7 @@ function narration(acts: Act[], sentences: Cue[]): string {
 }
 
 /** Спільний для всіх трьох промптів блок про те, чим правити файли. */
-const EDITING = `- Edit files with the Write and Edit tools. Never rewrite a file through the shell —
+const editing = (d: Dialect) => `- Edit files with the ${d.write} and ${d.edit} tools. Never rewrite a file through the shell —
   no \`cat > file <<EOF\`, no \`sed -i\`, no \`python\` doing string replacement. Two reasons,
   both measured: a shell edit makes the whole file come back into your context as an
   attachment, which cost 78 KB on the last video for nine edits; and matching a literal
@@ -189,7 +201,27 @@ limit hit one second later is not mistaken for work cut in half — and so nobod
 calling you again to redo what is already on disk. If you stop early for any reason, do
 not print it: say what is left instead.`;
 
-export function scenesPrompt(b: SceneBrief, acts: Act[], facts: SceneFacts): string {
+/**
+ * Те, що вже написано, — не чернетка, а зроблена робота.
+ *
+ * Просити «продовж» замість «напиши» тут принципово: години роботи й гроші вже
+ * витрачені, а переписування з нуля ще й міняє те, що вже перевірили.
+ */
+function leftoverBlock(b: SceneBrief, files: string[]): string {
+  if (files.length === 0) return "";
+  return `
+A previous attempt at this composition was interrupted — by a provider limit, a timeout,
+or a server restart. Its work is still on disk in ${b.srcDir}:
+
+${files.map((f) => `  ${f}`).join("\n")}
+
+Read these before you write anything. Continue from them: keep what is already right,
+finish what is missing, fix what is wrong. Do not start the composition over and do not
+overwrite a finished file just to write it your way — that work is paid for already.
+`;
+}
+
+export function scenesPrompt(b: SceneBrief, acts: Act[], facts: SceneFacts, d: Dialect): string {
   const rows = actRows(acts);
   const script = narration(acts, facts.sentences);
 
@@ -232,7 +264,7 @@ video. The narration is already recorded; you are making the picture for it.
 
 TITLE: ${b.title}
 ABOUT: ${b.description}
-
+${leftoverBlock(b, facts.leftovers)}
 Read CLAUDE.md first and follow it — it is the constitution of this repository, not a
 suggestion. It carries the rules and the channel palette. Everything about style comes
 from there.
@@ -301,7 +333,7 @@ SVG you write yourself, and the shared components that need no files. The one ex
 the channel mark inside Overlay, which lives in public/brand/ and is always there.
 
 Rules for this pass:
-${EDITING}
+${editing(d)}
 ${NO_STILLS}
 - Motion is opacity, Y-translate and scaleX — no slow zooms (rule 5). On-screen text must
   not duplicate the narration: a full line of text is only justified when it is a quote
@@ -328,7 +360,7 @@ ${FINISHED}`;
  * більшість файлів у порядку. Тому це виклик рівно про те, що не сходиться, з
  * доказом — виводом лінта.
  */
-export function scenesRepairPrompt(b: SceneBrief, problem: string, facts: SceneFacts): string {
+export function scenesRepairPrompt(b: SceneBrief, problem: string, facts: SceneFacts, d: Dialect): string {
   const sharedBlock = facts.sharedApi
     ? `The signatures of everything in src/shared/, generated from the files themselves, so
 that a "wrong argument" error can be settled without opening anything:
@@ -367,7 +399,7 @@ ${sharedBlock}Rules for this pass:
 - Never silence an error instead of fixing it: no \`any\`, no ts-ignore, no eslint-disable,
   no deleting a variable that something actually needs.
 ${SCREEN_TEXT}
-${EDITING}
+${editing(d)}
 ${NO_STILLS}
 
 Finally run \`npm run lint\` and keep going until it passes. A still gets rendered from this
@@ -462,7 +494,7 @@ export type FixRequest = {
  * Рядок про знімок стоїть одразу після слів людини й перед списком актів
  * навмисно — картинка тут уточнює саме слова («ось це місце»), а не правила.
  */
-export function scenesFixPrompt(b: SceneBrief, acts: Act[], req: FixRequest): string {
+export function scenesFixPrompt(b: SceneBrief, acts: Act[], req: FixRequest, d: Dialect): string {
   const named = mentionedActs(req.text, acts);
   const script = named.length > 0 ? narration(named, req.sentences) : "";
 
@@ -499,7 +531,7 @@ ${
   req.shot
     ? `
 They also attached a screenshot of the problem: ${req.shot}
-Open it with the Read tool before you touch anything — it is a picture of the thing they are
+Open it with the ${d.read} tool before you touch anything — it is a picture of the thing they are
 describing, and it says which element and which frame they mean. Where the picture and the
 words disagree, the picture is the evidence and the words are the request.
 `
@@ -515,7 +547,7 @@ ${fileMap(b, req.scenes, named)}
 
 Rules for this pass:
 - CLAUDE.md is the constitution of this repository and it is ALREADY in your context —
-  Claude Code loads it as project memory before your first turn. Do not open it: reading it
+  it is loaded as project memory before your first turn. Do not open it: reading it
   again buys nothing, and every later turn of this call then carries a second copy.
 - Read as little as you can. This is one small change, and everything you open stays in the
   context of every turn that follows it. A one-act fix opens that act's scene file, the entry
@@ -541,7 +573,7 @@ Rules for this pass:
 - If this changes something recorded about this video in src/${b.slug}/VIDEO.md — the colour
   logic, the act list — update that file too.
 ${SCREEN_TEXT}
-${EDITING}
+${editing(d)}
 ${NO_STILLS}
 
 Then run \`npm run lint\` — once, when the edits are done, not after each one: it runs eslint

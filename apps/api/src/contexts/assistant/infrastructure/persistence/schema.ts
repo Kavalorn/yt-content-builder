@@ -14,6 +14,7 @@ export const claudeCalls = sqliteTable("claude_calls", {
 	label: text().notNull(),
 	sessionId: text("session_id"),
 	resumed: integer().default(0).notNull(),
+	provider: text().default("anthropic").notNull(),
 	model: text(),
 	ts: integer().notNull(),
 	durationMs: integer("duration_ms").default(0).notNull(),

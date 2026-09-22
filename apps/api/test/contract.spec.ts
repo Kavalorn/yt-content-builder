@@ -29,6 +29,27 @@ import { startApi, type Api } from "./harness";
  */
 const MACHINE = new Set(["services"]);
 
+/**
+ * Каталог моделей — не договір, а вміст чужого пакета.
+ *
+ * У ньому чотири сотні моделей OpenRouter, і оновлення pi міняло б знімок
+ * цілком, нічого не кажучи про наш код. Тому в знімку лишається те, що
+ * справді є договором: скільки моделей від кожного провайдера прийшло і чи
+ * розмічені вони як безкоштовні. `providers.ready` залежить від того, чи
+ * лежить на цій машині ключ, — теж не наша справа.
+ */
+function summarize(models: unknown): unknown {
+  if (!Array.isArray(models)) return models;
+  const counts: Record<string, { моделей: number; безкоштовних: number }> = {};
+  for (const raw of models) {
+    const m = raw as { provider: string; free: boolean };
+    const row = (counts[m.provider] ??= { моделей: 0, безкоштовних: 0 });
+    row.моделей += 1;
+    if (m.free) row.безкоштовних += 1;
+  }
+  return counts;
+}
+
 /** Корінь репозиторію: vitest працює з `apps/api`. */
 const ROOT = path.resolve(process.cwd(), "..", "..");
 
@@ -37,10 +58,30 @@ function mask(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(mask);
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([key, inner]) => [
-        key,
-        MACHINE.has(key) ? "<залежить від машини>" : mask(inner),
-      ]),
+      Object.entries(value).map(([key, inner]) => {
+        if (MACHINE.has(key)) return [key, "<залежить від машини>"];
+        if (key === "models") return [key, summarize(inner)];
+        if (key === "providers" && Array.isArray(inner)) {
+          return [
+            key,
+            inner.map((raw) => {
+              const p = raw as { id: string; title: string; needsKey: boolean };
+              // Чи є ключ і звідки він — властивість машини, а не договору.
+              // Форма рядка лишається під наглядом: поля на місці.
+              return {
+                id: p.id,
+                title: p.title,
+                ready: "<залежить від машини>",
+                note: "<залежить від машини>",
+                key: "<залежить від машини>",
+                fromEnv: "<залежить від машини>",
+                needsKey: p.needsKey,
+              };
+            }),
+          ];
+        }
+        return [key, mask(inner)];
+      }),
     );
   }
   return value;

@@ -36,6 +36,7 @@ const FORBIDDEN_IN_DOMAIN = [
   { test: (spec: string) => spec.startsWith("node:fs"), why: "диск" },
   { test: (spec: string) => spec.startsWith("express"), why: "HTTP" },
   { test: (spec: string) => /platform\/(database|files|process|ffmpeg|http|logging)/.test(spec), why: "інфраструктура" },
+  { test: (spec: string) => spec.startsWith("@earendil-works/"), why: "чужий SDK" },
   { test: (spec: string) => /\/(infrastructure|interface)\//.test(spec), why: "чужий шар" },
 ];
 

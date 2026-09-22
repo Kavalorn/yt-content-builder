@@ -12,6 +12,15 @@ export function tokens(n: number): string {
   return String(n);
 }
 
+/**
+ * Точне число, розрядами.
+ *
+ * Компактне `2k` годиться для таблиць, де важливий порядок величини. Але в
+ * живому рядку воно ховає рух: модель пише хвилинами, а на екрані весь цей час
+ * стоїть те саме «2k». Тут потрібне кожне значуще число.
+ */
+export const exactTokens = (n: number): string => n.toLocaleString("uk-UA");
+
 export const money = (usd: number) => `$${usd.toFixed(2)}`;
 
 export const minutes = (sec: number) => `${Math.round(sec / 60)} хв`;

@@ -8,7 +8,7 @@ import {
   type Source,
 } from "../../production/public-api";
 import { publishPrompt, type Section } from "./card-prompt";
-import { callClaude, type ClaudeCtx } from "../../assistant/public-api";
+import { callModel, type CallCtx } from "../../assistant/public-api";
 import { composeDescription, sectionSec, withContact, type Chapter } from "../domain/description";
 import { exists, readText } from "../../../platform/files";
 
@@ -339,7 +339,7 @@ function byClock(cues: { start: number; text: string }[]): Section[] {
  * вона називає номер репліки, а секунду підставляє начитка.
  */
 export async function suggestCard(
-  ctx: ClaudeCtx,
+  ctx: CallCtx,
   brief: { job: Job; state: JobState; card: Card },
 ): Promise<{ titles: string[]; description: string | null; tags: string[] }> {
   const excerpt = brief.state.scriptPath
@@ -350,7 +350,7 @@ export async function suggestCard(
   const { sections, fromScript } = await sectionsOf(brief.state);
   const sources = await sourcesOf(brief.job, brief.state);
 
-  const res = await callClaude(ctx, "publish-card", null, {
+  const res = await callModel(ctx, "publish-card", null, {
     prompt: publishPrompt({
       title: brief.job.title,
       description: brief.job.description,
@@ -362,8 +362,9 @@ export async function suggestCard(
       currentDescription: brief.card.description,
     }),
     profile: "publish",
+    needs: "text",
     // Доступ до диска не потрібен: усе, що треба, вже в промпті.
-    allowedTools: [],
+    tools: "none",
     timeoutMs: 600_000,
   });
 

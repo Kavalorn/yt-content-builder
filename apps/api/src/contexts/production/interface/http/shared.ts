@@ -2,13 +2,10 @@ import path from "node:path";
 import type { Request } from "express";
 import type { Upload } from "../../../../platform/upload";
 import {
-  EFFORT_LEVELS,
-  PROFILE_KEYS,
   musicProject,
   thumbRefsDir,
   ttsProject,
   videoApp,
-  type ProfileKey,
 } from "../../../../platform/config";
 import {
   getJob,
@@ -18,7 +15,6 @@ import {
   listSteps,
   type Job,
   type JobState,
-  type ProfileOverrides,
 } from "../../infrastructure/persistence/jobs.repository";
 import { currentJob, queued, slotOf } from "../../application/queue";
 import { cardOf, cardProblems } from "../../../publishing/public-api";
@@ -57,49 +53,6 @@ const READABLE_ROOTS = [videoApp.root, ttsProject.root, musicProject.root, thumb
 export function isReadable(file: string): boolean {
   const resolved = path.resolve(file).toLowerCase();
   return READABLE_ROOTS.some((root) => resolved === root || resolved.startsWith(root + path.sep));
-}
-
-/**
- * Перекриття моделей із запиту.
- *
- * Повертає або готовий обʼєкт, або текст помилки. Перевірка одна на два входи —
- * форму створення й панель у картці задачі: інакше у формі можна було б завести
- * рівень міркування, який `claude --effort` не приймає, і дізнатись про це через
- * годину, коли до цього виклику дійде черга.
- */
-export function sanitizeProfiles(
-  raw: unknown,
-): { ok: true; value: ProfileOverrides } | { ok: false; error: string } {
-  if (raw === undefined || raw === null) return { ok: true, value: {} };
-  if (typeof raw !== "object") return { ok: false, error: "профілі мають бути обʼєктом" };
-
-  const out: ProfileOverrides = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!PROFILE_KEYS.includes(key as ProfileKey)) {
-      return { ok: false, error: `невідомий вид виклику: ${key}` };
-    }
-    if (!value || typeof value !== "object") continue;
-
-    const { model, effort } = value as { model?: unknown; effort?: unknown };
-    const patch: { model?: string; effort?: string | null } = {};
-
-    if (typeof model === "string" && model.trim()) patch.model = model.trim();
-    if (effort !== undefined) {
-      if (effort === null || effort === "") patch.effort = null;
-      else if (typeof effort === "string" && EFFORT_LEVELS.includes(effort as never)) {
-        patch.effort = effort;
-      } else {
-        return {
-          ok: false,
-          error: `рівень міркування має бути одним із: ${EFFORT_LEVELS.join(", ")}`,
-        };
-      }
-    }
-
-    if (Object.keys(patch).length) out[key as ProfileKey] = patch;
-  }
-
-  return { ok: true, value: out };
 }
 
 /**

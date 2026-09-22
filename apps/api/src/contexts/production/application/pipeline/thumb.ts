@@ -16,7 +16,7 @@ import {
   snapTo16,
   type ThumbRunCtx,
 } from "../../../media/public-api";
-import { callClaude, type ClaudeCtx } from "../../../assistant/public-api";
+import { callModel, dialectFor, type CallCtx } from "../../../assistant/public-api";
 import type { Progress, StepContext } from "./types";
 
 /**
@@ -92,19 +92,20 @@ export function quotedLines(prompt: string): string[] {
  * означало б виловлювати лапки з англійського абзацу.
  */
 export async function composeThumbPrompt(
-  ctx: ClaudeCtx & ThumbRunCtx,
+  ctx: CallCtx & ThumbRunCtx,
   brief: ThumbBrief,
 ): Promise<ThumbComposition> {
   ctx.log("Клод складає промпт мініатюри");
   if (brief.refs.length) ctx.log(`еталони стилю: ${brief.refs.length}`, "debug");
   else ctx.log(`теку еталонів ${thumbRefsDir} не знайдено — стиль тільки словами`, "warn");
 
-  const res = await callClaude(ctx, "thumb-compose", null, {
-    prompt: thumbComposePrompt(brief),
+  const res = await callModel(ctx, "thumb-compose", null, {
+    prompt: thumbComposePrompt(brief, dialectFor(ctx.jobId, "thumb")),
     profile: "thumb",
+    needs: "vision",
     cwd: videoApp.root,
-    // Read — щоб відкрити еталони. Більше нічого писати чи запускати не треба.
-    allowedTools: ["Read"],
+    // Читання — щоб відкрити еталони. Більше нічого писати чи запускати не треба.
+    tools: "read-only",
     timeoutMs: 600_000,
   });
 
@@ -135,16 +136,17 @@ export type ThumbVerdict = {
  * означає рівно одне — цю пачку викидаємо.
  */
 export async function judgeThumbs(
-  ctx: ClaudeCtx & ThumbRunCtx,
+  ctx: CallCtx & ThumbRunCtx,
   brief: JudgeBrief,
 ): Promise<ThumbVerdict> {
   ctx.log(`Клод дивиться ${brief.files.length} кадрів пачки ${brief.round}/${brief.rounds}`);
 
-  const res = await callClaude(ctx, "thumb-judge", null, {
-    prompt: thumbJudgePrompt(brief),
+  const res = await callModel(ctx, "thumb-judge", null, {
+    prompt: thumbJudgePrompt(brief, dialectFor(ctx.jobId, "thumb")),
     profile: "thumb",
+    needs: "vision",
     cwd: videoApp.root,
-    allowedTools: ["Read"],
+    tools: "read-only",
     timeoutMs: 600_000,
   });
 

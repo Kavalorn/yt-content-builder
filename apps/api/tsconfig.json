@@ -11,6 +11,13 @@
     "sourceMap": true,
     "outDir": "./dist",
     "baseUrl": "./",
+    // Пакети pi віддають підшляхи через `exports`, а резолвер `node` їх не
+    // читає. Замість того щоб перемикати весь застосунок на `nodenext` (а це
+    // розширення `.js` у трьох сотнях імпортів), показуємо типи цих двох
+    // підшляхів прямо. У рантаймі їх завантажує `platform/esm.ts`.
+    "paths": {
+      "@earendil-works/pi-ai/providers/*": ["./node_modules/@earendil-works/pi-ai/dist/providers/*"]
+    },
     "incremental": true,
 
     "strict": true,

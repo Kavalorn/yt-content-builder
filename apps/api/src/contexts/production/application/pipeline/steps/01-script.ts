@@ -4,7 +4,7 @@ import { splitSources, SOURCES_MARK } from "../../../domain/parse/sources";
 import { BLOCK_MARK, BLOCK_SPLIT } from "../../../domain/parse/timings";
 import { refsOf } from "../../../domain/refs";
 import { callService } from "../../../../media/public-api";
-import { callClaude } from "../../../../assistant/public-api";
+import { callModel, dialectFor } from "../../../../assistant/public-api";
 import { scriptPrompt, type ScriptBrief } from "../../prompts/script";
 import { assetsDir, videoDirName } from "../../../domain/naming";
 import { ensureSlug, nextVideoNo } from "../../naming";
@@ -109,9 +109,13 @@ async function writeScript(ctx: StepContext, b: ScriptBrief): Promise<Set<string
   };
 
   ctx.progress({ done: 0, total: 2, message: "пишу текст" });
-  await callClaude(ctx, "script", "script", {
-    prompt: scriptPrompt(b),
+  await callModel(ctx, "script", "script", {
+    prompt: scriptPrompt(b, dialectFor(ctx.jobId, "script")),
     profile: "script",
+    needs: "agent",
+    // Писати текст на диск і читати джерела — рівно це, і нічого більше.
+    tools: "coding",
+    web: true,
     onTool: trace,
   });
 

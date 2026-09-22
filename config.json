@@ -41,6 +41,16 @@
       "scenes": "medium"
     }
   },
+  "assistant": {
+    "retry": {
+      "enabled": true,
+      "maxRetries": 100,
+      "baseDelayMs": 10000,
+      "maxAgentDelayMs": 600000,
+      "sharedPoolDelayMs": 30000,
+      "maxStallMs": 600000
+    }
+  },
   "tts": {
     "voice": "daniil",
     "retries": 2

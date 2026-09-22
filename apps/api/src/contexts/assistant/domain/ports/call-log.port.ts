@@ -1,3 +1,5 @@
+import type { ProviderId } from "@ycb/contracts";
+
 /**
  * Книга викликів моделі.
  *
@@ -11,6 +13,7 @@ export type CallRecord = {
   stepKey: string;
   label: string;
   sessionId: string | null;
+  provider: ProviderId;
   model: string | null;
   durationMs: number;
   costUsd: number;

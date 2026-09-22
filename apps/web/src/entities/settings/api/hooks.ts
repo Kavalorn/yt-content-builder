@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type { ModelInfo, Profile, StepKey, StepMode } from "@/shared/api";
+import type { ProfilesPayload, ProviderId, ProviderState, StepKey, StepMode } from "@/shared/api";
 
 /**
  * Значення за замовчуванням із config.json.
@@ -10,21 +10,25 @@ import type { ModelInfo, Profile, StepKey, StepMode } from "@/shared/api";
  * Поки ці числа були зашиті в компонент, вони розходились із сервером мовчки.
  */
 
-export type Defaults = {
-  profiles: Record<string, Profile>;
-  titles: Record<string, string>;
-  efforts: string[];
-  models: ModelInfo[];
-  pricedAt: string;
+export type Defaults = ProfilesPayload & {
   stepModes: Record<StepKey, StepMode>;
   voice: string;
 };
 
+/**
+ * Типові значення й каталог моделей.
+ *
+ * Читались один раз на вкладку: конфіг за час роботи не міняється. Тепер у тій
+ * самій відповіді їде готовність провайдерів, а вона міняється рівно тоді, коли
+ * людина дописала ключ у `.secrets/providers.json`, — і вимагати за це
+ * перезавантаження сторінки було б неввічливо. Хвилина — компроміс між цим і
+ * тим, що каталог важить чотири сотні моделей.
+ */
 export const useDefaults = () =>
   useQuery({
     queryKey: qk.defaults,
     queryFn: () => http.get<Defaults>("/api/defaults"),
-    staleTime: Infinity,
+    staleTime: 60_000,
   });
 
 /** Задача, що стоїть через вичерпаний ліміт моделі. */
@@ -44,6 +48,8 @@ export type AppSettings = {
   /** Чи писати в журнал те, що модель проговорює по ходу кроку. */
   logTalk: boolean;
   limited: Limited[];
+  /** Готовність провайдерів: маска ключа, звідки він і чи потрібен узагалі. */
+  providers: ProviderState[];
 };
 
 /**
@@ -59,6 +65,36 @@ export const useSettings = () =>
     refetchInterval: 15_000,
   });
 
+/**
+ * Ключ провайдера.
+ *
+ * Сам ключ їде тільки в один бік. Назад приходить маска й те, що сказав
+ * провайдер, — його ж і показуємо людині: «безкоштовний тариф, сьогодні
+ * лишилось 43 з 50 запитів» відповідає на питання краще, ніж «збережено».
+ */
+export function useSaveProviderKey() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { provider: ProviderId; key?: string; remove?: boolean }) =>
+      http.patch<AppSettings & { note: string }>("/api/settings/providers", input),
+    onSuccess: (next) => {
+      client.setQueryData(qk.settings, next);
+      // Каталог моделей теж залежить від ключа: без нього рядки недоступні.
+      void client.invalidateQueries({ queryKey: qk.defaults });
+    },
+  });
+}
+
+/** Типовий вибір моделі — той, з яким створюються нові задачі. */
+export function useSaveDefaults() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Record<string, unknown>) =>
+      http.patch<Defaults>("/api/defaults/profiles", input),
+    onSuccess: (next) => client.setQueryData(qk.defaults, next),
+  });
+}
+
 export function useSaveSettings() {
   const client = useQueryClient();
   return useMutation({
@@ -68,8 +104,12 @@ export function useSaveSettings() {
   });
 }
 
-/** Модель і глибина однакові для всіх видів викликів — беремо перше значення. */
-export function defaultChoice(defaults: Defaults | undefined) {
-  const first = Object.values(defaults?.profiles ?? {})[0];
-  return { model: first?.model ?? "sonnet", effort: first?.effort ?? "medium" };
+/** Типовий вибір для одного виду виклику — поки форма його не перекрила. */
+export function defaultChoice(defaults: Defaults | undefined, key: string) {
+  const row = defaults?.profiles[key];
+  return {
+    provider: row?.provider ?? ("anthropic" as const),
+    model: row?.model ?? "sonnet",
+    effort: row?.effort ?? "medium",
+  };
 }

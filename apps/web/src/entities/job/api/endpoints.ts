@@ -1,3 +1,4 @@
+import type { ProviderId } from "@/shared/api";
 import { http } from "@/shared/api";
 import type {
   Health,
@@ -27,7 +28,9 @@ export type CreateJobInput = {
   voice: string;
   musicMode: MusicMode;
   modes: Record<StepKey, StepMode>;
-  profiles?: Record<string, { model: string; effort: string }>;
+  profiles?: Record<string, { provider?: ProviderId; model: string; effort: string | null }>;
+  /** Людина бачила ціну платної моделі й погодилась. */
+  confirmPaid?: boolean;
 };
 
 export type ApproveInput = {
@@ -62,8 +65,11 @@ export type ScenesFixInput = {
   notes: string;
   shot?: File | null;
   /** Модель саме для цієї правки. Порожньо — модель кроку. */
+  provider?: string | null;
   model?: string | null;
   effort?: string | null;
+  /** Людина бачила ціну платної моделі й погодилась. */
+  confirmPaid?: boolean;
 };
 
 /**
@@ -97,8 +103,10 @@ export const jobApi = {
     if (!input.shot) {
       return http.post<JobDetail>(`/api/jobs/${id}/scenes`, {
         notes: input.notes,
+        provider: input.provider ?? undefined,
         model: input.model ?? undefined,
         effort: input.effort ?? undefined,
+        confirmPaid: input.confirmPaid,
       });
     }
     const body = new FormData();
@@ -107,8 +115,10 @@ export const jobApi = {
     // Порожнє поле форми — це порожній рядок, а не відсутнє значення, тож
     // те, чого не вибирали, не кладемо взагалі: інакше сервер прочитав би
     // порожню назву моделі як вибір.
+    if (input.provider) body.set("provider", input.provider);
     if (input.model) body.set("model", input.model);
     if (input.effort) body.set("effort", input.effort);
+    if (input.confirmPaid) body.set("confirmPaid", "true");
     return http.form<JobDetail>(`/api/jobs/${id}/scenes`, body);
   },
   /** Прийняти композицію як є — крок дійде до кінця без жодного виклику моделі. */

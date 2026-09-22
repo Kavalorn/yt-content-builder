@@ -21,10 +21,28 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 export type Api = {
   /** Запит як у `scripts/contract.ts`: статус і тіло, розібране як JSON. */
   ask(target: string): Promise<{ status: number; body: unknown }>;
+  /** Те саме, але з тілом: перевірки відмов живуть на POST і PATCH. */
+  send(
+    method: "POST" | "PATCH" | "DELETE",
+    target: string,
+    body?: unknown,
+  ): Promise<{ status: number; body: unknown }>;
   base: string;
   sqlite: Sqlite;
   close(): Promise<void>;
 };
+
+/** Відповідь як у `scripts/contract.ts`: статус і тіло, розібране як JSON. */
+async function read(res: Response): Promise<{ status: number; body: unknown }> {
+  const text = await res.text();
+  let body: unknown = text;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* не JSON — лишаємо рядком, це теж частина договору */
+  }
+  return { status: res.status, body };
+}
 
 /** Засів робиться до підняття модулів: ті читають базу вже під час завантаження. */
 export type Seed = (sqlite: Sqlite) => void | Promise<void>;
@@ -90,15 +108,17 @@ export async function startApi(seed?: Seed): Promise<Api> {
     base,
     sqlite,
     async ask(target) {
-      const res = await fetch(base + target, { redirect: "manual" });
-      const text = await res.text();
-      let body: unknown = text;
-      try {
-        body = JSON.parse(text);
-      } catch {
-        /* не JSON — лишаємо рядком, це теж частина договору */
-      }
-      return { status: res.status, body };
+      return read(await fetch(base + target, { redirect: "manual" }));
+    },
+    async send(method, target, body) {
+      return read(
+        await fetch(base + target, {
+          method,
+          redirect: "manual",
+          headers: body === undefined ? undefined : { "content-type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      );
     },
     async close() {
       await app.close();

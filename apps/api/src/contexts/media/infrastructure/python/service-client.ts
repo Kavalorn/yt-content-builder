@@ -139,7 +139,22 @@ export async function ensureService(name: ServiceName): Promise<void> {
       // Робоча тека — дані сервісу, як колись корінь проєкту: пакети всередині
       // (ACE-Step) пишуть свої `.cache/` відносно неї, і в репозиторій їм не можна.
       cwd: svc.data,
-      env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
+      env: {
+        ...process.env,
+        PYTHONUNBUFFERED: "1",
+        PYTHONIOENCODING: "utf-8",
+        /*
+         * Робоча тека не бере участі в пошуку модулів.
+         *
+         * Python із `-m` кладе поточну теку першою в `sys.path`, а тека даних
+         * тут — це старий проєкт, із якого сервіс колись виріс. У ньому лежить
+         * ровесниця нашого пакета під тим самим іменем, і саме вона вигравала:
+         * озвучка падала з `module 'qwen3tts' has no attribute 'load_model'`,
+         * хоча в нашій копії ця функція є. Імпорт має йти з установленого
+         * проєкту, а тека даних лишається текою даних.
+         */
+        PYTHONSAFEPATH: "1",
+      },
       windowsHide: true,
     });
     state.procs[name] = child;

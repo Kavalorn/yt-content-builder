@@ -9,6 +9,7 @@
  * а не лише відповіді.
  */
 
+import type { Ability, ModelInfo, Profile, ProviderId, ProviderState } from "./models";
 import type {
   JobStatus,
   MusicMode,
@@ -36,7 +37,7 @@ export type JobState = {
   /** Знімок екрана до тієї правки, якщо його додали. */
   scenesFixShot?: string;
   /** Модель, обрана саме для цієї правки. Порожньо — модель кроку. */
-  scenesFixProfile?: { model: string; effort: string | null };
+  scenesFixProfile?: { provider?: ProviderId; model: string; effort: string | null };
   /** Композицію прийнято як є: крок доведеться без жодного виклику моделі. */
   scenesAccepted?: boolean;
   thumbPrompt?: string;
@@ -384,7 +385,25 @@ export type ClaudeCall = {
   cache_read: number;
 };
 
-export type LivePhase = "starting" | "thinking" | "writing" | "tool" | "done";
+export type LivePhase = "starting" | "thinking" | "writing" | "tool" | "waiting" | "done";
+
+/**
+ * Пауза перед новою спробою: провайдер відмовив, ми чекаємо.
+ *
+ * Окрема фаза, бо без неї знімок весь час простою показував «піднімається» —
+ * тобто рівно те, що показує здоровий виклик у перші секунди. Відрізнити
+ * «щойно почали» від «стоїмо двадцяту хвилину» було неможливо, і дивитись
+ * доводилось у журнал.
+ */
+export type LiveRetry = {
+  attempt: number;
+  of: number;
+  /** Коли піде наступна спроба — щоб інтерфейс міг показати зворотний відлік. */
+  until: number;
+  /** Чим саме відмовили, коротко. */
+  why: string;
+};
+
 
 export type LiveCall = {
   jobId: string;
@@ -396,7 +415,19 @@ export type LiveCall = {
   startedAt: number;
   phase: LivePhase;
   tool: string | null;
+  /** Заповнене лише у фазі очікування. */
+  retry: LiveRetry | null;
   turns: number;
+  /**
+   * Коли від моделі востаннє щось прийшло.
+   *
+   * Фаза каже «думає», але не каже, чи вона справді думає. Провайдери, які
+   * шифрують міркування, не шлють жодного значущого байта, і лічильники
+   * стоять — на екрані це не відрізнити від зависання. Тут час, а час іде
+   * завжди: якщо він росте, рух припинився.
+   */
+  movedAt: number;
+
   usage: {
     input: number;
     output: number;
@@ -406,25 +437,16 @@ export type LiveCall = {
   };
 };
 
-export type Profile = { model: string; effort: string | null; overridden: boolean };
-
-/** Що це за модель: сила, призначення й ціна за мільйон токенів. */
-export type ModelInfo = {
-  id: string;
-  title: string;
-  power: number;
-  rank: string;
-  purpose: string;
-  price: { input: number; output: number; cacheRead: number };
-  contextK: number;
-};
-
 export type ProfilesPayload = {
   profiles: Record<string, Profile>;
   titles: Record<string, string>;
+  /** Що кожен вид виклику вимагає від моделі: текст, картинки чи інструменти. */
+  abilities: Record<string, Ability>;
   efforts: string[];
+  /** Каталог усіх провайдерів одним списком — фільтрує його панель. */
   models: ModelInfo[];
-  /** Коли прайс звірено — ціни живуть у коді, а не приходять від Anthropic. */
+  providers: ProviderState[];
+  /** Коли прайс Claude звірено: ціни підписки живуть у коді, а не приходять. */
   pricedAt: string;
 };
 

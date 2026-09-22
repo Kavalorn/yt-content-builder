@@ -20,6 +20,9 @@ const dir = mkdtempSync(path.join(os.tmpdir(), "ycb-test-"));
 
 process.env.YCB_DB_PATH = path.join(dir, "test.sqlite");
 process.env.YCB_NO_WORKERS = "1";
+// Ключі провайдерів — теж у тимчасову теку: тест, який заводить ключ, не має
+// права переписати робочий `.secrets/providers.json`.
+process.env.YCB_SECRETS_DIR = path.join(dir, "secrets");
 
 vi.useFakeTimers({ toFake: ["Date"], now: FROZEN });
 

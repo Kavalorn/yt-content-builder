@@ -1,3 +1,5 @@
+import type { ModelInfo } from "@ycb/contracts";
+
 /**
  * Каталог моделей: що сильніше, для чого і почім.
  *
@@ -18,24 +20,13 @@
  * ставка вирішує, скільки насправді коштує довгий прогін.
  */
 
-export type ModelInfo = {
-  /** Псевдонім, який приймає `claude --model`. */
-  id: string;
-  /** Модель, у яку псевдонім розгортається сьогодні. */
-  title: string;
-  /** Сила, 1–3. За нею список і впорядковано. */
-  power: number;
-  /** Одним словом: місце в трійці. */
-  rank: string;
-  /** Для чого саме в цьому конвеєрі. */
-  purpose: string;
-  price: { input: number; output: number; cacheRead: number };
-  /** Вікно контексту, тисяч токенів. */
-  contextK: number;
-};
-
-export const MODELS: ModelInfo[] = [
+/**
+ * Каталог підписки. Чужі моделі сюди не потрапляють: їх приносить pi, і знати
+ * про них наперед ніхто не може — каталог OpenRouter міняється щотижня.
+ */
+export const CLAUDE_MODELS: ModelInfo[] = [
   {
+    provider: "anthropic",
     id: "opus",
     title: "Opus 5",
     power: 3,
@@ -43,8 +34,13 @@ export const MODELS: ModelInfo[] = [
     purpose: "коли текст мусить бути точним, а сцени складні",
     price: { input: 5, output: 25, cacheRead: 0.5 },
     contextK: 1000,
+    free: false,
+    confirm: false,
+    vision: true,
+    reasoning: true,
   },
   {
+    provider: "anthropic",
     id: "sonnet",
     title: "Sonnet 5",
     power: 2,
@@ -52,8 +48,13 @@ export const MODELS: ModelInfo[] = [
     purpose: "типовий вибір — тримає весь конвеєр",
     price: { input: 3, output: 15, cacheRead: 0.3 },
     contextK: 1000,
+    free: false,
+    confirm: false,
+    vision: true,
+    reasoning: true,
   },
   {
+    provider: "anthropic",
     id: "haiku",
     title: "Haiku 4.5",
     power: 1,
@@ -61,6 +62,10 @@ export const MODELS: ModelInfo[] = [
     purpose: "прогін «на перевірку»: дешево, але текст простіший",
     price: { input: 1, output: 5, cacheRead: 0.1 },
     contextK: 200,
+    free: false,
+    confirm: false,
+    vision: true,
+    reasoning: true,
   },
 ];
 

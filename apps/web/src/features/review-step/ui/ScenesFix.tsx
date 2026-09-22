@@ -16,7 +16,14 @@ import {
   Textarea,
 } from "@/shared/ui";
 import { useFixScenes } from "@/entities/job";
-import { ModelPicker, useJobProfiles } from "@/entities/profile";
+import {
+  choiceOf,
+  modelOf,
+  ModelPicker,
+  PaidConfirm,
+  useJobProfiles,
+  type ProfileChoice,
+} from "@/entities/profile";
 import { artifactsOf, type ScenesArtifacts } from "../model/artifacts";
 
 /**
@@ -51,8 +58,11 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
   const [shot, setShot] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   /** Обрано саме для правок. `null` — те саме, що в кроці. */
-  const [tuned, setTuned] = useState<{ model: string; effort: string } | null>(null);
+  const [tuned, setTuned] = useState<ProfileChoice | null>(null);
   const [tuning, setTuning] = useState(false);
+  /** Платну модель для правки теж підтверджують — витрати ті самі. */
+  const [paid, setPaid] = useState(false);
+  const [ask, setAsk] = useState<ProfileChoice | null>(null);
 
   // Локальне посилання на картинку живе рівно поки вибрана вона сама: без
   // прибирання кожен наступний знімок лишав би за собою копію в памʼяті вкладки.
@@ -86,8 +96,7 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
    * композицію, і слабша модель ламає її так само легко, як пише. Тому типово
    * тут те саме, що й на всьому відео, а інше вибирає той, хто дивився кадри.
    */
-  const base = profiles?.profiles.scenes;
-  const current = tuned ?? { model: base?.model ?? "", effort: base?.effort ?? "medium" };
+  const current = tuned ?? choiceOf(profiles, "scenes");
 
   // Черга на сервері одна: поки задача в роботі, правку не приймуть — і кнопка
   // має гаснути одразу, а не після 409 у відповідь.
@@ -207,7 +216,15 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
               {tuning ? "сховати" : "змінити"}
             </Button>
             {tuned && (
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setTuned(null)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setTuned(null);
+                  setPaid(false);
+                }}
+              >
                 повернути модель кроку
               </Button>
             )}
@@ -216,13 +233,20 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
           {tuning && (
             <div className="bg-sunken grid gap-3 rounded-md border p-3">
               <ModelPicker
-                model={current.model}
-                effort={current.effort}
-                efforts={profiles.efforts}
+                value={current}
+                ability={profiles.abilities.scenes ?? "agent"}
                 models={profiles.models}
+                providers={profiles.providers}
+                efforts={profiles.efforts}
                 pricedAt={profiles.pricedAt}
                 disabled={busy}
-                onChange={setTuned}
+                onChange={(next) => {
+                  if (modelOf(profiles, next)?.confirm) setAsk(next);
+                  else {
+                    setTuned(next);
+                    setPaid(false);
+                  }
+                }}
               />
               <Note className="text-xs">
                 Діє тільки на цю правку — модель самого кроку лишається тією ж. Лагодження,
@@ -232,6 +256,18 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
           )}
         </div>
       )}
+
+      <PaidConfirm
+        model={ask ? modelOf(profiles, ask) : null}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => {
+          if (ask) {
+            setTuned(ask);
+            setPaid(true);
+          }
+          setAsk(null);
+        }}
+      />
 
       <ErrorNote error={fix.error} />
 
@@ -243,7 +279,14 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
             fix.mutate(
               // Порожньо означає «модель кроку»: те, чого не вибирали, не
               // їде на сервер узагалі.
-              { notes: text, shot, model: tuned?.model, effort: tuned?.effort },
+              {
+                notes: text,
+                shot,
+                provider: tuned?.provider,
+                model: tuned?.model,
+                effort: tuned?.effort,
+                confirmPaid: paid,
+              },
               {
                 onSuccess: () => {
                   setText("");

@@ -15,7 +15,7 @@ import {
   type SceneFacts,
 } from "../../prompts/scenes";
 import { LimitError } from "../../../../assistant/public-api";
-import { callClaude } from "../../../../assistant/public-api";
+import { callModel, dialectFor } from "../../../../assistant/public-api";
 import { assetsDir, videoDirName } from "../../../domain/naming";
 import type { Step, StepContext } from "../types";
 import { exists, readText } from "../../../../../platform/files";
@@ -81,7 +81,7 @@ const actStill = (slug: string, act: number) => stillPath(slug, shotName(act));
  * годину до рендеру, коли озвучка вже записана.
  */
 async function facts(b: SceneBrief, ctx: StepContext): Promise<SceneFacts> {
-  const out: SceneFacts = { sentences: [], sharedApi: "" };
+  const out: SceneFacts = { sentences: [], sharedApi: "", leftovers: await leftovers(b) };
 
   if (await exists(b.toonPath)) {
     out.sentences = parseToon(await readText(b.toonPath)).sentences;
@@ -99,49 +99,35 @@ async function facts(b: SceneBrief, ctx: StepContext): Promise<SceneFacts> {
 }
 
 /**
- * Інструменти, яких на цьому кроці не буде.
+ * Що вже лежить у теці композиції.
  *
- * Опис кожного інструмента лежить у системному промпті, а системний промпт
- * читається на КОЖНОМУ ході — на цьому кроці їх під сотню. Тож інструмент, яким
- * не скористались жодного разу, все одно оплачується сотню разів.
+ * Крок обривають і ліміт, і перезапуск сервера. Наступний запуск отримує
+ * чистий промпт, і без цього списку модель пише ті самі файли наново — у
+ * журналі це видно як «write: timeline.ts» після кожної тиші.
  *
- * Заміряно на порожньому виклику: як є — 41 інструмент і 29 730 токенів
- * системного промпту; з цим списком і `--strict-mcp-config` — 9 інструментів і
- * 16 311. Тринадцять тисяч токенів на хід за те, чим композиція не
- * користується: конектори облікового запису (Google Drive приїжджає в headless
- * сам собою), керування іншими сесіями, крони, воркдері, нотифікації.
- *
- * `Task` у цьому списку окремо шкідливий: підагент заводить власний контекст
- * поверх нашого й множить вартість там, де ділити роботу нема на що — композиція
- * одна. `WebSearch` і `WebFetch` зайві, бо сцени малюються з начитки, а вона вже
- * в промпті.
- *
- * Лишається рівно те, чим крок працює: файли, пошук, оболонка, список справ — і
- * `Skill`, бо в `apps/video-devlogic/.claude/skills/` лежать довідки по Remotion.
+ * Читаємо тільки імена, не вміст: розмір промпта від цього не міняється, а
+ * відкрити потрібне модель уміє сама.
  */
-const OFF = [
-  "Task",
-  "WebSearch",
-  "WebFetch",
-  "Artifact",
-  "CronCreate",
-  "CronDelete",
-  "CronList",
-  "DesignSync",
-  "EnterWorktree",
-  "ExitWorktree",
-  "ListAgents",
-  "Monitor",
-  "NotebookEdit",
-  "PowerShell",
-  "PushNotification",
-  "RemoteTrigger",
-  "ReportFindings",
-  "ScheduleWakeup",
-  "SendMessage",
-  "TaskOutput",
-  "TaskStop",
-];
+async function leftovers(b: SceneBrief): Promise<string[]> {
+  const root = b.srcDir;
+  const seen: string[] = [];
+  const walk = async (dir: string, prefix: string): Promise<void> => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      // Теки ще немає — це перший запуск, і казати нема про що.
+      return;
+    }
+    for (const entry of entries) {
+      const shown = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) await walk(path.join(dir, entry.name), shown);
+      else seen.push(shown);
+    }
+  };
+  await walk(root, "");
+  return seen.sort();
+}
 
 /**
  * Імена файлів сцен — щоб модель не витрачала ходи на пошук.
@@ -282,13 +268,18 @@ export const scenesStep: Step = {
      */
     const touched = new Set<string>();
 
+    // Імена інструментів і поле зі шляхом у двох рушіїв різні: Claude Code каже
+    // `Write`/`file_path`, pi — `write`/`path`. Слід потрібен обом однаково.
+    const dialect = dialectFor(ctx.job.id, "scenes");
+
     const trace = (name: string, input: unknown) => {
-      const f = input as { file_path?: string } | undefined;
-      if ((name === "Write" || name === "Edit") && f?.file_path) {
+      const f = input as { file_path?: string; path?: string } | undefined;
+      const file = f?.file_path ?? f?.path;
+      if ((name === dialect.write || name === dialect.edit) && file) {
         // Шлях може приїхати й відносним — тоді він від кореня my-video, а не
         // від нашого: `resolve` з абсолютним другим аргументом перший ігнорує.
-        touched.add(path.resolve(videoApp.root, f.file_path));
-        ctx.log(`${name}: ${path.basename(f.file_path)}`, "debug");
+        touched.add(path.resolve(videoApp.root, file));
+        ctx.log(`${name}: ${path.basename(file)}`, "debug");
       }
     };
 
@@ -378,11 +369,11 @@ export const scenesStep: Step = {
     if (!built) {
       ctx.progress({ done: 0, total, message: "будую композицію" });
       limitAfterWork = await tolerate("композиція", "files", () =>
-        callClaude(ctx, "scenes", "scenes", {
-          prompt: scenesPrompt(b, acts, known),
+        callModel(ctx, "scenes", "scenes", {
+          prompt: scenesPrompt(b, acts, known, dialect),
           profile: "scenes",
-          disallowedTools: OFF,
-          strictMcpConfig: true,
+          needs: "agent",
+          tools: "coding",
           onTool: trace,
           onText: watchDone,
         }),
@@ -461,15 +452,15 @@ export const scenesStep: Step = {
         shot: hasShot ? shot : null,
         scenes: await sceneFiles(b),
         sentences: known.sentences,
-      });
+      }, dialect);
 
       limitAfterWork = await tolerate("правка", "mark", () =>
-        callClaude(ctx, "scenes-fix", "scenes", {
+        callModel(ctx, "scenes-fix", "scenes", {
           prompt,
           profile: "scenes",
+          needs: "agent",
+          tools: "coding",
           override: wanted,
-          disallowedTools: OFF,
-          strictMcpConfig: true,
           onTool: trace,
           onText: watchDone,
         }),
@@ -549,12 +540,12 @@ export const scenesStep: Step = {
 
       try {
         limitAfterWork = await tolerate("лагодження", "mark", () =>
-          callClaude(ctx, "scenes-repair", "scenes", {
-            prompt: scenesRepairPrompt(b, tail, known),
+          callModel(ctx, "scenes-repair", "scenes", {
+            prompt: scenesRepairPrompt(b, tail, known, dialect),
             profile: "scenes",
+            needs: "agent",
+            tools: "coding",
             override: smallPass ? wanted : null,
-            disallowedTools: OFF,
-            strictMcpConfig: true,
             onTool: trace,
             onText: watchDone,
           }),

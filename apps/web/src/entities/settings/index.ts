@@ -1,6 +1,8 @@
 export {
   defaultChoice,
   useDefaults,
+  useSaveDefaults,
+  useSaveProviderKey,
   useSaveSettings,
   useSettings,
   type AppSettings,

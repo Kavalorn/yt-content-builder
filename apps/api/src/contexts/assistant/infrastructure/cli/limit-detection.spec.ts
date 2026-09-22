@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLimit } from "./claude-cli";
+import { isLimit } from "../../domain/limit";
 
 /**
  * За цією перевіркою вирішується, чи задача чекатиме відновлення лімітів, чи

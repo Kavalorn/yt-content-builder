@@ -14,8 +14,15 @@ import type { LiveCall } from "../live-call";
  * зміниться рівно один файл — цей опис лишиться тим самим.
  */
 
-/** Модель і глибина міркування для конкретного виду виклику. */
-export type Profile = { model: string; effort: string | null };
+/**
+ * Модель і глибина міркування для конкретного виду виклику.
+ *
+ * Тип спільний із інтерфейсом: той самий обʼєкт, який панель показує людині,
+ * їде сюди й вирішує, кого кликати.
+ */
+import type { Profile } from "@ycb/contracts";
+
+export type { Profile };
 
 /** Види викликів, яким задача може задати свою модель. */
 export type ProfileKey = "script" | "scenes" | "thumb" | "publish";

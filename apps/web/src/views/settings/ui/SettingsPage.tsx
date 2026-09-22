@@ -1,19 +1,27 @@
 import { fmt } from "@/shared/lib";
 import { Checkbox, ErrorNote, Label, Note } from "@/shared/ui";
 import { useOpenJob } from "@/entities/job";
-import { useSaveSettings, useSettings } from "@/entities/settings";
+import { useDefaults, useSaveSettings, useSettings } from "@/entities/settings";
+import { ProviderKeys } from "@/features/provider-keys";
+import { DefaultModels } from "@/features/default-models";
 
 /**
  * Налаштування.
  *
- * Поки тут одна галочка, і головне в ній не сам прапорець, а список під ним.
- * Обіцянка «продовжу, коли ліміт відпустить» нічим не перевіряється, поки не
- * видно, ХТО саме чекає і ДО ЯКОЇ години, — тому список стоїть поруч і
- * оновлюється сам.
+ * Дві речі, які інакше з'ясовувались би дослідним шляхом. Перша — галочка про
+ * ліміти, і головне в ній не сам прапорець, а список під ним: обіцянка
+ * «продовжу, коли ліміт відпустить» нічим не перевіряється, поки не видно, ХТО
+ * саме чекає і ДО ЯКОЇ години.
+ *
+ * Друга — моделі: ключі провайдерів і вибір, з яким створюються нові задачі.
+ * І те, і те раніше жило у файлах — ключ у `.secrets/`, модель у `config.json`,
+ * — і мінялося редактором. Але це рішення, які приймають, дивлячись на рахунок
+ * і на те, що вийшло, а не при встановленні.
  */
 export function SettingsPage() {
   const open = useOpenJob();
   const { data, error } = useSettings();
+  const { data: defaults } = useDefaults();
   const save = useSaveSettings();
 
   const on = data?.autoResumeOnLimit ?? false;
@@ -46,6 +54,12 @@ export function SettingsPage() {
         немає, спроби йдуть із паузами 15 хвилин, потім 30, 60 і 2 години. Виклик, що впирається в
         ліміт, не коштує нічого, тож найдешевша перевірка — сама спроба продовжити.
       </Note>
+
+      {data && defaults && (
+        <ProviderKeys providers={data.providers} models={defaults.models} />
+      )}
+
+      {defaults && <DefaultModels />}
 
       {limited.length > 0 && (
         <div className="grid gap-1.5">
