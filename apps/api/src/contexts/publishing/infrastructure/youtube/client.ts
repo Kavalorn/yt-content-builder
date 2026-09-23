@@ -1,7 +1,7 @@
 import { charge, markExhausted, type QuotaOp } from "../../application/quota";
 import { API, YouTubeError } from "./youtube-api";
 import type { OwnChannel } from "./youtube-api";
-import { accessToken } from "./auth";
+import { authFor } from "./auth";
 import { updateLook } from "./channels";
 
 /**
@@ -60,7 +60,7 @@ export function account(op: QuotaOp, spend: Spend, error?: YouTubeError) {
     charge(op, spend);
     return;
   }
-  if (isQuotaError(error)) markExhausted(spend.note ?? op);
+  if (isQuotaError(error)) markExhausted(spend.note ?? op, spend.project ?? null);
   else charge(op, spend);
 }
 
@@ -72,7 +72,16 @@ export function account(op: QuotaOp, spend: Spend, error?: YouTubeError) {
  * вантажити на канал можна тільки його ж ключем. Порожньо — годиться будь-який
  * живий канал; так ходить розвідка по чужих, публічних даних.
  */
-export type Spend = { jobId?: string | null; note?: string | null; channel?: string | null };
+export type Spend = {
+  jobId?: string | null;
+  note?: string | null;
+  channel?: string | null;
+  /**
+   * Чий проєкт платить. Заповнює той, хто взяв токен: лише він знає, від
+   * чийого імені пішов запит.
+   */
+  project?: string | null;
+};
 
 export async function api<T>(
   url: string,
@@ -80,8 +89,8 @@ export async function api<T>(
   init?: RequestInit,
   spend: Spend = {},
 ): Promise<T> {
-  const token = await accessToken(spend.channel);
-  return call<T>(token, url, op, init, spend);
+  const auth = await authFor(spend.channel);
+  return call<T>(auth.token, url, op, init, { ...spend, project: auth.project });
 }
 
 /** Запит із уже відомим токеном — для тієї єдиної миті, коли канал ще не записаний. */
@@ -135,9 +144,10 @@ const mine = () => `${API}/channels?part=snippet&mine=true`;
  * Токен ще ні до чого не прив'язаний: канал, якому він належить, ми саме й
  * дізнаємось цим запитом. `null` — в акаунта немає каналу YouTube.
  */
-export async function ownChannel(token: string): Promise<OwnChannel | null> {
+export async function ownChannel(token: string, project: string | null): Promise<OwnChannel | null> {
   const data = await call<{ items?: OwnItem[] }>(token, mine(), "channels.list", undefined, {
     note: "підключення каналу",
+    project,
   });
   const item = data.items?.[0];
   return item ? ownOf(item) : null;

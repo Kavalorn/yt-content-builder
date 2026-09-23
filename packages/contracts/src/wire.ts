@@ -19,6 +19,7 @@ import type {
   ThumbMode,
 } from "./job";
 import type { Lane, StepKey, StepMode } from "./steps";
+import type { ChannelClient, ChannelSettingKey, ChannelSettings, Privacy } from "./channel";
 
 export type JobState = {
   videoNo?: number;
@@ -49,9 +50,6 @@ export type JobState = {
   publishedAt?: number;
   publishStatus?: string;
 };
-
-/** Приватність на каналі. `private` — свідомий типовий вибір. */
-export type Privacy = "private" | "unlisted" | "public";
 
 /** Картка відео: те, що людина бачить перед публікацією, і те, що поїде. */
 export type VideoCard = {
@@ -104,6 +102,19 @@ export type YouTubeChannel = {
   contactInherited: boolean;
   /** Скільки відео заведено для цього каналу. */
   jobs: number;
+  /** Мова, категорія, приватність, стиль підкладки й ніша — свої в кожного каналу. */
+  settings: ChannelSettings;
+  /** Що з цього взято з `config.json`, а не задано каналу окремо. */
+  inherited: ChannelSettingKey[];
+  /**
+   * Відео-аппа каналу — шлях від кореня монорепо. `null` — аппи ще немає, і
+   * нові відео для каналу не заводяться, доки її не оберуть або не створять.
+   */
+  app: string | null;
+  /** Аппа взята з `config.json` — так живе канал із часів, коли вона була одна. */
+  appInherited: boolean;
+  /** Через який проєкт Google Cloud канал ходить у YouTube — від цього залежить квота. */
+  client: ChannelClient;
 };
 
 /**
@@ -126,6 +137,11 @@ export type YouTubeStatus = {
   scopes: string[];
   /** Що не так із налаштуванням застосунку (не каналу). */
   problem: string | null;
+  /**
+   * Власні проєкти Google Cloud, чиї клієнти вже завантажено, — лише id, без
+   * секретів. Через будь-який із них можна підключити ще один канал.
+   */
+  clients: { clientId: string; project: string }[];
 };
 
 /** Одна витрата квоти: що зробили, коли й за скільки. */
@@ -148,6 +164,11 @@ export type QuotaEntry = {
  * будь-яку арифметику: він означає, що Google уже відмовив.
  */
 export type QuotaState = {
+  /**
+   * Проєкт Google Cloud, чия це квота. `null` — спільний із `config.json`:
+   * його ділять усі канали, що не мають свого.
+   */
+  project: string | null;
   limit: number;
   spent: number;
   left: number;
@@ -200,6 +221,11 @@ export type Job = {
    * і прив'язується в мить публікації.
    */
   channel_id: string | null;
+  /**
+   * Відео-аппа, у якій лежать файли цього відео. Записується в мить створення
+   * й далі не міняється. `null` — аппа з `config.json`.
+   */
+  video_app: string | null;
 };
 
 /** Доля відео на каналі — рівно те, що видно ззовні оркестратора. */
@@ -511,7 +537,7 @@ export type ProfilePreset = {
 
 export type ProfilesPayload = {
   profiles: Record<string, Profile>;
-  /** Набори з конфігу. Порожній список — їх там не описали. */
+  /** Набори моделей — їх заводять, правлять і прибирають у налаштуваннях. */
   presets: ProfilePreset[];
   titles: Record<string, string>;
   /** Що кожен вид виклику вимагає від моделі: текст, картинки чи інструменти. */
@@ -545,7 +571,13 @@ export type SessionPage = {
   entries: SessionEntry[];
 };
 
-export type StudioStatus = { running: boolean; url: string; startedAt: number | null };
+export type StudioStatus = {
+  running: boolean;
+  url: string;
+  startedAt: number | null;
+  /** Відео-аппа, з якої піднято Studio: композиції інших апп він не бачить. */
+  app: string | null;
+};
 
 export type PurgeTarget = {
   label: string;

@@ -225,6 +225,11 @@ export type Job = {
   profiles_json: string;
   /** Канал, на який поїде відео. `null` — задача йде за обраним каналом. */
   channel_id: string | null;
+  /**
+   * Відео-аппа, у якій лежать файли цього відео. Записується в мить створення
+   * з аппи каналу й далі не міняється. `null` — аппа з конфігу.
+   */
+  video_app: string | null;
 };
 
 export type JobStep = {
@@ -324,6 +329,7 @@ const toJob = (r: typeof jobs.$inferSelect): Job => ({
   script_text: r.scriptText,
   thumb_mode: r.thumbMode as ThumbMode,
   channel_id: r.channelId,
+  video_app: r.videoApp,
 });
 
 const toStep = (r: typeof jobSteps.$inferSelect): JobStep => ({
@@ -432,6 +438,8 @@ export function createJob(input: {
   profiles?: ProfileOverrides;
   /** Канал, для якого відео. */
   channelId?: string | null;
+  /** Аппа, у якій відео робитиметься. Порожньо — аппа з конфігу. */
+  videoApp?: string | null;
 }): Job {
   const ts = now();
 
@@ -453,6 +461,7 @@ export function createJob(input: {
         thumbMode: input.thumbMode ?? "krea",
         profilesJson: JSON.stringify(input.profiles ?? {}),
         channelId: input.channelId ?? null,
+        videoApp: input.videoApp ?? null,
         costUsd: 0,
         createdAt: ts,
         updatedAt: ts,
@@ -540,6 +549,7 @@ const PATCHABLE = {
   script_session_id: "scriptSessionId",
   scenes_session_id: "scenesSessionId",
   channel_id: "channelId",
+  video_app: "videoApp",
 } as const;
 
 export function patchJob(
@@ -556,6 +566,7 @@ export function patchJob(
       | "script_session_id"
       | "scenes_session_id"
       | "channel_id"
+      | "video_app"
     >
   >,
 ) {

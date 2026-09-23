@@ -106,58 +106,71 @@ function seedJobs(sqlite: Sqlite): void {
   call.run(2, "job-rendered", "scenes", "сцени", "sess-rendered", 0, "sonnet", at(2 * DAY - 4 * HOUR), 5_400_000, 3.4, 14, 42_000, 21_000, 30_000, 900_000);
 }
 
-/** Два канали: в одного сплеск, у другого рівний фон — на них і видно різницю. */
+/**
+ * Два чужі канали: в одного сплеск, у другого рівний фон — на них і видно
+ * різницю. Стежить за ними основний канал; у запасного список порожній — так
+ * і видно, що розвідка в кожного своя.
+ */
 function seedTrends(sqlite: Sqlite): void {
   const channel = sqlite.prepare(
-    `INSERT INTO trend_channels (id, title, handle, uploads, thumb, subs, enabled,
+    `INSERT INTO trend_channels (id, title, handle, uploads, thumb, subs,
                                  added_at, checked_at, median, sample)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  channel.run("ch-spike", "Канал зі сплеском", "@spike", "UUspike", null, 120_000, 1, at(30 * DAY), at(2 * HOUR), 40_000, 12);
-  channel.run("ch-flat", "Рівний канал", "@flat", "UUflat", null, 900_000, 1, at(30 * DAY), at(2 * HOUR), 500_000, 20);
+  channel.run("ch-spike", "Канал зі сплеском", "@spike", "UUspike", null, 120_000, at(30 * DAY), at(2 * HOUR), 40_000, 12);
+  channel.run("ch-flat", "Рівний канал", "@flat", "UUflat", null, 900_000, at(30 * DAY), at(2 * HOUR), 500_000, 20);
+
+  const follow = sqlite.prepare(
+    "INSERT INTO trend_follows (owner, channel_id, enabled, added_at) VALUES (?, ?, ?, ?)",
+  );
+  follow.run("UC-fixture-main", "ch-spike", 1, at(30 * DAY));
+  follow.run("UC-fixture-main", "ch-flat", 1, at(30 * DAY));
 
   const video = sqlite.prepare(
     `INSERT INTO trend_videos (id, channel_id, title, published_at, duration_sec, views, likes,
-                               comments, thumb, first_seen, seen_at, prev_views, prev_seen, hidden)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                               comments, thumb, first_seen, seen_at, prev_views, prev_seen)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  video.run("v-spike", "ch-spike", "Мала модель обігнала велику", at(2 * DAY), 780, 512_000, 24_000, 1_800, null, at(2 * DAY), at(2 * HOUR), 410_000, at(26 * HOUR), 0);
-  video.run("v-normal", "ch-spike", "Звичайний випуск", at(9 * DAY), 640, 38_000, 900, 60, null, at(9 * DAY), at(2 * HOUR), 37_000, at(26 * HOUR), 0);
-  video.run("v-flat", "ch-flat", "Огляд тижня", at(3 * DAY), 900, 505_000, 12_000, 400, null, at(3 * DAY), at(2 * HOUR), 480_000, at(26 * HOUR), 0);
-  video.run("v-short", "ch-spike", "Коротке", at(DAY), 45, 90_000, 3_000, 40, null, at(DAY), at(2 * HOUR), 50_000, at(26 * HOUR), 0);
+  video.run("v-spike", "ch-spike", "Мала модель обігнала велику", at(2 * DAY), 780, 512_000, 24_000, 1_800, null, at(2 * DAY), at(2 * HOUR), 410_000, at(26 * HOUR));
+  video.run("v-normal", "ch-spike", "Звичайний випуск", at(9 * DAY), 640, 38_000, 900, 60, null, at(9 * DAY), at(2 * HOUR), 37_000, at(26 * HOUR));
+  video.run("v-flat", "ch-flat", "Огляд тижня", at(3 * DAY), 900, 505_000, 12_000, 400, null, at(3 * DAY), at(2 * HOUR), 480_000, at(26 * HOUR));
+  video.run("v-short", "ch-spike", "Коротке", at(DAY), 45, 90_000, 3_000, 40, null, at(DAY), at(2 * HOUR), 50_000, at(26 * HOUR));
 
   sqlite
     .prepare(
-      `INSERT INTO trend_sweeps (id, started_at, finished_at, reason, channels, videos, fresh, units)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO trend_sweeps (id, started_at, finished_at, reason, channels, videos, fresh, units, owner)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(1, at(2 * HOUR), at(2 * HOUR - 90_000), "watch", 2, 4, 1, 14);
+    .run(1, at(2 * HOUR), at(2 * HOUR - 90_000), "watch", 2, 4, 1, 14, "UC-fixture-main");
 }
 
 /** Джерело новин і три історії: гаряча, тепла й на межі вікна. */
 function seedNews(sqlite: Sqlite): void {
   sqlite
     .prepare(
-      `INSERT INTO news_sources (id, kind, title, url, enabled, added_at, checked_at, median, sample)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO news_sources (id, kind, title, url, added_at, checked_at, median, sample)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run("src-hn", "hn", "Hacker News", "https://news.ycombinator.com", 1, at(30 * DAY), at(HOUR), 120, 40);
+    .run("src-hn", "hn", "Hacker News", "https://news.ycombinator.com", at(30 * DAY), at(HOUR), 120, 40);
+  sqlite
+    .prepare("INSERT INTO news_follows (owner, source_id, enabled, added_at) VALUES (?, ?, ?, ?)")
+    .run("UC-fixture-main", "src-hn", 1, at(30 * DAY));
 
   const story = sqlite.prepare(
     `INSERT INTO news_stories (id, source_id, title, url, discussion, author, published_at,
-                               first_seen, seen_at, score, comments, prev_score, prev_seen, hidden)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                               first_seen, seen_at, score, comments, prev_score, prev_seen)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  story.run("st-hot", "src-hn", "Нова відкрита модель тримає 128k контексту", "https://example.com/hot", "https://news.ycombinator.com/item?id=1", "anon", at(4 * HOUR), at(4 * HOUR), at(HOUR), 940, 310, 620, at(3 * HOUR), 0);
-  story.run("st-warm", "src-hn", "Драйвери прискорили inference на 12%", "https://example.com/warm", null, "anon", at(DAY), at(DAY), at(HOUR), 180, 44, 150, at(3 * HOUR), 0);
-  story.run("st-edge", "src-hn", "Стара новина на межі вікна", "https://example.com/edge", null, "anon", at(6 * DAY), at(6 * DAY), at(HOUR), 95, 12, 95, at(3 * HOUR), 0);
+  story.run("st-hot", "src-hn", "Нова відкрита модель тримає 128k контексту", "https://example.com/hot", "https://news.ycombinator.com/item?id=1", "anon", at(4 * HOUR), at(4 * HOUR), at(HOUR), 940, 310, 620, at(3 * HOUR));
+  story.run("st-warm", "src-hn", "Драйвери прискорили inference на 12%", "https://example.com/warm", null, "anon", at(DAY), at(DAY), at(HOUR), 180, 44, 150, at(3 * HOUR));
+  story.run("st-edge", "src-hn", "Стара новина на межі вікна", "https://example.com/edge", null, "anon", at(6 * DAY), at(6 * DAY), at(HOUR), 95, 12, 95, at(3 * HOUR));
 
   sqlite
     .prepare(
-      `INSERT INTO news_sweeps (id, started_at, finished_at, reason, sources, stories, fresh)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO news_sweeps (id, started_at, finished_at, reason, sources, stories, fresh, owner)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(1, at(HOUR), at(HOUR - 20_000), "watch", 1, 3, 1);
+    .run(1, at(HOUR), at(HOUR - 20_000), "watch", 1, 3, 1, "UC-fixture-main");
 }
 
 /** Витрачена квота: видно і залишок, і те, з чого він склався. */
@@ -169,6 +182,12 @@ function seedQuota(sqlite: Sqlite): void {
   row.run(1, at(5 * HOUR), day, "search.list", 100, null, null);
   row.run(2, at(4 * HOUR), day, "playlistItems.list", 1, null, null);
   row.run(3, at(3 * HOUR), day, "videos.list", 1, null, null);
+  // Витрата власного проєкту запасного каналу — у спільну квоту вона не йде.
+  sqlite
+    .prepare(
+      "INSERT INTO youtube_quota (id, ts, day, op, cost, job_id, note, project) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .run(4, at(2 * HOUR), day, "channels.list", 1, null, "свій проєкт", "123456789012");
 }
 
 /**
@@ -193,7 +212,24 @@ function seedChannels(sqlite: Sqlite): void {
   row.run("UC-fixture-main", "DevLogic", "@devlogic", "https://yt3.example/main.jpg", "main@example.com", tokens, "biz@example.com", at(30 * DAY), at(30 * DAY));
   row.run("UC-fixture-spare", "Запасний", null, null, "spare@example.com", null, "", at(10 * DAY), at(10 * DAY));
 
+  /*
+   * Запасний — такий, яким заводиться новий канал: зі своїми налаштуваннями,
+   * без аппи (порожній рядок) і з власним проєктом Google Cloud. Основний живе
+   * з часів одного каналу — усе в нього як у конфігу (NULL).
+   */
+  sqlite
+    .prepare(
+      `UPDATE youtube_channels
+       SET video_app = '', language = 'en', category_id = '27', privacy = 'unlisted',
+           music_caption = 'warm acoustic guitar, soft brushes, no vocals', music_bpm = 84,
+           niche = 'Друге життя старої техніки', client_id = '123456789012-fixture.apps.googleusercontent.com'
+       WHERE id = 'UC-fixture-spare'`,
+    )
+    .run();
+
   sqlite.prepare("UPDATE jobs SET channel_id = ? WHERE id = ?").run("UC-fixture-main", "job-rendered");
+  // Задача, заведена вже з аппою каналу: у договорі видно обидва випадки.
+  sqlite.prepare("UPDATE jobs SET video_app = ? WHERE id = ?").run("apps/video-devlogic", "job-rendered");
   sqlite
     .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('youtube_active_channel', ?)")
     .run("UC-fixture-main");

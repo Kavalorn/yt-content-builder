@@ -1,6 +1,7 @@
 import type { Dialect } from "../../../assistant/public-api";
 import type { Act } from "../../domain/parse/timings";
 import type { Cue } from "../../domain/parse/toon";
+import type { AppKit } from "../../domain/video-app";
 
 /**
  * Промпт єдиного виклику, який робить відео.
@@ -26,8 +27,14 @@ import type { Cue } from "../../domain/parse/toon";
  * трьох виглядах), 50 КБ вичитаного `src/shared/` і близько тридцяти п'яти
  * зайвих ходів. Ті самі факти, зібрані нами наперед, — 38 КБ і нуль ходів.
  *
- * Стиль, палітра й правила монтажу лишаються в `apps/video-devlogic/CLAUDE.md`: вона
+ * Стиль, палітра й правила монтажу лишаються в `CLAUDE.md` відео-аппи каналу: вона
  * конституція репозиторію, і переказувати її тут не треба.
+ *
+ * Аппи в каналів різні, і промпт питає аппу, що в ній уже є (`AppKit`). Є готове
+ * відео — форма береться з нього; є стандартна обв'язка першої аппи — вона
+ * названа поіменно. Немає нічого — це перше відео порожньої аппи, і форма
+ * композиції розписана тут цілком, а стиль каналу модель складає сама й
+ * записує в конституцію.
  */
 
 export type SceneBrief = {
@@ -72,6 +79,8 @@ export type SceneFacts = {
    * Порожньо — коли теки ще немає, і тоді промпт мовчить про це зовсім.
    */
   leftovers: string[];
+  /** Що вже є в аппі: приклад композиції, стандартна обв'язка, компоненти з файлами. */
+  kit: AppKit;
 };
 
 /** Акти списком — межі з реальної озвучки, щоб було видно, який де. */
@@ -221,6 +230,128 @@ overwrite a finished file just to write it your way — that work is paid for al
 `;
 }
 
+/** «A, B and C» — так, як ці імена читались у промпті досі. */
+const listed = (names: string[]): string =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+/**
+ * З чого модель бере форму композиції.
+ *
+ * Готове відео тієї ж аппи — найдешевший і найточніший спосіб: два файли
+ * замість сторінки опису, і стиль там уже той, що треба. Коли відео ще немає,
+ * відкривати нічого — і тоді конституція каже, що в стилі ще не вирішено.
+ */
+function exampleIntro(kit: AppKit): string {
+  const constitution = `Read CLAUDE.md first and follow it — it is the constitution of this repository, not a
+suggestion. It carries the rules and the channel palette. Everything about style comes
+from there.`;
+
+  if (kit.example) {
+    return `${constitution}
+
+Everything else you need is in this message. The one thing still worth opening is
+src/${kit.example}/Main.tsx together with src/${kit.example}/timeline.ts: that is the
+most recent complete example and the pattern to follow. Read those two files, not the
+whole folder.`;
+  }
+
+  return `${constitution}
+
+This repository has no finished video yet: you are building its FIRST composition. There
+is no example to copy, so the structure is spelled out below in full — follow it exactly,
+the pipeline depends on it. The look of the channel is yours to establish: CLAUDE.md says
+what is still undecided (palette, fonts, the persistent background and the overlay) and
+asks you to write your decisions back into it, so that every later video keeps them.
+Everything else you need is in this message; src/ holds nothing but Root.tsx and index.ts,
+so there is nothing to explore.`;
+}
+
+function timelineItem(b: SceneBrief, kit: AppKit): string {
+  if (kit.example) {
+    return `1. src/${b.slug}/timeline.ts
+   Same shape as src/${kit.example}/timeline.ts: FPS = 30,
+   AUDIO_DURATION = ${b.voiceSec.toFixed(2)}, OUTRO_DURATION = ${b.outroSec},
+   TOTAL_DURATION, the sec/off/rel helpers, SceneDef, and the SCENES array.
+   Group the scenes with // ── Act N · Title ── banners.`;
+  }
+
+  return `1. src/${b.slug}/timeline.ts — exactly these exports, all times in seconds:
+     export const FPS = 30;
+     export const AUDIO_DURATION = ${b.voiceSec.toFixed(2)};
+     export const OUTRO_DURATION = ${b.outroSec};
+     export const TOTAL_DURATION = AUDIO_DURATION + OUTRO_DURATION;
+     export const sec = (s: number) => Math.round(s * FPS);
+     export type SceneProps = { start: number };
+     export type SceneComponent = React.FC<SceneProps>;
+     // seconds from the scene's own start → frames
+     export const off = (t: number) => Math.round(t * FPS);
+     // absolute narration timestamp → frame inside a scene that starts at \`start\`
+     export const rel = (start: number) => (t: number) => Math.round((t - start) * FPS);
+     export type SceneDef = { id: string; start: number; end: number; Component: SceneComponent };
+     export const SCENES: SceneDef[] = [ … ];
+   Import every act file as a namespace — import * as A1 from "./scenes/Act1<Name>" — and
+   the outro as import * as OutroScene from "./scenes/Outro". The preview reads these
+   relative imports to check that every scene file exists, so keep them in this form.
+   Group the scenes with // ── Act N · Title ── banners. The outro is the last scene, from
+   AUDIO_DURATION to TOTAL_DURATION.`;
+}
+
+function mainItem(b: SceneBrief, kit: AppKit): string {
+  if (kit.example && kit.plumbing) {
+    return `3. src/${b.slug}/Main.tsx
+   Follow src/${kit.example}/Main.tsx exactly:
+   <Audio src={staticFile("${b.voiceStatic}")} />,
+   <BackgroundMusic src="${b.bedStatic}" volume={${b.bedVolume}} />, <Bg />, the SCENES map
+   wrapped in Sequence + Scene, and <Overlay /> last. Keep
+   showInTimeline={showScenesInTimeline(SCENES.length)} on the Sequence: Studio rebuilds its
+   timeline tree on every played frame, and on a film this long the scene rows alone halve
+   the preview frame rate. The prop is Studio-only — the render never sees it.
+   Use exactly volume={${b.bedVolume}}, whatever the example uses: its level was set for its
+   own track, for a reason written in its own comment, and that reason does not apply here.`;
+  }
+
+  if (kit.example) {
+    return `3. src/${b.slug}/Main.tsx
+   Follow src/${kit.example}/Main.tsx exactly — the same layers in the same order and the
+   same components, with this video's files: the narration staticFile("${b.voiceStatic}")
+   and the background music "${b.bedStatic}" at exactly volume ${b.bedVolume}, whatever the
+   example uses — its level was set for its own track. Keep whatever the example does to
+   hide scene rows from the Studio timeline on long films.`;
+  }
+
+  return `3. src/${b.slug}/Main.tsx — one <AbsoluteFill> with, in this order:
+   - <Audio src={staticFile("${b.voiceStatic}")} /> (Audio from @remotion/media) — the
+     narration, at full volume;
+   - the background music "${b.bedStatic}" at volume ${b.bedVolume}, with a short fade-in and a
+     fade-out that lands at the very end of the outro, so it never cuts off mid-note. Make it
+     a reusable src/shared/BackgroundMusic.tsx — every later video needs the same thing;
+   - the persistent background of the channel (src/shared/, CLAUDE.md rule 15);
+   - SCENES.map(...), each scene in <Sequence from={sec(scene.start)}
+     durationInFrames={sec(scene.end) - sec(scene.start)} layout="none"
+     showInTimeline={SCENES.length <= 20}>. The showInTimeline prop matters: Studio rebuilds
+     its timeline on every played frame, and on a long film the scene rows alone halve the
+     preview frame rate. It is Studio-only — the render never sees it. A cross-fade wrapper
+     for the scenes, if you want one, is another reusable component for src/shared/;
+   - the channel overlay last: the channel logo from public/brand/ if there is one there,
+     and a thin progress bar of the whole film.`;
+}
+
+function rootItem(b: SceneBrief, kit: AppKit): string {
+  if (kit.example) {
+    return `4. Register the composition in src/Root.tsx as id="${b.compositionId}",
+   1920x1080, fps 30, durationInFrames from TOTAL_DURATION — same style as the
+   compositions already there.`;
+  }
+
+  return `4. Register the composition in src/Root.tsx. Root is still an empty fragment — replace
+   the fragment with the composition, keep import "./index.css" first, and import what you
+   need from ./${b.slug}/Main and ./${b.slug}/timeline under aliases, so the next video
+   can be registered next to this one without a clash:
+     <Composition id="${b.compositionId}" component={…Main} width={1920} height={1080}
+       fps={…FPS} durationInFrames={…sec(…TOTAL_DURATION)} />
+   Composition comes from "remotion".`;
+}
+
 export function scenesPrompt(b: SceneBrief, acts: Act[], facts: SceneFacts, d: Dialect): string {
   const rows = actRows(acts);
   const script = narration(acts, facts.sentences);
@@ -265,14 +396,7 @@ video. The narration is already recorded; you are making the picture for it.
 TITLE: ${b.title}
 ABOUT: ${b.description}
 ${leftoverBlock(b, facts.leftovers)}
-Read CLAUDE.md first and follow it — it is the constitution of this repository, not a
-suggestion. It carries the rules and the channel palette. Everything about style comes
-from there.
-
-Everything else you need is in this message. The one thing still worth opening is
-src/tts-storytelling/Main.tsx together with src/tts-storytelling/timeline.ts: that is the
-most recent complete example and the pattern to follow. Read those two files, not the
-whole folder.
+${exampleIntro(facts.kit)}
 
 These are the acts. They come from the chunk boundaries of the actual audio, so they are
 fixed and you cannot move them:
@@ -285,32 +409,16 @@ ${sharedBlock}
 
 Create:
 
-1. src/${b.slug}/timeline.ts
-   Same shape as src/tts-storytelling/timeline.ts: FPS = 30,
-   AUDIO_DURATION = ${b.voiceSec.toFixed(2)}, OUTRO_DURATION = ${b.outroSec},
-   TOTAL_DURATION, the sec/off/rel helpers, SceneDef, and the SCENES array.
-   Group the scenes with // ── Act N · Title ── banners.
+${timelineItem(b, facts.kit)}
 
 2. src/${b.slug}/scenes/ActN<Name>.tsx — the scene components themselves, one file per
    act. Aim for four to six scenes per act. Each takes { start }: the scene's absolute
    start in the recording, so use rel(start) from ../timeline to turn an absolute
    narration timestamp into a frame.
 
-3. src/${b.slug}/Main.tsx
-   Follow src/tts-storytelling/Main.tsx exactly:
-   <Audio src={staticFile("${b.voiceStatic}")} />,
-   <BackgroundMusic src="${b.bedStatic}" volume={${b.bedVolume}} />, <Bg />, the SCENES map
-   wrapped in Sequence + Scene, and <Overlay /> last. Keep
-   showInTimeline={showScenesInTimeline(SCENES.length)} on the Sequence: Studio rebuilds its
-   timeline tree on every played frame, and on a film this long the scene rows alone halve
-   the preview frame rate. The prop is Studio-only — the render never sees it.
-   Use exactly volume={${b.bedVolume}} — tts-storytelling sits at 0.16 for a reason written
-   in its own comment (its bed was high-passed and lost 4.2 LUFS with the rumble), and that
-   reason does not apply here.
+${mainItem(b, facts.kit)}
 
-4. Register the composition in src/Root.tsx as id="${b.compositionId}",
-   1920x1080, fps 30, durationInFrames from TOTAL_DURATION — same style as the
-   compositions already there.
+${rootItem(b, facts.kit)}
 
 5. Anything genuinely reusable that src/shared/ does not already have goes into
    src/shared/ and gets **one row** in the component registry table in CLAUDE.md (rule 1):
@@ -326,11 +434,20 @@ Create:
    after this one, forever. CLAUDE.md has no ВІДЕО section any more — do not recreate one.
 
 This video has NO downloaded assets. There is no public/resources/${b.videoDir}/ folder and
-nothing will create one, so anything that loads a file off disk will fail at render:
-Logo, PhotoPlate, SourceFrame, QuoteBlock and VramFormula all read from public/resources/
-and are therefore off limits here. Everything on screen is drawn in code — type, shapes,
-SVG you write yourself, and the shared components that need no files. The one exception is
-the channel mark inside Overlay, which lives in public/brand/ and is always there.
+nothing will create one, so anything that loads a file off disk will fail at render${
+    facts.kit.fileBound.length
+      ? `:
+${listed(facts.kit.fileBound)} ${facts.kit.fileBound.length === 1 ? "reads" : "all read"} from public/resources/
+and ${facts.kit.fileBound.length === 1 ? "is" : "are"} therefore off limits here`
+      : ""
+  }. Everything on screen is drawn in code — type, shapes,
+SVG you write yourself, and the shared components that need no files. ${
+    facts.kit.plumbing
+      ? `The one exception is
+the channel mark inside Overlay, which lives in public/brand/ and is always there.`
+      : `The one exception is
+the channel's own brand files in public/brand/, if there are any.`
+  }
 
 Rules for this pass:
 ${editing(d)}
@@ -464,6 +581,8 @@ export type FixRequest = {
   scenes: string[];
   /** Речення з таймінгами: у промпт піде лише названий акт. */
   sentences: Cue[];
+  /** Спільні компоненти аппи, що читають файли з диска, — на цьому відео вони впадуть. */
+  fileBound: string[];
 };
 
 /**
@@ -565,7 +684,11 @@ Rules for this pass:
   and no overlaps. AUDIO_DURATION stays ${b.voiceSec.toFixed(2)} and OUTRO_DURATION stays
   ${b.outroSec}.
 - Nothing on screen may load a file off disk: there is no public/resources/${b.videoDir}/
-  folder, so Logo, PhotoPlate, SourceFrame, QuoteBlock and VramFormula remain off limits.
+  folder${
+    req.fileBound.length
+      ? `, so ${listed(req.fileBound)} ${req.fileBound.length === 1 ? "remains" : "remain"} off limits`
+      : ""
+  }.
   Everything is drawn in code.
 - Before using anything from src/shared/, open that one file and read the actual signature.
 - Never silence an error instead of fixing it: no \`any\`, no ts-ignore, no eslint-disable,

@@ -1,0 +1,160 @@
+/**
+ * Словник каналу: те, що в кожного каналу своє.
+ *
+ * Спільний для сервера й інтерфейсу з тієї ж причини, що й ключі кроків: сервер
+ * перевіряє значення за цими списками, панель показує їх же у випадайках, і
+ * два окремі списки розійшлися б мовчки.
+ */
+
+/** Приватність на каналі. `private` — свідомий типовий вибір. */
+export type Privacy = "private" | "unlisted" | "public";
+
+export const PRIVACIES: Privacy[] = ["private", "unlisted", "public"];
+
+/** Категорії YouTube. Список сталий і той самий для всіх регіонів. */
+export const YT_CATEGORIES: { id: string; title: string }[] = [
+  { id: "28", title: "Наука і технології" },
+  { id: "27", title: "Освіта" },
+  { id: "22", title: "Люди та блоги" },
+  { id: "24", title: "Розваги" },
+  { id: "20", title: "Ігри" },
+  { id: "26", title: "Як це зробити та стиль" },
+  { id: "25", title: "Новини та політика" },
+  { id: "10", title: "Музика" },
+  { id: "1", title: "Кіно та анімація" },
+  { id: "23", title: "Гумор" },
+  { id: "17", title: "Спорт" },
+  { id: "19", title: "Подорожі та події" },
+  { id: "2", title: "Авто" },
+  { id: "15", title: "Тварини" },
+  { id: "29", title: "Громадська діяльність" },
+];
+
+/**
+ * Мова відео — те, що YouTube пише в `defaultLanguage` і `defaultAudioLanguage`.
+ *
+ * Це мова опису й начитки, а не інтерфейсу: за нею YouTube вирішує, кому
+ * показувати відео й чи пропонувати автоперекладені субтитри.
+ */
+export const YT_LANGUAGES: { id: string; title: string }[] = [
+  { id: "en", title: "Англійська" },
+  { id: "uk", title: "Українська" },
+  { id: "ru", title: "Російська" },
+  { id: "pl", title: "Польська" },
+  { id: "de", title: "Німецька" },
+  { id: "fr", title: "Французька" },
+  { id: "es", title: "Іспанська" },
+  { id: "it", title: "Італійська" },
+  { id: "pt", title: "Португальська" },
+  { id: "ja", title: "Японська" },
+  { id: "ko", title: "Корейська" },
+  { id: "zh", title: "Китайська" },
+];
+
+/** Межі темпу підкладки: ACE-Step поза ними співає вже не фон, а пісню. */
+export const BPM_MIN = 40;
+export const BPM_MAX = 200;
+
+/**
+ * Своє в кожного каналу — те, що колись було одним рядком у `config.json`.
+ *
+ * `niche` — ніша словами для кроку з ідеями на дошці трендів. Порожньо — за
+ * нішу править назва каналу.
+ */
+export type ChannelSettings = {
+  language: string;
+  categoryId: string;
+  privacy: Privacy;
+  musicCaption: string;
+  musicBpm: number;
+  niche: string;
+};
+
+export type ChannelSettingKey = keyof ChannelSettings;
+
+export const CHANNEL_SETTING_KEYS: ChannelSettingKey[] = [
+  "language",
+  "categoryId",
+  "privacy",
+  "musicCaption",
+  "musicBpm",
+  "niche",
+];
+
+/**
+ * Через який проєкт Google Cloud канал ходить у YouTube.
+ *
+ * Від цього залежить квота: вона належить проєкту, і канали одного проєкту
+ * ділять ті самі десять тисяч одиниць на добу.
+ */
+export type ChannelClient = {
+  /** Свій проєкт каналу чи спільний із `config.json`. */
+  own: boolean;
+  /**
+   * Номер проєкту — з ним id клієнта й починається. `null` — спільний, чий
+   * файл не читається.
+   */
+  project: string | null;
+  /** Id OAuth-клієнта. Не секрет — його видно в адресі згоди. Секрет сюди не йде ніколи. */
+  clientId: string | null;
+};
+
+/** Установка залежностей відео-аппи — `npm install`, що йде у фоні. */
+export type AppInstall = {
+  running: boolean;
+  startedAt: number | null;
+  finishedAt: number | null;
+  /** Чому не вийшло. `null` — або вийшло, або ще не пробували. */
+  error: string | null;
+  /** Останні рядки виводу — щоб було видно, що воно рухається. */
+  log: string[];
+};
+
+/**
+ * Відео-аппа — Remotion-проєкт, у якому канал робить свої відео.
+ *
+ * Стиль, компоненти й конституція (`CLAUDE.md`) — свої в кожної. Канали можуть
+ * і ділити одну аппу, якщо стиль у них один.
+ */
+export type VideoAppInfo = {
+  /** Шлях від кореня монорепо: `apps/video-devlogic`. Він же ключ. */
+  path: string;
+  /** Ім'я теки. */
+  name: string;
+  exists: boolean;
+  /** Схоже на Remotion-проєкт: є `package.json` і `src/Root.tsx`. */
+  remotion: boolean;
+  /** Залежності стоять — без них не збереться ні кадр, ні рендер. */
+  installed: boolean;
+  install: AppInstall;
+  /** Скільки композицій у ній уже є. */
+  videos: number;
+  /** Є конституція — `CLAUDE.md`. */
+  constitution: boolean;
+  /** Аппа з `config.json`. */
+  isDefault: boolean;
+  /** Канали, чиї нові відео робляться тут. */
+  channels: { id: string; title: string }[];
+  /** Що з нею не так — словами. `null` — нічого. */
+  problem: string | null;
+};
+
+export type VideoAppsPayload = {
+  apps: VideoAppInfo[];
+  /** Куди кладуться нові аппи. */
+  dir: string;
+};
+
+/** Що приходить у форму нового набору моделей і в його правку. */
+export type PresetInput = {
+  label: string;
+  note?: string | null;
+  profiles: Record<string, { provider: string; model: string; effort: string | null }>;
+  /**
+   * Місце в списку для нового набору; без нього — у кінець.
+   *
+   * Потрібне «Скасувати» після прибирання: набір, що повернувся в хвіст, виглядає
+   * вже іншим списком, ніж той, з якого його щойно прибрали.
+   */
+  at?: number;
+};

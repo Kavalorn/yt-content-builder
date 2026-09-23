@@ -1,11 +1,12 @@
 import { rm, readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { videoApp, ttsProject, musicProject } from "../../../platform/config";
+import { ttsProject, musicProject, type VideoApp } from "../../../platform/config";
 import { getState, trackUsedByOthers, type Job, type JobState } from "../infrastructure/persistence/jobs.repository";
 import { assetsDir, videoDirName } from "../domain/naming";
 import { locateSession } from "../../assistant/public-api";
 import { readText, writeFile } from "../../../platform/files";
+import { appOfJob } from "./video-apps";
 
 /**
  * Видалення відео разом із усім, що воно по собі лишило.
@@ -18,7 +19,7 @@ import { readText, writeFile } from "../../../platform/files";
  * Два місця тут не файли, а правки, і без них видалення ламає сусідів:
  *
  * `Root.tsx` збирає всі композиції разом, тож імпорт із теки, якої вже немає,
- * гасить **усі** відео в my-video, не тільки це. Тому тека сцен видаляється
+ * гасить **усі** відео в аппі, не тільки це. Тому тека сцен видаляється
  * винятково після того, як реєстрацію знято й перевірено, що посилань не
  * лишилось; не вийшло зняти — тека лишається на місці.
  *
@@ -57,16 +58,18 @@ export type PurgeResult = {
  * Сам корінь — ніколи: помилка на один сегмент шляху коштувала б усього
  * проєкту, а не одного відео.
  */
-const ROOTS = [
-  videoApp.root,
-  ttsProject.root,
-  musicProject.root,
-  path.join(os.homedir(), ".claude", "projects"),
-].map((p) => path.resolve(p).toLowerCase());
+const roots = (app: VideoApp) =>
+  [
+    // Аппа саме цього відео: у чужу, навіть сусідню, прибирання не лізе.
+    app.root,
+    ttsProject.root,
+    musicProject.root,
+    path.join(os.homedir(), ".claude", "projects"),
+  ].map((p) => path.resolve(p).toLowerCase());
 
-function insideManaged(target: string): boolean {
+function insideManaged(target: string, app: VideoApp): boolean {
   const resolved = path.resolve(target).toLowerCase();
-  return ROOTS.some((root) => resolved !== root && resolved.startsWith(root + path.sep));
+  return roots(app).some((root) => resolved !== root && resolved.startsWith(root + path.sep));
 }
 
 async function measure(target: string): Promise<{ kind: "dir" | "file"; bytes: number } | null> {
@@ -108,15 +111,16 @@ async function candidates(
 ): Promise<{ list: { label: string; path: string }[]; kept: string[] }> {
   const list: { label: string; path: string }[] = [];
   const kept: string[] = [];
+  const app = appOfJob(job);
   const slug = job.slug;
   const videoNo = state.videoNo;
 
   if (videoNo !== undefined) {
     const dir = videoDirName(videoNo);
-    list.push({ label: "ассети та сценарій", path: assetsDir(videoNo) });
+    list.push({ label: "ассети та сценарій", path: assetsDir(app, videoNo) });
     list.push({
       label: "завантажені ассети",
-      path: path.join(videoApp.root, "public", "resources", dir),
+      path: path.join(app.root, "public", "resources", dir),
     });
     list.push({ label: "проєкт озвучки", path: path.join(ttsProject.outputProjects, dir) });
   }
@@ -124,29 +128,29 @@ async function candidates(
   if (slug) {
     list.push({
       label: "голос у public/",
-      path: path.join(videoApp.publicAudio, `${slug}-voice.wav`),
+      path: path.join(app.publicAudio, `${slug}-voice.wav`),
     });
     list.push({
       label: "підкладка у public/",
-      path: path.join(videoApp.publicAudio, `${slug}-bed.mp3`),
+      path: path.join(app.publicAudio, `${slug}-bed.mp3`),
     });
-    list.push({ label: "кадри", path: path.join(videoApp.out, "stills", slug) });
+    list.push({ label: "кадри", path: path.join(app.out, "stills", slug) });
     // Кадри відео під `public/` клав старий крок мініатюри — той, що малював її
     // Remotion'ом. Нового вони не цікавлять, але в задачах, які пройшли до
     // заміни, лежать досі, і прибрати їх має саме прибирання.
     list.push({
       label: "матеріали мініатюри (старі)",
-      path: path.join(videoApp.root, "public", "thumb", slug),
+      path: path.join(app.root, "public", "thumb", slug),
     });
-    list.push({ label: "мініатюри", path: path.join(videoApp.out, "thumbs", slug) });
-    list.push({ label: "знімки до правок", path: path.join(videoApp.out, "fixes", slug) });
-    list.push({ label: "рендер", path: path.join(videoApp.out, `${slug}.mp4`) });
-    list.push({ label: SCENES_LABEL, path: path.join(videoApp.src, slug) });
+    list.push({ label: "мініатюри", path: path.join(app.out, "thumbs", slug) });
+    list.push({ label: "знімки до правок", path: path.join(app.out, "fixes", slug) });
+    list.push({ label: "рендер", path: path.join(app.out, `${slug}.mp4`) });
+    list.push({ label: SCENES_LABEL, path: path.join(app.src, slug) });
   }
 
   // Картинки з заміток названі за ідентифікатором задачі, а не за slug: замітку
   // лишають і тоді, коли крок сценарію ще не проходив і slug не з'явився.
-  list.push({ label: "картинки заміток", path: path.join(videoApp.out, "notes", job.id) });
+  list.push({ label: "картинки заміток", path: path.join(app.out, "notes", job.id) });
 
   if (state.renderPath) list.push({ label: "рендер", path: state.renderPath });
 
@@ -176,6 +180,7 @@ async function candidates(
 
 export async function planPurge(job: Job): Promise<PurgePlan> {
   const state = getState(job.id);
+  const app = appOfJob(job);
   const { list, kept } = await candidates(job, state);
 
   const targets: PurgeTarget[] = [];
@@ -186,7 +191,7 @@ export async function planPurge(job: Job): Promise<PurgePlan> {
     if (seen.has(key)) continue;
     seen.add(key);
 
-    if (!insideManaged(item.path)) {
+    if (!insideManaged(item.path, app)) {
       kept.push(`${item.path} — поза межами керованих проєктів`);
       continue;
     }
@@ -198,8 +203,8 @@ export async function planPurge(job: Job): Promise<PurgePlan> {
 
   const edits: PurgeEdit[] = [];
   if (job.composition_id) {
-    edits.push({ label: "зняти реєстрацію композиції", path: path.join(videoApp.src, "Root.tsx") });
-    edits.push({ label: "прибрати запис про відео", path: videoApp.claudeMd });
+    edits.push({ label: "зняти реєстрацію композиції", path: path.join(app.src, "Root.tsx") });
+    edits.push({ label: "прибрати запис про відео", path: app.claudeMd });
   }
 
   return {
@@ -290,6 +295,7 @@ async function edit(file: string, transform: (text: string) => string | null): P
 
 export async function purgeJob(job: Job): Promise<PurgeResult> {
   const plan = await planPurge(job);
+  const app = appOfJob(job);
   const result: PurgeResult = { removed: [], edited: [], failed: [], notes: [...plan.kept] };
 
   const slug = job.slug;
@@ -297,7 +303,7 @@ export async function purgeJob(job: Job): Promise<PurgeResult> {
   let scenesUnlocked = true;
 
   if (slug && compositionId) {
-    scenesUnlocked = await edit(path.join(videoApp.src, "Root.tsx"), (text) =>
+    scenesUnlocked = await edit(path.join(app.src, "Root.tsx"), (text) =>
       stripComposition(text, slug, compositionId),
     );
 
@@ -309,7 +315,7 @@ export async function purgeJob(job: Job): Promise<PurgeResult> {
       );
     }
 
-    if (await edit(videoApp.claudeMd, (text) => stripVideoSection(text, compositionId))) {
+    if (await edit(app.claudeMd, (text) => stripVideoSection(text, compositionId))) {
       result.edited.push("CLAUDE.md — запис про відео прибрано");
     } else {
       result.notes.push("у CLAUDE.md запис про це відео не знайшовся");

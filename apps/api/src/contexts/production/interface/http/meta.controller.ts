@@ -9,15 +9,25 @@ import { servicesStatus } from "../../../media/public-api";
 import { estimate } from "../../application/estimate";
 import { pulse } from "./shared";
 import { profilesPayload, sanitizeProfiles, spreadProfiles } from "./profiles";
+import { appProblem } from "../../application/video-apps";
+import { youtubeStatus } from "../../../publishing/public-api";
 import { qs } from "../../../../platform/http/request";
 
 @Controller("api")
 export class MetaController {
   @All("health")
   async health() {
+    // Аппи каналів — теж оточення: канал, чия аппа зникла чи не збирається,
+    // не зробить жодного відео, і сказати про це краще на старті, ніж на кроці сцен.
+    const channels = (await youtubeStatus()).channels;
+    const apps = channels.flatMap((c) => {
+      if (!c.app) return [];
+      const problem = appProblem(c.app);
+      return problem ? [`${c.title}: ${problem}`] : [];
+    });
     return {
       ok: true,
-      problems: assertProjects(),
+      problems: [...assertProjects(), ...apps],
       running: currentJob(),
       queued: queued(),
       // Python-сервіси моделей: живі чи ні, чи тримають модель, чим зайняті.

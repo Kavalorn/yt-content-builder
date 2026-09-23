@@ -1,6 +1,7 @@
 import path from "node:path";
 import { config, musicProject } from "../../../platform/config";
 import { callService } from "../../media/public-api";
+import { channelSetup } from "../../publishing/public-api";
 import { singleton } from "../../../platform/singleton";
 import { freeTrackName, insideOutputs, noteParent, trackAt, validTrackName } from "./tracks";
 import { exists } from "../../../platform/files";
@@ -112,8 +113,11 @@ export async function startGeneration(input: GenerateInput): Promise<BenchStatus
     throw new Error("довжина має бути від 10 секунд до години");
   }
 
-  const prompt = (input.prompt ?? "").trim() || config.music.caption;
-  const bpm = Number.isFinite(input.bpm) ? Math.round(input.bpm!) : config.music.bpm;
+  // Порожній опис — стиль обраного каналу: у кожного свій, і каталог
+  // поповнюють здебільшого під той канал, на який зараз дивляться.
+  const style = channelSetup(null).settings;
+  const prompt = (input.prompt ?? "").trim() || style.musicCaption;
+  const bpm = Number.isFinite(input.bpm) ? Math.round(input.bpm!) : style.musicBpm;
 
   // Ім'я перевіряємо тим самим правилом, що й перейменування: файл лягає в ту
   // саму теку, і зробити з інтерфейсу те, чого потім не можна переназвати, було б дивно.
@@ -186,8 +190,9 @@ export async function startLonger(input: LongerInput): Promise<BenchStatus> {
   // Опис вирішує все. Свій опис зразка тут найкращий: він і породив те, що
   // людині сподобалось. Конфіг — остання соломинка для тих половини треків, що
   // лежать у каталозі ще з ручних прогонів, без сайдкара.
-  const prompt = (input.prompt ?? "").trim() || src.caption || config.music.caption;
-  const bpm = src.bpm ?? config.music.bpm;
+  const style = channelSetup(null).settings;
+  const prompt = (input.prompt ?? "").trim() || src.caption || style.musicCaption;
+  const bpm = src.bpm ?? style.musicBpm;
 
   // Ім'я не питаємо: це той самий трек іншої довжини, і назвати його так само,
   // лише з новою міткою хвилин, — рівно те, що людина зробила б руками. Стару

@@ -20,7 +20,8 @@ export { engineOf, needsConfirm, sortModels, unfit } from "./domain/model-choice
 export type { ModelResult } from "./domain/ports/model-engine.port";
 export { getLive } from "./application/live-call.store";
 export type { LiveCall, LivePhase, LiveUsage } from "./domain/live-call";
-export { CLAUDE_MODELS, PRICED_AT } from "./domain/models";
+export { CLAUDE_MODELS } from "./domain/models";
+export { claudePricedAt, watchClaudeModels } from "./application/claude-models";
 export { SAYS, talkLine } from "./domain/talk";
 export { setTalk, talkOn } from "./application/talk-flag";
 export { isLimit, LimitError } from "./domain/limit";

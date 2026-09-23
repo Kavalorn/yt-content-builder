@@ -2,6 +2,8 @@ import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { db } from "../../../../platform/database/connection";
 import {
   trendChannels,
+  trendFollows,
+  trendHidden,
   trendSweeps,
   trendVideos,
 } from "../persistence/schema";
@@ -16,6 +18,10 @@ import type { ChannelBrief, VideoFacts } from "../../../publishing/public-api";
  * робити це в тому ж файлі, де запити, означало б ризикувати даними на кожній
  * спробі.
  *
+ * Чужі канали й їхні відео — спільний каталог: вони однакові, хто б на них не
+ * дивився. Своє в кожного нашого каналу (`owner`) — список, за ким стежить,
+ * приховане з дошки й журнал обходів.
+ *
  * Типи рядків не описані руками, а виведені зі схеми: таблиця й код не можуть
  * розійтись, бо це те саме оголошення.
  */
@@ -24,21 +30,49 @@ export type ChannelRow = typeof trendChannels.$inferSelect;
 export type VideoRow = typeof trendVideos.$inferSelect;
 export type SweepRow = typeof trendSweeps.$inferSelect;
 
+/** Канал зі списку нашого каналу: картка з каталогу плюс те, як за ним стежать. */
+export type FollowedRow = ChannelRow & { enabled: number; followedAt: number };
+
+/** Відео зі стрічки нашого каналу: рядок каталогу плюс «прибрано з дошки». */
+export type OwnedVideoRow = VideoRow & { hidden: number };
+
 // ── канали ──────────────────────────────────────────────────────────────────
 
 /** `COLLATE NOCASE` — щоб «ai» і «AI» стояли поруч, а не двома купками. */
-export const listChannels = (): ChannelRow[] =>
-  db.select().from(trendChannels).orderBy(sql`${trendChannels.title} COLLATE NOCASE`).all();
+export const listFollowed = (owner: string): FollowedRow[] =>
+  db
+    .select({ channel: trendChannels, enabled: trendFollows.enabled, followedAt: trendFollows.addedAt })
+    .from(trendFollows)
+    .innerJoin(trendChannels, eq(trendChannels.id, trendFollows.channelId))
+    .where(eq(trendFollows.owner, owner))
+    .orderBy(sql`${trendChannels.title} COLLATE NOCASE`)
+    .all()
+    .map((r) => ({ ...r.channel, enabled: r.enabled, followedAt: r.followedAt }));
 
 export const getChannel = (id: string): ChannelRow | null =>
   db.select().from(trendChannels).where(eq(trendChannels.id, id)).get() ?? null;
 
+export const isFollowed = (owner: string, id: string): boolean =>
+  db
+    .select({ id: trendFollows.channelId })
+    .from(trendFollows)
+    .where(and(eq(trendFollows.owner, owner), eq(trendFollows.channelId, id)))
+    .get() !== undefined;
+
+/** Скільки наших каналів стежать за кожним із чужих. */
+export const followedBy = (id: string): number =>
+  db
+    .select({ n: sql<number>`count(*)` })
+    .from(trendFollows)
+    .where(eq(trendFollows.channelId, id))
+    .get()?.n ?? 0;
+
 /**
- * Додати канал до списку.
+ * Записати картку чужого каналу в каталог.
  *
- * Повторне додавання не скидає нічого зібраного: медіана, історія обходів і
- * прапорець «вимкнено» лишаються. Оновлюється тільки те, що канал міг про себе
- * змінити — назва, ручка, картинка, підписники.
+ * Повторний запис не скидає нічого зібраного: медіана й історія лишаються.
+ * Оновлюється тільки те, що канал міг про себе змінити — назва, ручка,
+ * картинка, підписники.
  */
 export function addChannel(brief: ChannelBrief, at: number = Date.now()) {
   db.insert(trendChannels)
@@ -64,15 +98,40 @@ export function addChannel(brief: ChannelBrief, at: number = Date.now()) {
     .run();
 }
 
-/** Разом із каналом ідуть і його відео — за це відповідає каскад у схемі. */
-export const removeChannel = (id: string) =>
-  db.delete(trendChannels).where(eq(trendChannels.id, id)).run();
+/** Узяти канал у список. Уже взятий — лишається як був, разом із вимкненням. */
+export function follow(owner: string, id: string, at: number = Date.now()) {
+  db.insert(trendFollows)
+    .values({ owner, channelId: id, enabled: 1, addedAt: at })
+    .onConflictDoNothing()
+    .run();
+}
 
-export const setChannelEnabled = (id: string, enabled: boolean) =>
+/**
+ * Прибрати зі списку нашого каналу.
+ *
+ * Зі списку, а не з каталогу: за тим самим каналом може стежити й інший наш.
+ * Коли не стежить уже ніхто, канал іде й із каталогу — разом зі своїми
+ * відео, за це відповідає каскад у схемі.
+ */
+export function unfollow(owner: string, id: string) {
+  db.transaction((tx) => {
+    tx.delete(trendFollows)
+      .where(and(eq(trendFollows.owner, owner), eq(trendFollows.channelId, id)))
+      .run();
+    const left = tx
+      .select({ n: sql<number>`count(*)` })
+      .from(trendFollows)
+      .where(eq(trendFollows.channelId, id))
+      .get()?.n ?? 0;
+    if (left === 0) tx.delete(trendChannels).where(eq(trendChannels.id, id)).run();
+  });
+}
+
+export const setFollowEnabled = (owner: string, id: string, enabled: boolean) =>
   db
-    .update(trendChannels)
+    .update(trendFollows)
     .set({ enabled: enabled ? 1 : 0 })
-    .where(eq(trendChannels.id, id))
+    .where(and(eq(trendFollows.owner, owner), eq(trendFollows.channelId, id)))
     .run();
 
 /** Підсумок обходу одного каналу: нова медіана або причина, чому не вийшло. */
@@ -156,44 +215,67 @@ export const channelVideos = (channelId: string): VideoRow[] =>
     .orderBy(desc(trendVideos.publishedAt))
     .all();
 
-/** Свіже — те, що вийшло після цієї миті. Саме воно й складає дошку. */
-export const freshVideos = (since: number): VideoRow[] =>
+/**
+ * Свіже в стрічці нашого каналу — відео тих, за ким він стежить.
+ *
+ * Разом із позначкою «прибрано»: вона в кожного каналу своя, і те, що
+ * прибрали з дошки одного, не зникає з дошки іншого.
+ */
+export const freshVideos = (owner: string, since: number): OwnedVideoRow[] =>
   db
-    .select()
+    .select({
+      video: trendVideos,
+      hidden: sql<number>`CASE WHEN ${trendHidden.videoId} IS NULL THEN 0 ELSE 1 END`,
+    })
     .from(trendVideos)
+    .innerJoin(
+      trendFollows,
+      and(eq(trendFollows.channelId, trendVideos.channelId), eq(trendFollows.owner, owner)),
+    )
+    .leftJoin(
+      trendHidden,
+      and(eq(trendHidden.videoId, trendVideos.id), eq(trendHidden.owner, owner)),
+    )
     .where(gte(trendVideos.publishedAt, since))
     .orderBy(desc(trendVideos.publishedAt))
-    .all();
+    .all()
+    .map((r) => ({ ...r.video, hidden: r.hidden }));
 
-export const setHidden = (id: string, hidden: boolean) =>
-  db
-    .update(trendVideos)
-    .set({ hidden: hidden ? 1 : 0 })
-    .where(eq(trendVideos.id, id))
-    .run();
-
-export const countVideos = (): number =>
-  db.select({ n: sql<number>`count(*)` }).from(trendVideos).get()?.n ?? 0;
+export function setHidden(owner: string, id: string, hidden: boolean) {
+  if (hidden) {
+    db.insert(trendHidden).values({ owner, videoId: id }).onConflictDoNothing().run();
+  } else {
+    db.delete(trendHidden)
+      .where(and(eq(trendHidden.owner, owner), eq(trendHidden.videoId, id)))
+      .run();
+  }
+}
 
 /**
  * Викинути те, що вже не тримає жодної відповіді.
  *
  * Старі відео потрібні лише як база для медіани, а вона рахується по
  * п'ятдесятьох останніх завантаженнях. Усе, що випало і з вікна, і з цієї
- * п'ятдесятки, — просто вага в базі.
+ * п'ятдесятки, — просто вага в базі. Прибране рукою лишається: інакше, знайшовшись
+ * знову, воно повернулося б на дошку.
  */
 export const pruneVideos = (before: number) =>
   db
     .delete(trendVideos)
-    .where(and(lt(trendVideos.publishedAt, before), eq(trendVideos.hidden, 0)))
+    .where(
+      and(
+        lt(trendVideos.publishedAt, before),
+        sql`NOT EXISTS (SELECT 1 FROM ${trendHidden} WHERE ${trendHidden.videoId} = ${trendVideos.id})`,
+      ),
+    )
     .run();
 
 // ── обходи ──────────────────────────────────────────────────────────────────
 
-export function startSweep(reason: "hand" | "auto", at: number = Date.now()): number {
+export function startSweep(owner: string, reason: "hand" | "auto", at: number = Date.now()): number {
   const row = db
     .insert(trendSweeps)
-    .values({ startedAt: at, reason })
+    .values({ startedAt: at, reason, owner })
     .returning({ id: trendSweeps.id })
     .get();
   return row?.id ?? 0;
@@ -216,11 +298,14 @@ export function finishSweep(
     .run();
 }
 
-export const lastSweep = (): SweepRow | null =>
-  db.select().from(trendSweeps).orderBy(desc(trendSweeps.id)).limit(1).get() ?? null;
-
-export const recentSweeps = (limit = 10): SweepRow[] =>
-  db.select().from(trendSweeps).orderBy(desc(trendSweeps.id)).limit(limit).all();
+export const lastSweep = (owner: string): SweepRow | null =>
+  db
+    .select()
+    .from(trendSweeps)
+    .where(eq(trendSweeps.owner, owner))
+    .orderBy(desc(trendSweeps.id))
+    .limit(1)
+    .get() ?? null;
 
 /**
  * Обірвані обходи закриваємо на старті.
@@ -234,4 +319,34 @@ export function closeInterruptedSweeps() {
     .set({ finishedAt: sql`${trendSweeps.startedAt}`, error: "обхід обірвався разом із сервером" })
     .where(sql`${trendSweeps.finishedAt} IS NULL`)
     .run();
+}
+
+// ── між каналами ────────────────────────────────────────────────────────────
+
+/**
+ * Узяти список іншого нашого каналу.
+ *
+ * Для каналу-сусіда в тій самій ніші складати список заново — це година
+ * пошуку того, що вже знайдено. Береться лише список: приховане й журнал
+ * обходів у кожного свої. Те, що вже в списку, лишається як було.
+ */
+export function copyFollows(from: string, to: string, at: number = Date.now()): number {
+  return db.run(sql`
+    INSERT OR IGNORE INTO ${trendFollows} (owner, channel_id, enabled, added_at)
+    SELECT ${to}, channel_id, enabled, ${at} FROM ${trendFollows} WHERE owner = ${from}
+  `).changes;
+}
+
+/**
+ * Список, складений до появи каналів, — першому підключеному.
+ *
+ * Власник порожній означає рівно це: канал тоді був один і ще не підключений,
+ * тож список складали для нього.
+ */
+export function adoptTrends(owner: string) {
+  db.transaction((tx) => {
+    tx.run(sql`UPDATE OR IGNORE ${trendFollows} SET owner = ${owner} WHERE owner = ''`);
+    tx.run(sql`UPDATE OR IGNORE ${trendHidden} SET owner = ${owner} WHERE owner = ''`);
+    tx.run(sql`UPDATE ${trendSweeps} SET owner = ${owner} WHERE owner = '' OR owner IS NULL`);
+  });
 }

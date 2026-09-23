@@ -1,5 +1,7 @@
 export {
   useAddFeed,
+  useCopyNews,
+  useDefaultSources,
   useDropSource,
   useHideStory,
   useNewsBoard,

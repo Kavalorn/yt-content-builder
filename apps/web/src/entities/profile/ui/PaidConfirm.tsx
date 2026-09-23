@@ -21,6 +21,10 @@ import {
  * Підписка Claude і Groq сюди не потрапляють: перша вже оплачена, у другого
  * безкоштовний тариф. Питання, на яке завжди відповідають «так», перестають
  * читати — а тоді воно не захищає ні від чого.
+ *
+ * Виняток — модель Claude поза підпискою: на Pro так ходить Fable. Ключа там
+ * немає, а гроші є — usage credits, — і сказати про це треба саме так, а не
+ * «рахунок піде на ваш ключ».
  */
 export function PaidConfirm({
   model,
@@ -31,14 +35,26 @@ export function PaidConfirm({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const known = model !== null && model.price.input >= 0;
   return (
     <Dialog open={model !== null} onOpenChange={(open) => !open && onCancel()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Це платна модель</DialogTitle>
+          <DialogTitle>{model?.credits ? "Ця модель — поза підпискою" : "Це платна модель"}</DialogTitle>
           <DialogDescription>
-            {model?.title} ({model?.id}) — ${model?.price.input} за мільйон вхідних токенів і $
-            {model?.price.output} за вихідні. Рахунок піде на ваш ключ {model?.provider}.
+            {model?.credits ? (
+              <>
+                {model.title} ({model.id}) не входить у вашу підписку: кожен виклик списується з
+                usage credits — окремих грошей понад місячну плату.
+                {known &&
+                  ` За цінами API це $${model.price.input} за мільйон вхідних токенів і $${model.price.output} за вихідні.`}
+              </>
+            ) : (
+              <>
+                {model?.title} ({model?.id}) — ${model?.price.input} за мільйон вхідних токенів і $
+                {model?.price.output} за вихідні. Рахунок піде на ваш ключ {model?.provider}.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

@@ -2,7 +2,7 @@ import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { Bench, type BenchCore } from "../domain/bench";
 import { singleton } from "../../../platform/singleton";
-import { config, videoApp } from "../../../platform/config";
+import { config, defaultVideoApp } from "../../../platform/config";
 import {
   generateThumbs,
   imageTokens,
@@ -40,7 +40,8 @@ import {
  */
 
 /** Кадри пісочниці лежать поруч із мініатюрами задач, під власним іменем. */
-export const benchOutDir = path.join(videoApp.out, "thumbs", "_bench");
+// Верстак — бібліотечний інструмент, не відео каналу: його кадри лягають в аппу з конфігу.
+export const benchOutDir = path.join(defaultVideoApp.out, "thumbs", "_bench");
 
 /** Префікс файлів: `bench_<зерно>.png`, плюс сайдкар із промптом поруч. */
 const NAME = "bench";

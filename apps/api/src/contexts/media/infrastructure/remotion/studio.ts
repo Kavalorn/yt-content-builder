@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
-import { config, videoApp } from "../../../../platform/config";
+import { config, type VideoApp } from "../../../../platform/config";
 import { singleton } from "../../../../platform/singleton";
 import { remotionEnv } from "./temp";
 import { exists, readText } from "../../../../platform/files";
@@ -15,22 +15,30 @@ import { sleep } from "../../../../platform/runtime";
  * він не віддає, а глибоке посилання `/<CompositionId>` відкриває потрібну
  * композицію одразу.
  *
- * Екземпляр один на весь my-video, а не на задачу: усі композиції живуть в
- * одному проєкті, і другий процес лише з'їв би ядра, які потрібні рендеру.
+ * Екземпляр один на весь сервер, а не на задачу: другий процес лише з'їв би
+ * ядра, які потрібні рендеру. Але відео-апп кілька — у кожного каналу своя, —
+ * і Studio бачить лише ту, з якої його підняли. Тому він пам'ятає свою аппу, і
+ * відео з іншої перепідіймає його там.
  */
 
 type StudioState = {
   process: ChildProcess | null;
   startedAt: number | null;
   starting: Promise<string> | null;
+  /** Корінь аппи, з якої піднято Studio. */
+  root: string | null;
+  /** Та сама аппа — так, як її пише база й бачить панель. */
+  rel: string | null;
 };
 
 // Дочірній процес переживає перезавантаження модуля, тож і ручка до нього
 // має пережити: інакше зупинити студію було б нічим.
-const state = singleton<StudioState>("studio.state", () => ({
+const state = singleton<StudioState>("studio.state.v2", () => ({
   process: null,
   startedAt: null,
   starting: null,
+  root: null,
+  rel: null,
 }));
 
 export const studioUrl = () => `http://localhost:${config.studio.port}`;
@@ -50,8 +58,10 @@ export async function studioStatus(): Promise<{
   running: boolean;
   url: string;
   startedAt: number | null;
+  app: string | null;
 }> {
-  return { running: await isUp(), url: studioUrl(), startedAt: state.startedAt };
+  const running = await isUp();
+  return { running, url: studioUrl(), startedAt: state.startedAt, app: running ? state.rel : null };
 }
 
 /**
@@ -62,8 +72,8 @@ export async function studioStatus(): Promise<{
  * для інших, цілих відео. Дешевше сказати це до запуску, ніж дати людині
  * дивитись у порожній iframe і йти по консоль браузера.
  */
-async function missingScenes(slug: string): Promise<string[]> {
-  const timeline = path.join(videoApp.src, slug, "timeline.ts");
+async function missingScenes(app: VideoApp, slug: string): Promise<string[]> {
+  const timeline = path.join(app.src, slug, "timeline.ts");
   if (!(await exists(timeline))) return [`src/${slug}/timeline.ts`];
 
   const source = await readText(timeline);
@@ -71,7 +81,7 @@ async function missingScenes(slug: string): Promise<string[]> {
 
   for (const m of source.matchAll(/from\s+"\.\/([^"]+)"/g)) {
     const ref = m[1]!;
-    const base = path.join(videoApp.src, slug, ref);
+    const base = path.join(app.src, slug, ref);
     const found =
       (await exists(`${base}.tsx`)) ||
       (await exists(`${base}.ts`)) ||
@@ -82,9 +92,9 @@ async function missingScenes(slug: string): Promise<string[]> {
   return missing;
 }
 
-export async function startStudio(slug?: string): Promise<string> {
+export async function startStudio(app: VideoApp, slug?: string): Promise<string> {
   if (slug) {
-    const missing = await missingScenes(slug);
+    const missing = await missingScenes(app, slug);
     if (missing.length) {
       throw new Error(
         `Композиція зібрана не повністю — Remotion не збере бандл, поки бракує:\n` +
@@ -94,16 +104,21 @@ export async function startStudio(slug?: string): Promise<string> {
     }
   }
 
-  if (await isUp()) return studioUrl();
   // Паралельні кліки в UI не мають народжувати два процеси на один порт.
   if (state.starting) return state.starting;
+  if (await isUp()) {
+    if (state.root === null || state.root === app.root) return studioUrl();
+    // Studio піднято з іншої аппи — там цієї композиції немає.
+    stopStudio();
+    await waitDown();
+  }
 
   state.starting = (async () => {
     const child = spawn(
       `npx remotion studio --port ${config.studio.port} --no-open`,
       {
-        cwd: videoApp.root,
-        env: remotionEnv(),
+        cwd: app.root,
+        env: remotionEnv(app),
         shell: true,
         windowsHide: true,
         detached: false,
@@ -112,10 +127,15 @@ export async function startStudio(slug?: string): Promise<string> {
     child.stdout?.resume();
     child.stderr?.resume();
     child.on("exit", () => {
+      if (state.process !== child) return;
       state.process = null;
       state.startedAt = null;
+      state.root = null;
+      state.rel = null;
     });
     state.process = child;
+    state.root = app.root;
+    state.rel = app.rel;
 
     // Збірка бандла займає секунд двадцять; віддавати посилання раніше означає
     // показати користувачеві порожній iframe і «здається, не працює».
@@ -140,10 +160,18 @@ export async function startStudio(slug?: string): Promise<string> {
   }
 }
 
+/** Порт звільняється не одразу після kill — чекаємо, доки старий Studio справді зійде. */
+async function waitDown(): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline && (await isUp(500))) await sleep(300);
+}
+
 export function stopStudio() {
   const child = state.process;
   state.process = null;
   state.startedAt = null;
+  state.root = null;
+  state.rel = null;
   if (!child?.pid) return;
 
   // Studio тримає під собою бандлер і браузерні воркери; звичайний kill лишає їх.

@@ -4,6 +4,7 @@ import { settingsService } from "../../../settings/public-api";
 import { exists, readJson } from "../../../../platform/files";
 import { AUTH_ENDPOINT, SCOPES, STATE_KEY, TOKEN_ENDPOINT, YouTubeError } from "./youtube-api";
 import type { Credentials, Tokens } from "./youtube-api";
+import { loadClient, projectOf } from "./clients";
 import {
   activeChannel,
   getChannel,
@@ -22,8 +23,9 @@ import {
  * client_secret поза репозиторієм, `state` проти чужого переходу, оновлення
  * токена й перевірка, на що саме згода була на момент підключення.
  *
- * Каналів кілька, і в кожного свої ключі. Застосунок у Google Cloud при цьому
- * один на всіх — а з ним і одна квота.
+ * Каналів кілька, і в кожного свої ключі. Застосунок у Google Cloud типово
+ * один на всіх — а з ним і одна квота; але каналу можна дати й власний проєкт,
+ * і тоді його ключі видає і оновлює вже той, власний клієнт.
  */
 
 // ── облікові дані ───────────────────────────────────────────────────────────
@@ -73,15 +75,37 @@ export async function loadCredentials(): Promise<Credentials | null> {
   }
 }
 
-async function requireCredentials(): Promise<Credentials> {
-  const creds = await loadCredentials();
+/**
+ * Облікові дані потрібного клієнта: спільного (`null`) чи власного проєкту каналу.
+ *
+ * Токен оновлення діє лише з тим клієнтом, що його видав, тож тут немає
+ * «якого-небудь»: канал, підключений власним проєктом, оновлюється тільки ним.
+ */
+export async function credentialsFor(clientId: string | null): Promise<Credentials | null> {
+  return clientId ? loadClient(clientId, redirectUri()) : loadCredentials();
+}
+
+async function requireCredentials(clientId: string | null): Promise<Credentials> {
+  const creds = await credentialsFor(clientId);
   if (!creds) {
     throw new YouTubeError(
-      `немає облікових даних застосунку: покладіть client_secret із Google Cloud у ${credentialsPath()}`,
+      clientId
+        ? `немає файла клієнта ${clientId} — завантажте client_secret проєкту каналу ще раз`
+        : `немає облікових даних застосунку: покладіть client_secret із Google Cloud у ${credentialsPath()}`,
     );
   }
   return creds;
 }
+
+/**
+ * Чию квоту витрачає клієнт.
+ *
+ * `null` — спільний проєкт із конфігу; інакше номер проєкту, з якого
+ * починається id клієнта. Квота рахується саме за проєктом, а не за клієнтом:
+ * так рахує і Google.
+ */
+export const projectOfClient = (clientId: string | null): string | null =>
+  clientId ? projectOf(clientId) : null;
 
 // ── авторизація ─────────────────────────────────────────────────────────────
 
@@ -91,6 +115,8 @@ type PendingConsent = {
   ts: number;
   /** Канал, який перепідключають. `null` — додають новий. */
   channel: string | null;
+  /** Клієнт, яким іде згода. `null` — спільний. */
+  client: string | null;
 };
 
 /**
@@ -109,12 +135,16 @@ type PendingConsent = {
  * перезавантажує модулі, і флоу, початий до правки коду, обривався б на
  * «невідомий state».
  */
-export async function authUrl(channel: ChannelRow | null = null): Promise<string> {
-  const creds = await requireCredentials();
+export async function authUrl(
+  channel: ChannelRow | null = null,
+  client: string | null = null,
+): Promise<string> {
+  const creds = await requireCredentials(client);
   const pending: PendingConsent = {
     state: crypto.randomUUID(),
     ts: Date.now(),
     channel: channel?.id ?? null,
+    client,
   };
   settingsService.set(STATE_KEY, JSON.stringify(pending));
 
@@ -142,7 +172,7 @@ function takeState(state: string | null): PendingConsent | null {
     // Пів години на те, щоб пройти згоду, — з запасом навіть на вхід у чужий акаунт.
     if (typeof parsed.ts !== "number" || Date.now() - parsed.ts > 30 * 60_000) return null;
     if (parsed.state !== state) return null;
-    return { state, ts: parsed.ts, channel: parsed.channel ?? null };
+    return { state, ts: parsed.ts, channel: parsed.channel ?? null, client: parsed.client ?? null };
   } catch {
     return null;
   }
@@ -204,6 +234,8 @@ export type Grant = {
   email: string | null;
   /** Канал, який збирались перепідключити; `null` — додавали новий. */
   meant: string | null;
+  /** Клієнт, яким видано згоду. `null` — спільний. */
+  client: string | null;
 };
 
 /** Код зі згоди → токени й пошта. Що це за канал — питається окремо. */
@@ -212,7 +244,7 @@ export async function exchangeCode(code: string, state: string | null): Promise<
   if (!pending) throw new YouTubeError("прострочений або чужий запит на підключення");
   settingsService.set(STATE_KEY, "");
 
-  const creds = await requireCredentials();
+  const creds = await requireCredentials(pending.client);
   const payload = await tokenRequest({
     code,
     client_id: creds.clientId,
@@ -236,6 +268,7 @@ export async function exchangeCode(code: string, state: string | null): Promise<
     },
     email: emailOf(payload.id_token),
     meant: pending.channel,
+    client: pending.client,
   };
 }
 
@@ -281,12 +314,28 @@ const deadEnd = (row: ChannelRow): string =>
  * З позначкою — ще до кнопки, зі сторінки налаштувань.
  */
 export async function accessToken(channelId?: string | null): Promise<string> {
+  return (await authFor(channelId)).token;
+}
+
+/**
+ * Токен разом із тим, чию квоту він витрачає.
+ *
+ * Квоту списує той, хто вже знає, від чийого імені пішов запит: без каналу
+ * під рукою запит міг піти від будь-якого живого, і гадати потім, чий він
+ * був, означало б списати квоту не з того проєкту.
+ */
+export async function authFor(
+  channelId?: string | null,
+): Promise<{ token: string; channel: string; project: string | null }> {
   const row = pick(channelId);
+  const project = projectOfClient(row.clientId);
   const tokens = tokensOf(row);
   if (!tokens || row.problem) throw new YouTubeError(deadEnd(row));
-  if (tokens.accessToken && Date.now() < tokens.expiresAt) return tokens.accessToken;
+  if (tokens.accessToken && Date.now() < tokens.expiresAt) {
+    return { token: tokens.accessToken, channel: row.id, project };
+  }
 
-  const creds = await requireCredentials();
+  const creds = await requireCredentials(row.clientId);
   let payload: TokenResponse;
   try {
     payload = await tokenRequest({
@@ -311,5 +360,5 @@ export async function accessToken(channelId?: string | null): Promise<string> {
     expiresAt: Date.now() + (payload.expires_in ?? 3600) * 1000 - 60_000,
   });
 
-  return payload.access_token;
+  return { token: payload.access_token, channel: row.id, project };
 }

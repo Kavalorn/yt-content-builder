@@ -1,6 +1,7 @@
-import { config } from "../../../platform/config";
+import { PRIVACIES, type Privacy } from "@ycb/contracts";
 import type { Job, JobState } from "../../production/public-api";
 import {
+  appOfJob,
   parseTimelineCsv,
   parseToon,
   splitSources,
@@ -11,7 +12,7 @@ import { publishPrompt, type Section } from "./card-prompt";
 import { callModel, type CallCtx } from "../../assistant/public-api";
 import { composeDescription, sectionSec, withContact, type Chapter } from "../domain/description";
 import { exists, readText } from "../../../platform/files";
-import { channelOfJob, contactOf } from "../infrastructure/youtube/channels";
+import { channelOfJob, contactOf, settingsOf } from "../infrastructure/youtube/channels";
 
 /**
  * Картка відео: те, що людина бачить перед публікацією, і те, що поїде на канал.
@@ -26,9 +27,8 @@ import { channelOfJob, contactOf } from "../infrastructure/youtube/channels";
  * щоразу, а забути можна один раз і на весь канал.
  */
 
-export type Privacy = "private" | "unlisted" | "public";
-
-export const PRIVACIES: Privacy[] = ["private", "unlisted", "public"];
+export type { Privacy };
+export { PRIVACIES };
 
 export const PRIVACY_LABELS: Record<Privacy, string> = {
   private: "приватно",
@@ -48,6 +48,12 @@ export const TAGS_MAX_CHARS = 480;
  */
 export const contactFor = (job: Pick<Job, "channel_id">): string | null =>
   contactOf(channelOfJob(job.channel_id));
+
+/**
+ * Приватність і категорія, з якими відео каналу йде, поки їх не змінили в
+ * картці. Каналу, а не обраного, — з тієї ж причини, що й пошта.
+ */
+const defaultsFor = (job: Pick<Job, "channel_id">) => settingsOf(channelOfJob(job.channel_id)).settings;
 
 export type Card = {
   title: string;
@@ -102,9 +108,9 @@ export function cardOf(job: Job, state: JobState): Card {
       contactFor(job),
     ),
     tags: state.publishTags ?? [],
-    privacy: state.publishPrivacy ?? config.youtube.privacy ?? "private",
+    privacy: state.publishPrivacy ?? defaultsFor(job).privacy,
     publishAt: state.publishAt ?? null,
-    categoryId: state.publishCategoryId ?? config.youtube.categoryId ?? "28",
+    categoryId: state.publishCategoryId ?? defaultsFor(job).categoryId,
     madeForKids: state.publishMadeForKids ?? false,
   };
 }
@@ -381,6 +387,9 @@ export async function suggestCard(
     needs: "text",
     // Доступ до диска не потрібен: усе, що треба, вже в промпті.
     tools: "none",
+    // Робоча тека — аппа відео: Claude Code читає її CLAUDE.md як пам'ять
+    // проєкту, і картка має писатись під нішу того каналу, куди відео поїде.
+    cwd: appOfJob(brief.job).root,
     timeoutMs: 600_000,
   });
 

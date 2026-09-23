@@ -3,8 +3,15 @@
  *
  * Обидві половини влаштовані однаково — довідник, стрічка і журнал обходів, —
  * бо питання до них одне: що зайшло краще, ніж зазвичай заходить.
+ *
+ * Довідник і стрічка спільні: чужий канал чи Hacker News однакові, хто б на них
+ * не дивився, і обходити їх двічі заради двох наших каналів — це подвійна
+ * квота за ті самі числа. Своє в кожного нашого каналу — список (`*_follows`),
+ * приховане з дошки (`*_hidden`) і журнал обходів. `owner` — id нашого каналу;
+ * порожній рядок — список, складений, коли каналу ще не було: його забирає
+ * перший підключений.
  */
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const trendChannels = sqliteTable("trend_channels", {
 	id: text().primaryKey(),
@@ -13,13 +20,23 @@ export const trendChannels = sqliteTable("trend_channels", {
 	uploads: text().notNull(),
 	thumb: text(),
 	subs: integer(),
-	enabled: integer().default(1).notNull(),
 	addedAt: integer("added_at").notNull(),
 	checkedAt: integer("checked_at"),
 	median: integer(),
 	sample: integer().default(0).notNull(),
 	error: text(),
 });
+
+/** За ким стежить наш канал. Вимкнений лишається в списку, але в обхід не йде. */
+export const trendFollows = sqliteTable("trend_follows", {
+	owner: text().notNull(),
+	channelId: text("channel_id").notNull().references(() => trendChannels.id, { onDelete: "cascade" } ),
+	enabled: integer().default(1).notNull(),
+	addedAt: integer("added_at").notNull(),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.channelId], name: "trend_follows_owner_channel_id_pk"})
+]);
 
 export const trendVideos = sqliteTable("trend_videos", {
 	id: text().primaryKey(),
@@ -35,11 +52,19 @@ export const trendVideos = sqliteTable("trend_videos", {
 	seenAt: integer("seen_at").notNull(),
 	prevViews: integer("prev_views"),
 	prevSeen: integer("prev_seen"),
-	hidden: integer().default(0).notNull(),
 },
 (table) => [
 	index("trend_videos_channel_idx").on(table.channelId),
 	index("trend_videos_fresh_idx").on(table.publishedAt),
+]);
+
+/** Прибране з дошки рукою — у кожного каналу своє. */
+export const trendHidden = sqliteTable("trend_hidden", {
+	owner: text().notNull(),
+	videoId: text("video_id").notNull().references(() => trendVideos.id, { onDelete: "cascade" } ),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.videoId], name: "trend_hidden_owner_video_id_pk"})
 ]);
 
 export const trendSweeps = sqliteTable("trend_sweeps", {
@@ -52,6 +77,7 @@ export const trendSweeps = sqliteTable("trend_sweeps", {
 	fresh: integer().default(0).notNull(),
 	units: integer().default(0).notNull(),
 	error: text(),
+	owner: text(),
 });
 
 export const newsSources = sqliteTable("news_sources", {
@@ -59,13 +85,23 @@ export const newsSources = sqliteTable("news_sources", {
 	kind: text().notNull(),
 	title: text().notNull(),
 	url: text().default("").notNull(),
-	enabled: integer().default(1).notNull(),
 	addedAt: integer("added_at").notNull(),
 	checkedAt: integer("checked_at"),
 	median: integer(),
 	sample: integer().default(0).notNull(),
 	error: text(),
 });
+
+/** Які джерела читає наш канал. */
+export const newsFollows = sqliteTable("news_follows", {
+	owner: text().notNull(),
+	sourceId: text("source_id").notNull().references(() => newsSources.id, { onDelete: "cascade" } ),
+	enabled: integer().default(1).notNull(),
+	addedAt: integer("added_at").notNull(),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.sourceId], name: "news_follows_owner_source_id_pk"})
+]);
 
 export const newsStories = sqliteTable("news_stories", {
 	id: text().primaryKey(),
@@ -81,11 +117,18 @@ export const newsStories = sqliteTable("news_stories", {
 	comments: integer(),
 	prevScore: integer("prev_score"),
 	prevSeen: integer("prev_seen"),
-	hidden: integer().default(0).notNull(),
 },
 (table) => [
 	index("news_stories_source_idx").on(table.sourceId),
 	index("news_stories_fresh_idx").on(table.publishedAt),
+]);
+
+export const newsHidden = sqliteTable("news_hidden", {
+	owner: text().notNull(),
+	storyId: text("story_id").notNull().references(() => newsStories.id, { onDelete: "cascade" } ),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.storyId], name: "news_hidden_owner_story_id_pk"})
 ]);
 
 export const newsSweeps = sqliteTable("news_sweeps", {
@@ -97,4 +140,5 @@ export const newsSweeps = sqliteTable("news_sweeps", {
 	stories: integer().default(0).notNull(),
 	fresh: integer().default(0).notNull(),
 	error: text(),
+	owner: text(),
 });

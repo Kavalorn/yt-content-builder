@@ -276,7 +276,7 @@ export const thumbStep: Step = {
     const slug = ctx.job.slug;
     if (!slug) throw new Error("немає slug — крок 1 не завершився");
 
-    const paths = thumbPaths(slug);
+    const paths = thumbPaths(ctx.app, slug);
 
     if (ctx.job.thumb_mode === "manual") return layManualThumb(ctx, paths);
 

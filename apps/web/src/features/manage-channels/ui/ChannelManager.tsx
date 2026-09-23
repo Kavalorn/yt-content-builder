@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLinkIcon, PlusIcon } from "lucide-react";
-import type { YouTubeChannel } from "@/shared/api";
+import { ChevronDownIcon, ExternalLinkIcon, PlusIcon } from "lucide-react";
+import { YT_CATEGORIES, YT_LANGUAGES, type YouTubeChannel } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
 import {
   Badge,
@@ -29,6 +29,9 @@ import {
   useSwitchChannel,
   useYouTube,
 } from "@/entities/youtube";
+import { ChannelApp } from "./ChannelApp";
+import { ChannelProject, OwnProjectDialog } from "./ChannelProject";
+import { ChannelSettings } from "./ChannelSettings";
 
 /**
  * Канали в налаштуваннях: додати, перепідключити, від'єднати, прибрати.
@@ -40,10 +43,23 @@ import {
  * Поруч — пошта для опису. Це ІНША пошта: та, яку бачать глядачі в блоці
  * «Business Inquiries». Вона своя в кожного каналу, і в новому її немає, доки
  * її не впишуть: пошта одного каналу в описах іншого — листи не тій людині.
+ *
+ * Під кожним каналом розгортаються його налаштування — усе, що колись було
+ * одним рядком `config.json` на всіх: відео-аппа, мова, категорія,
+ * приватність, стиль підкладки, ніша й проєкт Google Cloud із квотою.
+ * Посилання `/settings?channel=<id>#channels` відкриває їх одразу.
  */
 export function ChannelManager() {
   const consent = useConsent();
   const { data: status } = useYouTube(consent.waiting);
+  const [ownProject, setOwnProject] = useState(false);
+  const [target, setTarget] = useState<string | null>(null);
+
+  // Який канал розгорнути одразу — з адреси. Не `useSearchParams`: той вимагає
+  // межі Suspense навколо всієї сторінки заради одного параметра.
+  useEffect(() => {
+    setTarget(new URLSearchParams(window.location.search).get("channel"));
+  }, []);
 
   if (!status) return null;
 
@@ -58,12 +74,29 @@ export function ChannelManager() {
           className="ml-auto"
           size="sm"
           disabled={!status.configured || consent.busy}
-          onClick={() => consent.open()}
+          onClick={() => consent.open(null, null)}
         >
           <PlusIcon />
           {consent.waitingFor(null) ? "чекаю згоди…" : "Додати канал"}
         </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          title="одразу через власний проєкт Google Cloud — зі своєю квотою"
+          onClick={() => setOwnProject(true)}
+        >
+          через свій проєкт…
+        </Button>
       </div>
+
+      {ownProject && (
+        <OwnProjectDialog
+          status={status}
+          channel={null}
+          consent={consent}
+          onClose={() => setOwnProject(false)}
+        />
+      )}
 
       <ErrorNote error={consent.error} />
 
@@ -90,6 +123,7 @@ export function ChannelManager() {
             channel={channel}
             active={channel.id === status.active}
             consent={consent}
+            open={target === channel.id}
           />
         ))}
       </div>
@@ -106,19 +140,37 @@ export function ChannelManager() {
   );
 }
 
+/** Коротко, чим живе канал, — видно й без розгортання налаштувань. */
+function summary(channel: YouTubeChannel): string {
+  const language = YT_LANGUAGES.find((l) => l.id === channel.settings.language)?.title ?? channel.settings.language;
+  const category =
+    YT_CATEGORIES.find((c) => c.id === channel.settings.categoryId)?.title ?? `категорія ${channel.settings.categoryId}`;
+  const app = channel.app ? channel.app.split(/[\\/]/).pop() : "без аппи";
+  const project = channel.client.own ? `свій проєкт №${channel.client.project}` : "спільний проєкт";
+  return [app, language.toLowerCase(), category, project].join(" · ");
+}
+
 function ChannelRow({
   channel,
   active,
   consent,
+  open: initiallyOpen,
 }: {
   channel: YouTubeChannel;
   active: boolean;
   consent: ReturnType<typeof useConsent>;
+  open: boolean;
 }) {
   const pick = useSwitchChannel();
   const refresh = useRefreshChannel();
   const disconnect = useDisconnectChannel();
   const [forgetting, setForgetting] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
+
+  // Посилання на цей канал прийшло вже після першого малювання — розгорнути.
+  useEffect(() => {
+    if (initiallyOpen) setOpen(true);
+  }, [initiallyOpen]);
 
   const error = pick.error ?? refresh.error ?? disconnect.error;
 
@@ -160,6 +212,10 @@ function ChannelRow({
             {channel.connectedAt && ` · згода від ${fmt.stamp(channel.connectedAt)}`}
             {channel.state === "ok" && !channel.canManage && " · без права переносити дату виходу"}
           </span>
+
+          <span className={cn("text-xs", channel.app ? "text-muted-foreground" : "text-warning")}>
+            {summary(channel)}
+          </span>
         </div>
 
         <a
@@ -176,7 +232,12 @@ function ChannelRow({
         <Note className="text-warning text-xs">{channel.problem}</Note>
       )}
 
-      <ContactEmail channel={channel} />
+      {!channel.app && !open && (
+        <Note className="text-warning text-xs">
+          У каналу ще немає відео-аппи — нові відео для нього не заводяться. Розгорніть
+          налаштування й заведіть порожню.
+        </Note>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         {!active && (
@@ -211,6 +272,16 @@ function ChannelRow({
           </Button>
         )}
 
+        <Button
+          size="sm"
+          variant={open ? "secondary" : "ghost"}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          Налаштування
+          <ChevronDownIcon className={cn("size-3 transition-transform", open && "rotate-180")} />
+        </Button>
+
         <span className="ml-auto" />
 
         {channel.state !== "off" ? (
@@ -231,6 +302,15 @@ function ChannelRow({
       </div>
 
       <ErrorNote error={error} />
+
+      {open && (
+        <div className="grid gap-5 border-t pt-3">
+          <ChannelApp channel={channel} />
+          <ChannelSettings channel={channel} />
+          <ContactEmail channel={channel} />
+          <ChannelProject channel={channel} consent={consent} />
+        </div>
+      )}
 
       {forgetting && <ForgetDialog channel={channel} onClose={() => setForgetting(false)} />}
     </div>

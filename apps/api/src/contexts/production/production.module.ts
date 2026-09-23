@@ -4,6 +4,8 @@ import { DraftsController } from "./interface/http/drafts.controller";
 import { JobsController } from "./interface/http/jobs.controller";
 import { StepsController } from "./interface/http/steps.controller";
 import { MetaController } from "./interface/http/meta.controller";
+import { AppsController } from "./interface/http/apps.controller";
+import { PresetsController } from "./interface/http/presets.controller";
 
 /**
  * Контекст виробництва — ядро застосунку.
@@ -19,6 +21,8 @@ import { MetaController } from "./interface/http/meta.controller";
     DraftsController,
     MetaController,
     FilesController,
+    AppsController,
+    PresetsController,
   ],
 })
 export class ProductionModule {}

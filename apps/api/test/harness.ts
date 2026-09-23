@@ -23,7 +23,7 @@ export type Api = {
   ask(target: string): Promise<{ status: number; body: unknown }>;
   /** Те саме, але з тілом: перевірки відмов живуть на POST і PATCH. */
   send(
-    method: "POST" | "PATCH" | "DELETE",
+    method: "POST" | "PATCH" | "PUT" | "DELETE",
     target: string,
     body?: unknown,
   ): Promise<{ status: number; body: unknown }>;

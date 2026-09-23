@@ -43,7 +43,12 @@ export {
  * конкретної задачі.
  */
 export {
+  addClient,
+  affordableFor,
+  channelIds,
   channelOf,
+  channelOrActive,
+  channelSetup,
   connectChannel,
   consentUrl,
   disconnectChannel,
@@ -51,8 +56,12 @@ export {
   forgetChannel,
   hasLiveChannel,
   liveChannels,
+  projectOfChannel,
+  quotaOfChannel,
   refreshChannel,
+  setChannelApp,
   setChannelContact,
+  setChannelSettings,
   switchChannel,
   youtubeStatus,
   type Connected,

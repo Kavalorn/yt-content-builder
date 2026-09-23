@@ -24,7 +24,9 @@ process.env.YCB_NO_WORKERS = "1";
 // права переписати робочий `.secrets/providers.json`.
 process.env.YCB_SECRETS_DIR = path.join(dir, "secrets");
 // Каталог моделей — зі знімка pi, без походу в OpenRouter: інакше договір API
-// перезнімався б щоразу, коли чужий каталог поповнять новою моделлю.
+// перезнімався б щоразу, коли чужий каталог поповнять новою моделлю. Те саме
+// з підпискою Claude: список моделей не питається в Claude Code, а сам
+// Claude Code не оновлюється — у тестах діє вбудований список.
 process.env.YCB_NO_LIVE_CATALOG = "1";
 
 vi.useFakeTimers({ toFake: ["Date"], now: FROZEN });
@@ -44,6 +46,16 @@ vi.useFakeTimers({ toFake: ["Date"], now: FROZEN });
  * сам і від цієї змінної не залежить.
  */
 process.env.YCB_NO_PIPELINE = "1";
+
+/*
+ * Відео-аппи — теж у тимчасову теку, і без `npm install`.
+ *
+ * Заведення аппи пише теки й файли туди, де аппи шукаються; справжній `apps/`
+ * після кожного прогону обростав би `video-*` з тестів. А установка
+ * залежностей — це хвилини мережі й сотні мегабайтів на кожну заведену аппу.
+ */
+process.env.YCB_APPS_DIR = path.join(dir, "apps");
+process.env.YCB_NO_INSTALL = "1";
 
 afterAll(() => {
   vi.useRealTimers();

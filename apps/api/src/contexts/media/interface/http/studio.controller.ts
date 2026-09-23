@@ -1,22 +1,19 @@
-import { Body, Controller, Delete, Get, HttpCode, Post } from "@nestjs/common";
-import { startStudio, stopStudio, studioStatus, studioUrl } from "../../public-api";
-import { bad } from "../../../../platform/http/errors";
+import { Controller, Delete, Get } from "@nestjs/common";
+import { stopStudio, studioStatus, studioUrl } from "../../public-api";
 
+/**
+ * Remotion Studio: чи піднятий і з якої аппи, а також «загасити».
+ *
+ * Підіймає його маршрут задачі (`POST /api/jobs/:id/studio`), а не цей: Studio
+ * бачить лише ту відео-аппу, з якої запущений, а яка аппа в задачі, знає
+ * контекст виробництва. Приймати тут шлях до теки означало б запускати процес
+ * там, куди вкаже запит.
+ */
 @Controller("api/studio")
 export class StudioController {
   @Get()
   async status() {
     return studioStatus();
-  }
-
-  @Post()
-  @HttpCode(200)
-  async start(@Body() body: { slug?: string }) {
-    try {
-      return { running: true, url: await startStudio(body?.slug) };
-    } catch (err) {
-      throw bad((err as Error).message, 409);
-    }
   }
 
   @Delete()

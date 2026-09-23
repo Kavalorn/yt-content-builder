@@ -1,21 +1,28 @@
 import type { TrendSweepRow } from "@ycb/contracts";
-import { config } from "../../../../platform/config";
-import { affordable, quotaState } from "../../../publishing/public-api";
-import { lookupChannel, type ChannelBrief } from "../../../publishing/public-api";
+import {
+  affordableFor,
+  channelSetup,
+  lookupChannel,
+  quotaOfChannel,
+  type ChannelBrief,
+} from "../../../publishing/public-api";
 import { recall } from "./discover";
 import { ideasEnabled } from "./ideas";
 import { phrases, type Phrase } from "../../domain/trends/phrases";
 import { scoreVideo, sortScored, type ScoredVideo, type SortKey } from "../../domain/trends/score";
 import {
   addChannel,
+  copyFollows,
+  follow as followChannel,
   freshVideos,
   getChannel,
+  isFollowed,
   lastSweep,
-  listChannels,
-  removeChannel,
-  setChannelEnabled,
+  listFollowed,
+  setFollowEnabled,
   setHidden,
-  type ChannelRow,
+  unfollow as unfollowChannel,
+  type FollowedRow,
   type SweepRow,
 } from "../../infrastructure/trends/store";
 import {
@@ -35,6 +42,9 @@ import {
  * рядків у найгіршому випадку (сорок каналів по п'ятдесят відео), а от кеш,
  * який мовчки відстає від щойно завершеного обходу, коштував би довіри до
  * всієї сторінки.
+ *
+ * Дошка — нашого каналу (`owner`): свій список конкурентів, своє приховане,
+ * своя квота. Два канали в різних нішах не бачать трендів одне одного.
  */
 
 export type BoardChannel = {
@@ -124,15 +134,15 @@ export type BoardFilters = {
 
 const channelUrl = (id: string) => `https://www.youtube.com/channel/${id}`;
 
-export function board(filters: BoardFilters = {}): TrendBoard {
+export function board(owner: string, filters: BoardFilters = {}): TrendBoard {
   const now = Date.now();
   const days = filters.days ?? windowDays();
   const since = now - days * 86_400_000;
   const shorts = filters.shorts ?? "none";
   const sort = filters.sort ?? "heat";
 
-  const channels = new Map(listChannels().map((c) => [c.id, c]));
-  const rows = freshVideos(since);
+  const channels = new Map(listFollowed(owner).map((c) => [c.id, c]));
+  const rows = freshVideos(owner, since);
 
   const scored: ScoredVideo[] = [];
   for (const row of rows) {
@@ -177,9 +187,9 @@ export function board(filters: BoardFilters = {}): TrendBoard {
     freshPerChannel.set(v.channelId, (freshPerChannel.get(v.channelId) ?? 0) + 1);
   }
 
-  const quota = quotaState(now);
-  const cost = sweepCost();
-  const progress = sweepProgress();
+  const quota = quotaOfChannel(owner, now);
+  const cost = sweepCost(owner);
+  const progress = sweepProgress(owner);
 
   return {
     videos: ordered,
@@ -187,10 +197,10 @@ export function board(filters: BoardFilters = {}): TrendBoard {
     channels: [...channels.values()].map((c) => toBoardChannel(c, freshPerChannel.get(c.id) ?? 0)),
     sweep: {
       ...progress,
-      last: wireSweep(lastSweep()),
+      last: wireSweep(lastSweep(owner)),
       cost,
-      affordable: affordable(cost),
-      nextAt: nextSweepAt(),
+      affordable: affordableFor(owner, cost),
+      nextAt: nextSweepAt(owner),
     },
     quota: { spent: quota.spent, left: quota.left, limit: quota.limit },
     window: { days, matureDays: matureDays(), shortMaxSec: shortMaxSec(), halfLifeDays: 7 },
@@ -216,7 +226,7 @@ function clampOffset(offset: number, limit: number, total: number): number {
   return Math.min(Math.max(0, Math.floor(offset)), last);
 }
 
-const toBoardChannel = (c: ChannelRow, fresh: number): BoardChannel => ({
+const toBoardChannel = (c: FollowedRow, fresh: number): BoardChannel => ({
   id: c.id,
   title: c.title,
   url: channelUrl(c.id),
@@ -224,7 +234,7 @@ const toBoardChannel = (c: ChannelRow, fresh: number): BoardChannel => ({
   thumb: c.thumb,
   subs: c.subs,
   enabled: c.enabled === 1,
-  addedAt: c.addedAt,
+  addedAt: c.followedAt,
   checkedAt: c.checkedAt,
   median: c.median,
   sample: c.sample,
@@ -244,7 +254,10 @@ const toBoardChannel = (c: ChannelRow, fresh: number): BoardChannel => ({
  * Дублікат помилкою не є: людина могла забути, що канал уже в списку, і
  * отримати за це відмову замість підтвердження було б дивно.
  */
-export async function follow(query: string): Promise<{ channel: BoardChannel; added: boolean }> {
+export async function follow(
+  owner: string,
+  query: string,
+): Promise<{ channel: BoardChannel; added: boolean }> {
   const trimmed = query.trim();
   if (!trimmed) throw new Error("вкажіть посилання на канал, @ручку або знайдіть канал пошуком");
 
@@ -252,14 +265,19 @@ export async function follow(query: string): Promise<{ channel: BoardChannel; ad
 
   // Вставили голий `UC…` — можна впізнати дублікат, не витрачаючи одиниці.
   // Для посилань і ручок так не вийде: id з них дістає тільки сам YouTube.
+  // Канал, за яким уже стежить інший наш, теж безкоштовний: картка є в каталозі.
   const known = bare ? getChannel(trimmed) : null;
-  if (known) return { channel: toBoardChannel(known, 0), added: false };
+  if (known) {
+    const had = isFollowed(owner, known.id);
+    followChannel(owner, known.id);
+    return { channel: toBoardChannel(followedRow(owner, known.id)!, 0), added: !had };
+  }
 
   let brief: ChannelBrief | null = bare ? recall(trimmed) : null;
 
   if (!brief) {
     try {
-      brief = await lookupChannel(trimmed);
+      brief = await lookupChannel(trimmed, undefined, owner || null);
     } catch (error) {
       throw new Error(error instanceof Error ? error.message : String(error));
     }
@@ -272,24 +290,38 @@ export async function follow(query: string): Promise<{ channel: BoardChannel; ad
     );
   }
 
-  const had = Boolean(getChannel(brief.id));
+  const had = isFollowed(owner, brief.id);
   addChannel(brief);
+  followChannel(owner, brief.id);
 
-  const row = getChannel(brief.id)!;
-  return { channel: toBoardChannel(row, 0), added: !had };
+  return { channel: toBoardChannel(followedRow(owner, brief.id)!, 0), added: !had };
 }
 
-export const unfollow = (id: string) => removeChannel(id);
-export const toggle = (id: string, enabled: boolean) => setChannelEnabled(id, enabled);
-export const hide = (id: string, hidden: boolean) => setHidden(id, hidden);
+/** Канал зі списку цього нашого каналу — таким, яким його показує дошка. */
+const followedRow = (owner: string, id: string): FollowedRow | null =>
+  listFollowed(owner).find((c) => c.id === id) ?? null;
 
-/** Ніша своїми словами — те, з чим модель має працювати, якщо її ввімкнули. */
-export const niche = (fallback: string): string => config.trends?.niche?.trim() || fallback;
+export const unfollow = (owner: string, id: string) => unfollowChannel(owner, id);
+export const toggle = (owner: string, id: string, enabled: boolean) => setFollowEnabled(owner, id, enabled);
+export const hide = (owner: string, id: string, hidden: boolean) => setHidden(owner, id, hidden);
+
+/** Узяти список конкурентів іншого нашого каналу. Скільки додалось. */
+export const copyTrends = (from: string, to: string): number => copyFollows(from, to);
+
+/**
+ * Ніша своїми словами — те, з чим модель має працювати, якщо її ввімкнули.
+ *
+ * Своя в кожного каналу; не вписана — за нішу править назва каналу.
+ */
+export function niche(owner: string): string {
+  const setup = channelSetup(owner || null);
+  return setup.settings.niche.trim() || setup.title || "YouTube";
+}
 
 export { CHANNEL_COST, sweep, watchTrends } from "./sweep";
 export { discover, type Candidate, type Discovery } from "./discover";
 export { ideasEnabled, suggestIdeas, type Idea } from "./ideas";
 export { suggest } from "./suggest";
-export { closeInterruptedSweeps } from "../../infrastructure/trends/store";
+export { adoptTrends, closeInterruptedSweeps } from "../../infrastructure/trends/store";
 export type { Phrase } from "../../domain/trends/phrases";
 export type { ScoredVideo, SortKey } from "../../domain/trends/score";

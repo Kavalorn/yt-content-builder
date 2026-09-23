@@ -3,6 +3,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Note } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
 import { useNewsBoard, type NewsFilters } from "@/entities/news";
+import { useActiveChannel } from "@/entities/youtube";
 import { NewsFeed, NewsSources } from "@/widgets/news-feed";
 
 /**
@@ -26,6 +27,8 @@ export function NewsPage() {
   const back = useGoBack();
   const [filters, setFilters] = useState<NewsFilters>({ status: "open", sort: "heat" });
   const { data: board, isLoading } = useNewsBoard(filters);
+  // Стрічка — обраного каналу: свої джерела й своя ніша, з якою звіряється «чи зняли».
+  const { channel } = useActiveChannel();
 
   const patch = (next: Partial<NewsFilters>) => setFilters((prev) => ({ ...prev, ...next }));
 
@@ -37,6 +40,7 @@ export function NewsPage() {
           назад
         </Button>
         <h2 className="text-lg font-semibold">Раніше за відео</h2>
+        {channel && <span className="text-sm">для «{channel.title}»</span>}
         {board && (
           <span className="text-muted-foreground text-xs">
             {board.counts.open} вільних · {board.counts.starting} починають ·{" "}

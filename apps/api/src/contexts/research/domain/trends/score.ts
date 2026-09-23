@@ -33,7 +33,9 @@ const MIN_SAMPLE = 5;
  * свіжина ще не набрала, — і оголосити вибухом кожне друге відео каналу.
  */
 export function channelBase(
-  videos: Video[],
+  // Лише вік і перегляди: «прибране з дошки» в кожного нашого каналу своє, а
+  // медіана чужого каналу — одна на всіх.
+  videos: Pick<Video, "publishedAt" | "views">[],
   now: number,
   matureDays: number,
 ): { median: number | null; sample: number } {

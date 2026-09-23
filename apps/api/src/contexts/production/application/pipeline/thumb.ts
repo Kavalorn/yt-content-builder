@@ -1,6 +1,6 @@
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
-import { config, videoApp, thumbRefsDir } from "../../../../platform/config";
+import { config, thumbRefsDir } from "../../../../platform/config";
 import { listThumbRefs } from "../../../library/public-api";
 import {
   thumbComposePrompt,
@@ -39,13 +39,17 @@ import type { Progress, StepContext } from "./types";
  * текст, який просили.
  */
 
-export function thumbPaths(slug: string) {
+/** Куди лягають кадри мініатюри — в `out/` тієї аппи, де робиться відео. */
+export function thumbPaths(app: { out: string }, slug: string) {
   return {
-    outDir: path.join(videoApp.out, "thumbs", slug),
-    png: path.join(videoApp.out, "thumbs", slug, "thumb.png"),
-    jpg: path.join(videoApp.out, "thumbs", slug, "thumb.jpg"),
+    outDir: path.join(app.out, "thumbs", slug),
+    png: path.join(app.out, "thumbs", slug, "thumb.png"),
+    jpg: path.join(app.out, "thumbs", slug, "thumb.jpg"),
   };
 }
+
+/** Виклик моделі з кроку мініатюри: з теки аппи, щоб перед очима була її конституція. */
+type ThumbCallCtx = CallCtx & ThumbRunCtx & { app: { root: string } };
 
 /**
  * Еталони стилю — ті з них, що справді йдуть у промпт.
@@ -92,7 +96,7 @@ export function quotedLines(prompt: string): string[] {
  * означало б виловлювати лапки з англійського абзацу.
  */
 export async function composeThumbPrompt(
-  ctx: CallCtx & ThumbRunCtx,
+  ctx: ThumbCallCtx,
   brief: ThumbBrief,
 ): Promise<ThumbComposition> {
   ctx.log("Клод складає промпт мініатюри");
@@ -103,7 +107,7 @@ export async function composeThumbPrompt(
     prompt: thumbComposePrompt(brief, dialectFor(ctx.jobId, "thumb")),
     profile: "thumb",
     needs: "vision",
-    cwd: videoApp.root,
+    cwd: ctx.app.root,
     // Читання — щоб відкрити еталони. Більше нічого писати чи запускати не треба.
     tools: "read-only",
     timeoutMs: 600_000,
@@ -136,7 +140,7 @@ export type ThumbVerdict = {
  * означає рівно одне — цю пачку викидаємо.
  */
 export async function judgeThumbs(
-  ctx: CallCtx & ThumbRunCtx,
+  ctx: ThumbCallCtx,
   brief: JudgeBrief,
 ): Promise<ThumbVerdict> {
   ctx.log(`Клод дивиться ${brief.files.length} кадрів пачки ${brief.round}/${brief.rounds}`);
@@ -145,7 +149,7 @@ export async function judgeThumbs(
     prompt: thumbJudgePrompt(brief, dialectFor(ctx.jobId, "thumb")),
     profile: "thumb",
     needs: "vision",
-    cwd: videoApp.root,
+    cwd: ctx.app.root,
     tools: "read-only",
     timeoutMs: 600_000,
   });

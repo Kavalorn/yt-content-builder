@@ -1,6 +1,5 @@
 import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { videoApp } from "../../../../platform/config";
 
 /**
  * Тимчасова тека Remotion — на робочому диску, а не в системному `%TEMP%`.
@@ -20,8 +19,11 @@ import { videoApp } from "../../../../platform/config";
  * Тому TEMP для всього, що запускає Remotion, вказує сюди: `out/` лежить на
  * тому ж диску, що й самі відео, місця там достатньо, а прибиральник Windows
  * туди не заглядає.
+ *
+ * Своя в кожної відео-аппи: `out/` у них різні, і рендер одного каналу не має
+ * прибирати за іншим.
  */
-export const remotionTemp = path.join(videoApp.out, ".tmp");
+export const remotionTemp = (app: { out: string }): string => path.join(app.out, ".tmp");
 
 /**
  * Оточення для процесів Remotion.
@@ -29,9 +31,10 @@ export const remotionTemp = path.join(videoApp.out, ".tmp");
  * `os.tmpdir()` на Windows бере `TEMP`, тож підміна цих двох змінних розвертає
  * і сам CLI, і його дітей — headless-Chrome та ffmpeg із компоузитора.
  */
-export function remotionEnv(): NodeJS.ProcessEnv {
-  mkdirSync(remotionTemp, { recursive: true });
-  return { ...process.env, TEMP: remotionTemp, TMP: remotionTemp };
+export function remotionEnv(app: { out: string }): NodeJS.ProcessEnv {
+  const dir = remotionTemp(app);
+  mkdirSync(dir, { recursive: true });
+  return { ...process.env, TEMP: dir, TMP: dir };
 }
 
 /** Скільки чекати, перш ніж вважати теку покинутою. */
@@ -48,18 +51,19 @@ const STALE_MS = 24 * 60 * 60 * 1000;
  * єдиний процес Remotion, який живе довше за добу й міг би тримати теку,
  * котра за віком уже здається покинутою.
  */
-export function sweepRemotionTemp(): string[] {
+export function sweepRemotionTemp(app: { out: string }): string[] {
   const dropped: string[] = [];
+  const dir = remotionTemp(app);
   let entries: string[];
 
   try {
-    entries = readdirSync(remotionTemp);
+    entries = readdirSync(dir);
   } catch {
     return dropped;
   }
 
   for (const name of entries) {
-    const target = path.join(remotionTemp, name);
+    const target = path.join(dir, name);
     try {
       if (Date.now() - statSync(target).mtimeMs < STALE_MS) continue;
       rmSync(target, { recursive: true, force: true });

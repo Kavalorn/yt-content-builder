@@ -1,13 +1,16 @@
 import { All, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import {
+  addClient,
   connectChannel,
   consentUrl,
   disconnectChannel,
   forgetChannel,
-  quotaState,
+  quotaOfChannel,
   refreshChannel,
+  setChannelApp,
   setChannelContact,
+  setChannelSettings,
   switchChannel,
   youtubeStatus,
   YouTubeError,
@@ -45,12 +48,13 @@ export class YouTubeController {
    * Скільки квоти Data API лишилось на сьогодні.
    *
    * Мережі тут немає — число рахується з власної книги витрат, іншого джерела
-   * Google не дає. Квота одна на всі канали: вона належить застосунку в Google
-   * Cloud, а не каналу.
+   * Google не дає. Квота належить проєкту Google Cloud, а не каналу: `channel`
+   * каже, чий проєкт показати. Без нього — проєкт обраного каналу.
    */
   @All("quota")
-  quota() {
-    return quotaState();
+  async quota(@Req() req: Request) {
+    const channel = qs(req).get("channel") || (await youtubeStatus()).active;
+    return quotaOfChannel(channel);
   }
 
   /**
@@ -58,12 +62,32 @@ export class YouTubeController {
    *
    * `channel` — перепідключити відомий канал: Google одразу запропонує його
    * акаунт. Без нього — додати новий.
+   *
+   * `client` — через який проєкт Google Cloud: не передано — через той, яким
+   * канал уже підключено; `null` — через спільний; id — через власний.
    */
   @Post("auth")
   @HttpCode(200)
-  async auth(@Body() body: { channel?: string | null } | undefined) {
+  async auth(@Body() body: { channel?: string | null; client?: string | null } | undefined) {
     try {
-      return { url: await consentUrl(body?.channel ?? null) };
+      return { url: await consentUrl(body?.channel ?? null, body?.client) };
+    } catch (error) {
+      refuse(error);
+    }
+  }
+
+  /**
+   * Власний проєкт Google Cloud для каналу — щоб у нього була своя квота.
+   *
+   * Приходить файл client_secret, як його віддає консоль, текстом. Назад —
+   * посилання на згоду вже через цей проєкт: без згоди клієнт нічого не
+   * змінює. Секрет назад не повертається ніколи.
+   */
+  @Post("clients")
+  @HttpCode(200)
+  async client(@Body() body: { json?: unknown; channel?: string | null } | undefined) {
+    try {
+      return await addClient(body?.json, body?.channel ?? null);
     } catch (error) {
       refuse(error);
     }
@@ -119,17 +143,29 @@ export class YouTubeController {
   }
 
   /**
-   * Правка каналу: зробити обраним і/або задати пошту для опису.
+   * Правка каналу: зробити обраним, задати пошту для опису, свої налаштування
+   * чи відео-аппу.
    *
-   * Одним маршрутом, бо обидва — властивості каналу, а не дії над YouTube:
-   * жодна з них не ходить у мережу й не витрачає квоти.
+   * Одним маршрутом, бо все це — властивості каналу, а не дії над YouTube:
+   * жодна з них не ходить у мережу й не витрачає квоти. Перевіряється все до
+   * запису: невірне значення спиняє латку цілком, а не її половину.
    */
   @Patch("channels/:id")
   async patch(
     @Param("id") id: string,
-    @Body() body: { active?: boolean; contactEmail?: string | null } | undefined,
+    @Body()
+    body:
+      | {
+          active?: boolean;
+          contactEmail?: string | null;
+          settings?: unknown;
+          app?: string | null;
+        }
+      | undefined,
   ) {
     try {
+      if (body?.settings !== undefined) setChannelSettings(id, body.settings);
+      if (body?.app !== undefined) setChannelApp(id, body.app);
       if (body?.contactEmail !== undefined) setChannelContact(id, body.contactEmail);
       if (body?.active === true) switchChannel(id);
     } catch (error) {

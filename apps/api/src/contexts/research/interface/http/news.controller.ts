@@ -1,7 +1,9 @@
 import { All, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import {
+  addDefaultSources,
   addFeed,
+  copyNews,
   dropSource,
   hideStory,
   newsBoard,
@@ -9,19 +11,24 @@ import {
   toggleSource,
   type StorySort,
 } from "../../public-api";
+import { channelOrActive } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { qs } from "../../../../platform/http/request";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/** Чия стрічка: канал із запиту або обраний. Порожньо — каналів немає зовсім. */
+const ownerOf = (raw: unknown): string =>
+  channelOrActive(typeof raw === "string" && raw ? raw : null) ?? "";
+
 @Controller("api/news")
 export class NewsController {
   /**
-   * Стрічка «раніше за відео».
+   * Стрічка «раніше за відео» — каналу `owner`.
    *
    * Квоти YouTube не витрачає жодним боком: усі джерела тут — чужі відкриті
    * API та RSS. Головна колонка — не сама новина, а те, чи встиг хтось у ніші
-   * зняти про неї відео.
+   * цього каналу зняти про неї відео.
    */
   @All()
   board(@Req() req: Request) {
@@ -37,7 +44,7 @@ export class NewsController {
     const status = params.get("status");
     const sort = params.get("sort");
 
-    return newsBoard({
+    return newsBoard(ownerOf(params.get("owner")), {
       days: number("days"),
       status:
         status === "open" || status === "starting" || status === "covered" || status === "all"
@@ -50,12 +57,12 @@ export class NewsController {
     });
   }
 
-  /** Обійти джерела просто зараз. Секунди, і жодної одиниці квоти. */
+  /** Обійти джерела каналу просто зараз. Секунди, і жодної одиниці квоти. */
   @Post("sweep")
   @HttpCode(200)
-  async sweep() {
+  async sweep(@Body() body: { owner?: unknown } | undefined) {
     try {
-      return await sweepNews("hand");
+      return await sweepNews(ownerOf(body?.owner), "hand");
     } catch (error) {
       throw bad(message(error));
     }
@@ -68,38 +75,63 @@ export class NewsController {
    * блогу й адреса його стрічки це різні речі.
    */
   @Get("sources")
-  sources() {
-    return newsBoard({ limit: 0 }).sources;
+  sources(@Req() req: Request) {
+    return newsBoard(ownerOf(qs(req).get("owner")), { limit: 0 }).sources;
   }
 
   @Post("sources")
   @HttpCode(200)
-  async addSource(@Body() body: { url?: string }) {
+  async addSource(@Body() body: { url?: string; owner?: unknown }) {
     try {
-      return await addFeed(body?.url ?? "");
+      return await addFeed(ownerOf(body?.owner), body?.url ?? "");
     } catch (error) {
       throw bad(message(error));
     }
   }
 
+  /**
+   * Джерела за замовчуванням — Hacker News, Techmeme, Lobsters і GitHub.
+   *
+   * Новий канал їх сам не отримує: це технічні стрічки, а ніша в нього може
+   * бути будь-яка. Кнопкою — коли це справді його ніша.
+   */
+  @Post("defaults")
+  @HttpCode(200)
+  defaults(@Body() body: { owner?: unknown } | undefined) {
+    return { added: addDefaultSources(ownerOf(body?.owner)) };
+  }
+
+  /** Узяти список джерел в іншого нашого каналу. */
+  @Post("copy")
+  @HttpCode(200)
+  copy(@Body() body: { from?: unknown; owner?: unknown }) {
+    const owner = ownerOf(body?.owner);
+    const from = typeof body?.from === "string" ? body.from : "";
+    if (!from || from === owner) throw bad("вкажіть інший канал, чий список узяти");
+    return { added: copyNews(from, owner) };
+  }
+
   @Patch("sources/:id")
-  toggleSource(@Param("id") id: string, @Body() body: { enabled?: unknown }) {
+  toggleSource(
+    @Param("id") id: string,
+    @Body() body: { enabled?: unknown; owner?: unknown },
+  ) {
     if (typeof body?.enabled !== "boolean") throw bad("потрібне поле enabled");
-    toggleSource(decodeURIComponent(id), body.enabled);
+    toggleSource(ownerOf(body.owner), decodeURIComponent(id), body.enabled);
     return { ok: true };
   }
 
   @Delete("sources/:id")
-  dropSource(@Param("id") id: string) {
-    dropSource(decodeURIComponent(id));
+  dropSource(@Param("id") id: string, @Req() req: Request) {
+    dropSource(ownerOf(qs(req).get("owner")), decodeURIComponent(id));
     return { ok: true };
   }
 
-  /** Прибрати новину зі стрічки — або повернути. */
+  /** Прибрати новину зі стрічки каналу — або повернути. */
   @Patch("stories/:id")
-  hideStory(@Param("id") id: string, @Body() body: { hidden?: unknown }) {
+  hideStory(@Param("id") id: string, @Body() body: { hidden?: unknown; owner?: unknown }) {
     if (typeof body?.hidden !== "boolean") throw bad("потрібне поле hidden");
-    hideStory(decodeURIComponent(id), body.hidden);
+    hideStory(ownerOf(body.owner), decodeURIComponent(id), body.hidden);
     return { ok: true };
   }
 }

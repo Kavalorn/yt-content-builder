@@ -98,6 +98,7 @@ export function ChannelSwitcher() {
                       · {STATE_LABELS[channel.state]}
                     </span>
                   )}
+                  {!channel.app && <span className="text-warning">· без відео-аппи</span>}
                 </span>
               </span>
             </DropdownMenuRadioItem>
@@ -112,6 +113,13 @@ export function ChannelSwitcher() {
         >
           <PlusIcon />
           {consent.waitingFor(null) ? "чекаю згоди в сусідній вкладці…" : "Додати канал"}
+        </DropdownMenuItem>
+
+        <DropdownMenuItem asChild>
+          <Link href={`/settings?channel=${current.id}#channels`}>
+            <Settings2Icon />
+            Налаштування «{current.title}»
+          </Link>
         </DropdownMenuItem>
 
         <DropdownMenuItem asChild>

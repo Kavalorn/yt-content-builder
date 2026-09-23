@@ -103,7 +103,7 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
         </div>
       )}
 
-      {compositionId && <StudioPreview compositionId={compositionId} slug={job.slug} />}
+      {compositionId && <StudioPreview compositionId={compositionId} jobId={job.id} />}
 
       <ScenesFix job={job} step={step} />
 

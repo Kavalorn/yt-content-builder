@@ -1,5 +1,7 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { JobDetail, JobSummary, YouTubeStatus } from "@ycb/contracts";
+import type { JobDetail, JobSummary, VideoAppsPayload, YouTubeStatus } from "@ycb/contracts";
 import { startApi, type Api } from "./harness";
 
 /**
@@ -238,6 +240,102 @@ describe("другий канал", () => {
     const res = await fetch(`${api.base}/api/youtube/callback?error=access_denied`);
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("Test users");
+  });
+});
+
+// ── своя відео-аппа ─────────────────────────────────────────────────────────
+
+describe("своя відео-аппа", () => {
+  const apps = async () => (await api.ask("/api/apps")).body as VideoAppsPayload;
+  let created = "";
+
+  it("перший канал бере аппу з конфігу — вона і є його аппа", async () => {
+    const a = await channel(A);
+    expect(a?.app).toBe("apps/video-devlogic");
+    expect(a?.appInherited).toBe(true);
+  });
+
+  it("другий заводиться без аппи — і відео для нього не заводяться, доки її немає", async () => {
+    const b = await channel(B);
+    expect(b?.app).toBe(null);
+    expect(b?.appInherited).toBe(false);
+
+    const res = await api.send("POST", "/api/jobs", { title: "рано", targetSec: 60, channel: B });
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toContain("ще немає відео-аппи");
+  });
+
+  it("чужу теку аппою не зробити — лише video-* поруч або аппу з конфігу", async () => {
+    for (const target of ["apps/api", "..", "C:/Windows"]) {
+      const res = await api.send("PATCH", `/api/youtube/channels/${B}`, { app: target });
+      expect(res.status, target).toBe(400);
+    }
+    expect((await channel(B))?.app).toBe(null);
+  });
+
+  it("порожня аппа заводиться під канал — без жодного компонента першого", async () => {
+    const res = await api.send("POST", "/api/apps", { name: "second-brain", channel: B });
+    expect(res.status).toBe(200);
+    created = (res.body as { created: string }).created;
+    expect(path.basename(created)).toBe("video-second-brain");
+
+    const root = path.resolve(process.env.YCB_APPS_DIR!, "video-second-brain");
+    expect(existsSync(path.join(root, "src", "Root.tsx"))).toBe(true);
+    expect(existsSync(path.join(root, "package.json"))).toBe(true);
+    // Стиль першого каналу сюди не їде: спільних компонентів немає зовсім.
+    expect(readdirSync(path.join(root, "src", "shared"))).toEqual([]);
+
+    const constitution = readFileSync(path.join(root, "CLAUDE.md"), "utf8");
+    expect(constitution).toContain("«Другий»");
+    expect(constitution).not.toContain("{{");
+    expect(constitution).not.toContain("#15F2D6");
+
+    const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { name: string };
+    expect(pkg.name).toBe("video-second-brain");
+
+    expect((await channel(B))?.app).toBe(created);
+  });
+
+  it("список апп знає, хто в якій робить відео, і що залежностей ще немає", async () => {
+    const list = await apps();
+    const mine = list.apps.find((a) => a.path === created);
+    expect(mine?.channels.map((c) => c.id)).toEqual([B]);
+    expect(mine?.installed).toBe(false);
+    // Установка в тестах вимкнена — але спроба була, і її видно.
+    expect(mine?.install.log.join(" ")).toContain("YCB_NO_INSTALL");
+
+    const base = list.apps.find((a) => a.isDefault);
+    expect(base?.channels.map((c) => c.id)).toEqual([A]);
+  });
+
+  it("друга аппа з тим самим ім'ям не заводиться поверх першої", async () => {
+    const res = await api.send("POST", "/api/apps", { name: "second-brain" });
+    expect(res.status).toBe(400);
+  });
+
+  it("конституцію аппи можна прочитати й переписати", async () => {
+    const read = await api.ask(`/api/apps/constitution?path=${encodeURIComponent(created)}`);
+    expect(read.status).toBe(200);
+    const text = (read.body as { text: string }).text;
+
+    const next = `${text}\n6a) Палітра: #112233 — фон.\n`;
+    const saved = await api.send("PUT", "/api/apps/constitution", { path: created, text: next });
+    expect(saved.status).toBe(200);
+    expect((saved.body as { text: string }).text).toContain("#112233");
+
+    // Чужу теку так не переписати.
+    const foreign = await api.send("PUT", "/api/apps/constitution", { path: "apps/api", text: "x" });
+    expect(foreign.status).toBe(400);
+  });
+
+  it("відео каналу записує аппу, у якій його робитимуть", async () => {
+    const res = await api.send("POST", "/api/jobs", { title: "в аппі другого", targetSec: 60, channel: B });
+    expect(res.status).toBe(201);
+    const job = (res.body as JobDetail).job;
+    expect(job.video_app).toBe(created);
+
+    // Прибираємо, щоб лічильники нижче рахували так, як і рахували.
+    await api.send("DELETE", `/api/jobs/${job.id}`);
   });
 });
 

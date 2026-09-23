@@ -2,14 +2,14 @@ import type { ModelInfo, Profile, ProfilesPayload, ProviderId } from "@ycb/contr
 import { PROVIDER_IDS } from "@ycb/contracts";
 import {
   EFFORT_LEVELS,
-  modelPresets,
   PROFILE_ABILITIES,
   PROFILE_KEYS,
   PROFILE_TITLES,
   type ProfileKey,
 } from "../../../../platform/config";
-import { catalog, PRICED_AT, providers, unfit } from "../../../assistant/public-api";
+import { catalog, claudePricedAt, providers, unfit } from "../../../assistant/public-api";
 import type { ProfileOverrides } from "../../infrastructure/persistence/jobs.repository";
+import { listPresets } from "../../application/presets";
 
 /**
  * Вибір моделі, який приходить ззовні.
@@ -29,13 +29,13 @@ export async function profilesPayload(
 ): Promise<ProfilesPayload> {
   return {
     profiles,
-    presets: modelPresets(),
+    presets: listPresets(),
     titles: PROFILE_TITLES,
     abilities: PROFILE_ABILITIES,
     efforts: [...EFFORT_LEVELS],
     models: await catalog(),
     providers: providers(),
-    pricedAt: PRICED_AT,
+    pricedAt: claudePricedAt(),
   };
 }
 
@@ -86,9 +86,11 @@ function checkOne(
 
   if (model.confirm && !confirmPaid) {
     return {
-      error:
-        `${model.title} — платна модель: $${model.price.input} за мільйон вхідних токенів ` +
-        `і $${model.price.output} за вихідні. Підтвердьте вибір.`,
+      error: model.credits
+        ? `${model.title} не входить у підписку: виклики списуються з usage credits — ` +
+          `окремих грошей понад місячну плату. Підтвердьте вибір.`
+        : `${model.title} — платна модель: $${model.price.input} за мільйон вхідних токенів ` +
+          `і $${model.price.output} за вихідні. Підтвердьте вибір.`,
       status: 409,
     };
   }

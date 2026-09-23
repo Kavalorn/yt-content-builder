@@ -1,6 +1,6 @@
 import { singleton } from "../../../../platform/singleton";
 import { channelBriefs, searchChannels, type ChannelBrief } from "../../../publishing/public-api";
-import { getChannel } from "../../infrastructure/trends/store";
+import { isFollowed } from "../../infrastructure/trends/store";
 
 /**
  * Пошук каналів ніші — щоб список не доводилось складати вручну.
@@ -166,7 +166,12 @@ export function recall(id: string): ChannelBrief | null {
 
 // ── сам пошук ───────────────────────────────────────────────────────────────
 
+/**
+ * Пошук — для списку нашого каналу `owner`: від його імені й коштом квоти
+ * його проєкту, а «вже в списку» — у ЙОГО списку.
+ */
 export async function discover(
+  owner: string,
   query: string,
   opts: { paid?: boolean; signal?: AbortSignal } = {},
 ): Promise<Discovery> {
@@ -181,18 +186,18 @@ export async function discover(
     if (!opts.paid) {
       return { query: trimmed, candidates: [], source: "page", units: 0, needsApi: true };
     }
-    ids = await searchChannels(trimmed, opts.signal);
+    ids = await searchChannels(trimmed, opts.signal, owner || null);
     source = "api";
     units += 100;
   }
 
-  const briefs = await channelBriefs(ids, opts.signal);
+  const briefs = await channelBriefs(ids, opts.signal, owner || null);
   units += Math.ceil(ids.length / 50);
   remember(briefs);
 
   return {
     query: trimmed,
-    candidates: briefs.map((brief) => ({ ...brief, known: Boolean(getChannel(brief.id)) })),
+    candidates: briefs.map((brief) => ({ ...brief, known: isFollowed(owner, brief.id) })),
     source,
     units,
     needsApi: false,

@@ -108,8 +108,12 @@ export type Config = {
    */
   services: Record<ServiceName, ServiceConfig>;
   /**
-   * Відео-аппа каналу — Remotion-проєкт `apps/video-<канал>`. Шлях відносний
-   * рахується від кореня монорепо.
+   * Відео-аппа за замовчуванням — Remotion-проєкт `apps/video-<канал>`. Шлях
+   * відносний рахується від кореня монорепо.
+   *
+   * Каналів кілька, і в кожного своя аппа: її обирають або заводять у
+   * налаштуваннях каналу. Звідси вона береться лише для того, що жило до
+   * цього, — каналу з часів, коли канал був один, і задач без каналу.
    */
   video: { app: string };
   claude: {
@@ -143,8 +147,9 @@ export type Config = {
      * цілком — інакше порівнюються не набори, а те, що встигло змінитись між
      * ними.
      *
-     * Живуть у конфігу, а не в базі, навмисно: це не налаштування на день, а
-     * записаний дослід, який має пережити і перезапуск, і чисту базу.
+     * Звідси — лише перший засів. Далі набори заводять, правлять і
+     * прибирають у налаштуваннях, і живуть вони в базі: інакше видалений у
+     * панелі набір повертався б із кожним перезапуском.
      */
     presets?: {
       id: string;
@@ -171,7 +176,12 @@ export type Config = {
   music: {
     seedDurationSec: number;
     bedVolume: number;
-    /** Опис треку для ACE-Step. Підкладка має не заважати голосу — цього досить. */
+    /**
+     * Опис треку для ACE-Step. Підкладка має не заважати голосу — цього досить.
+     *
+     * Стиль підкладки в кожного каналу свій і правиться в його налаштуваннях;
+     * звідси — перше значення нового каналу.
+     */
     caption: string;
     bpm: number;
   };
@@ -214,19 +224,27 @@ export type Config = {
     };
   };
   /**
-   * Канал. Тут лише те, що не є секретом: сам client_secret лежить окремим
+   * YouTube. Тут лише те, що не є секретом: сам client_secret лежить окремим
    * файлом поза git, бо цей конфіг у git якраз є.
+   *
+   * Мова, категорія й приватність — у кожного каналу свої, і правляться в
+   * налаштуваннях каналу. Звідси вони беруться як перші значення нового
+   * каналу, а каналу з часів, коли канал був один, — доки їх йому не змінять.
    */
   youtube: {
-    /** Файл із консолі Google Cloud. Відносний шлях рахується від кореня проєкту. */
+    /**
+     * Файл із консолі Google Cloud — спільний проєкт, через який канали
+     * підключаються за замовчуванням. Відносний шлях рахується від кореня
+     * проєкту. Каналу можна дати й власний проєкт — зі своєю квотою.
+     */
     credentialsFile: string;
     /** Має збігатись із записаним у консолі. Порожньо — береться з порту сервера. */
     redirectUri: string;
-    /** Категорія YouTube за замовчуванням: 28 — «Наука і технології». */
+    /** Категорія YouTube для нового каналу: 28 — «Наука і технології». */
     categoryId: string;
-    /** Мова відео: йде в defaultLanguage і defaultAudioLanguage. */
+    /** Мова відео нового каналу: йде в defaultLanguage і defaultAudioLanguage. */
     language: string;
-    /** Приватність за замовчуванням. Свідомо `private`. */
+    /** Приватність нового каналу. Свідомо `private`. */
     privacy: "private" | "unlisted" | "public";
     /**
      * Ділова пошта для блоку «Business Inquiries» в описі.
@@ -245,9 +263,10 @@ export type Config = {
      */
     sectionSec?: number;
     /**
-     * Добова квота Data API. 10 000 — те, що Google дає без прохання; більше
-     * буває лише після схваленої заявки, і тоді число тут перестає збігатись
-     * із дійсністю мовчки.
+     * Добова квота Data API спільного проєкту. 10 000 — те, що Google дає без
+     * прохання; більше буває лише після схваленої заявки, і тоді число тут
+     * перестає збігатись із дійсністю мовчки. Власні проєкти каналів рахуються
+     * за тими ж 10 000.
      */
     dailyQuota?: number;
   };
@@ -258,7 +277,12 @@ export type Config = {
    * автоматичний обхід стоїть вимкнений.
    */
   trends?: {
-    /** Ніша словами — потрібна лише необов'язковому кроку з моделлю. */
+    /**
+     * Ніша словами — потрібна лише необов'язковому кроку з моделлю.
+     *
+     * У кожного каналу своя, і правиться в його налаштуваннях; ця — для
+     * каналу з часів, коли канал був один.
+     */
     niche?: string;
     /** Скільки днів відео вважається свіжим. Із них і складається дошка. */
     windowDays?: number;
@@ -361,24 +385,37 @@ function fill(key: ProfileKey, patch: ProfilePatch | undefined): Profile {
 }
 
 /**
- * Набори моделей із конфігу — розгорнуті до повного вибору на кожен вид.
+ * Частковий вибір, розгорнутий до повного на кожен вид.
  *
- * Розгортаються тут, а не в панелі: пресет, у якому названо два кроки з
+ * Розгортається тут, а не в панелі: пресет, у якому названо два кроки з
  * чотирьох, мусить означати те саме, що й той, у якому названо всі чотири, —
  * інакше «застосувати» лишало б половину вибору від попереднього набору, і
  * порівняння двох пресетів перестало б бути порівнянням.
  */
-export function modelPresets(): ProfilePreset[] {
+export function expandProfiles(
+  patches: Partial<Record<ProfileKey, ProfilePatch>>,
+): ProfilePreset["profiles"] {
+  return Object.fromEntries(
+    PROFILE_KEYS.map((key) => {
+      const { provider, model, effort } = fill(key, patches[key]);
+      return [key, { provider, model, effort }];
+    }),
+  );
+}
+
+/**
+ * Набори моделей із конфігу.
+ *
+ * Лише засів: з першої ж правки в панелі набори живуть у базі, і конфіг їх
+ * більше не перекриває — інакше видалений набір воскресав би з кожним
+ * перезапуском.
+ */
+export function configPresets(): ProfilePreset[] {
   return (config.assistant?.presets ?? []).map((preset) => ({
     id: preset.id,
     label: preset.label,
     note: preset.note ?? null,
-    profiles: Object.fromEntries(
-      PROFILE_KEYS.map((key) => {
-        const { provider, model, effort } = fill(key, preset.profiles[key]);
-        return [key, { provider, model, effort }];
-      }),
-    ),
+    profiles: expandProfiles(preset.profiles),
   }));
 }
 
@@ -435,16 +472,68 @@ export const DB_PATH = process.env.YCB_DB_PATH
   ? path.resolve(process.env.YCB_DB_PATH)
   : path.join(REPO_ROOT, "yt-content-builder.sqlite");
 
-/** Шляхи всередині відео-аппи каналу, які потрібні майже кожному кроку. */
-const videoRoot = path.resolve(REPO_ROOT, config.video.app);
-export const videoApp = {
-  root: videoRoot,
-  baseAssets: path.join(videoRoot, "base_assets"),
-  publicAudio: path.join(videoRoot, "public", "audio"),
-  src: path.join(videoRoot, "src"),
-  out: path.join(videoRoot, "out"),
-  claudeMd: path.join(videoRoot, "CLAUDE.md"),
+/**
+ * Шляхи всередині відео-аппи, які потрібні майже кожному кроку.
+ *
+ * `rel` — те, що записано в базі: шлях від кореня монорепо, а поза ним —
+ * абсолютний. Відносний тому, що база переживає переїзд репозиторію в іншу
+ * теку, а абсолютний шлях у ній — ні.
+ */
+export type VideoApp = {
+  rel: string;
+  root: string;
+  baseAssets: string;
+  publicAudio: string;
+  src: string;
+  out: string;
+  claudeMd: string;
 };
+
+/** Як шлях до аппи записується в базу. */
+export function appRel(target: string): string {
+  const root = path.resolve(REPO_ROOT, target);
+  const rel = path.relative(REPO_ROOT, root);
+  return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel.split(path.sep).join("/") : root;
+}
+
+export function videoAppAt(target: string): VideoApp {
+  const root = path.resolve(REPO_ROOT, target);
+  return {
+    rel: appRel(root),
+    root,
+    baseAssets: path.join(root, "base_assets"),
+    publicAudio: path.join(root, "public", "audio"),
+    src: path.join(root, "src"),
+    out: path.join(root, "out"),
+    claudeMd: path.join(root, "CLAUDE.md"),
+  };
+}
+
+/**
+ * Аппа з конфігу — для всього, що не належить жодному каналу: задач, заведених
+ * до появи каналів, каналу з тих часів і бібліотечних інструментів сторінок
+ * «Мініатюри» й «Музика».
+ */
+export const defaultVideoApp = videoAppAt(config.video.app);
+
+/**
+ * Де живуть відео-аппи: тут їх шукають і сюди кладуть нові.
+ *
+ * `YCB_APPS_DIR` — для тестів: заведення аппи пише теки й файли, і робити це в
+ * справжньому `apps/` означало б лишати там сміття після кожного прогону.
+ */
+export const APPS_DIR = process.env.YCB_APPS_DIR
+  ? path.resolve(process.env.YCB_APPS_DIR)
+  : path.join(REPO_ROOT, "apps");
+
+/**
+ * Тека секретів — поза git.
+ *
+ * Функцією, а не константою: тести підміняють її змінною оточення вже після
+ * того, як модуль конфігу завантажено.
+ */
+export const secretsDir = (): string =>
+  process.env.YCB_SECRETS_DIR ?? path.join(REPO_ROOT, ".secrets");
 
 export const ttsProject = {
   root: config.services.tts.data,
@@ -472,8 +561,8 @@ export function assertProjects(): string[] {
   const problems: string[] = [];
 
   const required: [string, string][] = [
-    [config.video.app, videoApp.root],
-    [`${config.video.app}/CLAUDE.md`, videoApp.claudeMd],
+    [config.video.app, defaultVideoApp.root],
+    [`${config.video.app}/CLAUDE.md`, defaultVideoApp.claudeMd],
     ["apps/tts/.venv", path.join(REPO_ROOT, "apps", "tts", ".venv")],
     ["apps/music/.venv", path.join(REPO_ROOT, "apps", "music", ".venv")],
     ["apps/thumbs/.venv", path.join(REPO_ROOT, "apps", "thumbs", ".venv")],

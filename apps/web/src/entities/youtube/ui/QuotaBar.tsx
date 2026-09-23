@@ -23,6 +23,10 @@ import { useYouTubeQuota } from "../api/hooks";
  * тихоокеанський, тобто для Києва припадає на середину дня, і це знання
  * потрібне ДО того, як упертись: чекати до десятої ранку — нормальний план,
  * чекати «до півночі» — помилка на пів дня.
+ *
+ * Квота — проєкту Google Cloud, через який ходить канал. Спільний проєкт ділять
+ * усі канали без свого, і про це сказано поруч із числами: інакше «вистачить на
+ * шість» читалось би як шість для цього каналу.
  */
 
 const percent = (q: QuotaState) => Math.min(100, Math.round((q.spent / Math.max(1, q.limit)) * 100));
@@ -38,9 +42,9 @@ function uploads(n: number): string {
   return `${n} публікацій`;
 }
 
-export function QuotaBar({ className }: { className?: string }) {
+export function QuotaBar({ channel = null, className }: { channel?: string | null; className?: string }) {
   const [open, setOpen] = useState(false);
-  const { data: quota } = useYouTubeQuota();
+  const { data: quota } = useYouTubeQuota(channel);
   // Годинник іде тільки заради зворотного відліку, і півхвилини йому досить:
   // до обнулення години, а не секунди.
   const now = useNow(Boolean(quota), 30_000);
@@ -55,6 +59,16 @@ export function QuotaBar({ className }: { className?: string }) {
     <div className={cn("grid gap-2 rounded-lg border bg-sunken px-3 py-2.5", className)}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <b className="text-sm">Квота YouTube</b>
+        <span
+          className="text-muted-foreground text-xs"
+          title={
+            quota.project
+              ? "проєкт Google Cloud цього каналу — його квоту інші канали не чіпають"
+              : "спільний проєкт із config.json — його квоту ділять усі канали без свого"
+          }
+        >
+          {quota.project ? `свій проєкт №${quota.project}` : "спільний проєкт"}
+        </span>
 
         <span className="font-mono text-xs tabular-nums">
           {units(quota.spent)} / {units(quota.limit)}

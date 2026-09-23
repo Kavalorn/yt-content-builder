@@ -99,6 +99,7 @@ function briefOf(item: ChannelItem): ChannelBrief | null {
 export async function channelBriefs(
   ids: string[],
   signal?: AbortSignal,
+  channel?: string | null,
 ): Promise<ChannelBrief[]> {
   if (ids.length === 0) return [];
 
@@ -109,7 +110,7 @@ export async function channelBriefs(
       `${API}/channels?${CHANNEL_PARTS}&id=${ids.slice(i, i + 50).join(",")}`,
       "channels.list",
       { signal },
-      { note: "пошук каналів ніші" },
+      { note: "пошук каналів ніші", channel },
     );
 
     for (const item of data.items ?? []) {
@@ -132,12 +133,16 @@ export async function channelBriefs(
  * пробуємо ту саму видачу зі сторінки, яка не коштує нічого, і сюди доходимо
  * лише тоді, коли розмітка сторінки змінилась і читати її стало нічим.
  */
-export async function searchChannels(query: string, signal?: AbortSignal): Promise<string[]> {
+export async function searchChannels(
+  query: string,
+  signal?: AbortSignal,
+  channel?: string | null,
+): Promise<string[]> {
   const data = await api<{ items?: { id?: { channelId?: string } }[] }>(
     `${API}/search?part=snippet&type=channel&maxResults=25&q=${encodeURIComponent(query)}`,
     "search.list",
     { signal },
-    { note: `пошук каналів: ${query}` },
+    { note: `пошук каналів: ${query}`, channel },
   );
 
   return (data.items ?? [])
@@ -215,6 +220,7 @@ async function channelIdFromPage(url: string, signal?: AbortSignal): Promise<str
 export async function lookupChannel(
   input: string,
   signal?: AbortSignal,
+  channel?: string | null,
 ): Promise<ChannelBrief | null> {
   let lookup = parseChannelQuery(input);
   if (!lookup) return null;
@@ -236,7 +242,7 @@ export async function lookupChannel(
     `${API}/channels?${CHANNEL_PARTS}&${param}`,
     "channels.list",
     { signal },
-    { note: "пошук каналу для трендів" },
+    { note: "пошук каналу для трендів", channel },
   );
 
   const item = data.items?.[0];

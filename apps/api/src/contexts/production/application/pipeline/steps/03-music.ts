@@ -7,6 +7,7 @@ import {
   pickRandomFitting,
 } from "../../../../library/public-api";
 import { callService } from "../../../../media/public-api";
+import { channelSetup } from "../../../../publishing/public-api";
 import { videoDirName } from "../../../domain/naming";
 import { NeedsInput, type Step } from "../types";
 import { exists } from "../../../../../platform/files";
@@ -34,8 +35,15 @@ function musicPool(raw: string): string[] {
   }
 }
 
-/** Опис підкладки береться з конфігу: третій виклик ЛЛМ заради цього не потрібен. */
-const bedDescription = () => ({ caption: config.music.caption, bpm: config.music.bpm });
+/**
+ * Опис підкладки — стиль каналу, до якого належить відео: третій виклик ЛЛМ
+ * заради цього не потрібен. Своє в кожного каналу, бо фон одного каналу під
+ * голосом іншого — рівно та схожість, якої тут уникають.
+ */
+const bedDescription = (channelId: string | null) => {
+  const { settings } = channelSetup(channelId);
+  return { caption: settings.musicCaption, bpm: settings.musicBpm };
+};
 
 export const musicStep: Step = {
   key: "music",
@@ -111,7 +119,7 @@ export const musicStep: Step = {
     // ── генерація ───────────────────────────────────────────────────────────
     // Типово рівно під озвучку — так просив користувач; поле в UI редаговане.
     const targetSec = ctx.job.music_duration_sec ?? neededSec;
-    const { caption, bpm } = bedDescription();
+    const { caption, bpm } = bedDescription(ctx.job.channel_id);
     ctx.log(`caption: ${caption}`);
 
     const outName = `${videoDirName(ctx.state.videoNo!)}-bed`;

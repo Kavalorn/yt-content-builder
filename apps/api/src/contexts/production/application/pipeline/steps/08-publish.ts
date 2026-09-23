@@ -1,6 +1,6 @@
-import { config } from "../../../../../platform/config";
 import {
   channelOf,
+  channelSetup,
   setThumbnail,
   uploadVideo,
   videoStudioUrl,
@@ -136,7 +136,8 @@ export const publishStep: Step = {
         privacyStatus: card.privacy,
         publishAt: card.publishAt,
         madeForKids: card.madeForKids,
-        language: config.youtube.language || null,
+        // Мова каналу, куди відео їде: у кожного своя.
+        language: channelSetup(channel.id).settings.language || null,
       },
       signal: ctx.signal,
       onLog: (message) => ctx.log(message, "debug"),

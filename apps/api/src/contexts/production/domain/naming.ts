@@ -1,9 +1,10 @@
 import path from "node:path";
-import { videoApp, ttsProject } from "../../../platform/config";
 
 export const videoDirName = (no: number) => `yt-video-${no}`;
 
-export const assetsDir = (no: number) => path.join(videoApp.baseAssets, videoDirName(no));
+/** Тека ассетів відео — у тій аппі, де воно робиться. */
+export const assetsDir = (app: { baseAssets: string }, no: number) =>
+  path.join(app.baseAssets, videoDirName(no));
 
 /** `Best TTS For Storytelling` → `best-tts-for-storytelling` */
 export function slugify(title: string): string {

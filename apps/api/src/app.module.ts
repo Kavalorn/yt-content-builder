@@ -12,7 +12,7 @@ import { PublishingModule } from "./contexts/publishing/publishing.module";
 import { ResearchModule } from "./contexts/research/research.module";
 import { SettingsModule } from "./contexts/settings/settings.module";
 import { watchChannel } from "./contexts/analytics/public-api";
-import { watchLimits } from "./contexts/assistant/public-api";
+import { watchClaudeModels, watchLimits } from "./contexts/assistant/public-api";
 import { stopAllServices, stopStudio } from "./contexts/media/public-api";
 import { seedSpentToday } from "./contexts/publishing/public-api";
 import {
@@ -73,6 +73,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
 
     resumeInterrupted();
     watchLimits();
+    // Моделі підписки — звірити з Claude Code і, якщо він відстав, оновити.
+    watchClaudeModels();
     closeInterruptedSweeps();
     watchTrends();
     seedSources();

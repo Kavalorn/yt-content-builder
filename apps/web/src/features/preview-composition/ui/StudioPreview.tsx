@@ -11,13 +11,17 @@ import { useStartStudio, useStopStudio, useStudio } from "../api/hooks";
  *
  * Перший запуск довгий — Studio збирає бандл, секунд тридцять. Тому кнопка
  * одразу переходить у стан очікування, а не мовчить.
+ *
+ * Studio показує композиції лише тієї відео-аппи, з якої його підняли. Тож
+ * кнопка щоразу питає сервер: той відповідає одразу, коли Studio вже в аппі
+ * цього відео, і перепідіймає його, коли там відкрита аппа іншого каналу.
  */
 export function StudioPreview({
   compositionId,
-  slug,
+  jobId,
 }: {
   compositionId: string;
-  slug: string | null;
+  jobId: string;
 }) {
   // Розгорнутий iframe — стан рівно цієї панелі; сервер про нього не знає.
   const [open, setOpen] = useState(false);
@@ -36,10 +40,7 @@ export function StudioPreview({
             variant="outline"
             size="sm"
             disabled={start.isPending}
-            onClick={() => {
-              if (url) return setOpen(true);
-              start.mutate(slug ?? undefined, { onSuccess: () => setOpen(true) });
-            }}
+            onClick={() => start.mutate(jobId, { onSuccess: () => setOpen(true) })}
           >
             {start.isPending ? "запускаю перегляд…" : "Переглянути все відео"}
           </Button>

@@ -1,6 +1,5 @@
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
-import { videoApp } from "../../../../../platform/config";
 import { toMp3 } from "../../../../../platform/ffmpeg";
 import { assetsDir } from "../../../domain/naming";
 import type { Step } from "../types";
@@ -39,12 +38,12 @@ export const assetsStep: Step = {
     const srcVoice = ctx.state.voiceWav;
     if (!srcVoice) throw new Error("немає озвучки — крок 2 не завершився");
 
-    const dir = assetsDir(videoNo);
+    const dir = assetsDir(ctx.app, videoNo);
     await mkdir(dir, { recursive: true });
-    await mkdir(videoApp.publicAudio, { recursive: true });
+    await mkdir(ctx.app.publicAudio, { recursive: true });
 
     ctx.progress({ done: 0, total: 3, message: "копіюю голос" });
-    const voiceDest = path.join(videoApp.publicAudio, `${slug}-voice.wav`);
+    const voiceDest = path.join(ctx.app.publicAudio, `${slug}-voice.wav`);
     await copyFile(srcVoice, voiceDest);
     ctx.log(`голос → ${voiceDest}`);
 
@@ -59,7 +58,7 @@ export const assetsStep: Step = {
     ctx.log(`тайминги → ${copied.join(", ") || "нічого"}`);
 
     ctx.progress({ done: 2, total: 3, message: "перекодовую підкладку в mp3" });
-    const bedDest = path.join(videoApp.publicAudio, `${slug}-bed.mp3`);
+    const bedDest = path.join(ctx.app.publicAudio, `${slug}-bed.mp3`);
     await toMp3(musicWav, bedDest, "192k", ctx.signal);
     ctx.log(`підкладка → ${bedDest}`);
 

@@ -1,22 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import type { Ability, ModelInfo, ProfilesPayload } from "@/shared/api";
-import { Button, Note } from "@/shared/ui";
-import { ModelPicker } from "./ModelPicker";
+import type { ModelInfo, ProfilePreset, ProfilesPayload } from "@/shared/api";
+import { ErrorNote } from "@/shared/ui";
+import { ChoiceList } from "./ChoiceList";
 import { PaidConfirm } from "./PaidConfirm";
-import { PresetBar } from "./PresetBar";
+import { PresetEditor } from "./PresetEditor";
+import { PresetLine } from "./PresetLine";
 import type { ProfileChoice } from "../api/hooks";
+import type { Choices } from "../model/presets";
+import { usePresetActions } from "../model/use-preset-actions";
 
 /**
- * Вибір моделі на кожен вид виклику.
+ * Вибір моделі на кожен вид виклику — разом із наборами.
  *
- * Одна й та сама панель у двох місцях: у формі створення вона править чернетку,
- * у картці задачі — саму задачу. Різниця між ними лише в тому, куди лягає
- * вибір, і саме тому це компонент, а не два схожі екрани.
+ * Одна й та сама панель у трьох місцях: у формі створення вона править
+ * чернетку, у картці задачі — саму задачу, у налаштуваннях — типовий вибір.
+ * Різниця лише в тому, куди лягає вибір, і саме тому це компонент, а не три
+ * схожі екрани.
  *
- * Розгорнутий список завжди один: вибір чіпають раз на відео, а чотири переліки
- * по чотири сотні рядків перетворили б сторінку на каталог.
+ * Набори живуть тут же, а не на окремій сторінці: їх обирають, заводять і
+ * правлять там, де й підбирають моделі. Правка набору займає цю ж панель на
+ * час правки — з тими самими рядками, — і вибору, що в ній стояв, не чіпає.
  */
 export function ProfileRows({
   payload,
@@ -36,20 +41,21 @@ export function ProfileRows({
    * Застосувати готовий набір — увесь вибір одним рухом.
    *
    * Необов'язковий: місце, яке не вміє записати чотири види одразу, просто не
-   * показує панель наборів. Краще без неї, ніж кнопка, яка перемикає половину.
+   * показує наборів. Краще без них, ніж кнопка, яка перемикає половину.
    */
   onPreset?: (choices: Record<string, ProfileChoice>, confirmedPaid: boolean) => void;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ key: string; choice: ProfileChoice; model: ModelInfo } | null>(
     null,
   );
-
-  const modelOf = (choice: ProfileChoice) =>
-    payload.models.find((m) => m.provider === choice.provider && m.id === choice.model) ?? null;
+  const [editing, setEditing] = useState<{ preset: ProfilePreset | null; start: Choices } | null>(
+    null,
+  );
+  const presets = usePresetActions();
 
   const apply = (key: string, choice: ProfileChoice, confirmed: boolean) => {
-    const model = modelOf(choice);
+    const model =
+      payload.models.find((m) => m.provider === choice.provider && m.id === choice.model) ?? null;
     if (model?.confirm && !confirmed) {
       setAsk({ key, choice, model });
       return;
@@ -57,70 +63,76 @@ export function ProfileRows({
     onChange(key, choice, confirmed);
   };
 
+  if (editing) {
+    const { preset } = editing;
+    const close = () => {
+      presets.reset();
+      setEditing(null);
+    };
+    const closeIf = (done: Promise<boolean>) =>
+      void done.then((ok) => {
+        if (ok) setEditing(null);
+      });
+
+    return (
+      <PresetEditor
+        key={preset?.id ?? "new"}
+        payload={payload}
+        preset={preset}
+        start={editing.start}
+        busy={presets.busy}
+        error={presets.error}
+        onCancel={close}
+        onSave={(draft) =>
+          closeIf(
+            preset
+              ? presets.update(preset, draft, `Набір «${draft.label}» збережено`)
+              : presets.create(draft),
+          )
+        }
+        onDelete={() => {
+          if (!preset) return;
+          const at = payload.presets.findIndex((p) => p.id === preset.id);
+          closeIf(presets.drop(preset, Math.max(0, at)));
+        }}
+      />
+    );
+  }
+
   return (
     <div className="grid gap-2">
       {onPreset && (
-        <PresetBar payload={payload} value={value} disabled={disabled} onApply={onPreset} />
+        <PresetLine
+          payload={payload}
+          value={value}
+          disabled={disabled || presets.busy}
+          notice={presets.notice}
+          onApply={(choices, confirmed) => {
+            presets.dismiss();
+            onPreset(choices, confirmed);
+          }}
+          onEdit={(preset) => {
+            presets.dismiss();
+            presets.reset();
+            // Новий набір починається з того, що вже підібрано: саме так набори
+            // й з'являються — спершу підбирають, потім хочуть повторити.
+            setEditing({ preset, start: { ...(preset?.profiles ?? value) } });
+          }}
+          onRewrite={(preset) =>
+            void presets.update(preset, { profiles: value }, `Зміни записано в «${preset.label}»`)
+          }
+        />
       )}
 
-      {Object.keys(payload.profiles).map((key) => {
-        const choice = value[key] ?? {
-          provider: payload.profiles[key]?.provider ?? "anthropic",
-          model: payload.profiles[key]?.model ?? "",
-          effort: payload.profiles[key]?.effort ?? null,
-        };
-        const model = modelOf(choice);
-        const provider = payload.providers.find((p) => p.id === choice.provider);
-        const expanded = open === key;
+      <ErrorNote error={presets.error} />
 
-        return (
-          <div key={key} className="grid gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="w-28 shrink-0 text-sm">{payload.titles[key]}</span>
-
-              <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-xs">
-                {provider?.title ?? choice.provider} · {choice.model}
-                {choice.effort ? ` · ${choice.effort}` : ""}
-              </span>
-
-              {model && (
-                <span
-                  className={`shrink-0 font-mono text-xs tabular-nums ${
-                    model.free ? "text-primary" : "text-muted-foreground"
-                  }`}
-                >
-                  {model.free ? "безкоштовно" : `$${model.price.input} / $${model.price.output}`}
-                </span>
-              )}
-
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={disabled}
-                onClick={() => setOpen(expanded ? null : key)}
-              >
-                {expanded ? "сховати" : "змінити"}
-              </Button>
-            </div>
-
-            {expanded && (
-              <div className="bg-sunken grid gap-3 rounded-md border p-3">
-                <ModelPicker
-                  value={choice}
-                  ability={(payload.abilities[key] ?? "text") as Ability}
-                  models={payload.models}
-                  providers={payload.providers}
-                  efforts={payload.efforts}
-                  pricedAt={payload.pricedAt}
-                  disabled={disabled}
-                  onChange={(next) => apply(key, next, false)}
-                />
-                {note && <Note className="text-xs">{note}</Note>}
-              </div>
-            )}
-          </div>
-        );
-      })}
+      <ChoiceList
+        payload={payload}
+        value={value}
+        disabled={disabled}
+        note={note}
+        onPick={(key, choice) => apply(key, choice, false)}
+      />
 
       <PaidConfirm
         model={ask?.model ?? null}

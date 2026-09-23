@@ -20,8 +20,8 @@ import type { Request, Response } from "express";
 import {
   PROFILE_KEYS,
   STEP_KEYS,
+  appRel,
   config,
-  videoApp,
   type ProfileKey,
   type StepMode,
 } from "../../../../platform/config";
@@ -47,6 +47,8 @@ import { knownTracks, musicPool } from "../../../library/public-api";
 import { writeFile } from "../../../../platform/files";
 import { cancel, enqueue, isRunning } from "../../application/queue";
 import { planPurge, purgeJob } from "../../application/purge";
+import { appOfJob, appProblem } from "../../application/video-apps";
+import { startStudio } from "../../../media/public-api";
 import { parseRefs } from "../../domain/refs";
 import { findChannel, syncPublishedQuietly, youtubeStatus } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
@@ -122,6 +124,21 @@ export class JobsController {
      */
     const channel = body.channel ? findChannel(body.channel) : (await youtubeStatus()).channel;
     if (body.channel && !channel) throw bad("такого каналу немає серед підключених");
+
+    /*
+     * Відео робиться в аппі свого каналу — і записується в задачу вже зараз:
+     * сцени, озвучка й рендер ляжуть саме туди, хай канал потім і переїде на
+     * іншу аппу. Каналу без аппи відео не заводимо: будувати його в чужій —
+     * рівно те, заради чого канали й розділяли.
+     */
+    if (channel && !channel.app) {
+      throw bad(
+        `у каналу «${channel.title}» ще немає відео-аппи — оберіть або створіть її в налаштуваннях каналу`,
+        409,
+      );
+    }
+    const appProblemText = channel?.app ? appProblem(channel.app) : null;
+    if (appProblemText) throw bad(`відео-аппа каналу «${channel!.title}»: ${appProblemText}`, 409);
     const targetSec = Number(body.targetSec);
     if (!Number.isFinite(targetSec) || targetSec < 30) {
       throw bad("тривалість має бути не менше 30 секунд");
@@ -177,10 +194,30 @@ export class JobsController {
       modes,
       profiles: profiles.value,
       channelId: channel?.id ?? null,
+      videoApp: channel?.app ? appRel(channel.app) : null,
     });
 
     enqueue(job.id);
     return jobPayload(job.id);
+  }
+
+  /**
+   * Remotion Studio для відео задачі.
+   *
+   * Тут, а не в контексті медіа: Studio бачить лише ту аппу, з якої його
+   * підняли, а яка аппа в задачі, знає виробництво. Інша аппа, ніж та, де
+   * Studio зараз, — він перепідіймається.
+   */
+  @Post("jobs/:id/studio")
+  @HttpCode(200)
+  async studio(@Param("id") id: string) {
+    const job = getJob(id);
+    if (!job) throw bad("немає такої задачі", 404);
+    try {
+      return { running: true, url: await startStudio(appOfJob(job), job.slug ?? undefined) };
+    } catch (error) {
+      throw bad(message(error), 409);
+    }
   }
 
   @Get("jobs/:id")
@@ -398,7 +435,7 @@ export class JobsController {
      * Тека названа за ідентифікатором задачі, а не за slug: slug з'являється аж
      * на кроці сценарію, а замітку лишають і до нього.
      */
-    const dir = path.join(videoApp.out, "notes", jobId);
+    const dir = path.join(appOfJob(getJob(jobId)!).out, "notes", jobId);
     const shots: string[] = [];
 
     try {

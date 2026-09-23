@@ -2,6 +2,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Note } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
 import { useTrendBoard } from "@/entities/trend";
+import { useActiveChannel } from "@/entities/youtube";
 import { TrendDiscover, TrendSources } from "@/widgets/trend-sources";
 
 /**
@@ -24,6 +25,9 @@ import { TrendDiscover, TrendSources } from "@/widgets/trend-sources";
 export function TrendSourcesPage() {
   const back = useGoBack();
   const { data: board } = useTrendBoard({ limit: 40 });
+  // Список — обраного каналу: у кожного свій, і назва стоїть поруч, щоб не
+  // складати ніші одного каналу, думаючи, що це інший.
+  const { channel } = useActiveChannel();
 
   return (
     <>
@@ -33,6 +37,7 @@ export function TrendSourcesPage() {
           назад
         </Button>
         <h2 className="text-lg font-semibold">Канали ніші</h2>
+        {channel && <span className="text-sm">для «{channel.title}»</span>}
         {board && (
           <span className="text-muted-foreground text-xs">
             {board.channels.length} у списку · обхід{" "}

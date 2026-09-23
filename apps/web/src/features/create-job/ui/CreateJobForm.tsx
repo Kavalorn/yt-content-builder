@@ -383,17 +383,40 @@ export function CreateJobForm() {
         {channel ? (
           <>
             Відео для каналу <ChannelLabel channel={channel} size="sm" />
-            <span className="text-xs">— інший обирається перемикачем угорі</span>
+            <span className="text-xs">
+              — інший обирається перемикачем угорі
+              {channel.app && ` · робитиметься в ${channel.app.split(/[\\/]/).pop()}`}
+            </span>
           </>
         ) : (
           "Канал ще не підключено — відео прив'яжеться до першого підключеного."
         )}
       </div>
 
+      {/*
+        Каналу без відео-аппи відео не заводиться: будувати його в стилі іншого
+        каналу — рівно те, заради чого канали й розділяли. Кажемо про це тут, до
+        кнопки, а не відмовою сервера після неї.
+      */}
+      {channel && !channel.app && (
+        <Note className="text-warning text-sm">
+          У «{channel.title}» ще немає відео-аппи — Remotion-проєкту, у якому робляться його відео.{" "}
+          <Link className="text-primary underline" href={`/settings?channel=${channel.id}#channels`}>
+            Завести в налаштуваннях каналу
+          </Link>
+          {" "}— порожню, стиль складе перше ж відео.
+        </Note>
+      )}
+
       <div className="flex gap-2">
         <Button
           className="flex-1"
-          disabled={create.isPending || draft.title.trim().length === 0 || (manual && !script)}
+          disabled={
+            create.isPending ||
+            draft.title.trim().length === 0 ||
+            (manual && !script) ||
+            (channel !== null && !channel.app)
+          }
           onClick={submit}
         >
           {create.isPending ? "створюю…" : "Створити"}

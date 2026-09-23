@@ -1,20 +1,21 @@
 import type { NewsSweepRow as WireNewsSweep } from "@ycb/contracts";
 import { median } from "../../domain/trends/score";
-import { freshVideos, listChannels } from "../../infrastructure/trends/store";
+import { freshVideos, listFollowed } from "../../infrastructure/trends/store";
 import { probeFeed } from "../../infrastructure/news/feeds";
 import { coverage, lexicon, statusOf, type CoverageStatus, type Video } from "../../domain/news/match";
 import { scoreStory, sortStories, type ScoredStory, type StorySort } from "../../domain/news/score";
 import {
   addSource,
-  getSource,
+  copySources,
+  followSource,
   freshStories,
   lastNewsSweep,
-  listSources,
-  removeSource,
+  listFollowedSources,
   setSourceEnabled,
   setStoryHidden,
+  unfollowSource,
+  type FollowedSource,
   type NewsSweepRow,
-  type SourceRow,
 } from "../../infrastructure/news/store";
 import { newsProgress, nextNewsSweepAt, windowDays } from "./sweep";
 
@@ -31,6 +32,9 @@ import { newsProgress, nextNewsSweepAt, windowDays } from "./sweep";
  * спостережень скажемо, скільки днів фори дає ця стрічка саме вашій ніші. На
  * вибірці з восьми роликів виходило чотири й вісім днів, але вісім роликів —
  * це не статистика, і видавати їх за неї не будемо.
+ *
+ * Стрічка — нашого каналу (`owner`): його джерела, його приховане, а «чи
+ * зняли» звіряється з відео ЙОГО конкурентів — у кожного каналу ніша своя.
  */
 
 /** Скільки днів назад дивимось на відео, шукаючи покриття теми. */
@@ -113,11 +117,11 @@ export type NewsFilters = {
   limit?: number;
 };
 
-/** Відео ніші, за якими звіряємо покриття. */
-function nicheVideos(now: number): Video[] {
-  const channels = new Map(listChannels().map((c) => [c.id, c.title]));
+/** Відео ніші цього каналу, за якими звіряємо покриття. */
+function nicheVideos(owner: string, now: number): Video[] {
+  const channels = new Map(listFollowed(owner).map((c) => [c.id, c.title]));
 
-  return freshVideos(now - VIDEO_WINDOW_DAYS * 86_400_000).map((row) => ({
+  return freshVideos(owner, now - VIDEO_WINDOW_DAYS * 86_400_000).map((row) => ({
     id: row.id,
     title: row.title,
     url: `https://www.youtube.com/watch?v=${row.id}`,
@@ -126,13 +130,13 @@ function nicheVideos(now: number): Video[] {
   }));
 }
 
-export function newsBoard(filters: NewsFilters = {}): NewsBoard {
+export function newsBoard(owner: string, filters: NewsFilters = {}): NewsBoard {
   const now = Date.now();
   const days = filters.days ?? windowDays();
-  const rows = freshStories(now - days * 86_400_000);
+  const rows = freshStories(owner, now - days * 86_400_000);
 
-  const sources = new Map(listSources().map((s) => [s.id, s]));
-  const videos = nicheVideos(now);
+  const sources = new Map(listFollowedSources(owner).map((s) => [s.id, s]));
+  const videos = nicheVideos(owner, now);
 
   // Рідкісність слова рахується по спільному корпусу — і новин, і назв відео.
   // Інакше «claude» у ніші про ШІ виглядало б промовистим, хоч воно там усюди.
@@ -179,9 +183,9 @@ export function newsBoard(filters: NewsFilters = {}): NewsBoard {
     stories: sortStories(shown, filters.sort ?? "heat").slice(0, filters.limit ?? 80),
     sources: [...sources.values()].map((s) => toNewsSource(s, perSource.get(s.id) ?? 0)),
     sweep: {
-      ...newsProgress(),
-      last: wireSweep(lastNewsSweep()),
-      nextAt: nextNewsSweepAt(),
+      ...newsProgress(owner),
+      last: wireSweep(lastNewsSweep(owner)),
+      nextAt: nextNewsSweepAt(owner),
     },
     window: { days, videoDays: VIDEO_WINDOW_DAYS },
     counts,
@@ -189,17 +193,17 @@ export function newsBoard(filters: NewsFilters = {}): NewsBoard {
       medianDays: leads.length ? Number(median(leads)!.toFixed(1)) : null,
       samples: leads.length,
     },
-    channels: listChannels().length,
+    channels: listFollowed(owner).length,
   };
 }
 
-const toNewsSource = (s: SourceRow, fresh: number): NewsSource => ({
+const toNewsSource = (s: FollowedSource, fresh: number): NewsSource => ({
   id: s.id,
   kind: s.kind,
   title: s.title,
   url: s.url,
   enabled: s.enabled === 1,
-  addedAt: s.addedAt,
+  addedAt: s.followedAt,
   checkedAt: s.checkedAt,
   median: s.median,
   sample: s.sample,
@@ -214,7 +218,7 @@ const toNewsSource = (s: SourceRow, fresh: number): NewsSource => ({
  * стрічки — різні речі, і людина зазвичай має під рукою першу. Сказати про це
  * зараз краще, ніж мовчки завести джерело, яке щогодини падатиме.
  */
-export async function addFeed(url: string): Promise<NewsSource> {
+export async function addFeed(owner: string, url: string): Promise<NewsSource> {
   const trimmed = url.trim();
   if (!trimmed) throw new Error("вкажіть адресу RSS або Atom");
 
@@ -236,14 +240,27 @@ export async function addFeed(url: string): Promise<NewsSource> {
   const title = probe.title.length > 60 ? `${probe.title.slice(0, 57)}…` : probe.title;
 
   addSource({ id, kind: "rss", title, url: parsed.toString() });
+  followSource(owner, id);
 
-  return toNewsSource(getSource(id)!, 0);
+  return toNewsSource(listFollowedSources(owner).find((s) => s.id === id)!, 0);
 }
 
-export const dropSource = (id: string) => removeSource(id);
-export const toggleSource = (id: string, enabled: boolean) => setSourceEnabled(id, enabled);
-export const hideStory = (id: string, hidden: boolean) => setStoryHidden(id, hidden);
+export const dropSource = (owner: string, id: string) => unfollowSource(owner, id);
+export const toggleSource = (owner: string, id: string, enabled: boolean) =>
+  setSourceEnabled(owner, id, enabled);
+export const hideStory = (owner: string, id: string, hidden: boolean) =>
+  setStoryHidden(owner, id, hidden);
 
-export { sweepNews, watchNews, seedSources, closeInterruptedNewsSweeps } from "./sweep";
+/** Узяти список джерел іншого нашого каналу. Скільки додалось. */
+export const copyNews = (from: string, to: string): number => copySources(from, to);
+
+export {
+  addDefaultSources,
+  closeInterruptedNewsSweeps,
+  seedSources,
+  sweepNews,
+  watchNews,
+} from "./sweep";
+export { adoptNews } from "../../infrastructure/news/store";
 export type { CoverageStatus } from "../../domain/news/match";
 export type { StorySort } from "../../domain/news/score";

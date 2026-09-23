@@ -3,7 +3,14 @@ import { ExternalLinkIcon, TrashIcon } from "lucide-react";
 import { Button, Checkbox, ErrorNote, Input, Note } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
 import type { NewsBoard, NewsSource } from "@/shared/api";
-import { useAddFeed, useDropSource, useToggleSource } from "@/entities/news";
+import {
+  useAddFeed,
+  useCopyNews,
+  useDefaultSources,
+  useDropSource,
+  useToggleSource,
+} from "@/entities/news";
+import { useActiveChannel } from "@/entities/youtube";
 
 /**
  * Джерела стрічки.
@@ -20,6 +27,10 @@ import { useAddFeed, useDropSource, useToggleSource } from "@/entities/news";
  * Медіана поруч із джерелом — те, з чим порівнюється кожен його матеріал.
  * Стрічки без оцінок (звичайний RSS) її не мають і не матимуть: вони кажуть,
  * що матеріал вийшов, але не кажуть, чи він зайшов.
+ *
+ * Список — обраного каналу. Новий канал технічних джерел сам не отримує: ніша
+ * в нього може бути будь-яка, тож стандартні стрічки — кнопкою, як і список
+ * сусіда.
  */
 export function NewsSources({ board }: { board: NewsBoard }) {
   const [url, setUrl] = useState("");
@@ -49,16 +60,51 @@ export function NewsSources({ board }: { board: NewsBoard }) {
 
       <ErrorNote error={add.error} />
 
-      <div className="grid gap-1">
-        {board.sources.map((source) => (
-          <Row key={source.id} source={source} />
-        ))}
-      </div>
+      {board.sources.length === 0 ? (
+        <EmptySources />
+      ) : (
+        <div className="grid gap-1">
+          {board.sources.map((source) => (
+            <Row key={source.id} source={source} />
+          ))}
+        </div>
+      )}
 
       <Note className="text-xs">
         Жодне з джерел не витрачає квоту YouTube — це чужі відкриті API та стрічки. Reddit
         недоступний: він віддає 403 без зареєстрованого застосунку.
       </Note>
+    </div>
+  );
+}
+
+/** Порожній список каналу: стандартні стрічки кнопкою або список сусіда. */
+function EmptySources() {
+  const { active, channels } = useActiveChannel();
+  const defaults = useDefaultSources();
+  const copy = useCopyNews();
+  const others = channels.filter((c) => c.id !== active);
+
+  return (
+    <div className="grid gap-2">
+      <Note className="text-sm">Джерел у цього каналу ще немає.</Note>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={defaults.isPending}
+          title="Hacker News, Techmeme і Lobsters увімкненими, GitHub — вимкненим"
+          onClick={() => defaults.mutate()}
+        >
+          Стандартні джерела
+        </Button>
+        {others.map((c) => (
+          <Button key={c.id} size="sm" variant="ghost" disabled={copy.isPending} onClick={() => copy.mutate(c.id)}>
+            як у «{c.title}»
+          </Button>
+        ))}
+      </div>
+      <ErrorNote error={defaults.error ?? copy.error} />
     </div>
   );
 }

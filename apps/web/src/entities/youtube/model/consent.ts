@@ -43,21 +43,38 @@ export function useConsent() {
   // Посилання відкриває компонент, а не редирект: згода — у своїй вкладці, а
   // ця лишається на місці й підхоплює результат сама.
   const ask = useMutation({
-    mutationFn: (channel: string | null) =>
-      http.post<{ url: string }>("/api/youtube/auth", { channel }),
+    mutationFn: ({ channel, client }: { channel: string | null; client?: string | null }) =>
+      http.post<{ url: string }>("/api/youtube/auth", client === undefined ? { channel } : { channel, client }),
   });
 
-  /** Почати згоду: без каналу — додати новий, з id — перепідключити відомий. */
-  const open = (channel: string | null = null) =>
-    ask.mutate(channel, {
-      onSuccess: ({ url }) => {
-        window.open(url, "_blank", "noopener");
-        setWait({ print, target: channel });
+  /**
+   * Почати згоду: без каналу — додати новий, з id — перепідключити відомий.
+   *
+   * `client` — через який проєкт Google Cloud: не передано — через той, яким
+   * канал уже підключено; `null` — через спільний; id — через власний.
+   */
+  const open = (channel: string | null = null, client?: string | null) =>
+    ask.mutate(
+      { channel, client },
+      {
+        onSuccess: ({ url }) => {
+          window.open(url, "_blank", "noopener");
+          setWait({ print, target: channel });
+        },
       },
-    });
+    );
+
+  /**
+   * Посилання на згоду вже є — його дав сервер разом із новим клієнтом. Лишається
+   * відкрити й чекати так само.
+   */
+  const follow = (url: string, channel: string | null) => {
+    window.open(url, "_blank", "noopener");
+    setWait({ print, target: channel });
+  };
 
   /** Чи чекаємо саме цю згоду: `null` — новий канал, id — перепідключення. */
   const waitingFor = (channel: string | null) => wait !== null && wait.target === channel;
 
-  return { open, waitingFor, waiting: wait !== null, busy: ask.isPending, error: ask.error };
+  return { open, follow, waitingFor, waiting: wait !== null, busy: ask.isPending, error: ask.error };
 }

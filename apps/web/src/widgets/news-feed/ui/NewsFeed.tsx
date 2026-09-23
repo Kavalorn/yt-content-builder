@@ -124,6 +124,12 @@ export function NewsFeed({
 function Empty({ board, filters }: { board: Board | undefined; filters: NewsFilters }) {
   if (!board) return <Note>стрічка не читається</Note>;
 
+  // Джерела в кожного каналу свої, і в нового їх немає зовсім — це не те саме,
+  // що вимкнені.
+  if (board.sources.length === 0) {
+    return <Note>У цього каналу ще немає джерел — додайте стрічку або стандартні праворуч.</Note>;
+  }
+
   if (board.sources.filter((s) => s.enabled).length === 0) {
     return <Note>Усі джерела вимкнені — увімкніть хоча б одне праворуч.</Note>;
   }

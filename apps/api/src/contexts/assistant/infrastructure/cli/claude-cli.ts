@@ -184,6 +184,15 @@ function errorTextOf(event: ClaudeEvent): string {
 /** Частота живих оновлень: смисл у тому, щоб бачити рух, а не кожну дельту. */
 const LIVE_INTERVAL_MS = 500;
 
+/**
+ * Скільки викликів `claude` іде просто зараз — будь-яких, не лише задачних.
+ *
+ * Потрібно оновленню CLI: воно чекає, доки робота не скінчиться, а знімок
+ * живого виклику бачить лише ті виклики, що прив'язані до задачі.
+ */
+let running = 0;
+export const cliBusy = (): boolean => running > 0;
+
 export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<string>> {
   let final: ClaudeEvent | null = null;
   let model: string | null = null;
@@ -308,6 +317,7 @@ export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<strin
     if (e.type === "result") final = e;
   };
 
+  running += 1;
   const res = await run(buildCommand(opts), undefined, {
     shell: true,
     cwd: opts.cwd,
@@ -323,6 +333,8 @@ export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<strin
         /* частковий рядок — потік json-lines інколи б'ється на межі буфера */
       }
     },
+  }).finally(() => {
+    running -= 1;
   });
 
   if (final === null) {

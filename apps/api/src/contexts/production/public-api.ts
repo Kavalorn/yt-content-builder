@@ -80,3 +80,16 @@ export {
  * поки жодного каналу ще не було.
  */
 export { adoptUnbound, jobsPerChannel } from "./infrastructure/persistence/jobs.repository";
+
+/**
+ * Відео-аппи.
+ *
+ * Аппу обирає канал, а живе вона тут: сцени, озвучка й рендер лежать у її
+ * теці, і лише виробництво знає, як ця тека влаштована. Публікація питає,
+ * чи годиться тека каналу в аппи, картка — з якої теки кликати модель.
+ */
+export {
+  appOfJob,
+  appProblem,
+  knownAppRoots,
+} from "./application/video-apps";

@@ -32,13 +32,26 @@ export { modelFits as unfit } from "@ycb/contracts";
 export const findModel = (catalog: ModelInfo[], profile: Profile): ModelInfo | null =>
   catalog.find((m) => m.provider === profile.provider && m.id === profile.model) ?? null;
 
-/** Бесплатні першими, далі — за силою й ціною: так само, як їх читають очима. */
+/** Ціна для порівняння: невідома (від'ємна) — в кінець, а не на початок. */
+const priceKey = (m: ModelInfo) => (m.price.input < 0 ? Number.POSITIVE_INFINITY : m.price.input);
+
+/**
+ * Бесплатні першими, далі — за силою й ціною: так само, як їх читають очима.
+ *
+ * Недоступні — в самий кінець: вони в списку, щоб про них знали, а не щоб
+ * стояти між тими, що можна взяти.
+ */
 export function sortModels(models: ModelInfo[]): ModelInfo[] {
   return [...models].sort((a, b) => {
+    if (!!a.unavailable !== !!b.unavailable) return a.unavailable ? 1 : -1;
     if (a.free !== b.free) return a.free ? -1 : 1;
     if (a.power !== b.power) return b.power - a.power;
-    const price = a.price.input - b.price.input;
-    if (price !== 0) return price;
+    const [pa, pb] = [priceKey(a), priceKey(b)];
+    if (pa !== pb) return pa < pb ? -1 : 1;
+    // Версії одного сімейства Claude — свіжіші вище: Opus 5 перед Opus 4.8.
+    if (a.provider === "anthropic" && b.provider === "anthropic") {
+      return b.title.localeCompare(a.title, "en", { numeric: true });
+    }
     return a.id.localeCompare(b.id);
   });
 }

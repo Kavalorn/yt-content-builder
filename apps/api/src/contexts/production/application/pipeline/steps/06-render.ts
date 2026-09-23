@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { config, videoApp } from "../../../../../platform/config";
+import { config } from "../../../../../platform/config";
 import { run } from "../../../../../platform/process";
 import { stopStudio } from "../../../../media/public-api";
 import { remotionEnv, remotionTemp, sweepRemotionTemp } from "../../../../media/public-api";
@@ -37,15 +37,15 @@ export const renderStep: Step = {
     // рендером означає ділити ті самі шістнадцять ядер надвоє.
     stopStudio();
 
-    const dropped = sweepRemotionTemp();
+    const dropped = sweepRemotionTemp(ctx.app);
     if (dropped.length > 0) ctx.log(`прибрано ${dropped.length} тек від перерваних прогонів`);
 
-    await mkdir(videoApp.out, { recursive: true });
-    const outFile = path.join(videoApp.out, `${slug}.mp4`);
+    await mkdir(ctx.app.out, { recursive: true });
+    const outFile = path.join(ctx.app.out, `${slug}.mp4`);
 
     ctx.log(`рендерю ${compositionId} → ${outFile}`);
     // Видно в логу кроку — щоб не гадати після падіння, чи підміна TEMP жива.
-    ctx.log(`тимчасова тека: ${remotionTemp}`, "debug");
+    ctx.log(`тимчасова тека: ${remotionTemp(ctx.app)}`, "debug");
     const started = Date.now();
     let lastFrame = 0;
     let totalFrames = 0;
@@ -61,8 +61,8 @@ export const renderStep: Step = {
         String(config.render.concurrency),
       ],
       {
-        cwd: videoApp.root,
-        env: remotionEnv(),
+        cwd: ctx.app.root,
+        env: remotionEnv(ctx.app),
         shell: true,
         signal: ctx.signal,
         onStdout: (line) => {

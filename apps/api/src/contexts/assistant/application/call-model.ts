@@ -1,6 +1,7 @@
 import type { Ability, Profile } from "@ycb/contracts";
 import { readFile } from "node:fs/promises";
-import { config, videoApp, type ProfileKey, type StepKey } from "../../../platform/config";
+import path from "node:path";
+import { config, defaultVideoApp, type ProfileKey, type StepKey } from "../../../platform/config";
 import { callLog, journal, profiles as profileStore } from "../deps";
 import { engineOf, unfit } from "../domain/model-choice";
 import { explainProviderError } from "../domain/provider-error";
@@ -34,6 +35,11 @@ const ENGINES = { cli: new CliEngine(), pi: new PiEngine() };
 
 export type CallOptions = {
   prompt: string;
+  /**
+   * Робоча тека — відео-аппа, у якій іде робота. Її `CLAUDE.md` модель читає
+   * як конституцію, тож тека тут не технічна дрібниця: не та тека — не той
+   * стиль. Не передано — аппа з конфігу.
+   */
   cwd?: string;
   /** Вид виклику: з нього беруться провайдер, модель і глибина міркування. */
   profile: ProfileKey;
@@ -102,10 +108,12 @@ export const dialectFor = (jobId: string | null, key: ProfileKey): Dialect =>
  * Claude Code читає CLAUDE.md як пам'ять проєкту сам, ще до першого ходу, і
  * промпти на це розраховують. Під pi такої звички немає: без цього крок сцен
  * порушив би всі правила репозиторію, жодного разу їх не побачивши.
+ *
+ * Конституція — тієї аппи, у якій іде робота: у кожного каналу своя.
  */
-async function memory(): Promise<string> {
+async function memory(cwd: string): Promise<string> {
   try {
-    const text = await readFile(videoApp.claudeMd, "utf8");
+    const text = await readFile(path.join(cwd, "CLAUDE.md"), "utf8");
     return `Below is CLAUDE.md, the constitution of the repository you are working in. Follow it.\n\n${text}`;
   } catch {
     return "";
@@ -171,16 +179,17 @@ export async function callModel(
   };
 
   const tools: ToolKit = opts.tools ?? "none";
+  const cwd = opts.cwd ?? defaultVideoApp.root;
   const system =
     engine.id === "pi" && tools === "coding"
-      ? [await memory(), opts.appendSystemPrompt].filter(Boolean).join("\n\n")
+      ? [await memory(cwd), opts.appendSystemPrompt].filter(Boolean).join("\n\n")
       : opts.appendSystemPrompt;
 
   const spec: CallSpec = {
     ...rest,
     tools,
     appendSystemPrompt: system,
-    cwd: opts.cwd ?? videoApp.root,
+    cwd,
     signal: ctx.signal,
     sessionId,
     timeoutMs: opts.timeoutMs ?? config.claude.timeoutMs,

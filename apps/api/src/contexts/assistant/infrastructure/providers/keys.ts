@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ProviderId } from "@ycb/contracts";
-import { REPO_ROOT } from "../../../../platform/config";
+import { secretsDir } from "../../../../platform/config";
 
 /**
  * Ключі чужих провайдерів.
@@ -15,9 +15,6 @@ import { REPO_ROOT } from "../../../../platform/config";
  * значення потрібне рівно одному викликові — тому, що йде до провайдера, — і
  * нікуди більше не потрапляє: ні в HTTP, ні в журнал, ні в помилку.
  */
-
-/** Тека секретів: у тестах підмінюється, щоб не чіпати робочі ключі. */
-const secretsDir = (): string => process.env.YCB_SECRETS_DIR ?? path.join(REPO_ROOT, ".secrets");
 
 const file = (): string => path.join(secretsDir(), "providers.json");
 

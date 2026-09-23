@@ -1,12 +1,8 @@
 import path from "node:path";
 import type { Request } from "express";
 import type { Upload } from "../../../../platform/upload";
-import {
-  musicProject,
-  thumbRefsDir,
-  ttsProject,
-  videoApp,
-} from "../../../../platform/config";
+import { musicProject, thumbRefsDir, ttsProject } from "../../../../platform/config";
+import { knownAppRoots } from "../../application/video-apps";
 import {
   getJob,
   getState,
@@ -42,17 +38,22 @@ export const NOTE_SHOTS_MAX = 6;
 /*
  * Теки, з яких `/api/file` погоджується щось віддати.
  *
- * Три керовані проєкти — і тека еталонів мініатюр. Вона лежить у самому
- * оркестраторі, а не в чужому проєкті, тож без окремого рядка сторінка не
- * показала б жодної з картинок, які сама ж туди й поклала.
+ * Відео-аппи всіх каналів, два керовані проєкти моделей — і тека еталонів
+ * мініатюр. Вона лежить у самому оркестраторі, а не в чужому проєкті, тож без
+ * окремого рядка сторінка не показала б жодної з картинок, які сама ж туди й
+ * поклала.
+ *
+ * Аппи рахуються щоразу: нову заводять у роботі, і її кадри мають
+ * показуватись без перезапуску сервера.
  */
-const READABLE_ROOTS = [videoApp.root, ttsProject.root, musicProject.root, thumbRefsDir].map((p) =>
-  path.resolve(p).toLowerCase(),
-);
+const readableRoots = (): string[] =>
+  [...knownAppRoots(), ttsProject.root, musicProject.root, thumbRefsDir].map((p) =>
+    path.resolve(p).toLowerCase(),
+  );
 
 export function isReadable(file: string): boolean {
   const resolved = path.resolve(file).toLowerCase();
-  return READABLE_ROOTS.some((root) => resolved === root || resolved.startsWith(root + path.sep));
+  return readableRoots().some((root) => resolved === root || resolved.startsWith(root + path.sep));
 }
 
 /**

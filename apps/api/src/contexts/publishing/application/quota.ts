@@ -1,5 +1,5 @@
 import { config } from "../../../platform/config";
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql, type SQL } from "drizzle-orm";
 import { db } from "../../../platform/database/connection";
 import { youtubeQuota } from "../infrastructure/persistence/schema";
 import { settingsService } from "../../settings/public-api";
@@ -22,6 +22,11 @@ import { getState, listJobs } from "../../production/public-api";
  * для Києва це десята ранку взимку й десята ж улітку — тобто рівно посеред
  * робочого дня. Рахувати за місцевою датою означало б показувати нуль тоді,
  * коли квота вже витрачена, і навпаки.
+ *
+ * КВОТА — ПРОЄКТУ, А НЕ КАНАЛУ. Канали, підключені спільним проєктом із
+ * конфігу, ділять одні десять тисяч; канал зі своїм проєктом має свої. Тому
+ * кожен запис знає проєкт, а кожне питання «скільки лишилось» — чий залишок
+ * питають. `null` — спільний.
  *
  * ЧИСЛО — НИЖНЯ МЕЖА. Ми знаємо лише свої витрати. Якщо тим самим ключем
  * Google Cloud користується щось іще, справжній залишок менший, і сказати про
@@ -112,6 +117,8 @@ export function nextReset(from: number = Date.now()): number {
 // ── запис витрат ────────────────────────────────────────────────────────────
 
 type Spend = {
+  /** Чий проєкт платить. `null` — спільний. */
+  project?: string | null;
   jobId?: string | null;
   /** Що саме поїхало: назва відео. Лишається й після видалення задачі. */
   note?: string | null;
@@ -137,6 +144,7 @@ export function charge(op: QuotaOp, spend: Spend = {}): number {
       cost,
       jobId: spend.jobId ?? null,
       note: spend.note ?? null,
+      project: spend.project ?? null,
     })
     .run();
 
@@ -150,11 +158,23 @@ export function charge(op: QuotaOp, spend: Spend = {}): number {
  * дійсності — квоти немає, скільки б ми не нарахували. Далі інтерфейс каже
  * «вичерпано» за фактом, а не за арифметикою.
  */
-export function markExhausted(note?: string | null) {
+export function markExhausted(note?: string | null, project: string | null = null) {
   db.insert(youtubeQuota)
-    .values({ ts: Date.now(), day: quotaDay(), op: EXHAUSTED, cost: 0, jobId: null, note: note ?? null })
+    .values({
+      ts: Date.now(),
+      day: quotaDay(),
+      op: EXHAUSTED,
+      cost: 0,
+      jobId: null,
+      note: note ?? null,
+      project,
+    })
     .run();
 }
+
+/** Записи саме цього проєкту: спільний — це ті, де проєкту не записано. */
+const ofProject = (project: string | null): SQL =>
+  project === null ? isNull(youtubeQuota.project) : eq(youtubeQuota.project, project);
 
 // ── стан для панелі ─────────────────────────────────────────────────────────
 
@@ -170,6 +190,8 @@ export type QuotaEntry = {
 };
 
 export type QuotaState = {
+  /** Чия це квота. `null` — спільний проєкт із конфігу. */
+  project: string | null;
   limit: number;
   /** Скільки нарахували ми самі. Нижня межа справжніх витрат. */
   spent: number;
@@ -194,14 +216,17 @@ export type QuotaState = {
 /** Скільки рядків показуємо за добу. Більше в смужку каналу все одно не вміститься. */
 const ENTRIES_LIMIT = 60;
 
-export function quotaState(now: number = Date.now()): QuotaState {
+export function quotaState(project: string | null = null, now: number = Date.now()): QuotaState {
   const day = quotaDay(now);
-  const limit = config.youtube?.dailyQuota || DEFAULT_LIMIT;
+  // Число з конфігу — про спільний проєкт: заявку на більшу квоту подають за
+  // проєкт, і власний проєкт каналу її не успадковує.
+  const limit = project === null ? config.youtube?.dailyQuota || DEFAULT_LIMIT : DEFAULT_LIMIT;
+  const mine = ofProject(project);
 
   const rows = db
     .select()
     .from(youtubeQuota)
-    .where(eq(youtubeQuota.day, day))
+    .where(and(mine, eq(youtubeQuota.day, day)))
     .orderBy(desc(youtubeQuota.id))
     .limit(ENTRIES_LIMIT)
     .all();
@@ -210,21 +235,21 @@ export function quotaState(now: number = Date.now()): QuotaState {
     db
       .select({ total: sql<number | null>`sum(${youtubeQuota.cost})` })
       .from(youtubeQuota)
-      .where(eq(youtubeQuota.day, day))
+      .where(and(mine, eq(youtubeQuota.day, day)))
       .get()?.total ?? 0;
 
   const exhausted = Boolean(
     db
       .select({ n: sql<number>`count(*)` })
       .from(youtubeQuota)
-      .where(and(eq(youtubeQuota.day, day), eq(youtubeQuota.op, EXHAUSTED)))
+      .where(and(mine, eq(youtubeQuota.day, day), eq(youtubeQuota.op, EXHAUSTED)))
       .get()?.n,
   );
 
   const history = db
     .select({ day: youtubeQuota.day, spent: sql<number>`sum(${youtubeQuota.cost})` })
     .from(youtubeQuota)
-    .where(lt(youtubeQuota.day, day))
+    .where(and(mine, lt(youtubeQuota.day, day)))
     .groupBy(youtubeQuota.day)
     .orderBy(desc(youtubeQuota.day))
     .limit(7)
@@ -234,6 +259,7 @@ export function quotaState(now: number = Date.now()): QuotaState {
   const since = Number(settingsService.get(SEEDED_KEY)) || null;
 
   return {
+    project,
     limit,
     spent,
     left,
@@ -257,8 +283,8 @@ export function quotaState(now: number = Date.now()): QuotaState {
 }
 
 /** Чи вистачить квоти на ще одну публікацію — за нашим підрахунком. */
-export const canUpload = (): boolean => {
-  const state = quotaState();
+export const canUpload = (project: string | null = null): boolean => {
+  const state = quotaState(project);
   return !state.exhausted && state.left >= state.uploadCost;
 };
 
@@ -270,8 +296,12 @@ export const canUpload = (): boolean => {
  * ввечері не поїхало готове відео. Тому в них своя межа: усе, крім 1600,
  * відкладених під вивантаження.
  */
-export function affordable(units: number, reserve: number = QUOTA_COSTS["videos.insert"]): boolean {
-  const state = quotaState();
+export function affordable(
+  units: number,
+  project: string | null = null,
+  reserve: number = QUOTA_COSTS["videos.insert"],
+): boolean {
+  const state = quotaState(project);
   return !state.exhausted && state.left - units >= reserve;
 }
 

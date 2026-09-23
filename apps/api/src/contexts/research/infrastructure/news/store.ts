@@ -1,6 +1,8 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { db } from "../../../../platform/database/connection";
 import {
+  newsFollows,
+  newsHidden,
   newsSources,
   newsStories,
   newsSweeps,
@@ -13,6 +15,10 @@ import {
  * матеріали з попереднім заміром, історія обходів. Це не копіювання заради
  * симетрії — питання справді те саме. «Тисяча балів» на Hacker News і «сто
  * двадцять» на Lobsters означають одне: незвично багато для цього місця.
+ *
+ * І так само розділено на спільне й своє: Hacker News однаковий для всіх наших
+ * каналів і читається раз, а список джерел, приховане й журнал обходів у
+ * кожного каналу (`owner`) свої.
  */
 
 export type SourceKind = "hn" | "lobsters" | "rss" | "github";
@@ -21,14 +27,28 @@ export type SourceRow = typeof newsSources.$inferSelect;
 export type StoryRow = typeof newsStories.$inferSelect;
 export type NewsSweepRow = typeof newsSweeps.$inferSelect;
 
+/** Джерело зі списку нашого каналу. */
+export type FollowedSource = SourceRow & { enabled: number; followedAt: number };
+
+/** Матеріал зі стрічки нашого каналу — з його позначкою «прибрано». */
+export type OwnedStoryRow = StoryRow & { hidden: number };
+
 // ── джерела ─────────────────────────────────────────────────────────────────
 
-export const listSources = (): SourceRow[] =>
-  db.select().from(newsSources).orderBy(newsSources.addedAt).all();
+export const listFollowedSources = (owner: string): FollowedSource[] =>
+  db
+    .select({ source: newsSources, enabled: newsFollows.enabled, followedAt: newsFollows.addedAt })
+    .from(newsFollows)
+    .innerJoin(newsSources, eq(newsSources.id, newsFollows.sourceId))
+    .where(eq(newsFollows.owner, owner))
+    .orderBy(newsFollows.addedAt)
+    .all()
+    .map((r) => ({ ...r.source, enabled: r.enabled, followedAt: r.followedAt }));
 
 export const getSource = (id: string): SourceRow | null =>
   db.select().from(newsSources).where(eq(newsSources.id, id)).get() ?? null;
 
+/** Джерело в каталозі. Повторне додавання оновлює лише назву й адресу. */
 export function addSource(input: {
   id: string;
   kind: SourceKind;
@@ -51,14 +71,39 @@ export function addSource(input: {
     .run();
 }
 
-export const removeSource = (id: string) =>
-  db.delete(newsSources).where(eq(newsSources.id, id)).run();
+/** Узяти джерело в список каналу. Уже взяте лишається як було, разом із вимкненням. */
+export function followSource(owner: string, id: string, enabled = true, at: number = Date.now()) {
+  db.insert(newsFollows)
+    .values({ owner, sourceId: id, enabled: enabled ? 1 : 0, addedAt: at })
+    .onConflictDoNothing()
+    .run();
+}
 
-export const setSourceEnabled = (id: string, enabled: boolean) =>
+/**
+ * Прибрати джерело зі списку каналу.
+ *
+ * Коли його не читає вже жоден наш канал, воно йде й із каталогу — разом зі
+ * своїми матеріалами: тримати стрічку, яку ніхто не бачить, нема для кого.
+ */
+export function unfollowSource(owner: string, id: string) {
+  db.transaction((tx) => {
+    tx.delete(newsFollows)
+      .where(and(eq(newsFollows.owner, owner), eq(newsFollows.sourceId, id)))
+      .run();
+    const left = tx
+      .select({ n: sql<number>`count(*)` })
+      .from(newsFollows)
+      .where(eq(newsFollows.sourceId, id))
+      .get()?.n ?? 0;
+    if (left === 0) tx.delete(newsSources).where(eq(newsSources.id, id)).run();
+  });
+}
+
+export const setSourceEnabled = (owner: string, id: string, enabled: boolean) =>
   db
-    .update(newsSources)
+    .update(newsFollows)
     .set({ enabled: enabled ? 1 : 0 })
-    .where(eq(newsSources.id, id))
+    .where(and(eq(newsFollows.owner, owner), eq(newsFollows.sourceId, id)))
     .run();
 
 export function markSource(
@@ -148,35 +193,53 @@ export const sourceStories = (sourceId: string): StoryRow[] =>
     .orderBy(desc(newsStories.publishedAt))
     .all();
 
-export const freshStories = (since: number): StoryRow[] =>
+/** Свіже в стрічці каналу: матеріали його джерел, з його позначкою «прибрано». */
+export const freshStories = (owner: string, since: number): OwnedStoryRow[] =>
   db
-    .select()
+    .select({
+      story: newsStories,
+      hidden: sql<number>`CASE WHEN ${newsHidden.storyId} IS NULL THEN 0 ELSE 1 END`,
+    })
     .from(newsStories)
+    .innerJoin(
+      newsFollows,
+      and(eq(newsFollows.sourceId, newsStories.sourceId), eq(newsFollows.owner, owner)),
+    )
+    .leftJoin(newsHidden, and(eq(newsHidden.storyId, newsStories.id), eq(newsHidden.owner, owner)))
     .where(gte(newsStories.publishedAt, since))
     .orderBy(desc(newsStories.publishedAt))
-    .all();
+    .all()
+    .map((r) => ({ ...r.story, hidden: r.hidden }));
 
-export const setStoryHidden = (id: string, hidden: boolean) =>
-  db
-    .update(newsStories)
-    .set({ hidden: hidden ? 1 : 0 })
-    .where(eq(newsStories.id, id))
-    .run();
+export function setStoryHidden(owner: string, id: string, hidden: boolean) {
+  if (hidden) {
+    db.insert(newsHidden).values({ owner, storyId: id }).onConflictDoNothing().run();
+  } else {
+    db.delete(newsHidden)
+      .where(and(eq(newsHidden.owner, owner), eq(newsHidden.storyId, id)))
+      .run();
+  }
+}
 
 /** Новини старіють швидко: місяця досить, далі це вже не привід, а архів. */
 export const pruneStories = (before: number) =>
   db
     .delete(newsStories)
-    .where(and(lt(newsStories.publishedAt, before), eq(newsStories.hidden, 0)))
+    .where(
+      and(
+        lt(newsStories.publishedAt, before),
+        sql`NOT EXISTS (SELECT 1 FROM ${newsHidden} WHERE ${newsHidden.storyId} = ${newsStories.id})`,
+      ),
+    )
     .run();
 
 // ── обходи ──────────────────────────────────────────────────────────────────
 
-export function startNewsSweep(reason: "hand" | "auto", at: number = Date.now()): number {
+export function startNewsSweep(owner: string, reason: "hand" | "auto", at: number = Date.now()): number {
   return (
     db
       .insert(newsSweeps)
-      .values({ startedAt: at, reason })
+      .values({ startedAt: at, reason, owner })
       .returning({ id: newsSweeps.id })
       .get()?.id ?? 0
   );
@@ -198,12 +261,37 @@ export function finishNewsSweep(
     .run();
 }
 
-export const lastNewsSweep = (): NewsSweepRow | null =>
-  db.select().from(newsSweeps).orderBy(desc(newsSweeps.id)).limit(1).get() ?? null;
+export const lastNewsSweep = (owner: string): NewsSweepRow | null =>
+  db
+    .select()
+    .from(newsSweeps)
+    .where(eq(newsSweeps.owner, owner))
+    .orderBy(desc(newsSweeps.id))
+    .limit(1)
+    .get() ?? null;
 
 export function closeInterruptedNewsSweeps() {
   db.update(newsSweeps)
     .set({ finishedAt: sql`${newsSweeps.startedAt}`, error: "обхід обірвався разом із сервером" })
     .where(sql`${newsSweeps.finishedAt} IS NULL`)
     .run();
+}
+
+// ── між каналами ────────────────────────────────────────────────────────────
+
+/** Узяти список джерел іншого нашого каналу. Те, що вже є, лишається як було. */
+export function copySources(from: string, to: string, at: number = Date.now()): number {
+  return db.run(sql`
+    INSERT OR IGNORE INTO ${newsFollows} (owner, source_id, enabled, added_at)
+    SELECT ${to}, source_id, enabled, ${at} FROM ${newsFollows} WHERE owner = ${from}
+  `).changes;
+}
+
+/** Список, складений до появи каналів, — першому підключеному. */
+export function adoptNews(owner: string) {
+  db.transaction((tx) => {
+    tx.run(sql`UPDATE OR IGNORE ${newsFollows} SET owner = ${owner} WHERE owner = ''`);
+    tx.run(sql`UPDATE OR IGNORE ${newsHidden} SET owner = ${owner} WHERE owner = ''`);
+    tx.run(sql`UPDATE ${newsSweeps} SET owner = ${owner} WHERE owner = '' OR owner IS NULL`);
+  });
 }

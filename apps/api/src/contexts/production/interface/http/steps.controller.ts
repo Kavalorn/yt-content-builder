@@ -19,7 +19,7 @@ import {
   GATED_STEPS,
   STEP_KEYS,
   STEP_TITLES,
-  videoApp,
+  appRel,
   type StepKey,
   type StepMode,
 } from "../../../../platform/config";
@@ -46,6 +46,7 @@ import { exists, writeFile } from "../../../../platform/files";
 import { cancel, enqueue, inFlight, isRunning, stopStep } from "../../application/queue";
 import { STOPPED_BY_HAND } from "../../application/pipeline/run";
 import { ensureSlug } from "../../application/naming";
+import { appOfJob } from "../../application/video-apps";
 import { installCustomThumb, promotePick, thumbPaths } from "../../application/pipeline/thumb";
 import {
   cardOf,
@@ -169,7 +170,7 @@ export class StepsController {
 
     // Та сама перевірка, що й у правці: поки композиції немає, приймати нема
     // чого, а крок із таким прийняттям одразу б і впав.
-    const main = job.slug ? path.join(videoApp.src, job.slug, "Main.tsx") : null;
+    const main = job.slug ? path.join(appOfJob(job).src, job.slug, "Main.tsx") : null;
     if (!main || !(await exists(main))) {
       throw bad("композиції ще немає — приймати нема чого", 409);
     }
@@ -256,7 +257,7 @@ export class StepsController {
     }
 
     // Та сама перевірка, за якою крок вирішує, будувати чи правити.
-    const main = job.slug ? path.join(videoApp.src, job.slug, "Main.tsx") : null;
+    const main = job.slug ? path.join(appOfJob(job).src, job.slug, "Main.tsx") : null;
     if (!main || !(await exists(main))) {
       throw bad("композиції ще немає — спершу пройдіть крок «Сцени Remotion»", 409);
     }
@@ -267,7 +268,7 @@ export class StepsController {
      */
     let shot: string | undefined;
     if (file && job.slug) {
-      const dir = path.join(videoApp.out, "fixes", job.slug);
+      const dir = path.join(appOfJob(job).out, "fixes", job.slug);
       const target = path.join(dir, `fix-${Date.now()}${path.extname(file.name).toLowerCase()}`);
       try {
         await mkdir(dir, { recursive: true });
@@ -403,7 +404,7 @@ export class StepsController {
       // Кадри вже на диску: підміна обраного — це копія файлу.
       const chosen = next.thumbCandidates[patch.thumbPick]!;
       try {
-        const { png, jpg } = await promotePick(thumbPaths(ensureSlug(job)).outDir, chosen);
+        const { png, jpg } = await promotePick(thumbPaths(appOfJob(job), ensureSlug(job)).outDir, chosen);
         patchState(jobId, { thumbPath: png, thumbJpg: jpg, thumbCustom: false });
       } catch (error) {
         throw bad(message(error));
@@ -423,7 +424,7 @@ export class StepsController {
         path: fresh.thumbPath ?? null,
         jpg: fresh.thumbJpg ?? null,
         custom: fresh.thumbCustom ?? false,
-        dir: job.slug ? thumbPaths(job.slug).outDir : null,
+        dir: job.slug ? thumbPaths(appOfJob(job), job.slug).outDir : null,
       });
     }
 
@@ -462,7 +463,7 @@ export class StepsController {
     if (!IMAGE_EXTS.includes(ext)) throw bad(`картинка має бути ${IMAGE_EXTS.join(", ")}`);
     if (file.size > IMAGE_MAX_BYTES) throw bad("файл більший за 25 МБ");
 
-    const paths = thumbPaths(slug);
+    const paths = thumbPaths(appOfJob(job), slug);
     // Оригінал лягає поруч: із нього перескладають, якщо зіпсували кадр.
     const source = path.join(paths.outDir, `upload${ext}`);
 
@@ -756,7 +757,22 @@ export class StepsController {
       if (!target) throw bad("такого каналу немає серед підключених");
 
       patch.publishDescription = swapContact(sane.value.description, target.contactEmail);
-      patchJob(jobId, { channel_id: target.id });
+
+      /*
+       * Аппа їде слідом за каналом, лише поки у відео ще нема жодного файла.
+       *
+       * Сценарій, сцени й рендер лежать в аппі, у якій їх зробили: переведи
+       * задачу посеред роботи на чужу — і наступний крок шукав би свої файли не
+       * там. А от відео, у якого ще нічого не зроблено, має робитись у стилі
+       * того каналу, куди поїде, — саме заради цього його й переводять заздалегідь.
+       */
+      const untouched = state.videoNo === undefined && !state.scriptPath && !state.thumbPath;
+      const targetApp = target.app ? appRel(target.app) : null;
+      if (untouched && targetApp && targetApp !== job.video_app) {
+        patchJob(jobId, { channel_id: target.id, video_app: targetApp });
+      } else {
+        patchJob(jobId, { channel_id: target.id });
+      }
     }
 
     if (action === "again") {

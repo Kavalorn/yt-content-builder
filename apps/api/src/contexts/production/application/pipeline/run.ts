@@ -26,6 +26,7 @@ import {
   markLimited,
 } from "../../../assistant/public-api";
 import { NeedsInput, stoppedStep, type Step, type StepContext } from "./types";
+import { appOfJob } from "../video-apps";
 import { scriptStep } from "./steps/01-script";
 import { voiceStep } from "./steps/02-voice";
 import { musicStep } from "./steps/03-music";
@@ -99,6 +100,7 @@ function makeContext(
   return {
     job,
     jobId,
+    app: appOfJob(job),
     key,
     mode,
     signal,

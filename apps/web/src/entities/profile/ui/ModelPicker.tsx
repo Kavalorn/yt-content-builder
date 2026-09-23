@@ -6,6 +6,7 @@ import { cn } from "@/shared/lib";
 import { Input, Label, Note, ToggleGroup, ToggleGroupItem } from "@/shared/ui";
 import { EffortPicker } from "./EffortPicker";
 import { fits } from "../model/fit";
+import { priceText } from "../model/price";
 
 /**
  * Провайдер, модель і глибина.
@@ -126,7 +127,8 @@ export function ModelPicker({
                   disabled={disabled}
                   onChange={(e) => setShowPaid(e.target.checked)}
                 />
-                показати платні
+                {/* У Claude «платна» — це саме модель поза підпискою: гроші йдуть з usage credits. */}
+                {provider === "anthropic" ? "показати поза підпискою" : "показати платні"}
               </label>
             )}
             <span className="text-muted-foreground ml-auto text-xs tabular-nums">
@@ -172,26 +174,47 @@ export function ModelPicker({
                   </span>
                 )}
 
-                <span className="min-w-0 shrink-0 truncate font-mono text-xs">{m.id}</span>
+                {/* У недоступної моделі id — службова мітка CLI, а не ім'я: показуємо назву. */}
+                <span className="min-w-0 shrink-0 truncate font-mono text-xs">
+                  {m.unavailable ? m.title : m.id}
+                </span>
+
+                {/* Псевдонім — не модель: видно, у що саме його зараз розгортає Claude Code. */}
+                {m.resolved && m.resolved !== m.id && (
+                  <span className="text-muted-foreground shrink-0 font-mono text-xs" title={`Claude Code зараз розгортає ${m.id} у ${m.resolved}`}>
+                    → {m.resolved}
+                  </span>
+                )}
 
                 <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
                   {why ?? m.purpose}
                 </span>
 
-                {m.contextK > 0 && (
+                {!m.unavailable && m.contextK > 0 && (
                   <span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
                     {m.contextK}K
                   </span>
                 )}
 
-                <span
-                  className={cn(
-                    "shrink-0 font-mono text-xs tabular-nums",
-                    m.free ? "text-primary" : "text-muted-foreground",
-                  )}
-                >
-                  {m.free ? "безкоштовно" : `$${m.price.input} / $${m.price.output}`}
-                </span>
+                {m.credits && (
+                  <span
+                    className="text-warning shrink-0 text-xs"
+                    title="Поза підпискою: виклики списуються з usage credits — окремих грошей"
+                  >
+                    credits
+                  </span>
+                )}
+
+                {!m.unavailable && (
+                  <span
+                    className={cn(
+                      "shrink-0 font-mono text-xs tabular-nums",
+                      m.free ? "text-primary" : "text-muted-foreground",
+                    )}
+                  >
+                    {priceText(m)}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -204,14 +227,20 @@ export function ModelPicker({
         </div>
       </div>
 
-      <EffortPicker
-        value={value.effort ?? "medium"}
-        levels={efforts}
-        disabled={disabled}
-        onChange={(level) =>
-          onChange({ provider: value.provider, model: value.model, effort: level })
-        }
-      />
+      {/* Глибини — ті, що модель приймає, якщо вона про них каже. Haiku не приймає
+          жодної, і ряд перемикачів біля неї обіцяв би вибір, якого немає. */}
+      {chosen?.efforts && chosen.efforts.length === 0 ? (
+        <Note className="text-xs">Глибини міркування {chosen.title} не має — цей вибір її не стосується.</Note>
+      ) : (
+        <EffortPicker
+          value={value.effort ?? "medium"}
+          levels={chosen?.efforts ?? efforts}
+          disabled={disabled}
+          onChange={(level) =>
+            onChange({ provider: value.provider, model: value.model, effort: level })
+          }
+        />
+      )}
     </div>
   );
 }

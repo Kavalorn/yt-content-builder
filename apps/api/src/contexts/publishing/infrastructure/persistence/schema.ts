@@ -10,9 +10,10 @@ import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
  * тихоокеанську добу. `job_id` навмисно без зовнішнього ключа — витрата
  * лишається в книзі й тоді, коли задачу прибрали.
  *
- * Каналу тут немає, і це не недогляд: квота належить проєкту Google Cloud, а
- * не каналу. Два канали, підключені одним застосунком, витрачають ті самі
- * десять тисяч одиниць.
+ * Ключ тут — проєкт Google Cloud, а не канал: квота належить проєкту. Два
+ * канали, підключені одним проєктом, витрачають ті самі десять тисяч одиниць;
+ * канал зі своїм проєктом — свої. `project` порожній — спільний проєкт із
+ * `config.json`; інакше це номер проєкту, з якого починається id клієнта.
  */
 export const youtubeQuota = sqliteTable("youtube_quota", {
 	id: integer().primaryKey({ autoIncrement: true }),
@@ -22,9 +23,10 @@ export const youtubeQuota = sqliteTable("youtube_quota", {
 	cost: integer().default(0).notNull(),
 	jobId: text("job_id"),
 	note: text(),
+	project: text(),
 },
 (table) => [
-	index("youtube_quota_day_idx").on(table.day, table.id),
+	index("youtube_quota_day_idx").on(table.project, table.day, table.id),
 ]);
 
 /**
@@ -45,6 +47,18 @@ export const youtubeQuota = sqliteTable("youtube_quota", {
  * канал був один, і пошта береться з `config.json`, як і тоді; порожній рядок
  * — блоку в описі не буде. Новий канал заводиться з порожнім рядком: пошта
  * одного каналу в описах іншого — саме та помилка, якої тут уникають.
+ *
+ * `video_app` — Remotion-проєкт каналу, шлях від кореня монорепо. Та сама
+ * різниця двох порожніх: `NULL` — аппа з `config.json` (канал із часів, коли
+ * вона була одна); порожній рядок — аппи ще немає, і відео для каналу не
+ * заводяться, доки її не оберуть або не створять.
+ *
+ * Мова, категорія, приватність, стиль підкладки й ніша: `NULL` — як у
+ * `config.json`. Так живе канал, що був до цих колонок; новий заводиться з
+ * уже записаними значеннями, і правка конфігу його не зачіпає.
+ *
+ * `client_id` — OAuth-клієнт, яким видано згоду: токен оновлення діє лише з
+ * тим клієнтом, що його видав. `NULL` — спільний клієнт із `config.json`.
  */
 export const youtubeChannels = sqliteTable("youtube_channels", {
 	id: text().primaryKey(),
@@ -57,4 +71,12 @@ export const youtubeChannels = sqliteTable("youtube_channels", {
 	contactEmail: text("contact_email"),
 	connectedAt: integer("connected_at"),
 	addedAt: integer("added_at").notNull(),
+	videoApp: text("video_app"),
+	language: text(),
+	categoryId: text("category_id"),
+	privacy: text(),
+	musicCaption: text("music_caption"),
+	musicBpm: integer("music_bpm"),
+	niche: text(),
+	clientId: text("client_id"),
 });

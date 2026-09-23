@@ -18,12 +18,19 @@ export const qk = {
   studio: ["studio"] as const,
   youtube: ["youtube"] as const,
   youtubeQuota: ["youtube", "quota"] as const,
+  /** Квота належить проєкту Google Cloud; питаємо її за каналом, чий проєкт показати. */
+  youtubeQuotaOf: (channel: string | null) => ["youtube", "quota", channel ?? "—"] as const,
+  /** Відео-аппи: які є, хто в якій працює, чи стоять залежності. */
+  apps: ["apps"] as const,
+  constitution: (path: string) => ["apps", "constitution", path] as const,
+  /** Моделі підписки Claude: що звірено з Claude Code і що з його оновленням. */
+  claudeCatalog: ["models", "claude"] as const,
   stats: (targetSec: number, musicMode: string) => ["stats", targetSec, musicMode] as const,
 
   pulse: ["pulse"] as const,
 
   /** Дошка залежить від фільтрів, тож вони частина ключа; префікс один — `trends`. */
-  trendBoard: (query: string) => ["trends", "board", query] as const,
+  trendBoard: (owner: string | null, query: string) => ["trends", "board", owner ?? "—", query] as const,
   trendSuggest: (query: string) => ["trends", "suggest", query] as const,
 
   /**
@@ -36,7 +43,7 @@ export const qk = {
   analyticsOf: (channel: string | null) => ["analytics", channel ?? "—"] as const,
 
   /** Стрічка джерел: окремий префікс — обходиться вона своїм розкладом. */
-  newsBoard: (query: string) => ["news", "board", query] as const,
+  newsBoard: (owner: string | null, query: string) => ["news", "board", owner ?? "—", query] as const,
 
   /** Чернетки форми: список і тіло однієї — під спільним префіксом. */
   drafts: ["drafts"] as const,

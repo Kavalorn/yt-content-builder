@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
+import { useActiveChannel } from "@/entities/youtube";
 import type {
   TrendBoard,
   TrendChannel,
@@ -15,7 +16,16 @@ import type {
  * Фільтри їдуть на сервер, а не застосовуються тут, і це не педантизм: у базі
  * можуть лежати тисячі відео, а на екрані видно сотню. Клієнту нема чого
  * тримати решту в пам'яті лише заради того, щоб її відкинути.
+ *
+ * Дошка — обраного каналу: у кожного свій список конкурентів і своє приховане.
+ * Канал іде в ключ кешу й у кожен запит (`owner`), тож перемкнувшись, сторінка
+ * показує дошку іншого каналу, а не секунду чужу.
  */
+
+/** Чия розвідка: обраний канал. `null` — каналів ще немає. */
+const useOwner = () => useActiveChannel().active;
+
+const ownerQuery = (owner: string | null) => (owner ? `owner=${encodeURIComponent(owner)}` : "");
 
 export type TrendFilters = {
   days?: number;
@@ -52,11 +62,14 @@ function toQuery(filters: TrendFilters): string {
  * годину» не стає іншим від того, що ми перепитали через хвилину.
  */
 export function useTrendBoard(filters: TrendFilters = {}) {
-  const query = toQuery(filters);
+  const { active: owner, ready } = useActiveChannel();
+  const query = [toQuery(filters), ownerQuery(owner)].filter(Boolean).join("&");
 
   return useQuery({
-    queryKey: qk.trendBoard(query),
+    queryKey: qk.trendBoard(owner, query),
     queryFn: () => http.get<TrendBoard>(`/api/trends${query ? `?${query}` : ""}`),
+    // Поки не відомо, чия дошка, не питаємо зовсім: інакше на мить з'явилась би чужа.
+    enabled: ready,
     refetchInterval: (q) => (q.state.data?.sweep.running ? 2000 : 60_000),
     staleTime: 10_000,
   });
@@ -77,8 +90,9 @@ const useInvalidate = () => {
  */
 export function useSweepTrends() {
   const invalidate = useInvalidate();
+  const owner = useOwner();
   return useMutation({
-    mutationFn: () => http.post<TrendSweepResult>("/api/trends/sweep"),
+    mutationFn: () => http.post<TrendSweepResult>("/api/trends/sweep", { owner }),
     onSuccess: invalidate,
     onError: invalidate,
   });
@@ -92,45 +106,64 @@ export function useSweepTrends() {
  * тут теж зайвий — двічі те саме не шукають.
  */
 export function useDiscoverChannels() {
+  const owner = useOwner();
   return useMutation({
     mutationFn: ({ query, paid }: { query: string; paid?: boolean }) =>
-      http.post<TrendDiscovery>("/api/trends/discover", { query, paid }),
+      http.post<TrendDiscovery>("/api/trends/discover", { query, paid, owner }),
   });
 }
 
 /** Додати канал за посиланням або @ручкою. Коштує одиницю квоти. */
 export function useFollowChannel() {
   const invalidate = useInvalidate();
+  const owner = useOwner();
   return useMutation({
     mutationFn: (query: string) =>
-      http.post<{ channel: TrendChannel; added: boolean }>("/api/trends/channels", { query }),
+      http.post<{ channel: TrendChannel; added: boolean }>("/api/trends/channels", { query, owner }),
     onSuccess: invalidate,
   });
 }
 
 export function useUnfollowChannel() {
   const invalidate = useInvalidate();
+  const owner = useOwner();
   return useMutation({
-    mutationFn: (id: string) => http.del<{ ok: true }>(`/api/trends/channels/${id}`),
+    mutationFn: (id: string) =>
+      http.del<{ ok: true }>(`/api/trends/channels/${id}${owner ? `?${ownerQuery(owner)}` : ""}`),
     onSuccess: invalidate,
   });
 }
 
 export function useToggleChannel() {
   const invalidate = useInvalidate();
+  const owner = useOwner();
   return useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
-      http.patch<{ ok: true }>(`/api/trends/channels/${id}`, { enabled }),
+      http.patch<{ ok: true }>(`/api/trends/channels/${id}`, { enabled, owner }),
     onSuccess: invalidate,
   });
 }
 
-/** Прибрати ідею з дошки або повернути назад. */
+/** Прибрати ідею з дошки або повернути назад — лише на дошці цього каналу. */
 export function useHideVideo() {
   const invalidate = useInvalidate();
+  const owner = useOwner();
   return useMutation({
     mutationFn: ({ id, hidden }: { id: string; hidden: boolean }) =>
-      http.patch<{ ok: true }>(`/api/trends/videos/${id}`, { hidden }),
+      http.patch<{ ok: true }>(`/api/trends/videos/${id}`, { hidden, owner }),
+    onSuccess: invalidate,
+  });
+}
+
+/**
+ * Узяти список конкурентів в іншого нашого каналу — для сусіда в тій самій
+ * ніші. Приховане в кожного лишається своє.
+ */
+export function useCopyTrends() {
+  const invalidate = useInvalidate();
+  const owner = useOwner();
+  return useMutation({
+    mutationFn: (from: string) => http.post<{ added: number }>("/api/trends/copy", { from, owner }),
     onSuccess: invalidate,
   });
 }
@@ -142,10 +175,15 @@ export function useHideVideo() {
  */
 export function useSearchSuggest(query: string) {
   const trimmed = query.trim();
+  // Мова підказок — мова каналу: люди шукають словами тієї мови, якою він говорить.
+  const owner = useOwner();
 
   return useQuery({
-    queryKey: qk.trendSuggest(trimmed),
-    queryFn: () => http.get<string[]>(`/api/trends/suggest?q=${encodeURIComponent(trimmed)}`),
+    queryKey: [...qk.trendSuggest(trimmed), owner ?? "—"],
+    queryFn: () =>
+      http.get<string[]>(
+        `/api/trends/suggest?q=${encodeURIComponent(trimmed)}${owner ? `&${ownerQuery(owner)}` : ""}`,
+      ),
     enabled: trimmed.length > 1,
     staleTime: 6 * 3_600_000,
   });
@@ -153,8 +191,9 @@ export function useSearchSuggest(query: string) {
 
 /** Необов'язковий крок: попросити модель назвати теми. Один виклик на натискання. */
 export function useTrendIdeas() {
+  const owner = useOwner();
   return useMutation({
     mutationFn: (input: { count?: number; days?: number }) =>
-      http.post<TrendIdea[]>("/api/trends/ideas", input),
+      http.post<TrendIdea[]>("/api/trends/ideas", { ...input, owner }),
   });
 }

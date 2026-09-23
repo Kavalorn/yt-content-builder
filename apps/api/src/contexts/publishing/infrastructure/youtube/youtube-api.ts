@@ -109,6 +109,7 @@ export class YouTubeError extends Error {
  * і жоден виклик не знає, у якому саме файлі лежить його функція.
  */
 export * from "./channels";
+export * from "./clients";
 export * from "./auth";
 export * from "./client";
 export * from "./upload";

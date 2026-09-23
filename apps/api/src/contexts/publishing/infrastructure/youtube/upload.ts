@@ -1,6 +1,6 @@
 import { fileSize, readBytes, readChunk } from "../../../../platform/files";
 import { API, CHUNK, CHUNK_ATTEMPTS, UPLOAD, YouTubeError } from "./youtube-api";
-import { accessToken } from "./auth";
+import { authFor } from "./auth";
 import { account, fail, failure } from "./client";
 import type { Spend } from "./client";
 
@@ -72,14 +72,15 @@ async function openSession(
   meta: VideoMeta,
   size: number,
   signal?: AbortSignal,
-  spend: Spend = {},
+  given: Spend = {},
 ): Promise<string> {
-  const token = await accessToken(spend.channel);
+  const auth = await authFor(given.channel);
+  const spend: Spend = { ...given, project: auth.project };
   const res = await fetch(`${UPLOAD}/videos?uploadType=resumable&part=snippet,status`, {
     method: "POST",
     signal,
     headers: {
-      authorization: `Bearer ${token}`,
+      authorization: `Bearer ${auth.token}`,
       "content-type": "application/json",
       "x-upload-content-length": String(size),
       "x-upload-content-type": "video/mp4",
@@ -250,16 +251,17 @@ export async function uploadVideo(input: {
 export async function setThumbnail(
   videoId: string,
   file: string,
-  spend: Spend & { channel: string },
+  given: Spend & { channel: string },
   signal?: AbortSignal,
 ): Promise<void> {
-  const token = await accessToken(spend.channel);
+  const auth = await authFor(given.channel);
+  const spend: Spend = { ...given, project: auth.project };
   const type = file.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
 
   const res = await fetch(`${UPLOAD}/thumbnails/set?videoId=${videoId}&uploadType=media`, {
     method: "POST",
     signal,
-    headers: { authorization: `Bearer ${token}`, "content-type": type },
+    headers: { authorization: `Bearer ${auth.token}`, "content-type": type },
     body: await readBytes(file),
   });
 

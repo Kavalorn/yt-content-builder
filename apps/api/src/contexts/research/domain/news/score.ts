@@ -30,7 +30,7 @@ const MIN_SAMPLE = 8;
  * година життя — не привід вважати матеріал слабким.
  */
 export function sourceBase(
-  stories: Story[],
+  stories: Pick<Story, "publishedAt" | "score">[],
   now: number,
 ): { median: number | null; sample: number } {
   const border = now - MATURE_HOURS * 3_600_000;

@@ -3,7 +3,13 @@ import { ExternalLinkIcon, TrashIcon } from "lucide-react";
 import { Button, Checkbox, ErrorNote, Input, Note } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
 import type { TrendBoard, TrendChannel } from "@/shared/api";
-import { useFollowChannel, useToggleChannel, useUnfollowChannel } from "@/entities/trend";
+import {
+  useCopyTrends,
+  useFollowChannel,
+  useToggleChannel,
+  useUnfollowChannel,
+} from "@/entities/trend";
+import { useActiveChannel } from "@/entities/youtube";
 
 /**
  * Ніша — це список каналів, і останнє слово в ньому за людиною.
@@ -17,6 +23,10 @@ import { useFollowChannel, useToggleChannel, useUnfollowChannel } from "@/entiti
  * порівнюється кожне його свіже відео, і поки її немає, канал у дошку нічого
  * не дає. Тому вона й показується: інакше «чому цього каналу не видно» —
  * питання без відповіді.
+ *
+ * Список — обраного каналу: у кожного нашого каналу своя ніша. Порожній список
+ * нового каналу можна взяти в сусіда — для каналу в тій самій ніші це вечір
+ * пошуку, який не треба повторювати.
  */
 export function TrendSources({ board }: { board: TrendBoard }) {
   const [query, setQuery] = useState("");
@@ -51,11 +61,14 @@ export function TrendSources({ board }: { board: TrendBoard }) {
       )}
 
       {board.channels.length === 0 ? (
-        <Note className="text-sm">
-          Поки порожньо. Знайдіть канали пошуком вище або вставте посилання — двадцять-сорок
-          каналів своєї ніші, і дошка почне показувати не «багато переглядів», а «незвично багато
-          для цього автора».
-        </Note>
+        <div className="grid gap-2">
+          <Note className="text-sm">
+            Поки порожньо. Знайдіть канали пошуком вище або вставте посилання — двадцять-сорок
+            каналів своєї ніші, і дошка почне показувати не «багато переглядів», а «незвично
+            багато для цього автора».
+          </Note>
+          <CopyFrom />
+        </div>
       ) : (
         <div className="grid gap-1">
           {board.channels.map((channel) => (
@@ -69,6 +82,35 @@ export function TrendSources({ board }: { board: TrendBoard }) {
         Поле приймає посилання з адресного рядка, @ручку або голий <code>UC…</code>; шукати
         словами — панеллю вище.
       </Note>
+    </div>
+  );
+}
+
+/** Узяти список конкурентів в іншого нашого каналу — приховане в кожного своє. */
+function CopyFrom() {
+  const { active, channels } = useActiveChannel();
+  const copy = useCopyTrends();
+  const others = channels.filter((c) => c.id !== active);
+  if (others.length === 0) return null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-muted-foreground text-xs">або взяти список у</span>
+      {others.map((c) => (
+        <Button
+          key={c.id}
+          size="sm"
+          variant="outline"
+          disabled={copy.isPending}
+          onClick={() => copy.mutate(c.id)}
+        >
+          «{c.title}»
+        </Button>
+      ))}
+      {copy.data?.added === 0 && (
+        <Note className="text-xs">там теж порожньо</Note>
+      )}
+      <ErrorNote error={copy.error} />
     </div>
   );
 }

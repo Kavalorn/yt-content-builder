@@ -116,6 +116,8 @@ async function writeScript(ctx: StepContext, b: ScriptBrief): Promise<Set<string
     // Писати текст на диск і читати джерела — рівно це, і нічого більше.
     tools: "coding",
     web: true,
+    // З теки аппи каналу: там його конституція, і сценарій пишеться під неї.
+    cwd: ctx.app.root,
     onTool: trace,
   });
 
@@ -160,7 +162,7 @@ export const scriptStep: Step = {
       description: ctx.job.description,
       targetSec: ctx.job.target_sec,
       videoDir: videoDirName(videoNo),
-      assetsDir: assetsDir(videoNo),
+      assetsDir: assetsDir(ctx.app, videoNo),
       refs,
     };
     const scriptPath = path.join(b.assetsDir, "script-en.md");

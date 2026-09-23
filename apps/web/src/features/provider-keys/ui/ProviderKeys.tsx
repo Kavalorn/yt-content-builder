@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ModelInfo, ProviderId, ProviderState } from "@/shared/api";
 import { Button, ErrorNote, Input, Label, Note } from "@/shared/ui";
 import { useSaveProviderKey } from "@/entities/settings";
+import { ClaudeStatus } from "./ClaudeStatus";
 
 /**
  * Ключі провайдерів.
@@ -48,7 +49,8 @@ export function ProviderKeys({
       </Label>
 
       {providers.map((provider) => {
-        const mine = models.filter((m) => m.provider === provider.id);
+        // Недоступні моделі — у списку заради того, щоб про них знали, але не в лічбі.
+        const mine = models.filter((m) => m.provider === provider.id && !m.unavailable);
         const free = mine.filter((m) => m.free).length;
         const open = editing === provider.id;
 
@@ -66,9 +68,12 @@ export function ProviderKeys({
 
             {!provider.needsKey && (
               <span className="text-muted-foreground text-xs">
-                Ходить по підписці через свій CLI — ключ не потрібен і не заводиться.
+                Ходить по підписці через свій CLI — ключ не потрібен і не заводиться. Список
+                моделей сервер звіряє з самим Claude Code.
               </span>
             )}
+
+            {provider.id === "anthropic" && <ClaudeStatus models={mine} />}
 
             {provider.needsKey && provider.fromEnv && (
               <span className="text-muted-foreground text-xs">

@@ -2,15 +2,15 @@ import type { ModelInfo, Profile, ProviderId, ProviderState } from "@ycb/contrac
 import { PROVIDER_IDS, PROVIDER_TITLES } from "@ycb/contracts";
 import { logger } from "../../../platform/logging";
 import { sortModels } from "../domain/model-choice";
-import { CLAUDE_MODELS } from "../domain/models";
 import { piCatalog } from "../infrastructure/pi/runtime";
 import { fromEnv, hasKey, keyHint, maskedKey } from "../infrastructure/providers/keys";
+import { claudeModels } from "./claude-models";
 
 /**
  * Каталог моделей одним списком.
  *
- * Дві половини з різних місць: підписка Claude описана в коді (її три моделі
- * ми знаємо й міряли), решта приходить із pi. Назовні різниці немає — панель
+ * Дві половини з різних місць: моделі підписки Claude звіряються з самим
+ * Claude Code, решта приходить із pi. Назовні різниці немає — панель
  * отримує один список і сама вирішує, як його показати.
  *
  * Якщо pi чомусь не піднявся, каталог не падає, а лишається без чужих моделей:
@@ -28,7 +28,7 @@ export async function catalog(): Promise<ModelInfo[]> {
       "Models",
     );
   }
-  return sortModels([...CLAUDE_MODELS, ...foreign]);
+  return sortModels([...claudeModels(), ...foreign]);
 }
 
 /** Стан провайдерів: чи є чим до них ходити. */

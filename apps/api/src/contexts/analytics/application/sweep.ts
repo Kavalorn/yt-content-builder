@@ -3,7 +3,7 @@ import { logger } from "../../../platform/logging";
 import {
   channelBrief,
   liveChannels,
-  quotaState,
+  quotaOfChannel,
   recentUploads,
   videoFacts,
   youtubeStatus,
@@ -102,7 +102,8 @@ export async function sweep(channelId?: string | null, signal?: AbortSignal): Pr
   if (running.has(channel.id)) throw new Error("оновлення вже йде");
 
   running.set(channel.id, Date.now());
-  const before = quotaState().spent;
+  // Квота проєкту цього каналу: у каналу може бути власний проєкт Google Cloud.
+  const before = quotaOfChannel(channel.id).spent;
   // Ключем самого каналу: чужим приховані відео в його плейлисті не видно.
   const via = { channel: channel.id, note: `аналітика: ${channel.title}` };
 
@@ -137,7 +138,7 @@ export async function sweep(channelId?: string | null, signal?: AbortSignal): Pr
     const keep = config.analytics?.historyDays ?? 400;
     pruneDays(localDay(at - keep * DAY_MS));
 
-    return { videos: facts.length, units: quotaState().spent - before, at };
+    return { videos: facts.length, units: quotaOfChannel(channel.id).spent - before, at };
   } finally {
     running.delete(channel.id);
   }

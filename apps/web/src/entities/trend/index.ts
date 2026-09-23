@@ -1,4 +1,5 @@
 export {
+  useCopyTrends,
   useDiscoverChannels,
   useFollowChannel,
   useHideVideo,

@@ -5,6 +5,12 @@ import {
   writeDefaults,
   type SavedProfile,
 } from "../domain/assistant-defaults";
+import {
+  MODEL_PRESETS_KEY,
+  readPresets,
+  writePresets,
+  type SavedPreset,
+} from "../domain/model-presets";
 import type { SettingsStore } from "../domain/ports/settings-store.port";
 
 /**
@@ -19,8 +25,9 @@ import type { SettingsStore } from "../domain/ports/settings-store.port";
 export class SettingsService {
   constructor(private readonly store: SettingsStore) {}
 
-  flag(name: FlagName): boolean {
-    return readFlag(this.store.get(FLAG_KEYS[name]));
+  /** `fallback` — значення, поки прапорця ще ніхто не чіпав. */
+  flag(name: FlagName, fallback = false): boolean {
+    return readFlag(this.store.get(FLAG_KEYS[name]), fallback);
   }
 
   setFlag(name: FlagName, on: boolean): void {
@@ -45,6 +52,16 @@ export class SettingsService {
   /** Повернутись до того, що в конфігу. */
   resetAssistantDefaults(): void {
     this.store.set(ASSISTANT_DEFAULTS_KEY, writeDefaults({}));
+  }
+
+  /** Набори моделей. `null` — їх ще не правили, і список береться з конфігу. */
+  presets(): SavedPreset[] | null {
+    return readPresets(this.store.get(MODEL_PRESETS_KEY));
+  }
+
+  /** Записати набори цілком — у тому порядку, у якому їх показує панель. */
+  setPresets(list: SavedPreset[]): void {
+    this.store.set(MODEL_PRESETS_KEY, writePresets(list));
   }
 
   get(key: string): string | null {

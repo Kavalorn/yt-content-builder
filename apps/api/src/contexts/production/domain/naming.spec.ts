@@ -31,6 +31,6 @@ describe("імена відео", () => {
 
   it("тека відео називається за номером, а не за назвою", () => {
     expect(videoDirName(17)).toBe("yt-video-17");
-    expect(assetsDir(17).endsWith("yt-video-17")).toBe(true);
+    expect(assetsDir({ baseAssets: "/app/base_assets" }, 17).endsWith("yt-video-17")).toBe(true);
   });
 });

@@ -1,5 +1,7 @@
 import { readdir } from "node:fs/promises";
-import { ttsProject, videoApp } from "../../../platform/config";
+import path from "node:path";
+import { ttsProject } from "../../../platform/config";
+import { knownAppRoots } from "./video-apps";
 import { patchJob, type Job } from "../infrastructure/persistence/jobs.repository";
 import { slugify, pascalCase, videoDirName } from "../domain/naming";
 
@@ -37,12 +39,20 @@ async function maxVideoNo(dir: string): Promise<number> {
   return max;
 }
 
+/**
+ * Номер наступного відео — один ряд на всі аппи.
+ *
+ * Аппи в каналів різні, а проєкт озвучки один на всіх: `yt-video-<N>` там і є
+ * ім'я теки з чанками. Нумерувати кожну аппу окремо означало б, що друге відео
+ * нового каналу затре чанки другого відео першого — тому номер шукається в
+ * усіх аппах разом і в самій озвучці.
+ */
 export async function nextVideoNo(): Promise<number> {
-  const [assets, projects] = await Promise.all([
-    maxVideoNo(videoApp.baseAssets),
+  const found = await Promise.all([
+    ...knownAppRoots().map((root) => maxVideoNo(path.join(root, "base_assets"))),
     maxVideoNo(ttsProject.outputProjects),
   ]);
-  return Math.max(assets, projects) + 1;
+  return Math.max(0, ...found) + 1;
 }
 
 /**

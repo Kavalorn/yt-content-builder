@@ -1,4 +1,4 @@
-import type { StepKey, StepMode } from "../../../../platform/config";
+import type { StepKey, StepMode, VideoApp } from "../../../../platform/config";
 import type { Job, JobState } from "../../infrastructure/persistence/jobs.repository";
 
 export type Progress = {
@@ -11,6 +11,12 @@ export type Progress = {
 export type StepContext = {
   job: Job;
   jobId: string;
+  /**
+   * Відео-аппа задачі: куди класти сценарій, сцени й рендер і з якої теки
+   * кликати модель. Своя в кожного каналу — і задача пам'ятає ту, у якій її
+   * почали, хай канал потім і переїде.
+   */
+  app: VideoApp;
   key: StepKey;
   signal: AbortSignal;
   /**

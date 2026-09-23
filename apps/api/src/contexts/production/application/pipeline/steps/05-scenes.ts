@@ -1,6 +1,6 @@
 import { mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
-import { config, videoApp } from "../../../../../platform/config";
+import { config, type VideoApp } from "../../../../../platform/config";
 import { parseTimelineCsv, type Act } from "../../../domain/parse/timings";
 import { parseToon } from "../../../domain/parse/toon";
 import { sharedApi } from "../../../infrastructure/shared-api.reader";
@@ -17,6 +17,7 @@ import {
 import { LimitError } from "../../../../assistant/public-api";
 import { callModel, dialectFor } from "../../../../assistant/public-api";
 import { assetsDir, videoDirName } from "../../../domain/naming";
+import { appKit } from "../../video-apps";
 import type { Step, StepContext } from "../types";
 import { exists, readText } from "../../../../../platform/files";
 
@@ -39,7 +40,7 @@ const OUTRO_SEC = 7;
 async function brief(ctx: StepContext): Promise<SceneBrief> {
   const videoNo = ctx.state.videoNo!;
   const slug = ctx.job.slug!;
-  const dir = assetsDir(videoNo);
+  const dir = assetsDir(ctx.app, videoNo);
 
   return {
     title: ctx.job.title,
@@ -51,7 +52,7 @@ async function brief(ctx: StepContext): Promise<SceneBrief> {
     scriptPath: ctx.state.scriptPath!,
     toonPath: path.join(dir, path.basename(ctx.state.toonPath ?? "")),
     timelineCsvPath: path.join(dir, "timeline.csv"),
-    srcDir: path.join(videoApp.src, slug),
+    srcDir: path.join(ctx.app.src, slug),
     voiceStatic: `audio/${slug}-voice.wav`,
     bedStatic: `audio/${slug}-bed.mp3`,
     bedVolume: config.music.bedVolume,
@@ -65,13 +66,14 @@ async function readActs(b: SceneBrief): Promise<Act[]> {
   return parseTimelineCsv(await readText(b.timelineCsvPath));
 }
 
-const stillPath = (slug: string, name: string) =>
-  path.join(videoApp.out, "stills", slug, `${name}.png`);
+const stillPath = (app: VideoApp, slug: string, name: string) =>
+  path.join(app.out, "stills", slug, `${name}.png`);
 
 /** Ім'я кадру акта в теці кадрів — воно ж ключ у планах перезйомки. */
 const shotName = (act: number) => `act-${String(act).padStart(2, "0")}`;
 
-const actStill = (slug: string, act: number) => stillPath(slug, shotName(act));
+const actStill = (app: VideoApp, slug: string, act: number) =>
+  stillPath(app, slug, shotName(act));
 
 /**
  * Факти, які раніше модель добувала з диска сама.
@@ -81,7 +83,14 @@ const actStill = (slug: string, act: number) => stillPath(slug, shotName(act));
  * годину до рендеру, коли озвучка вже записана.
  */
 async function facts(b: SceneBrief, ctx: StepContext): Promise<SceneFacts> {
-  const out: SceneFacts = { sentences: [], sharedApi: "", leftovers: await leftovers(b) };
+  const out: SceneFacts = {
+    sentences: [],
+    sharedApi: "",
+    leftovers: await leftovers(b),
+    // Що вже є в цій аппі: з чого брати форму композиції й чи є стандартна
+    // обв'язка. У першого відео нової аппи немає ні того, ні іншого.
+    kit: appKit(ctx.app),
+  };
 
   if (await exists(b.toonPath)) {
     out.sentences = parseToon(await readText(b.toonPath)).sentences;
@@ -90,7 +99,7 @@ async function facts(b: SceneBrief, ctx: StepContext): Promise<SceneFacts> {
     ctx.log(`не читаються таймінги ${b.toonPath} — модель шукатиме їх сама`, "warn");
   }
 
-  out.sharedApi = await sharedApi(path.join(videoApp.src, "shared"));
+  out.sharedApi = await sharedApi(path.join(ctx.app.src, "shared"));
   if (!out.sharedApi) {
     ctx.log("не зібрався довідник src/shared — модель читатиме файли сама", "warn");
   }
@@ -215,7 +224,7 @@ function reshoot(b: SceneBrief, touched: Set<string>): Set<string> | null {
 
 async function lint(ctx: StepContext): Promise<{ ok: boolean; output: string }> {
   const res = await run("npm", ["run", "lint"], {
-    cwd: videoApp.root,
+    cwd: ctx.app.root,
     shell: true,
     signal: ctx.signal,
     timeoutMs: 900_000,
@@ -230,18 +239,18 @@ export const scenesStep: Step = {
     const slug = ctx.job.slug;
     if (!slug || ctx.state.videoNo === undefined) return false;
 
-    const csv = path.join(assetsDir(ctx.state.videoNo), "timeline.csv");
+    const csv = path.join(assetsDir(ctx.app, ctx.state.videoNo), "timeline.csv");
     if (!(await exists(csv))) return false;
 
     const acts = parseTimelineCsv(await readText(csv));
     if (acts.length === 0) return false;
 
     for (const act of acts) {
-      if (!(await exists(actStill(slug, act.id)))) return false;
+      if (!(await exists(actStill(ctx.app, slug, act.id)))) return false;
     }
     // Кінцівка теж має кадр: вона не акт, і без цього єдиний шматок відео, який
     // ніхто не бачив до рендеру, — саме вона.
-    return exists(stillPath(slug, "outro"));
+    return exists(stillPath(ctx.app, slug, "outro"));
   },
 
   async run(ctx) {
@@ -278,7 +287,7 @@ export const scenesStep: Step = {
       if ((name === dialect.write || name === dialect.edit) && file) {
         // Шлях може приїхати й відносним — тоді він від кореня my-video, а не
         // від нашого: `resolve` з абсолютним другим аргументом перший ігнорує.
-        touched.add(path.resolve(videoApp.root, file));
+        touched.add(path.resolve(ctx.app.root, file));
         ctx.log(`${name}: ${path.basename(file)}`, "debug");
       }
     };
@@ -374,6 +383,7 @@ export const scenesStep: Step = {
           profile: "scenes",
           needs: "agent",
           tools: "coding",
+          cwd: ctx.app.root,
           onTool: trace,
           onText: watchDone,
         }),
@@ -452,6 +462,7 @@ export const scenesStep: Step = {
         shot: hasShot ? shot : null,
         scenes: await sceneFiles(b),
         sentences: known.sentences,
+        fileBound: known.kit.fileBound,
       }, dialect);
 
       limitAfterWork = await tolerate("правка", "mark", () =>
@@ -460,6 +471,7 @@ export const scenesStep: Step = {
           profile: "scenes",
           needs: "agent",
           tools: "coding",
+          cwd: ctx.app.root,
           override: wanted,
           onTool: trace,
           onText: watchDone,
@@ -545,6 +557,7 @@ export const scenesStep: Step = {
             profile: "scenes",
             needs: "agent",
             tools: "coding",
+            cwd: ctx.app.root,
             override: smallPass ? wanted : null,
             onTool: trace,
             onText: watchDone,
@@ -564,7 +577,7 @@ export const scenesStep: Step = {
       }
     }
 
-    const stillsDir = path.join(videoApp.out, "stills", b.slug);
+    const stillsDir = path.join(ctx.app.out, "stills", b.slug);
     await mkdir(stillsDir, { recursive: true });
     const stills: string[] = [];
 
@@ -592,7 +605,7 @@ export const scenesStep: Step = {
     const only = built ? reshoot(b, touched) : null;
     const plan: typeof shots = [];
     for (const shot of shots) {
-      const has = await exists(stillPath(b.slug, shot.name));
+      const has = await exists(stillPath(ctx.app, b.slug, shot.name));
       if (!has || !only || only.has(shot.name)) plan.push(shot);
     }
     if (plan.length < shots.length) {
@@ -601,13 +614,13 @@ export const scenesStep: Step = {
 
     let done = 0;
     for (const shot of plan) {
-      const file = stillPath(b.slug, shot.name);
+      const file = stillPath(ctx.app, b.slug, shot.name);
       const res = await run(
         "npx",
         ["remotion", "still", b.compositionId, file, "--frame", String(Math.round(shot.at * 30))],
         {
-          cwd: videoApp.root,
-          env: remotionEnv(),
+          cwd: ctx.app.root,
+          env: remotionEnv(ctx.app),
           shell: true,
           signal: ctx.signal,
           timeoutMs: 600_000,
@@ -626,7 +639,7 @@ export const scenesStep: Step = {
 
     // Список кадрів — у порядку актів, а не в порядку зйомки: половину з них
     // могли й не перезнімати, а панель показує їх стрічкою по відео.
-    stills.push(...shots.map((shot) => stillPath(b.slug, shot.name)));
+    stills.push(...shots.map((shot) => stillPath(ctx.app, b.slug, shot.name)));
 
     // Прийняття згорає тут, а не на початку кроку. Воно означає «цього разу
     // без моделі», і поки крок не дійшов до кінця, воно ще діє: інакше падіння

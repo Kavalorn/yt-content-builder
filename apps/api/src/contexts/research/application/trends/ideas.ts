@@ -1,4 +1,4 @@
-import { config, videoApp } from "../../../../platform/config";
+import { config } from "../../../../platform/config";
 import { callModel } from "../../../assistant/public-api";
 import { trendIdeasPrompt } from "./ideas-prompt";
 import type { Phrase } from "../../domain/trends/phrases";
@@ -47,6 +47,11 @@ export async function suggestIdeas(input: {
   phrases: Phrase[];
   count?: number;
   signal?: AbortSignal;
+  /**
+   * Звідки кликати модель — з відео-аппи каналу: Claude Code читає її
+   * `CLAUDE.md`, і ідеї мають бути під нішу цього каналу, а не сусіднього.
+   */
+  cwd: string;
 }): Promise<Idea[]> {
   const count = input.count ?? 6;
 
@@ -76,7 +81,7 @@ export async function suggestIdeas(input: {
       prompt,
       profile: "script",
       needs: "text",
-      cwd: videoApp.root,
+      cwd: input.cwd,
       // Уся фактура вже в промпті. Диск і мережа тут тільки додали б моделі
       // спокуси дописати те, чого в даних немає.
       tools: "none",

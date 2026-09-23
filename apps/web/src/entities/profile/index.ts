@@ -7,7 +7,6 @@ export {
   type ProfileUpdate,
 } from "./api/hooks";
 export { fits } from "./model/fit";
-export { PresetBar } from "./ui/PresetBar";
 export { ModelPicker } from "./ui/ModelPicker";
 export { PaidConfirm } from "./ui/PaidConfirm";
 export { ProfileRows } from "./ui/ProfileRows";
