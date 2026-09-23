@@ -11,6 +11,7 @@ import { publishPrompt, type Section } from "./card-prompt";
 import { callModel, type CallCtx } from "../../assistant/public-api";
 import { composeDescription, sectionSec, withContact, type Chapter } from "../domain/description";
 import { exists, readText } from "../../../platform/files";
+import { channelOfJob, contactOf } from "../infrastructure/youtube/channels";
 
 /**
  * Картка відео: те, що людина бачить перед публікацією, і те, що поїде на канал.
@@ -38,6 +39,15 @@ export const PRIVACY_LABELS: Record<Privacy, string> = {
 export const TITLE_MAX = 100;
 export const DESCRIPTION_MAX = 5000;
 export const TAGS_MAX_CHARS = 480;
+
+/**
+ * Ділова пошта для опису цього відео — пошта ЙОГО каналу.
+ *
+ * Не обраного: задача могла бути заведена для іншого каналу, ніж той, на
+ * який людина зараз дивиться, і опис має писатись під той, куди відео поїде.
+ */
+export const contactFor = (job: Pick<Job, "channel_id">): string | null =>
+  contactOf(channelOfJob(job.channel_id));
 
 export type Card = {
   title: string;
@@ -79,6 +89,7 @@ export function defaultDescription(job: Job, state: JobState): string {
     chapters,
     sources: state.scriptSources ?? [],
     durationSec: state.voiceSec ?? null,
+    contact: contactFor(job),
   });
 }
 
@@ -86,7 +97,10 @@ export function defaultDescription(job: Job, state: JobState): string {
 export function cardOf(job: Job, state: JobState): Card {
   return {
     title: (state.publishTitle ?? job.title).slice(0, TITLE_MAX),
-    description: withContact(state.publishDescription ?? defaultDescription(job, state)),
+    description: withContact(
+      state.publishDescription ?? defaultDescription(job, state),
+      contactFor(job),
+    ),
     tags: state.publishTags ?? [],
     privacy: state.publishPrivacy ?? config.youtube.privacy ?? "private",
     publishAt: state.publishAt ?? null,
@@ -140,6 +154,8 @@ export function sanitizeCard(
     madeForKids?: unknown;
   },
   base: Card,
+  /** Пошта каналу задачі — та, що має стояти в описі. */
+  contact: string | null,
 ): { ok: true; value: Card } | { ok: false; error: string } {
   const next: Card = { ...base };
 
@@ -152,7 +168,7 @@ export function sanitizeCard(
     if (typeof raw.description !== "string") return { ok: false, error: "опис має бути рядком" };
     // Пошта дописується мовчки й тут: опис приходить і з панелі, і з чернетки,
     // а блок «Business Inquiries» має бути в кожному відео каналу.
-    next.description = withContact(raw.description);
+    next.description = withContact(raw.description, contact);
   }
 
   if (raw.tags !== undefined) {
@@ -377,7 +393,8 @@ export async function suggestCard(
 
   // Опис одним рядком — стара форма відповіді й запасний вихід, якщо обіцянки
   // в JSON не виявилось. Пошту в нього все одно допишемо.
-  const fallback = parsed.description ? withContact(parsed.description) : null;
+  const contact = contactFor(brief.job);
+  const fallback = parsed.description ? withContact(parsed.description, contact) : null;
 
   const description = parsed.hook
     ? composeDescription({
@@ -388,6 +405,7 @@ export async function suggestCard(
         sources,
         hashtags: parsed.hashtags.length ? parsed.hashtags : parsed.tags,
         durationSec,
+        contact,
       })
     : fallback;
 

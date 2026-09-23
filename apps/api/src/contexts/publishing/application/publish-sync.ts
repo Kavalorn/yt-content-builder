@@ -7,7 +7,14 @@ import {
   publishStateChange,
   type JobState,
 } from "../../production/public-api";
-import { readTokens, videoStatuses } from "../infrastructure/youtube/youtube-api";
+import {
+  channelOfJob,
+  getChannel,
+  listChannels,
+  usable,
+  videoStatuses,
+  type VideoStatus,
+} from "../infrastructure/youtube/youtube-api";
 import { logger } from "../../../platform/logging";
 
 /**
@@ -37,7 +44,7 @@ const MIN_GAP_MS = 60_000;
 
 let lastRun = 0;
 
-type Overdue = { jobId: string; videoId: string; state: JobState };
+type Overdue = { jobId: string; videoId: string; channel: string | null; state: JobState };
 
 /**
  * Відео, чия обіцяна година минула, а приватність у нас — досі не публічна.
@@ -56,7 +63,12 @@ function overdue(now: number): Overdue[] {
     const at = Date.parse(state.publishAt);
     if (!Number.isFinite(at) || at > now) continue;
 
-    due.push({ jobId: job.id, videoId: state.publishVideoId, state });
+    due.push({
+      jobId: job.id,
+      videoId: state.publishVideoId,
+      channel: channelOfJob(job.channel_id)?.id ?? null,
+      state,
+    });
   }
 
   return due;
@@ -70,8 +82,8 @@ function overdue(now: number): Overdue[] {
  * похід у Google означає лише «показуємо, що знали», а не зламаний екран.
  */
 export async function syncPublished(options: { force?: boolean } = {}): Promise<number> {
-  // Без підключеного каналу питати нема кого й нічим.
-  if (!readTokens()) return 0;
+  // Без живого каналу питати нема кого й нічим.
+  if (!listChannels().some(usable)) return 0;
 
   const now = Date.now();
   const due = overdue(now);
@@ -83,11 +95,28 @@ export async function syncPublished(options: { force?: boolean } = {}): Promise<
   if (!options.force && now - lastRun < MIN_GAP_MS) return 0;
   lastRun = now;
 
-  const fresh = await videoStatuses(due.map((d) => d.videoId));
+  /*
+   * Питаємо кожен канал окремо і його ж ключем: заплановане відео приховане, а
+   * приховане бачить лише власник. Канал, до якого зараз нема чим постукати,
+   * пропускаємо — його відео дочекаються перепідключення, а відмова одного
+   * каналу не має лишити без відповіді решту.
+   */
+  const fresh = new Map<string, Map<string, VideoStatus>>();
+  let failure: unknown = null;
+
+  for (const channel of new Set(due.map((d) => d.channel))) {
+    if (!channel || !usable(getChannel(channel))) continue;
+    const ids = due.filter((d) => d.channel === channel).map((d) => d.videoId);
+    try {
+      fresh.set(channel, await videoStatuses(ids, channel));
+    } catch (error) {
+      failure ??= error;
+    }
+  }
 
   let changed = 0;
-  for (const { jobId, videoId } of due) {
-    const real = fresh.get(videoId);
+  for (const { jobId, videoId, channel } of due) {
+    const real = channel ? fresh.get(channel)?.get(videoId) : undefined;
     // Відео на каналі немає — його прибрали руками. Затирати свій запис
     // здогадкою не можна: краще застаріле, ніж вигадане.
     if (!real) continue;
@@ -109,6 +138,8 @@ export async function syncPublished(options: { force?: boolean } = {}): Promise<
     changed += 1;
   }
 
+  // Зроблене вже записане; про те, що не вдалось, кажемо тому, хто кликав.
+  if (failure) throw failure;
   return changed;
 }
 

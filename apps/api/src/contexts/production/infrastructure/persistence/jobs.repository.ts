@@ -223,6 +223,8 @@ export type Job = {
   scenes_session_id: string | null;
   /** Перекриття моделей і рівнів міркування, задані в інтерфейсі. */
   profiles_json: string;
+  /** Канал, на який поїде відео. `null` — задача йде за обраним каналом. */
+  channel_id: string | null;
 };
 
 export type JobStep = {
@@ -321,6 +323,7 @@ const toJob = (r: typeof jobs.$inferSelect): Job => ({
   script_mode: r.scriptMode as ScriptMode,
   script_text: r.scriptText,
   thumb_mode: r.thumbMode as ThumbMode,
+  channel_id: r.channelId,
 });
 
 const toStep = (r: typeof jobSteps.$inferSelect): JobStep => ({
@@ -427,6 +430,8 @@ export function createJob(input: {
   modes: Record<StepKey, StepMode>;
   /** Перекриття моделей, обрані ще у формі створення. */
   profiles?: ProfileOverrides;
+  /** Канал, для якого відео. */
+  channelId?: string | null;
 }): Job {
   const ts = now();
 
@@ -447,6 +452,7 @@ export function createJob(input: {
         scriptText: input.scriptText ?? "",
         thumbMode: input.thumbMode ?? "krea",
         profilesJson: JSON.stringify(input.profiles ?? {}),
+        channelId: input.channelId ?? null,
         costUsd: 0,
         createdAt: ts,
         updatedAt: ts,
@@ -470,6 +476,30 @@ export function getJob(id: string): Job | null {
 
 export function listJobs(): Job[] {
   return db.select().from(jobs).orderBy(desc(jobs.createdAt)).all().map(toJob);
+}
+
+/**
+ * Задачі без каналу — під канал.
+ *
+ * Лише ті, у кого каналу немає зовсім: задачу, заведену для іншого каналу,
+ * тихо переписати на цей означало б відправити її відео не туди.
+ */
+export function adoptUnbound(channelId: string): number {
+  return db
+    .update(jobs)
+    .set({ channelId })
+    .where(sql`${jobs.channelId} IS NULL`)
+    .run().changes;
+}
+
+/** Скільки задач у кожного каналу. Ключ `null` — задачі без каналу. */
+export function jobsPerChannel(): Map<string | null, number> {
+  const rows = db
+    .select({ channel: jobs.channelId, n: sql<number>`count(*)` })
+    .from(jobs)
+    .groupBy(jobs.channelId)
+    .all();
+  return new Map(rows.map((r) => [r.channel, r.n]));
 }
 
 export function setJobStatus(id: string, status: JobStatus, error?: string | null) {
@@ -509,6 +539,7 @@ const PATCHABLE = {
   thumb_mode: "thumbMode",
   script_session_id: "scriptSessionId",
   scenes_session_id: "scenesSessionId",
+  channel_id: "channelId",
 } as const;
 
 export function patchJob(
@@ -524,6 +555,7 @@ export function patchJob(
       | "thumb_mode"
       | "script_session_id"
       | "scenes_session_id"
+      | "channel_id"
     >
   >,
 ) {

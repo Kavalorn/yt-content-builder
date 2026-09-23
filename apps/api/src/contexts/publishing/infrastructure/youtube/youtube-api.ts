@@ -16,8 +16,8 @@ import { exists, fileSize, readBytes, readChunk, readJson } from "../../../../pl
  *
  * Секрети сюди не потрапляють з конфігу навмисно. `config.json` лежить у git, а
  * client_secret — ні: він читається з файла поза репозиторієм або зі змінних
- * оточення. Токени живуть у таблиці налаштувань, разом з ними — id каналу, щоб
- * панель могла показати, КУДИ саме поїде відео.
+ * оточення. Токени живуть у таблиці каналів, по рядку на канал, — щоб панель
+ * могла показати, КУДИ саме поїде відео і через який акаунт.
  */
 
 /**
@@ -30,16 +30,23 @@ import { exists, fileSize, readBytes, readChunk, readJson } from "../../../../pl
 export const MANAGE_SCOPE = "https://www.googleapis.com/auth/youtube";
 
 /**
- * Вивантаження, читання каналу й правка вже викладеного.
+ * Вивантаження, читання каналу, правка вже викладеного — і пошта акаунта.
  *
  * Другий скоуп потрібен лише щоб назвати канал; третій — щоб перенести дату
  * виходу запланованому відео. Без нього Google відповідає 403
  * `insufficientPermissions`, і дізнавались би про це посеред переносу.
+ *
+ * `openid email` — щоб знати, через який Google-акаунт канал підключено.
+ * Жоден скоуп YouTube пошти не віддає, а каналів тепер кілька, і на кожен —
+ * свій акаунт: без пошти перед очима на сторінці згоди легко обрати не той.
+ * Скоупи ці базові — Google не вимагає для них перевірки застосунку.
  */
 export const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube.readonly",
   MANAGE_SCOPE,
+  "openid",
+  "email",
 ];
 
 export const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -47,8 +54,9 @@ export const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 export const API = "https://www.googleapis.com/youtube/v3";
 export const UPLOAD = "https://www.googleapis.com/upload/youtube/v3";
 
-export const TOKENS_KEY = "youtube_tokens";
 export const STATE_KEY = "youtube_oauth_state";
+/** Котрий канал зараз обраний. Id каналу, а не номер у списку: список міняється. */
+export const ACTIVE_KEY = "youtube_active_channel";
 
 /**
  * Частина докачки. Кратна 256 КіБ — цього вимагає протокол; вісім мегабайтів
@@ -62,39 +70,25 @@ export const CHUNK_ATTEMPTS = 5;
 
 export type Credentials = { clientId: string; clientSecret: string; redirectUri: string };
 
+/** Ключі одного каналу. Решта про канал — назва, пошта, аватар — лежить колонками поруч. */
 export type Tokens = {
   refreshToken: string;
   accessToken: string | null;
   /** Мітка часу, після якої токен доступу вважається протухлим. */
   expiresAt: number;
-  scope: string;
-  channelId: string | null;
-  channelTitle: string | null;
-  connectedAt: number;
-};
-
-export type Channel = { id: string; title: string; url: string };
-
-export type YouTubeStatus = {
-  /** Є client_id і client_secret — інакше підключати нема чим. */
-  configured: boolean;
-  /** Є токен оновлення — тобто канал уже підключали. */
-  connected: boolean;
-  channel: Channel | null;
-  redirectUri: string;
-  credentialsFile: string;
-  scopes: string[];
-  connectedAt: number | null;
   /**
-   * Чи дозволяє видана згода правити вже викладене.
+   * На що саме згода була на момент підключення.
    *
-   * Окремо від `problem`, бо це не поломка підключення: вантажити відео такий
-   * токен уміє, і казати «канал не налаштовано» через нього було б брехнею.
-   * Не вміє він рівно одного — переносити дату виходу.
+   * Звіряється окремо, бо старий токен про новий скоуп не знає: згода,
+   * видана до того, як тут з'явився перенос дати, правити викладене не дасть.
    */
-  canManage: boolean;
-  problem: string | null;
+  scope: string;
 };
+
+/** Канал очима YouTube: те, що повертає `channels.list` про власника токена. */
+export type OwnChannel = { id: string; title: string; handle: string | null; thumb: string | null };
+
+export const channelUrl = (id: string) => `https://www.youtube.com/channel/${id}`;
 
 export class YouTubeError extends Error {
   constructor(
@@ -110,10 +104,11 @@ export class YouTubeError extends Error {
 /**
  * Двері назовні.
  *
- * Клієнт розрізаний на чотири частини за тим, чим вони займаються, але для
- * решти застосунку він і далі один модуль: `publishing/public-api` бере все
- * звідси, і жоден виклик не знає, у якому саме файлі лежить його функція.
+ * Клієнт розрізаний на частини за тим, чим вони займаються, але для решти
+ * застосунку він і далі один модуль: `publishing/public-api` бере все звідси,
+ * і жоден виклик не знає, у якому саме файлі лежить його функція.
  */
+export * from "./channels";
 export * from "./auth";
 export * from "./client";
 export * from "./upload";

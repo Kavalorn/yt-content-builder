@@ -1,7 +1,8 @@
 import { charge, markExhausted, type QuotaOp } from "../../application/quota";
-import { API, SCOPES, YouTubeError } from "./youtube-api";
-import type { Channel, YouTubeStatus } from "./youtube-api";
-import { accessToken, credentialsPath, loadCredentials, mayManage, readTokens, redirectUri, writeTokens } from "./auth";
+import { API, YouTubeError } from "./youtube-api";
+import type { OwnChannel } from "./youtube-api";
+import { accessToken } from "./auth";
+import { updateLook } from "./channels";
 
 /**
  * Виклик до API каналу: одне місце, де рахується квота й розбираються відмови.
@@ -63,8 +64,15 @@ export function account(op: QuotaOp, spend: Spend, error?: YouTubeError) {
   else charge(op, spend);
 }
 
-/** Кому приписати витрату: задача й те, що людина впізнає в списку. */
-export type Spend = { jobId?: string | null; note?: string | null };
+/**
+ * Кому приписати витрату й від чийого імені йти.
+ *
+ * `channel` — чиїм ключем стукати. Для всього, що стосується власних відео, він
+ * обов'язковий за змістом: приховане й заплановане бачить лише власник, а
+ * вантажити на канал можна тільки його ж ключем. Порожньо — годиться будь-який
+ * живий канал; так ходить розвідка по чужих, публічних даних.
+ */
+export type Spend = { jobId?: string | null; note?: string | null; channel?: string | null };
 
 export async function api<T>(
   url: string,
@@ -72,7 +80,18 @@ export async function api<T>(
   init?: RequestInit,
   spend: Spend = {},
 ): Promise<T> {
-  const token = await accessToken();
+  const token = await accessToken(spend.channel);
+  return call<T>(token, url, op, init, spend);
+}
+
+/** Запит із уже відомим токеном — для тієї єдиної миті, коли канал ще не записаний. */
+async function call<T>(
+  token: string,
+  url: string,
+  op: QuotaOp,
+  init: RequestInit | undefined,
+  spend: Spend,
+): Promise<T> {
   const res = await fetch(url, {
     ...init,
     headers: { ...(init?.headers ?? {}), authorization: `Bearer ${token}` },
@@ -88,57 +107,56 @@ export async function api<T>(
   return (await res.json()) as T;
 }
 
-/** Канал, до якого прив'язані токени. Кешується в тому ж записі, що й вони. */
-export async function refreshChannel(): Promise<Channel | null> {
-  const data = await api<{ items?: { id: string; snippet?: { title?: string } }[] }>(
-    `${API}/channels?part=snippet&mine=true`,
-    "channels.list",
-  );
-
-  const item = data.items?.[0];
-  if (!item) return null;
-
-  const channel: Channel = {
-    id: item.id,
-    title: item.snippet?.title ?? item.id,
-    url: `https://www.youtube.com/channel/${item.id}`,
+type OwnItem = {
+  id: string;
+  snippet?: {
+    title?: string;
+    customUrl?: string;
+    thumbnails?: { default?: { url?: string }; medium?: { url?: string } };
   };
+};
 
-  const tokens = readTokens();
-  if (tokens) writeTokens({ ...tokens, channelId: channel.id, channelTitle: channel.title });
-
-  return channel;
-}
+const ownOf = (item: OwnItem): OwnChannel => ({
+  id: item.id,
+  title: item.snippet?.title ?? item.id,
+  handle: item.snippet?.customUrl ?? null,
+  thumb: item.snippet?.thumbnails?.default?.url ?? item.snippet?.thumbnails?.medium?.url ?? null,
+});
 
 /**
- * Стан підключення для панелі.
- *
- * Мережу тут не чіпаємо: цей запит малює екран і має відповідати миттєво навіть
- * тоді, коли інтернету немає. Ім'я каналу береться з того, що зберегли при
- * підключенні.
+ * Власний канал токена. Функцією, а не константою: `API` приходить із модуля,
+ * який сам імпортує цей, і в мить завантаження його ще немає.
  */
-export async function youtubeStatus(): Promise<YouTubeStatus> {
-  const creds = await loadCredentials();
-  const tokens = readTokens();
+const mine = () => `${API}/channels?part=snippet&mine=true`;
 
-  return {
-    configured: Boolean(creds),
-    connected: Boolean(tokens),
-    channel:
-      tokens?.channelId && tokens.channelTitle
-        ? {
-            id: tokens.channelId,
-            title: tokens.channelTitle,
-            url: `https://www.youtube.com/channel/${tokens.channelId}`,
-          }
-        : null,
-    redirectUri: redirectUri(),
-    credentialsFile: credentialsPath(),
-    scopes: SCOPES,
-    connectedAt: tokens?.connectedAt ?? null,
-    canManage: mayManage(tokens),
-    problem: creds
-      ? null
-      : `немає client_secret: покладіть файл із Google Cloud у ${credentialsPath()}`,
-  };
+/**
+ * Чий це токен — одразу після згоди.
+ *
+ * Токен ще ні до чого не прив'язаний: канал, якому він належить, ми саме й
+ * дізнаємось цим запитом. `null` — в акаунта немає каналу YouTube.
+ */
+export async function ownChannel(token: string): Promise<OwnChannel | null> {
+  const data = await call<{ items?: OwnItem[] }>(token, mine(), "channels.list", undefined, {
+    note: "підключення каналу",
+  });
+  const item = data.items?.[0];
+  return item ? ownOf(item) : null;
+}
+
+/** Перечитати назву й аватар каналу. Коштує одиницю квоти — тому лише кнопкою. */
+export async function refreshLook(channelId: string): Promise<OwnChannel | null> {
+  const data = await api<{ items?: OwnItem[] }>(mine(), "channels.list", undefined, {
+    channel: channelId,
+    note: "назва каналу",
+  });
+  const item = data.items?.[0];
+  if (!item) return null;
+  // Ключ, що веде на інший канал, — не привід переписати цьому назву чужою.
+  if (item.id !== channelId) {
+    throw new YouTubeError("ключ цього каналу веде на інший канал — перепідключіть його");
+  }
+
+  const own = ownOf(item);
+  updateLook(channelId, own);
+  return own;
 }

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { PlayIcon } from "lucide-react";
 import { countStep } from "@/shared/lib";
 import { TooltipProvider } from "@/shared/ui";
+import { ChannelSwitcher } from "@/features/switch-channel";
 import { EnvBanner } from "@/widgets/env-banner";
 import { QueuePulse } from "@/widgets/queue-pulse";
 import { PageTransition } from "./page-transition";
@@ -22,6 +23,9 @@ import { SectionNav } from "./section-nav";
  * зайнята машина» не належить жодному розділу: воно виникає й на календарі, і
  * в каталозі музики. Звідси ж живиться заголовок вкладки — єдине, що видно,
  * коли вкладку згорнули на годину рендеру.
+ *
+ * Справа — перемикач каналів, з тієї ж причини: обраний канал вирішує, що
+ * видно на кожному екрані, а не на одному.
  */
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -64,6 +68,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <QueuePulse />
 
             <SectionNav />
+
+            <ChannelSwitcher />
           </div>
 
           {/* Неонова нитка замість другої лінії межі: під розмиттям сама межа

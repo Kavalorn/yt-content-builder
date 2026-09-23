@@ -48,7 +48,7 @@ import { writeFile } from "../../../../platform/files";
 import { cancel, enqueue, isRunning } from "../../application/queue";
 import { planPurge, purgeJob } from "../../application/purge";
 import { parseRefs } from "../../domain/refs";
-import { syncPublishedQuietly } from "../../../publishing/public-api";
+import { findChannel, syncPublishedQuietly, youtubeStatus } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { NOTE_SHOTS_MAX, jobPayload, jobSummary, message } from "./shared";
 import { profilesPayload, sanitizeProfiles, spreadProfiles } from "./profiles";
@@ -68,11 +68,24 @@ export class JobsController {
   /*
    * Перед відповіддю догоняємо канал: відкладені відео стають публічними без
    * нашої участі, і список — єдине місце, де цю зміну взагалі видно.
+   *
+   * `?channel=` — відео одного каналу. Задачі без каналу й задачі каналу,
+   * якого вже немає в списку, ідуть за обраним: заховати їх зовсім означало б
+   * загубити відео, а показувати під кожним каналом — множити їх. Без
+   * параметра — усі.
    */
   @Get("jobs")
-  async jobs() {
+  async jobs(@Req() req: Request) {
     await syncPublishedQuietly();
-    return listJobs().map(jobSummary);
+    const channel = qs(req).get("channel");
+    const all = listJobs();
+    if (!channel) return all.map(jobSummary);
+
+    const status = await youtubeStatus();
+    const known = new Set(status.channels.map((c) => c.id));
+    const mine = (id: string | null) =>
+      id === channel || (channel === status.active && (!id || !known.has(id)));
+    return all.filter((job) => mine(job.channel_id)).map(jobSummary);
   }
 
   @Post("jobs")
@@ -96,9 +109,19 @@ export class JobsController {
       profiles?: unknown;
       /** Людина бачила ціну платної моделі й погодилась. */
       confirmPaid?: boolean;
+      /** Для якого каналу відео. Без нього — для обраного. */
+      channel?: string | null;
     },
   ) {
     if (!body?.title?.trim()) throw bad("потрібна назва");
+
+    /*
+     * Канал фіксується в мить створення, і саме той, що бачила форма: між
+     * відкриттям форми й кнопкою людина могла перемкнутись у сусідній вкладці,
+     * і тоді «обраний» на сервері вже не той, під яким відео задумували.
+     */
+    const channel = body.channel ? findChannel(body.channel) : (await youtubeStatus()).channel;
+    if (body.channel && !channel) throw bad("такого каналу немає серед підключених");
     const targetSec = Number(body.targetSec);
     if (!Number.isFinite(targetSec) || targetSec < 30) {
       throw bad("тривалість має бути не менше 30 секунд");
@@ -153,6 +176,7 @@ export class JobsController {
       thumbMode: body.thumbMode === "manual" ? "manual" : "krea",
       modes,
       profiles: profiles.value,
+      channelId: channel?.id ?? null,
     });
 
     enqueue(job.id);

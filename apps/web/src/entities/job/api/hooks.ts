@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { qk } from "@/shared/api";
+import { useActiveChannel } from "@/entities/youtube";
 import type { JobDetail, StepKey, StepMode } from "@/shared/api";
 import {
   jobApi,
@@ -23,8 +24,22 @@ import {
 export const useHealth = () =>
   useQuery({ queryKey: qk.health, queryFn: jobApi.health, staleTime: 60_000 });
 
-export const useJobs = () =>
-  useQuery({ queryKey: qk.jobs, queryFn: jobApi.list, refetchInterval: 5000 });
+/**
+ * Задачі обраного каналу.
+ *
+ * Канал — у ключі кешу: перемкнувшись, список не показує секунду відео
+ * попереднього каналу, а на вже відвіданий канал повертається одразу з кешу.
+ * Поки невідомо, котрий канал обраний, список не питається зовсім.
+ */
+export function useJobs() {
+  const { active, ready } = useActiveChannel();
+  return useQuery({
+    queryKey: qk.jobsOf(active),
+    queryFn: () => jobApi.list(active),
+    enabled: ready,
+    refetchInterval: 5000,
+  });
+}
 
 export const useJob = (id: string | null) =>
   useQuery({
@@ -45,7 +60,11 @@ export function useCreateJob() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateJobInput) => jobApi.create(input),
-    onSuccess: (detail) => absorb(client, detail),
+    onSuccess: (detail) => {
+      absorb(client, detail);
+      // У каналу стало на одне відео більше — це число стоїть у перемикачі.
+      void client.invalidateQueries({ queryKey: qk.youtube, exact: true });
+    },
   });
 }
 
@@ -98,7 +117,11 @@ export function usePublish(jobId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: PublishInput) => jobApi.publish(jobId, input),
-    onSuccess: (detail) => absorb(client, detail),
+    onSuccess: (detail, input) => {
+      absorb(client, detail);
+      // Відео перейшло на інший канал — лічильники в перемикачі теж змінились.
+      if (input.action === "channel") void client.invalidateQueries({ queryKey: qk.youtube, exact: true });
+    },
   });
 }
 

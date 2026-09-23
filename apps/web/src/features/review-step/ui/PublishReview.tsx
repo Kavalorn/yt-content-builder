@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertCircleIcon, ExternalLinkIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
-import type { Job, JobDetail, Privacy, Step, VideoCard } from "@/shared/api";
+import type { Job, JobDetail, Privacy, Step, VideoCard, YouTubeChannel } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
 import { fmt } from "@/shared/lib";
 import {
@@ -31,10 +31,11 @@ import {
   Textarea,
   WhenPicker,
 } from "@/shared/ui";
-import { ChannelBar, useYouTube } from "@/entities/youtube";
+import { ChannelBar, ChannelLabel } from "@/entities/youtube";
 import { usePublish, useRetryStep } from "@/entities/job";
 import { artifactsOf, type PublishArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
+import { PublishTarget } from "./PublishTarget";
 
 /**
  * Публікація: спершу видно, що саме поїде, і лише потім є кнопка.
@@ -155,7 +156,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
   if (!draft) {
     return (
       <div className="grid gap-3">
-        <ChannelBar />
+        <ChannelBar channel={a.channel} />
         <Note>
           Крок ще не збирав картку.{" "}
           {step.error ?? "Запустіть його — і тут буде видно, що поїде на канал."}
@@ -164,7 +165,10 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
     );
   }
 
-  const send = (action: "save" | "describe" | "retitle" | "publish", extra?: Partial<VideoCard>) =>
+  const send = (
+    action: "save" | "describe" | "retitle" | "publish" | "channel",
+    extra?: Partial<VideoCard> & { channel?: string },
+  ) =>
     publish.mutate(
       {
         ...draft,
@@ -207,7 +211,16 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
 
   return (
     <ActionPanel className="gap-4">
-      <ChannelBar />
+      {/*
+        Разом із каналом їде й набране в полях: сервер зберігає картку тієї ж
+        дією, і пошта в описі міняється вже в тому тексті, що на екрані, а не в
+        збереженому колись.
+      */}
+      <PublishTarget
+        channel={a.channel}
+        busy={busy}
+        onMove={(channel) => send("channel", { channel })}
+      />
 
       {step.status === "failed" && step.error && (
         <Alert variant="destructive">
@@ -481,7 +494,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       {asking && (
         <Confirm
           card={draft}
-          channel={a.channel?.title ?? "канал"}
+          channel={a.channel ?? null}
           thumb={a.thumb?.ready ? a.thumb.jpg : null}
           busy={busy}
           onClose={() => setAsking(false)}
@@ -511,7 +524,7 @@ function Confirm({
   onClose,
 }: {
   card: VideoCard;
-  channel: string;
+  channel: YouTubeChannel | null;
   thumb: string | null;
   busy: boolean;
   onConfirm: () => void;
@@ -530,8 +543,12 @@ function Confirm({
           <img className="w-full rounded-lg border" src={fileUrl(thumb)} alt="мініатюра" />
         )}
 
+        {/* Канал — з поштою акаунта: каналів кілька, і назва сама по собі
+            може бути схожою, а пошта — ні. */}
+        {channel && <ChannelLabel channel={channel} className="bg-sunken rounded-md border p-2" />}
+
         <Note>
-          На канал <b className="text-foreground">{channel}</b> як{" "}
+          На канал <b className="text-foreground">{channel?.title ?? "канал"}</b> як{" "}
           <b className="text-foreground">«{card.title}»</b>.
         </Note>
 
@@ -589,6 +606,7 @@ function Published({ job, step }: { job: Job; step: Step }) {
         )}
         <div className="grid min-w-60 flex-1 content-start gap-2">
           <b className="text-sm">{a.card?.title ?? job.title}</b>
+          {a.channel && <ChannelLabel channel={a.channel} size="sm" />}
           <Stats>
             <Stat label="статус">
               {PRIVACY_OPTIONS.find((p) => p.value === privacy)?.label ?? privacy}
@@ -621,7 +639,7 @@ function Published({ job, step }: { job: Job; step: Step }) {
 
       {a.scheduledAt &&
         (ahead(a.scheduledAt) ? (
-          <Reschedule jobId={job.id} at={a.scheduledAt} />
+          <Reschedule jobId={job.id} at={a.scheduledAt} channel={a.channel ?? null} />
         ) : (
           <Note>Вийшло {new Date(a.scheduledAt).toLocaleString("uk-UA")} — уже на каналі.</Note>
         ))}
@@ -682,9 +700,17 @@ function Published({ job, step }: { job: Job; step: Step }) {
  * тим самим значенням означало б витратити квоту API на нічого — а вона в
  * YouTube спільна з вивантаженням відео.
  */
-function Reschedule({ jobId, at }: { jobId: string; at: string }) {
+function Reschedule({
+  jobId,
+  at,
+  channel,
+}: {
+  jobId: string;
+  at: string;
+  /** Канал, на якому лежить відео: переносить лише його власний ключ. */
+  channel: YouTubeChannel | null;
+}) {
   const publish = usePublish(jobId);
-  const { data: status } = useYouTube();
   const [next, setNext] = useState<string | null>(at);
 
   const busy = publish.isPending;
@@ -704,10 +730,17 @@ function Reschedule({ jobId, at }: { jobId: string; at: string }) {
         і старий токен про нього не знає. Сказати про це заздалегідь чесніше,
         ніж дати натиснути кнопку й показати відмову Google.
       */}
-      {status?.connected && !status.canManage && (
+      {channel?.state === "ok" && !channel.canManage && (
         <Note className="text-warning text-xs">
           Канал підключали до того, як тут з'явився перенос, і в тій згоді немає права правити
           викладене. Перепідключіть канал у налаштуваннях — інакше YouTube відмовить.
+        </Note>
+      )}
+
+      {channel && channel.state !== "ok" && (
+        <Note className="text-warning text-xs">
+          Згода каналу «{channel.title}» зараз не діє — перенести не вийде, доки його не
+          перепідключите{channel.email ? ` (акаунт ${channel.email})` : ""}.
         </Note>
       )}
 

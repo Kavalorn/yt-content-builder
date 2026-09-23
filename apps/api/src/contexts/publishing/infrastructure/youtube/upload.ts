@@ -74,7 +74,7 @@ async function openSession(
   signal?: AbortSignal,
   spend: Spend = {},
 ): Promise<string> {
-  const token = await accessToken();
+  const token = await accessToken(spend.channel);
   const res = await fetch(`${UPLOAD}/videos?uploadType=resumable&part=snippet,status`, {
     method: "POST",
     signal,
@@ -144,6 +144,11 @@ const wait = (ms: number, signal?: AbortSignal) =>
 export async function uploadVideo(input: {
   file: string;
   meta: VideoMeta;
+  /**
+   * На який канал. Обов'язково: вантажити «кудись» тут нема куди — відео
+   * лягає рівно на той канал, чиїм ключем відкрито сесію.
+   */
+  channel: string;
   /** Чия це витрата квоти — щоб у книзі витрат стояла задача, а не просто ціна. */
   jobId?: string | null;
   onProgress?: (sent: number, total: number) => void;
@@ -156,6 +161,7 @@ export async function uploadVideo(input: {
   const session = await openSession(input.meta, size, input.signal, {
     jobId: input.jobId,
     note: input.meta.title,
+    channel: input.channel,
   });
   input.onLog?.("сесію вивантаження відкрито");
 
@@ -238,14 +244,16 @@ export async function uploadVideo(input: {
 /**
  * Мініатюра йде окремим запитом і вже після відео: до появи id прив'язувати її
  * нема до чого. Обмеження YouTube — два мегабайти, тому вантажимо jpeg.
+ *
+ * Канал — той самий, що й у відео: мініатюру ставить лише власник.
  */
 export async function setThumbnail(
   videoId: string,
   file: string,
+  spend: Spend & { channel: string },
   signal?: AbortSignal,
-  spend: Spend = {},
 ): Promise<void> {
-  const token = await accessToken();
+  const token = await accessToken(spend.channel);
   const type = file.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
 
   const res = await fetch(`${UPLOAD}/thumbnails/set?videoId=${videoId}&uploadType=media`, {

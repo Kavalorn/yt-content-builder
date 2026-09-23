@@ -1,10 +1,12 @@
 import { config } from "../../../../../platform/config";
 import {
+  channelOf,
   setThumbnail,
   uploadVideo,
   videoStudioUrl,
   youtubeStatus,
 } from "../../../../publishing/public-api";
+import { patchJob } from "../../../infrastructure/persistence/jobs.repository";
 import { actsOf, cardOf, cardPatch, cardProblems, PRIVACY_LABELS, sourcesOf } from "../../../../publishing/public-api";
 import { NeedsInput, type Step } from "../types";
 import { exists, fileSize } from "../../../../../platform/files";
@@ -61,6 +63,10 @@ export const publishStep: Step = {
     const bytes = fileSize(video);
     const card = cardOf(ctx.job, ctx.state);
     const status = await youtubeStatus();
+    // Канал задачі, а не обраний: людина могла перемкнутись на інший, поки це
+    // відео рендерилось, і їхати воно має туди, для кого його робили.
+    const channel = channelOf(ctx.job.channel_id);
+    const connected = channel?.state === "ok";
 
     // JPEG переважує PNG навмисно: YouTube не приймає мініатюру важчу за два
     // мегабайти, а PNG 1280×720 із фотофоном у них не завжди влазить.
@@ -71,10 +77,10 @@ export const publishStep: Step = {
       video: { path: video, bytes, durationSec: ctx.state.voiceSec ?? null },
       thumb: { path: ctx.state.thumbPath ?? null, jpg: thumb, ready: thumbReady },
       card,
-      channel: status.channel,
-      connected: status.connected,
+      channel,
+      connected,
       configured: status.configured,
-      authProblem: status.problem,
+      authProblem: status.problem ?? channel?.problem ?? null,
       titleIdeas: ctx.state.publishTitleIdeas ?? [],
       problems: cardProblems(card),
     };
@@ -86,8 +92,12 @@ export const publishStep: Step = {
       ctx.setArtifacts(preview);
 
       if (!thumbReady) ctx.log("мініатюри немає — YouTube візьме кадр із відео", "warn");
-      if (!status.connected) {
-        throw new NeedsInput("канал не підключено — підключіть його в панелі кроку");
+      if (!connected) {
+        throw new NeedsInput(
+          channel
+            ? `канал «${channel.title}» ${channel.state === "off" ? "від'єднано" : "без чинної згоди"} — підключіть його в налаштуваннях`
+            : "канал не підключено — підключіть його в налаштуваннях",
+        );
       }
       throw new NeedsInput("перевірте, що саме поїде на канал, і натисніть «Опублікувати»");
     }
@@ -97,14 +107,18 @@ export const publishStep: Step = {
     // знову спитати людину, а не мовчки залити другий примірник.
     ctx.patch({ publishConfirmed: false });
 
-    if (!status.connected) throw new Error("канал не підключено");
+    if (!channel || !connected) throw new Error("канал не підключено");
+
+    // Прив'язка стається тут, якщо не сталась раніше: відео, що лягло на канал,
+    // належить йому назавжди, хай який канал обрано далі.
+    if (ctx.job.channel_id !== channel.id) patchJob(ctx.jobId, { channel_id: channel.id });
 
     const problems = cardProblems(card);
     if (problems.length) throw new Error(`картка не годиться: ${problems.join("; ")}`);
 
     const total = bytes;
     ctx.log(
-      `вивантажую ${(total / 1e6).toFixed(0)} МБ на «${status.channel?.title ?? "канал"}» — ` +
+      `вивантажую ${(total / 1e6).toFixed(0)} МБ на «${channel.title}» — ` +
         (card.publishAt
           ? `приховано до ${new Date(card.publishAt).toLocaleString("uk-UA")}`
           : PRIVACY_LABELS[card.privacy]),
@@ -112,6 +126,7 @@ export const publishStep: Step = {
 
     const uploaded = await uploadVideo({
       file: video,
+      channel: channel.id,
       jobId: ctx.jobId,
       meta: {
         title: card.title,
@@ -140,10 +155,12 @@ export const publishStep: Step = {
     let thumbOk = false;
     if (thumbReady && thumb) {
       try {
-        await setThumbnail(uploaded.id, thumb, ctx.signal, {
-          jobId: ctx.jobId,
-          note: card.title,
-        });
+        await setThumbnail(
+          uploaded.id,
+          thumb,
+          { jobId: ctx.jobId, note: card.title, channel: channel.id },
+          ctx.signal,
+        );
         thumbOk = true;
         ctx.log("мініатюру встановлено");
       } catch (error) {

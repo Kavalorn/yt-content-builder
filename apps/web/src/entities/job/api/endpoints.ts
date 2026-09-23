@@ -31,6 +31,11 @@ export type CreateJobInput = {
   profiles?: Record<string, { provider?: ProviderId; model: string; effort: string | null }>;
   /** Людина бачила ціну платної моделі й погодилась. */
   confirmPaid?: boolean;
+  /**
+   * Для якого каналу відео. Форма передає той, що бачила: між відкриттям форми
+   * й кнопкою людина могла перемкнутись у сусідній вкладці.
+   */
+  channel?: string | null;
 };
 
 export type ApproveInput = {
@@ -87,12 +92,16 @@ export type PublishInput = {
   publishAt?: string | null;
   categoryId?: string;
   madeForKids?: boolean;
-  action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule";
+  /** Канал, на який перевести відео, — для дії `channel`. */
+  channel?: string;
+  action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule" | "channel";
 };
 
 export const jobApi = {
   health: () => http.get<Health>("/api/health"),
-  list: () => http.get<JobSummary[]>("/api/jobs"),
+  /** Задачі одного каналу; без каналу — усі. */
+  list: (channel: string | null) =>
+    http.get<JobSummary[]>(channel ? `/api/jobs?channel=${encodeURIComponent(channel)}` : "/api/jobs"),
   detail: (id: string) => http.get<JobDetail>(`/api/jobs/${id}`),
   create: (input: CreateJobInput) => http.post<JobDetail>("/api/jobs", input),
   approve: (id: string, input: ApproveInput) =>

@@ -2,9 +2,18 @@ import path from "node:path";
 import { config, REPO_ROOT } from "../../../../platform/config";
 import { settingsService } from "../../../settings/public-api";
 import { exists, readJson } from "../../../../platform/files";
-import { AUTH_ENDPOINT, MANAGE_SCOPE, SCOPES, STATE_KEY, TOKENS_KEY, TOKEN_ENDPOINT, YouTubeError } from "./youtube-api";
-import type { Channel, Credentials, Tokens } from "./youtube-api";
-import { api, refreshChannel } from "./client";
+import { AUTH_ENDPOINT, SCOPES, STATE_KEY, TOKEN_ENDPOINT, YouTubeError } from "./youtube-api";
+import type { Credentials, Tokens } from "./youtube-api";
+import {
+  activeChannel,
+  getChannel,
+  listChannels,
+  markProblem,
+  tokensOf,
+  usable,
+  writeTokens,
+  type ChannelRow,
+} from "./channels";
 
 /**
  * Згода каналу: секрети, токени, обмін коду.
@@ -12,6 +21,9 @@ import { api, refreshChannel } from "./client";
  * Найдовша частина роботи з YouTube — не вивантаження, а те, що навколо нього:
  * client_secret поза репозиторієм, `state` проти чужого переходу, оновлення
  * токена й перевірка, на що саме згода була на момент підключення.
+ *
+ * Каналів кілька, і в кожного свої ключі. Застосунок у Google Cloud при цьому
+ * один на всіх — а з ним і одна квота.
  */
 
 // ── облікові дані ───────────────────────────────────────────────────────────
@@ -71,48 +83,40 @@ async function requireCredentials(): Promise<Credentials> {
   return creds;
 }
 
-// ── токени ──────────────────────────────────────────────────────────────────
-
-export function readTokens(): Tokens | null {
-  const raw = settingsService.get(TOKENS_KEY);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as Tokens;
-    return parsed.refreshToken ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeTokens(tokens: Tokens) {
-  settingsService.set(TOKENS_KEY, JSON.stringify(tokens));
-}
-
-/** Чи є в збереженій згоді право правити вже викладене відео. */
-export const mayManage = (tokens: Tokens | null): boolean =>
-  Boolean(tokens?.scope?.split(" ").includes(MANAGE_SCOPE));
-
-export function disconnect() {
-  settingsService.set(TOKENS_KEY, "");
-}
-
 // ── авторизація ─────────────────────────────────────────────────────────────
+
+/** Що лежить у базі між «Підключити» і поверненням від Google. */
+type PendingConsent = {
+  state: string;
+  ts: number;
+  /** Канал, який перепідключають. `null` — додають новий. */
+  channel: string | null;
+};
 
 /**
  * Посилання, яким людина дає згоду.
  *
- * `access_type=offline` разом із `prompt=consent` — єдиний спосіб надійно
- * отримати токен оновлення: на повторній згоді Google його не віддає, і
- * підключення мовчки перетворилось би на годинне, а потім зламалось.
+ * `access_type=offline` разом із `consent` — єдиний спосіб надійно отримати
+ * токен оновлення: на повторній згоді Google його не віддає, і підключення
+ * мовчки перетворилось би на годинне, а потім зламалось.
+ *
+ * `select_account` — бо каналів тепер кілька, і на кожен свій акаунт. Без нього
+ * Google мовчки бере той, у який браузер уже увійшов, і «додати другий канал»
+ * тихо перепідключало б перший. Коли перепідключають відомий канал, його
+ * пошта йде підказкою: Google сам поставить потрібний акаунт першим.
  *
  * Одноразовий `state` лежить у базі, а не в пам'яті процесу: `bun --hot`
  * перезавантажує модулі, і флоу, початий до правки коду, обривався б на
  * «невідомий state».
  */
-export async function authUrl(): Promise<string> {
+export async function authUrl(channel: ChannelRow | null = null): Promise<string> {
   const creds = await requireCredentials();
-  const state = crypto.randomUUID();
-  settingsService.set(STATE_KEY, JSON.stringify({ state, ts: Date.now() }));
+  const pending: PendingConsent = {
+    state: crypto.randomUUID(),
+    ts: Date.now(),
+    channel: channel?.id ?? null,
+  };
+  settingsService.set(STATE_KEY, JSON.stringify(pending));
 
   const params = new URLSearchParams({
     client_id: creds.clientId,
@@ -120,24 +124,27 @@ export async function authUrl(): Promise<string> {
     response_type: "code",
     scope: SCOPES.join(" "),
     access_type: "offline",
-    prompt: "consent",
+    prompt: "select_account consent",
     include_granted_scopes: "true",
-    state,
+    state: pending.state,
   });
+  if (channel?.email) params.set("login_hint", channel.email);
 
   return `${AUTH_ENDPOINT}?${params}`;
 }
 
-function checkState(state: string | null): boolean {
+/** Згода, на яку чекали. `null` — чужа або прострочена. */
+function takeState(state: string | null): PendingConsent | null {
   const raw = settingsService.get(STATE_KEY);
-  if (!raw || !state) return false;
+  if (!raw || !state) return null;
   try {
-    const parsed = JSON.parse(raw) as { state: string; ts: number };
+    const parsed = JSON.parse(raw) as Partial<PendingConsent>;
     // Пів години на те, щоб пройти згоду, — з запасом навіть на вхід у чужий акаунт.
-    if (Date.now() - parsed.ts > 30 * 60_000) return false;
-    return parsed.state === state;
+    if (typeof parsed.ts !== "number" || Date.now() - parsed.ts > 30 * 60_000) return null;
+    if (parsed.state !== state) return null;
+    return { state, ts: parsed.ts, channel: parsed.channel ?? null };
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -146,6 +153,7 @@ type TokenResponse = {
   refresh_token?: string;
   expires_in?: number;
   scope?: string;
+  id_token?: string;
   error?: string;
   error_description?: string;
 };
@@ -159,17 +167,49 @@ async function tokenRequest(body: Record<string, string>): Promise<TokenResponse
 
   const payload = (await res.json().catch(() => ({}))) as TokenResponse;
   if (!res.ok || payload.error) {
+    // Код відмови — окремо від тексту: `invalid_grant` означає «згода більше не
+    // діє», і відрізняти його від решти треба не за словами.
     throw new YouTubeError(
       payload.error_description || payload.error || `Google відповів ${res.status}`,
       res.status,
+      payload.error ?? null,
     );
   }
   return payload;
 }
 
-/** Код зі згоди → токени. Викликається з ендпоінта, на який Google повертає людину. */
-export async function completeAuth(code: string, state: string | null): Promise<Channel | null> {
-  if (!checkState(state)) throw new YouTubeError("прострочений або чужий запит на підключення");
+/**
+ * Пошта акаунта з `id_token`.
+ *
+ * Підпис не перевіряється, і це не лінощі: токен прийшов просто з
+ * `oauth2.googleapis.com` у відповідь на запит із нашим client_secret, по TLS.
+ * Google саме для такого випадку й пише, що перевіряти нема чого.
+ */
+function emailOf(idToken: string | undefined): string | null {
+  const payload = idToken?.split(".")[1];
+  if (!payload) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      email?: unknown;
+    };
+    return typeof claims.email === "string" && claims.email.includes("@") ? claims.email : null;
+  } catch {
+    return null;
+  }
+}
+
+export type Grant = {
+  tokens: Tokens;
+  /** Пошта Google-акаунта. `null` — Google її не назвав. */
+  email: string | null;
+  /** Канал, який збирались перепідключити; `null` — додавали новий. */
+  meant: string | null;
+};
+
+/** Код зі згоди → токени й пошта. Що це за канал — питається окремо. */
+export async function exchangeCode(code: string, state: string | null): Promise<Grant> {
+  const pending = takeState(state);
+  if (!pending) throw new YouTubeError("прострочений або чужий запит на підключення");
   settingsService.set(STATE_KEY, "");
 
   const creds = await requireCredentials();
@@ -187,43 +227,85 @@ export async function completeAuth(code: string, state: string | null): Promise<
     );
   }
 
-  writeTokens({
-    refreshToken: payload.refresh_token,
-    accessToken: payload.access_token ?? null,
-    expiresAt: Date.now() + (payload.expires_in ?? 3600) * 1000 - 60_000,
-    scope: payload.scope ?? SCOPES.join(" "),
-    channelId: null,
-    channelTitle: null,
-    connectedAt: Date.now(),
-  });
-
-  // Ім'я каналу — не прикраса: у людини їх кілька, і показати треба той, куди
-  // насправді поїде відео.
-  return await refreshChannel().catch(() => null);
+  return {
+    tokens: {
+      refreshToken: payload.refresh_token,
+      accessToken: payload.access_token ?? null,
+      expiresAt: Date.now() + (payload.expires_in ?? 3600) * 1000 - 60_000,
+      scope: payload.scope ?? SCOPES.join(" "),
+    },
+    email: emailOf(payload.id_token),
+    meant: pending.channel,
+  };
 }
+
+// ── токен доступу ───────────────────────────────────────────────────────────
+
+/**
+ * Від чийого імені йти.
+ *
+ * Названий канал — лише він: відео каналу А не можна вантажити ключем каналу Б,
+ * навіть якщо ключ А протух. Не названий — годиться будь-який живий, спершу
+ * обраний: так ходить розвідка, якій потрібні лише публічні дані чужих каналів.
+ */
+function pick(channelId: string | null | undefined): ChannelRow {
+  if (channelId) {
+    const row = getChannel(channelId);
+    if (!row) throw new YouTubeError("такого каналу немає серед підключених");
+    return row;
+  }
+
+  const active = activeChannel();
+  if (usable(active)) return active;
+  const any = listChannels().find(usable);
+  if (any) return any;
+  if (active) return active;
+  throw new YouTubeError("канал не підключено");
+}
+
+/** Що сказати людині про канал, до якого нема чим постукати. */
+const deadEnd = (row: ChannelRow): string =>
+  row.problem
+    ? `«${row.title}»: ${row.problem}`
+    : `«${row.title}» від'єднано — підключіть його знову в налаштуваннях`;
 
 /**
  * Свіжий токен доступу.
  *
  * Час життя — година, а вивантаження шістдесяти мегабайтів на повільному каналі
  * може її й перетнути, тому запас у хвилину закладено в `expiresAt`.
+ *
+ * Відмову `invalid_grant` записуємо на канал. Вона не минає сама — згода або
+ * протухла (застосунок у режимі Testing дає їй сім днів), або її відкликали, —
+ * і без позначки про неї дізнавались би посеред кожної наступної публікації.
+ * З позначкою — ще до кнопки, зі сторінки налаштувань.
  */
-export async function accessToken(): Promise<string> {
-  const tokens = readTokens();
-  if (!tokens) throw new YouTubeError("канал не підключено");
+export async function accessToken(channelId?: string | null): Promise<string> {
+  const row = pick(channelId);
+  const tokens = tokensOf(row);
+  if (!tokens || row.problem) throw new YouTubeError(deadEnd(row));
   if (tokens.accessToken && Date.now() < tokens.expiresAt) return tokens.accessToken;
 
   const creds = await requireCredentials();
-  const payload = await tokenRequest({
-    refresh_token: tokens.refreshToken,
-    client_id: creds.clientId,
-    client_secret: creds.clientSecret,
-    grant_type: "refresh_token",
-  });
+  let payload: TokenResponse;
+  try {
+    payload = await tokenRequest({
+      refresh_token: tokens.refreshToken,
+      client_id: creds.clientId,
+      client_secret: creds.clientSecret,
+      grant_type: "refresh_token",
+    });
+  } catch (error) {
+    if (error instanceof YouTubeError && error.reason === "invalid_grant") {
+      markProblem(row.id, "Google більше не приймає згоду — перепідключіть канал");
+      throw new YouTubeError(deadEnd(getChannel(row.id) ?? row), error.status, error.reason);
+    }
+    throw error;
+  }
 
   if (!payload.access_token) throw new YouTubeError("Google не дав токена доступу");
 
-  writeTokens({
+  writeTokens(row.id, {
     ...tokens,
     accessToken: payload.access_token,
     expiresAt: Date.now() + (payload.expires_in ?? 3600) * 1000 - 60_000,

@@ -17,7 +17,7 @@ import {
   type JobState,
 } from "../../infrastructure/persistence/jobs.repository";
 import { currentJob, queued, slotOf } from "../../application/queue";
-import { cardOf, cardProblems } from "../../../publishing/public-api";
+import { cardOf, cardProblems, channelOf } from "../../../publishing/public-api";
 import { refsOf } from "../../domain/refs";
 import { estimateJob } from "../../application/estimate";
 
@@ -67,6 +67,12 @@ export function isReadable(file: string): boolean {
  *
  * `chaptersReady` — чи є вже таймкоди. Опис із розділами пишеться по секціях
  * начитки, а вони з'являються разом із `timeline.csv` після озвучки.
+ *
+ * Канал теж береться свіжим, а не з артефактів: крок записав той, що був на
+ * момент його проходу, а відео з тих пір могли перевести на інший, або згода
+ * каналу могла протухнути. З тієї ж причини картка складається наново, доки
+ * відео не поїхало: каналу могли змінити пошту для опису, і показувати
+ * треба ту, з якою відео поїде. Поїхало — картка лишається такою, якою пішла.
  */
 export function publishPreview(
   job: Job,
@@ -74,12 +80,15 @@ export function publishPreview(
   artifacts: Record<string, unknown>,
 ): Record<string, unknown> {
   const chaptersReady = Boolean(state.timelineCsv || state.acts?.length);
+  const channel = channelOf(job.channel_id);
+  const live = { channel, connected: channel?.state === "ok" };
 
-  if (artifacts.card) return { ...artifacts, chaptersReady };
+  if (artifacts.card && state.publishVideoId) return { ...artifacts, ...live, chaptersReady };
 
   const card = cardOf(job, state);
   return {
     ...artifacts,
+    ...live,
     card,
     titleIdeas: state.publishTitleIdeas ?? [],
     problems: cardProblems(card),

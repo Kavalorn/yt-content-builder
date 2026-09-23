@@ -2,10 +2,11 @@ import { config } from "../../../platform/config";
 import { logger } from "../../../platform/logging";
 import {
   channelBrief,
+  liveChannels,
   quotaState,
-  readTokens,
   recentUploads,
   videoFacts,
+  youtubeStatus,
   YouTubeError,
   type VideoFacts,
 } from "../../publishing/public-api";
@@ -32,20 +33,24 @@ import {
  * Каналу, який знімає щотижня, цього вистачить на рік; коли стане мало,
  * додасться друга сторінка ще за одну одиницю. Починати з посторінкового
  * обходу заради шістнадцяти відео було б вигадуванням роботи наперед.
+ *
+ * КАНАЛІВ КІЛЬКА. Кожен обходиться окремо й своїм ключем: приховані й
+ * заплановані відео в плейлисті завантажень бачить лише власник. Квота ж у
+ * всіх одна — три одиниці на канал за обхід.
  */
 
 const DAY_MS = 86_400_000;
 
-/** Що зараз відбувається — це саме показує сторінка, поки обхід іде. */
-const state: { running: boolean; at: number | null; timer: NodeJS.Timeout | null } = {
-  running: false,
-  at: null,
-  timer: null,
-};
+/** Які канали зараз обходяться і відколи — це саме показує сторінка, поки обхід іде. */
+const running = new Map<string, number>();
+let timer: NodeJS.Timeout | null = null;
 
 export type SweepState = { running: boolean; startedAt: number | null };
 
-export const sweepState = (): SweepState => ({ running: state.running, startedAt: state.at });
+export const sweepState = (channelId: string | null): SweepState => {
+  const at = channelId ? running.get(channelId) : undefined;
+  return { running: at !== undefined, startedAt: at ?? null };
+};
 
 export type SweepResult = {
   videos: number;
@@ -84,28 +89,35 @@ function ourVideos(): Map<string, string> {
  * Кидає, а не мовчить: цю функцію смикають кнопкою, і людина має побачити
  * причину — «канал не підключено», «квота скінчилась» — а не порожній екран.
  */
-export async function sweep(signal?: AbortSignal): Promise<SweepResult> {
-  if (state.running) throw new Error("оновлення вже йде");
+export async function sweep(channelId?: string | null, signal?: AbortSignal): Promise<SweepResult> {
+  const status = await youtubeStatus();
+  const channel = channelId ? status.channels.find((c) => c.id === channelId) : status.channel;
+  if (!channel) throw new Error("канал не підключено — зробіть це в налаштуваннях");
+  if (channel.state === "off") {
+    throw new Error(`«${channel.title}» від'єднано — підключіть його знову в налаштуваннях`);
+  }
+  if (channel.state === "broken") {
+    throw new Error(`«${channel.title}»: ${channel.problem ?? "згода не діє"}`);
+  }
+  if (running.has(channel.id)) throw new Error("оновлення вже йде");
 
-  const channelId = readTokens()?.channelId;
-  if (!channelId) throw new Error("канал не підключено — зробіть це в налаштуваннях");
-
-  state.running = true;
-  state.at = Date.now();
+  running.set(channel.id, Date.now());
   const before = quotaState().spent;
+  // Ключем самого каналу: чужим приховані відео в його плейлисті не видно.
+  const via = { channel: channel.id, note: `аналітика: ${channel.title}` };
 
   try {
-    const brief = await channelBrief(channelId, signal);
+    const brief = await channelBrief(channel.id, signal, via);
     if (!brief) throw new Error("YouTube не впізнав підключений канал");
 
-    const ids = await recentUploads(brief.uploads, signal);
-    const facts: VideoFacts[] = ids.length ? await videoFacts(ids, signal) : [];
+    const ids = await recentUploads(brief.uploads, signal, via);
+    const facts: VideoFacts[] = ids.length ? await videoFacts(ids, signal, via) : [];
 
     const at = Date.now();
     const day = localDay(at);
 
-    saveVideos(facts, ourVideos(), at);
-    dropMissing(facts.map((f) => f.id));
+    saveVideos(channel.id, facts, ourVideos(), at);
+    dropMissing(channel.id, facts.map((f) => f.id));
     saveVideoDays(day, at, facts);
 
     /*
@@ -114,6 +126,7 @@ export async function sweep(signal?: AbortSignal): Promise<SweepResult> {
      * підсумок мовчки розходився б із тим, що показує YouTube.
      */
     saveChannelDay({
+      channelId: channel.id,
       day,
       ts: at,
       subs: brief.subs,
@@ -126,8 +139,7 @@ export async function sweep(signal?: AbortSignal): Promise<SweepResult> {
 
     return { videos: facts.length, units: quotaState().spent - before, at };
   } finally {
-    state.running = false;
-    state.at = null;
+    running.delete(channel.id);
   }
 }
 
@@ -138,34 +150,53 @@ const TICK_MS = 15 * 60_000;
 
 const everyHours = (): number => config.analytics?.sweepHours ?? 0;
 
-/** Коли піде наступне автоматичне оновлення. `null` — автоматичного немає. */
-export function nextSweepAt(): number | null {
+/** Коли піде наступне автоматичне оновлення каналу. `null` — автоматичного немає. */
+export function nextSweepAt(channelId: string): number | null {
   const hours = everyHours();
   if (hours <= 0) return null;
 
-  const last = lastChannelDay();
+  const last = lastChannelDay(channelId);
   if (!last) return Date.now();
   return last.ts + hours * 3_600_000;
 }
 
-function tick() {
-  const at = nextSweepAt();
-  if (at === null || Date.now() < at || state.running) return;
+/** Обхід уже йде по колу — наступна чверть години його не наздоганяє. */
+let ticking = false;
 
-  void sweep().catch((error: unknown) => {
-    /*
-     * У журнал іде лише несподіване. «Канал не підключено» — це стан речей, а
-     * не подія: писати про нього щочверть години означало б засипати журнал
-     * тим, що людина й так бачить на екрані.
-     */
-    if (error instanceof YouTubeError && error.reason === "quotaExceeded") return;
-    if (error instanceof Error && error.message.includes("не підключено")) return;
-    logger.warn(`аналітика каналу не оновилась: ${String(error)}`, "Analytics");
-  });
+/**
+ * Обійти ті канали, яким настав час.
+ *
+ * По черзі, а не разом: три одиниці на канал — дрібниця, але десять каналів
+ * одночасно — це десять паралельних запитів у Google з одного застосунку, і
+ * саме так і виглядає те, що він потім обмежує.
+ */
+async function tick() {
+  if (ticking) return;
+  ticking = true;
+  try {
+    for (const id of liveChannels()) {
+      const at = nextSweepAt(id);
+      if (at === null || Date.now() < at || running.has(id)) continue;
+      await sweep(id).catch(quiet);
+    }
+  } finally {
+    ticking = false;
+  }
+}
+
+/*
+ * У журнал іде лише несподіване. «Канал не підключено» — це стан речей, а не
+ * подія: писати про нього щочверть години означало б засипати журнал тим, що
+ * людина й так бачить на екрані.
+ */
+function quiet(error: unknown) {
+  if (error instanceof YouTubeError && error.reason === "quotaExceeded") return;
+  if (error instanceof Error && error.message.includes("не підключено")) return;
+  logger.warn(`аналітика каналу не оновилась: ${String(error)}`, "Analytics");
 }
 
 export function watchChannel() {
-  if (state.timer) return;
-  state.timer = setInterval(tick, TICK_MS);
-  state.timer.unref?.();
+  if (timer) return;
+  timer = setInterval(() => void tick(), TICK_MS);
+  timer.unref?.();
 }

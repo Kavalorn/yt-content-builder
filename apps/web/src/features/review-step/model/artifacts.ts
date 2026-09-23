@@ -1,4 +1,4 @@
-import type { Reference, Step, Track, VideoCard } from "@/shared/api";
+import type { Reference, Step, Track, VideoCard, YouTubeChannel } from "@/shared/api";
 
 /**
  * Артефакти кроків.
@@ -112,7 +112,8 @@ export type PublishArtifacts = {
   video?: { path: string; bytes: number; durationSec: number | null };
   thumb?: { path: string | null; jpg: string | null; ready: boolean };
   card?: VideoCard;
-  channel?: { id: string; title: string; url: string } | null;
+  /** Канал задачі — свіжий, а не той, що записав крок. `null` — жодного каналу немає. */
+  channel?: YouTubeChannel | null;
   connected?: boolean;
   configured?: boolean;
   authProblem?: string | null;

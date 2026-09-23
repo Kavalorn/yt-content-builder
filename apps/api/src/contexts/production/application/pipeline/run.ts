@@ -136,6 +136,17 @@ export async function runJob(
   signal: AbortSignal,
   lane: Lane,
 ): Promise<RunOutcome> {
+  /*
+   * Тести: задача стає в чергу, але конвеєр не рушає.
+   *
+   * Перевірка тут, у самому прогоні, а не підміною модуля: підміна залежить від
+   * того, хто кого імпортував першим, і одного разу черга вже бачила
+   * справжній прогін, поки тест бачив підмінений. Ціна тієї помилки — справжній
+   * `claude` на підписці й тека зі сценарієм у робочій відео-аппі на кожен
+   * прогін тестів.
+   */
+  if (process.env.YCB_NO_PIPELINE === "1") return "waiting";
+
   setJobStatus(jobId, "running");
   publishStateChange(jobId);
 

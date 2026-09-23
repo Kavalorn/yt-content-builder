@@ -3,7 +3,7 @@ import { affordable, quotaState } from "../../../publishing/public-api";
 import { singleton } from "../../../../platform/singleton";
 import {
   channelBrief,
-  readTokens,
+  hasLiveChannel,
   recentUploads,
   videoFacts,
   YouTubeError,
@@ -119,7 +119,8 @@ export const shortMaxSec = (): number => config.trends?.shortMaxSec ?? 90;
  */
 export async function sweep(reason: "hand" | "auto" = "hand"): Promise<SweepResult> {
   if (state.running) throw new SweepError("обхід уже йде");
-  if (!readTokens()) throw new SweepError("канал не підключено — обхід іде тим самим ключем");
+  // Ключем будь-якого живого каналу: чужі канали публічні, і їх бачить кожен.
+  if (!hasLiveChannel()) throw new SweepError("канал не підключено — обхід іде тим самим ключем");
 
   const channels = listChannels().filter((c) => c.enabled === 1);
   if (channels.length === 0) throw new SweepError("у списку немає жодного каналу");

@@ -64,17 +64,67 @@ export type VideoCard = {
   madeForKids: boolean;
 };
 
-/** Стан підключення каналу. Мережу цей ендпоінт не чіпає. */
+/**
+ * Стан згоди каналу.
+ *
+ * `ok` — вантажити можна. `broken` — згода є, але Google її більше не приймає
+ * (відкликали, протухла): потрібна нова, і сказати про це треба до кнопки
+ * «Опублікувати», а не відмовою посеред вивантаження. `off` — канал від'єднали
+ * руками: він лишився в списку разом зі своїми відео й історією, але ключа до
+ * нього немає.
+ */
+export type ChannelState = "ok" | "broken" | "off";
+
+/** Підключений канал — такий, яким його показує перемикач і налаштування. */
+export type YouTubeChannel = {
+  id: string;
+  title: string;
+  /** `@handle` — те, що людина впізнає швидше за назву. */
+  handle: string | null;
+  /** Аватар каналу. */
+  thumb: string | null;
+  url: string;
+  /**
+   * Google-акаунт, через який канал підключено.
+   *
+   * `null` — згоду видали до того, як пошту почали питати; перепідключення її
+   * покаже. Для переподключення це не дрібниця: Google пропонує вибір акаунта,
+   * і без пошти перед очима легко обрати не той.
+   */
+  email: string | null;
+  state: ChannelState;
+  /** Чому згода не діє — словами. `null`, коли все гаразд або канал від'єднано. */
+  problem: string | null;
+  /** Згода дає право правити викладене — без нього дату виходу не перенести. */
+  canManage: boolean;
+  connectedAt: number | null;
+  /** Пошта для «Business Inquiries» в описі кожного відео каналу. `null` — блоку не буде. */
+  contactEmail: string | null;
+  /** Пошта для опису взята з `config.json`, а не задана каналу окремо. */
+  contactInherited: boolean;
+  /** Скільки відео заведено для цього каналу. */
+  jobs: number;
+};
+
+/**
+ * Канали й те, котрий із них зараз обраний. Мережу цей ендпоінт не чіпає.
+ *
+ * `channel` і `connected` — про активний канал: їх питають найчастіше, і
+ * шукати активний у списку на кожному екрані немає за що.
+ */
 export type YouTubeStatus = {
+  /** Є client_id і client_secret — інакше підключати нема чим. */
   configured: boolean;
+  channels: YouTubeChannel[];
+  /** Активний канал: на нього заводяться нові відео, його видно в списку й аналітиці. */
+  active: string | null;
+  channel: YouTubeChannel | null;
+  /** Активний канал на ходу — можна вантажити. */
   connected: boolean;
-  channel: { id: string; title: string; url: string } | null;
   redirectUri: string;
   credentialsFile: string;
   scopes: string[];
-  connectedAt: number | null;
-  /** Згода дає право правити викладене — без нього дату виходу не перенести. */
-  canManage: boolean;
+  /** Що не так із налаштуванням застосунку (не каналу). */
   problem: string | null;
 };
 
@@ -143,6 +193,13 @@ export type Job = {
   state: JobState;
   script_session_id: string | null;
   scenes_session_id: string | null;
+  /**
+   * Канал, для якого робиться відео, — на нього воно й поїде.
+   *
+   * `null` — задачу завели, коли каналу ще не було; тоді вона йде за активним
+   * і прив'язується в мить публікації.
+   */
+  channel_id: string | null;
 };
 
 /** Доля відео на каналі — рівно те, що видно ззовні оркестратора. */
@@ -801,7 +858,7 @@ export type AnalyticsBoard = {
   ready: boolean;
   /** Чому порожньо, якщо порожньо. */
   note: string | null;
-  channel: { id: string; title: string; url: string } | null;
+  channel: YouTubeChannel | null;
   sweep: { running: boolean; startedAt: number | null; at: number | null };
   /** Коли піде наступне автоматичне оновлення. `null` — лише кнопкою. */
   nextAt: number | null;

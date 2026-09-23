@@ -1,4 +1,4 @@
-import { desc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { db } from "../../../../platform/database/connection";
 import { channelDays, channelVideos, videoDays } from "../persistence/schema";
 import type { VideoFacts } from "../../../publishing/public-api";
@@ -12,6 +12,10 @@ import type { VideoFacts } from "../../../publishing/public-api";
  * екран, і робити це у файлі із запитами означало б ризикувати даними на кожній
  * спробі.
  *
+ * Усе, що про канал, питається з id каналу: чисел двох каналів в одній таблиці
+ * не має бути видно навіть випадково. Відео ж має глобальний id, тож історія
+ * окремого відео питається без каналу.
+ *
  * Типи рядків виведені зі схеми, а не описані руками: таблиця й код не можуть
  * розійтись, бо це те саме оголошення.
  */
@@ -23,8 +27,13 @@ export type VideoDayRow = typeof videoDays.$inferSelect;
 // ── відео каналу ────────────────────────────────────────────────────────────
 
 /** Усі відео каналу, новіші спершу — у тому ж порядку, у якому їх читають. */
-export const listVideos = (): VideoRow[] =>
-  db.select().from(channelVideos).orderBy(desc(channelVideos.publishedAt)).all();
+export const listVideos = (channelId: string): VideoRow[] =>
+  db
+    .select()
+    .from(channelVideos)
+    .where(eq(channelVideos.channelId, channelId))
+    .orderBy(desc(channelVideos.publishedAt))
+    .all();
 
 /**
  * Записати те, що YouTube щойно розповів про відео.
@@ -34,11 +43,17 @@ export const listVideos = (): VideoRow[] =>
  * давно ми за ним стежимо. Прив'язку до задачі теж не стираємо порожнечею —
  * її дає інший бік застосунку й не на кожному обході.
  */
-export function saveVideos(facts: VideoFacts[], jobs: Map<string, string>, at: number) {
+export function saveVideos(
+  channelId: string,
+  facts: VideoFacts[],
+  jobs: Map<string, string>,
+  at: number,
+) {
   for (const f of facts) {
     db.insert(channelVideos)
       .values({
         id: f.id,
+        channelId,
         title: f.title,
         publishedAt: f.publishedAt,
         durationSec: f.durationSec,
@@ -53,6 +68,7 @@ export function saveVideos(facts: VideoFacts[], jobs: Map<string, string>, at: n
       .onConflictDoUpdate({
         target: channelVideos.id,
         set: {
+          channelId: sql`excluded.channel_id`,
           title: sql`excluded.title`,
           publishedAt: sql`excluded.published_at`,
           durationSec: sql`excluded.duration_sec`,
@@ -72,13 +88,16 @@ export function saveVideos(facts: VideoFacts[], jobs: Map<string, string>, at: n
  * Прибрати те, чого на каналі більше немає.
  *
  * Видалене відео інакше висіло б у списку вічно з останніми відомими числами —
- * і підсумок каналу розходився б із тим, що показує сам YouTube.
+ * і підсумок каналу розходився б із тим, що показує сам YouTube. Лише в межах
+ * свого каналу: обхід одного каналу нічого не знає про відео іншого.
  */
-export function dropMissing(alive: string[]) {
+export function dropMissing(channelId: string, alive: string[]) {
   // Порожній список означає «обхід нічого не приніс», а не «канал спорожнів»:
   // стерти за цим усе було б втратою історії через одну невдалу відповідь.
   if (alive.length === 0) return;
-  db.delete(channelVideos).where(notInArray(channelVideos.id, alive)).run();
+  db.delete(channelVideos)
+    .where(and(eq(channelVideos.channelId, channelId), notInArray(channelVideos.id, alive)))
+    .run();
 }
 
 // ── історія ─────────────────────────────────────────────────────────────────
@@ -94,7 +113,7 @@ export function saveChannelDay(row: typeof channelDays.$inferInsert) {
   db.insert(channelDays)
     .values(row)
     .onConflictDoUpdate({
-      target: channelDays.day,
+      target: [channelDays.channelId, channelDays.day],
       set: {
         ts: sql`excluded.ts`,
         subs: sql`excluded.subs`,
@@ -124,14 +143,30 @@ export function saveVideoDays(day: string, ts: number, facts: VideoFacts[]) {
 }
 
 /** Крива каналу: від найдавнішого дня до сьогодні, як її читає графік. */
-export const channelHistory = (since: string): ChannelDayRow[] =>
-  db.select().from(channelDays).where(gte(channelDays.day, since)).orderBy(channelDays.day).all();
+export const channelHistory = (channelId: string, since: string): ChannelDayRow[] =>
+  db
+    .select()
+    .from(channelDays)
+    .where(and(eq(channelDays.channelId, channelId), gte(channelDays.day, since)))
+    .orderBy(channelDays.day)
+    .all();
 
 /** Останній знімок каналу — з нього видно, наскільки свіжі числа на екрані. */
-export const lastChannelDay = (): ChannelDayRow | null =>
-  db.select().from(channelDays).orderBy(desc(channelDays.day)).limit(1).get() ?? null;
+export const lastChannelDay = (channelId: string): ChannelDayRow | null =>
+  db
+    .select()
+    .from(channelDays)
+    .where(eq(channelDays.channelId, channelId))
+    .orderBy(desc(channelDays.day))
+    .limit(1)
+    .get() ?? null;
 
-/** Числа відео за конкретну добу — за id. Порожня мапа, якщо тієї доби ще не було. */
+/**
+ * Числа відео за конкретну добу — за id. Порожня мапа, якщо тієї доби ще не було.
+ *
+ * Без каналу: мапа питається за id відео, а id глобальні — чужі рядки в ній
+ * просто ніхто не шукатиме.
+ */
 export function videosOnDay(day: string): Map<string, VideoDayRow> {
   const rows = db.select().from(videoDays).where(eq(videoDays.day, day)).all();
   return new Map(rows.map((r) => [r.videoId, r]));
@@ -174,6 +209,10 @@ export function knownJobs(): Map<string, string> {
   return new Map(rows.map((r) => [r.id, r.jobId!]));
 }
 
-/** Скільки відео вже під наглядом — щоб відрізнити «порожньо» від «ще не ходили». */
-export const videoCount = (): number =>
-  db.select({ n: sql<number>`count(*)` }).from(channelVideos).get()?.n ?? 0;
+/** Скільки відео каналу вже під наглядом — щоб відрізнити «порожньо» від «ще не ходили». */
+export const videoCount = (channelId: string): number =>
+  db
+    .select({ n: sql<number>`count(*)` })
+    .from(channelVideos)
+    .where(eq(channelVideos.channelId, channelId))
+    .get()?.n ?? 0;

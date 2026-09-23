@@ -1,5 +1,7 @@
-import { Controller, Get, HttpCode, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post, Req } from "@nestjs/common";
+import type { Request } from "express";
 import { bad } from "../../../../platform/http/errors";
+import { qs } from "../../../../platform/http/request";
 import { board, sweep } from "../../public-api";
 
 /**
@@ -9,12 +11,14 @@ import { board, sweep } from "../../public-api";
  * взагалі — це підрахунок над уже зібраним, і коштує він нуль. `POST` витрачає
  * квоту, тому лишається окремою свідомою дією, а не побічним ефектом
  * відкривання сторінки.
+ *
+ * `channel` — чий канал. Без нього — обраний.
  */
 @Controller("api/analytics")
 export class AnalyticsController {
   @Get()
-  board() {
-    return board();
+  board(@Req() req: Request) {
+    return board(qs(req).get("channel"));
   }
 
   /**
@@ -26,9 +30,9 @@ export class AnalyticsController {
    */
   @Post("sweep")
   @HttpCode(200)
-  async sweep() {
+  async sweep(@Body() body: { channel?: string | null } | undefined) {
     try {
-      return await sweep();
+      return await sweep(body?.channel ?? null);
     } catch (error) {
       throw bad(error instanceof Error ? error.message : String(error));
     }

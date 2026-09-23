@@ -51,11 +51,13 @@ import {
   cardOf,
   cardPatch,
   cardProblems,
+  contactFor,
   sanitizeCard,
   sourcesOf,
   suggestCard,
+  swapContact,
 } from "../../../publishing/public-api";
-import { rescheduleVideo, youtubeStatus } from "../../../publishing/public-api";
+import { channelOf, findChannel, rescheduleVideo } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { jobPayload, message } from "./shared";
 import { sanitizeProfiles } from "./profiles";
@@ -625,7 +627,9 @@ export class StepsController {
       publishAt?: string | null;
       categoryId?: string;
       madeForKids?: boolean;
-      action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule";
+      /** Канал, на який перевести відео, — для дії `channel`. */
+      channel?: string;
+      action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule" | "channel";
     },
   ) {
     const job = getJob(jobId);
@@ -636,12 +640,14 @@ export class StepsController {
 
     const action = body?.action ?? "save";
 
-    if (action !== "save" && isRunning(jobId)) {
+    // Канал задачі можна міняти й посеред рендеру — він потрібен лише в кінці.
+    // Не можна лише тоді, коли відео саме вантажиться: це перевіряє сама дія.
+    if (action !== "save" && action !== "channel" && isRunning(jobId)) {
       throw bad("задача працює — дочекайтесь або зупиніть її", 409);
     }
 
     const state = getState(jobId);
-    const sane = sanitizeCard(body, cardOf(job, state));
+    const sane = sanitizeCard(body, cardOf(job, state), contactFor(job));
     if (!sane.ok) throw bad(sane.error);
 
     const patch: JobState = cardPatch(sane.value);
@@ -695,9 +701,21 @@ export class StepsController {
       if (step.status === "running") throw bad("крок саме працює", 409);
       if (!state.renderPath) throw bad("немає готового відео — крок 6 не завершився");
 
-      const status = await youtubeStatus();
-      if (!status.connected) throw bad("канал не підключено", 409);
+      // Канал задачі, а не обраний: саме його назву людина бачила над кнопкою.
+      const channel = channelOf(job.channel_id);
+      if (!channel) throw bad("канал не підключено", 409);
+      if (channel.state !== "ok") {
+        throw bad(
+          channel.state === "off"
+            ? `«${channel.title}» від'єднано — підключіть канал знову в налаштуваннях`
+            : `«${channel.title}»: ${channel.problem ?? "згода не діє"}`,
+          409,
+        );
+      }
 
+      // Задача без каналу прив'язується в мить згоди: інакше між кнопкою й
+      // вивантаженням перемикач міг би відправити відео не туди, куди погодились.
+      if (job.channel_id !== channel.id) patchJob(jobId, { channel_id: channel.id });
       patch.publishConfirmed = true;
     }
 
@@ -710,13 +728,35 @@ export class StepsController {
       if (!state.publishVideoId) throw bad("відео ще не на каналі — переносити нічого", 409);
       if (!sane.value.publishAt) throw bad("вкажіть новий час виходу");
 
+      const channel = channelOf(job.channel_id);
+      if (!channel) throw bad("канал не підключено", 409);
+
       try {
-        const moved = await rescheduleVideo(state.publishVideoId, sane.value.publishAt);
+        const moved = await rescheduleVideo(state.publishVideoId, sane.value.publishAt, channel.id);
         patch.publishAt = moved.publishAt;
         patch.publishStatus = moved.privacyStatus;
       } catch (error) {
         throw bad(message(error));
       }
+    }
+
+    /*
+     * Перевести відео на інший канал — поки воно ще не поїхало.
+     *
+     * Разом із каналом міняється й пошта в описі: відео каналу Б з діловою
+     * поштою каналу А — це листи не тій людині. Після вивантаження переводити
+     * нічого: відео вже на своєму каналі, і переїхати звідти воно не може.
+     */
+    if (action === "channel") {
+      if (state.publishVideoId) {
+        throw bad("відео вже на каналі — перевести його на інший не можна", 409);
+      }
+      if (step.status === "running") throw bad("відео саме вантажиться — канал уже не змінити", 409);
+      const target = findChannel(body.channel);
+      if (!target) throw bad("такого каналу немає серед підключених");
+
+      patch.publishDescription = swapContact(sane.value.description, target.contactEmail);
+      patchJob(jobId, { channel_id: target.id });
     }
 
     if (action === "again") {
@@ -733,8 +773,9 @@ export class StepsController {
     patchState(jobId, patch);
 
     // Панель малює артефакти кроку, а не стан, тож їх треба оновити разом.
+    // Задачу перечитуємо: канал міг щойно змінитись, а з ним — пошта в описі.
     const fresh = getState(jobId);
-    const card = cardOf(job, fresh);
+    const card = cardOf(getJob(jobId) ?? job, fresh);
     const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
 
     if (action === "again") {

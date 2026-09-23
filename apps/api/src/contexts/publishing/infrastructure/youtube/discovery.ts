@@ -1,6 +1,6 @@
 import path from "node:path";
 import { API } from "./youtube-api";
-import { api } from "./client";
+import { api, type Spend } from "./client";
 
 /**
  * Чужі канали — для дошки трендів.
@@ -247,12 +247,13 @@ export async function lookupChannel(
 export async function channelBrief(
   channelId: string,
   signal?: AbortSignal,
+  spend: Spend = { note: "оновлення каналу трендів" },
 ): Promise<ChannelBrief | null> {
   const data = await api<{ items?: ChannelItem[] }>(
     `${API}/channels?${CHANNEL_PARTS}&id=${encodeURIComponent(channelId)}`,
     "channels.list",
     { signal },
-    { note: "оновлення каналу трендів" },
+    spend,
   );
 
   const item = data.items?.[0];
@@ -266,12 +267,16 @@ export async function channelBrief(
  * саме по цих п'ятдесяти, а старіше до питання «що зайшло зараз» стосунку не
  * має.
  */
-export async function recentUploads(playlistId: string, signal?: AbortSignal): Promise<string[]> {
+export async function recentUploads(
+  playlistId: string,
+  signal?: AbortSignal,
+  spend: Spend = { note: "обхід трендів" },
+): Promise<string[]> {
   const data = await api<{ items?: { contentDetails?: { videoId?: string } }[] }>(
     `${API}/playlistItems?part=contentDetails&maxResults=50&playlistId=${encodeURIComponent(playlistId)}`,
     "playlistItems.list",
     { signal },
-    { note: "обхід трендів" },
+    spend,
   );
 
   return (data.items ?? [])
@@ -318,7 +323,11 @@ export function parseDuration(iso: string | undefined): number {
  * Саме заради цього обхід іде через плейлист, а не через пошук: `search.list`
  * переглядів не віддає взагалі, і за ними все одно довелось би йти сюди.
  */
-export async function videoFacts(ids: string[], signal?: AbortSignal): Promise<VideoFacts[]> {
+export async function videoFacts(
+  ids: string[],
+  signal?: AbortSignal,
+  spend: Spend = { note: "обхід трендів" },
+): Promise<VideoFacts[]> {
   if (ids.length === 0) return [];
 
   const out: VideoFacts[] = [];
@@ -329,7 +338,7 @@ export async function videoFacts(ids: string[], signal?: AbortSignal): Promise<V
       `${API}/videos?part=snippet,statistics,contentDetails&id=${batch.join(",")}`,
       "videos.list",
       { signal },
-      { note: "обхід трендів" },
+      spend,
     );
 
     for (const item of data.items ?? []) {

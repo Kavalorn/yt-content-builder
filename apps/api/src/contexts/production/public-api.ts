@@ -71,3 +71,12 @@ export {
   type JobStep,
   type SessionPhase,
 } from "./infrastructure/persistence/jobs.repository";
+
+/**
+ * Відео й канали.
+ *
+ * Канали живуть у публікації, а відео — тут; цими двома функціями публікація
+ * питає, скільки відео в кожного каналу, і віддає каналу задачі, заведені,
+ * поки жодного каналу ще не було.
+ */
+export { adoptUnbound, jobsPerChannel } from "./infrastructure/persistence/jobs.repository";

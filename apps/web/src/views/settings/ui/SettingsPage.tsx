@@ -2,14 +2,19 @@ import { fmt } from "@/shared/lib";
 import { Checkbox, ErrorNote, Label, Note } from "@/shared/ui";
 import { useOpenJob } from "@/entities/job";
 import { useDefaults, useSaveSettings, useSettings } from "@/entities/settings";
+import { ChannelManager } from "@/features/manage-channels";
 import { ProviderKeys } from "@/features/provider-keys";
 import { DefaultModels } from "@/features/default-models";
 
 /**
  * Налаштування.
  *
- * Дві речі, які інакше з'ясовувались би дослідним шляхом. Перша — галочка про
- * ліміти, і головне в ній не сам прапорець, а список під ним: обіцянка
+ * Згори — канали: скільки їх, котрий обраний, через який акаунт кожен
+ * підключено і чи ще діє згода. Це єдине тут, що ламається саме собою (згода
+ * протухає), тож і стоїть першим.
+ *
+ * Далі дві речі, які інакше з'ясовувались би дослідним шляхом. Перша —
+ * галочка про ліміти, і головне в ній не сам прапорець, а список під ним: обіцянка
  * «продовжу, коли ліміт відпустить» нічим не перевіряється, поки не видно, ХТО
  * саме чекає і ДО ЯКОЇ години.
  *
@@ -33,6 +38,8 @@ export function SettingsPage() {
 
       <ErrorNote error={error} />
       <ErrorNote error={save.error} />
+
+      <ChannelManager />
 
       <label className="flex flex-wrap items-center gap-2 text-sm">
         <Checkbox

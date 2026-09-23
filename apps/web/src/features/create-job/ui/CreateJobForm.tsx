@@ -20,6 +20,7 @@ import {
 } from "@/shared/ui";
 import { useTrackPool, useVoices } from "@/entities/catalog";
 import { useCreateJob, useOpenJob } from "@/entities/job";
+import { ChannelLabel, useActiveChannel } from "@/entities/youtube";
 import { ProfileRows } from "@/entities/profile";
 import { defaultChoice, useDefaults } from "@/entities/settings";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
@@ -74,6 +75,7 @@ export function CreateJobForm() {
   const { data: pool = [] } = useTrackPool();
   const create = useCreateJob();
   const save = useSaveDraft();
+  const { channel } = useActiveChannel();
   const dropDraft = useDeleteDraft();
 
   // Усе, чого людина не чіпала, показується як є на сервері.
@@ -118,6 +120,9 @@ export function CreateJobForm() {
         >,
         profiles: choices,
         confirmPaid: draft.confirmPaid,
+        // Той канал, що видно у формі, — а не той, що буде обраним на сервері
+        // в мить кліку: між ними могло статись перемикання в іншій вкладці.
+        channel: channel?.id ?? null,
       },
       {
         onSuccess: (detail) => {
@@ -369,6 +374,21 @@ export function CreateJobForm() {
       )}
 
       <ErrorNote error={create.error ?? save.error} />
+
+      {/*
+        Для кого відео — видно до кнопки, а не після: на каналі воно опиниться
+        саме цьому, і перевести його потім можна лише до публікації.
+      */}
+      <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
+        {channel ? (
+          <>
+            Відео для каналу <ChannelLabel channel={channel} size="sm" />
+            <span className="text-xs">— інший обирається перемикачем угорі</span>
+          </>
+        ) : (
+          "Канал ще не підключено — відео прив'яжеться до першого підключеного."
+        )}
+      </div>
 
       <div className="flex gap-2">
         <Button

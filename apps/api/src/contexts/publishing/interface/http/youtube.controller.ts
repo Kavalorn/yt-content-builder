@@ -1,12 +1,16 @@
-import { All, Controller, Delete, Get, HttpCode, Post, Req, Res } from "@nestjs/common";
+import { All, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import {
-  authUrl,
-  completeAuth,
-  disconnect as disconnectYouTube,
+  connectChannel,
+  consentUrl,
+  disconnectChannel,
+  forgetChannel,
   quotaState,
   refreshChannel,
+  setChannelContact,
+  switchChannel,
   youtubeStatus,
+  YouTubeError,
 } from "../../public-api";
 import { bad } from "../../../../platform/http/errors";
 import { authPage } from "./auth-page";
@@ -14,10 +18,20 @@ import { qs } from "../../../../platform/http/request";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/**
+ * Відмова словами — і з нашим кодом, якщо він є: «немає такого каналу» — це 404,
+ * «спершу від'єднайте» — 409. Коди Google сюди не проходять: 401 від його
+ * сервера — не те саме, що 401 від нашого.
+ */
+function refuse(error: unknown): never {
+  const ours = error instanceof YouTubeError && (error.status === 404 || error.status === 409);
+  throw bad(message(error), ours ? error.status : 400);
+}
+
 @Controller("api/youtube")
 export class YouTubeController {
   /**
-   * Канал: стан підключення, згода й від'єднання.
+   * Канали: які підключені, котрий обраний, чи є чим підключати.
    *
    * Ендпоінт стану навмисно не ходить у мережу — він малює екран і має
    * відповідати навіть без інтернету.
@@ -27,42 +41,31 @@ export class YouTubeController {
     return youtubeStatus();
   }
 
-  @Post()
-  @HttpCode(200)
-  async refresh() {
-    try {
-      const channel = await refreshChannel();
-      return { ...(await youtubeStatus()), channel };
-    } catch (error) {
-      throw bad(message(error));
-    }
-  }
-
-  @Delete()
-  async disconnect() {
-    disconnectYouTube();
-    return youtubeStatus();
-  }
-
   /**
    * Скільки квоти Data API лишилось на сьогодні.
    *
    * Мережі тут немає — число рахується з власної книги витрат, іншого джерела
-   * Google не дає.
+   * Google не дає. Квота одна на всі канали: вона належить застосунку в Google
+   * Cloud, а не каналу.
    */
   @All("quota")
   quota() {
     return quotaState();
   }
 
-  /** Посилання на згоду Google. Відкривається у вкладці, а не редиректом. */
+  /**
+   * Посилання на згоду Google. Відкривається у вкладці, а не редиректом.
+   *
+   * `channel` — перепідключити відомий канал: Google одразу запропонує його
+   * акаунт. Без нього — додати новий.
+   */
   @Post("auth")
   @HttpCode(200)
-  async auth() {
+  async auth(@Body() body: { channel?: string | null } | undefined) {
     try {
-      return { url: await authUrl() };
+      return { url: await consentUrl(body?.channel ?? null) };
     } catch (error) {
-      throw bad(message(error));
+      refuse(error);
     }
   }
 
@@ -84,14 +87,83 @@ export class YouTubeController {
         .type("text/html; charset=utf-8")
         .send(authPage(body, ok));
 
+    /*
+     * `access_denied` приходить не лише тоді, коли людина натиснула «Скасувати».
+     * Застосунок у режимі Testing пускає лише записаних тестувальників, і
+     * новий акаунт — а з другим каналом він майже завжди новий — Google
+     * відвертає тим самим словом. Без підказки це виглядало б як «не вийшло»
+     * без жодної причини.
+     */
+    if (error === "access_denied") {
+      return page(
+        "Google не пустив цей акаунт. Якщо застосунок у Google Cloud у режимі Testing — додайте пошту акаунта в Test users (OAuth consent screen → Audience) і спробуйте ще раз.",
+        false,
+      );
+    }
     if (error) return page(`Google відмовив: ${error}`, false);
     if (!code) return page("Google не передав коду згоди", false);
 
     try {
-      const channel = await completeAuth(code, params.get("state"));
-      return page(channel ? `Канал «${channel.title}» підключено` : "Канал підключено", true);
+      const done = await connectChannel(code, params.get("state"));
+      const who = done.channel.email ? ` через ${done.channel.email}` : "";
+      const head = done.added
+        ? `Канал «${done.channel.title}» додано${who}`
+        : `Канал «${done.channel.title}» підключено знову${who}`;
+      const note = done.instead
+        ? `. Перепідключали «${done.instead}», але в Google обрали інший акаунт — «${done.instead}» досі без нової згоди.`
+        : "";
+      return page(head + note, !done.instead);
     } catch (err) {
       return page(message(err), false);
     }
+  }
+
+  /**
+   * Правка каналу: зробити обраним і/або задати пошту для опису.
+   *
+   * Одним маршрутом, бо обидва — властивості каналу, а не дії над YouTube:
+   * жодна з них не ходить у мережу й не витрачає квоти.
+   */
+  @Patch("channels/:id")
+  async patch(
+    @Param("id") id: string,
+    @Body() body: { active?: boolean; contactEmail?: string | null } | undefined,
+  ) {
+    try {
+      if (body?.contactEmail !== undefined) setChannelContact(id, body.contactEmail);
+      if (body?.active === true) switchChannel(id);
+    } catch (error) {
+      refuse(error);
+    }
+    return youtubeStatus();
+  }
+
+  /** Перепитати Google, як зараз зветься канал і який у нього аватар. Коштує одиницю квоти. */
+  @Post("channels/:id/refresh")
+  @HttpCode(200)
+  async refresh(@Param("id") id: string) {
+    try {
+      await refreshChannel(id);
+    } catch (error) {
+      refuse(error);
+    }
+    return youtubeStatus();
+  }
+
+  /**
+   * Від'єднати канал, а з `?forget=1` — прибрати зі списку.
+   *
+   * Прибрати можна лише вже від'єднаний: два кроки, бо прибраний канал
+   * забирає з перемикача свої відео, і робитись це має свідомо.
+   */
+  @Delete("channels/:id")
+  async remove(@Param("id") id: string, @Req() req: Request) {
+    try {
+      if (qs(req).get("forget") === "1") forgetChannel(id);
+      else disconnectChannel(id);
+    } catch (error) {
+      refuse(error);
+    }
+    return youtubeStatus();
   }
 }

@@ -1,5 +1,5 @@
 import { API, YouTubeError } from "./youtube-api";
-import { mayManage, readTokens } from "./auth";
+import { getChannel, mayManage, tokensOf } from "./channels";
 import { api } from "./client";
 
 /**
@@ -64,9 +64,13 @@ const IDS_PER_CALL = 50;
  * У мапі лише те, що на каналі справді є: id, якого YouTube не повернув, — це
  * видалене відео, і мовчазний `null` тут кращий за виняток, бо кожен id у
  * пачці живе своїм життям.
+ *
+ * Питати треба ключем власника. Заплановане відео — приховане, а приховане
+ * YouTube показує лише своєму каналу: чужим ключем воно виглядало б видаленим.
  */
 export async function videoStatuses(
   ids: string[],
+  channel: string,
   signal?: AbortSignal,
 ): Promise<Map<string, VideoStatus>> {
   const found = new Map<string, VideoStatus>();
@@ -77,6 +81,7 @@ export async function videoStatuses(
       `${API}/videos?part=status&id=${batch.map(encodeURIComponent).join(",")}`,
       "videos.list",
       { signal },
+      { channel },
     );
 
     for (const item of data.items ?? []) found.set(item.id, statusOf(item));
@@ -88,9 +93,10 @@ export async function videoStatuses(
 /** Що зараз із відео на каналі. `null` — його там немає. */
 export async function videoStatus(
   videoId: string,
+  channel: string,
   signal?: AbortSignal,
 ): Promise<VideoStatus | null> {
-  const found = await videoStatuses([videoId], signal);
+  const found = await videoStatuses([videoId], channel, signal);
   return found.get(videoId) ?? null;
 }
 
@@ -111,9 +117,10 @@ export async function videoStatus(
 export async function rescheduleVideo(
   videoId: string,
   publishAt: string,
+  channel: string,
   signal?: AbortSignal,
 ): Promise<VideoStatus> {
-  if (!mayManage(readTokens())) {
+  if (!mayManage(tokensOf(getChannel(channel)))) {
     throw new YouTubeError(
       "згода каналу видана без права правити викладене — перепідключіть канал у налаштуваннях",
     );
@@ -123,7 +130,7 @@ export async function rescheduleVideo(
   if (Number.isNaN(at)) throw new YouTubeError("час публікації не читається");
   if (at <= Date.now()) throw new YouTubeError("новий час виходу вже минув");
 
-  const current = await videoStatus(videoId, signal);
+  const current = await videoStatus(videoId, channel, signal);
   if (!current) {
     throw new YouTubeError("відео немає на каналі — можливо, його прибрали руками");
   }
@@ -157,7 +164,7 @@ export async function rescheduleVideo(
         },
       }),
     },
-    { note: "перенесення дати виходу" },
+    { note: "перенесення дати виходу", channel },
   );
 
   return statusOf(updated);

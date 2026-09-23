@@ -4,8 +4,14 @@
  * Єдиний HTML, який сервер малює сам. Вкладку відкривала людина, і закривати її
  * теж має вона — але лише тоді, коли встигла прочитати, чим усе скінчилось,
  * тому автозакриття лише на вдалому підключенні.
+ *
+ * Текст екранується: у ньому назва каналу, а її пише власник каналу, не ми.
  */
-export function authPage(message: string, ok: boolean): string {
+const escape = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export function authPage(raw: string, ok: boolean): string {
+  const message = escape(raw);
   return `<!doctype html>
 <html lang="uk"><head><meta charset="utf-8"><title>${ok ? "Канал підключено" : "Не вийшло"}</title>
 <style>

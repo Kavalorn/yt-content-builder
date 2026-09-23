@@ -65,16 +65,29 @@ const CONTACT_HEADING = "Business Inquiries:";
 const SOURCES_HEADING = "🔗Sources";
 const TIMESTAMPS_HEADING = "⏱️ Timestamps";
 
-/** Ділова пошта з конфігу. Порожньо — блоку просто не буде. */
-export function contactEmail(): string | null {
-  const raw = config.youtube.contactEmail?.trim();
-  return raw ? raw : null;
+/**
+ * Блок пошти цілком — рівно в тому вигляді, в якому він лежить в описі.
+ *
+ * Пошта своя в кожного каналу: відео одного каналу з поштою іншого — це листи
+ * не тій людині. Звідки її брати, вирішує контекст публікації; тут лише те,
+ * як вона виглядає в тексті.
+ */
+export function contactBlock(email: string | null): string | null {
+  return email ? `${CONTACT_HEADING}\n📧 ${email}` : null;
 }
 
-/** Блок пошти цілком — рівно в тому вигляді, в якому він лежить в описі. */
-export function contactBlock(): string | null {
-  const email = contactEmail();
-  return email ? `${CONTACT_HEADING}\n📧 ${email}` : null;
+/**
+ * Блок пошти, який уже стоїть в описі: заголовок і рядок із конвертом під ним.
+ *
+ * Шукається саме ця пара рядків, а не будь-яка згадка адреси. Пошта в тексті
+ * («пишіть на …») — слова автора, а блок — наша розмітка, і правити ми маємо
+ * право лише її.
+ */
+const CONTACT_RE = /Business Inquiries:[ \t]*\r?\n📧[ \t]*(\S+)/u;
+
+function findContact(text: string): { whole: string; at: number; email: string } | null {
+  const m = CONTACT_RE.exec(text);
+  return m ? { whole: m[0], at: m.index, email: m[1]! } : null;
 }
 
 /**
@@ -229,9 +242,8 @@ export function sourceLines(sources: Source[]): string[] {
   });
 }
 
-/** Чи вже є в тексті ділова пошта — саме та, що в конфігу. */
-export function hasContact(text: string): boolean {
-  const email = contactEmail();
+/** Чи вже є в тексті ця пошта — блоком чи словами автора. */
+export function hasContact(text: string, email: string | null): boolean {
   return email ? text.toLowerCase().includes(email.toLowerCase()) : true;
 }
 
@@ -243,10 +255,22 @@ export function hasContact(text: string): boolean {
  * про неї щоразу означає рано чи пізно не згадати. Місце вибирається під
  * структуру: якщо нижче вже є блок таймкодів, пошта стає ПЕРЕД ним, щоб не
  * розірвати розділи; інакше — одразу за першим абзацом.
+ *
+ * Блок з ІНШОЮ поштою поруч не лишається — пошта в ньому підміняється. Так
+ * буває, коли каналу змінили пошту, поки відео чекало своєї черги, або коли
+ * відео перевели на інший канал: два блоки «Business Inquiries» в одному описі
+ * гірші за жоден.
  */
-export function withContact(text: string): string {
-  const block = contactBlock();
-  if (!block || hasContact(text)) return text;
+export function withContact(text: string, email: string | null): string {
+  const block = contactBlock(email);
+  if (!block || !email) return text;
+
+  const found = findContact(text);
+  if (found) {
+    if (found.email.toLowerCase() === email.toLowerCase()) return text;
+    return text.slice(0, found.at) + block + text.slice(found.at + found.whole.length);
+  }
+  if (hasContact(text, email)) return text;
 
   const body = text.trim();
   if (!body) return block;
@@ -263,6 +287,32 @@ export function withContact(text: string): string {
 }
 
 /**
+ * Прибрати блок пошти.
+ *
+ * Для одного випадку: відео переходить на канал, у якого пошти в описі немає,
+ * і пошта попереднього каналу не має поїхати разом із ним. Решта тексту
+ * лишається як була — зшивається лише місце, де стояв блок.
+ */
+export function withoutContact(text: string): string {
+  const found = findContact(text);
+  if (!found) return text;
+
+  const before = text.slice(0, found.at).trimEnd();
+  const after = text.slice(found.at + found.whole.length).trimStart();
+  return before && after ? `${before}\n\n${after}` : before || after;
+}
+
+/**
+ * Пошта в описі — під інший канал.
+ *
+ * Відео, яке ще не поїхало, можна перевести на інший канал, і опис має
+ * переїхати разом із ним: блок підміняється поштою нового каналу, а коли в
+ * нього пошти немає — прибирається, щоб у відео не лишилась пошта попереднього.
+ */
+export const swapContact = (text: string, email: string | null): string =>
+  email ? withContact(text, email) : withoutContact(text);
+
+/**
  * Опис із шматків.
  *
  * Порожні блоки не лишають по собі дірок: немає розділів — немає й заголовка
@@ -275,13 +325,15 @@ export function composeDescription(parts: {
   sources?: Source[];
   hashtags?: string[];
   durationSec?: number | null;
+  /** Пошта каналу, для якого опис. Порожньо — блоку не буде. */
+  contact?: string | null;
 }): string {
   const blocks: string[] = [];
 
   const hook = parts.hook.trim();
   if (hook) blocks.push(hook);
 
-  const contact = contactBlock();
+  const contact = contactBlock(parts.contact ?? null);
   if (contact) blocks.push(contact);
 
   const chapters = cleanChapters(parts.chapters ?? [], parts.durationSec);

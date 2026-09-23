@@ -87,11 +87,13 @@ describe("сторінка аналітики", () => {
  */
 describe("підрахунки над зібраним", () => {
   const DAY = 86_400_000;
+  const CHANNEL = "UC-test";
+  const OTHER = "UC-other";
 
   /** Відео потрібного віку з потрібними переглядами. */
-  const video = (id: string, days: number, views: number) => ({
+  const video = (id: string, days: number, views: number, channelId = CHANNEL) => ({
     id,
-    channelId: "UC-test",
+    channelId,
     title: `відео ${id}`,
     publishedAt: Date.now() - days * DAY,
     durationSec: 600,
@@ -101,7 +103,16 @@ describe("підрахунки над зібраним", () => {
     thumb: null,
   });
 
-  let board: () => Promise<AnalyticsBoard>;
+  let board: (channel?: string | null) => Promise<AnalyticsBoard>;
+
+  /** Канал у списку — без справжньої згоди: обхід сюди не ходить. */
+  const addChannel = (id: string, title: string, at: number) =>
+    api.sqlite
+      .prepare(
+        `INSERT INTO youtube_channels (id, title, email, tokens_json, contact_email, connected_at, added_at)
+         VALUES (?, ?, ?, ?, '', ?, ?)`,
+      )
+      .run(id, title, `${id}@example.com`, JSON.stringify({ refreshToken: "r", accessToken: null, expiresAt: 0, scope: "" }), at, at);
 
   beforeAll(async () => {
     const store = await import("../src/contexts/analytics/infrastructure/channel/store");
@@ -112,6 +123,9 @@ describe("підрахунки над зібраним", () => {
     const today = localDay(now);
     const yesterday = dayBefore(today);
 
+    addChannel(CHANNEL, "Перший", now - 2 * DAY);
+    addChannel(OTHER, "Другий", now - DAY);
+
     /*
      * Три дозрілі відео з темпами 10, 10 і 40 переглядів за добу. Медіана — 10,
      * тож третє має дати відрив рівно вчетверо. Числа підібрані так, щоб
@@ -120,11 +134,20 @@ describe("підрахунки над зібраним", () => {
     const fresh = [video("a", 100, 1000), video("b", 100, 1000), video("c", 100, 4000)];
     const before = [video("a", 100, 900), video("b", 100, 1000), video("c", 100, 3500)];
 
-    store.saveVideos(fresh, new Map([["c", "job-1"]]), now);
+    store.saveVideos(CHANNEL, fresh, new Map([["c", "job-1"]]), now);
     store.saveVideoDays(yesterday, now - DAY, before);
     store.saveVideoDays(today, now, fresh);
-    store.saveChannelDay({ day: yesterday, ts: now - DAY, subs: 1200, views: 5400, videoCount: 3 });
-    store.saveChannelDay({ day: today, ts: now, subs: 1240, views: 6000, videoCount: 3 });
+    store.saveChannelDay({ channelId: CHANNEL, day: yesterday, ts: now - DAY, subs: 1200, views: 5400, videoCount: 3 });
+    store.saveChannelDay({ channelId: CHANNEL, day: today, ts: now, subs: 1240, views: 6000, videoCount: 3 });
+
+    /*
+     * Другий канал — з числами на порядок більшими. Якщо вони хоч десь
+     * просочаться в перший, це видно одразу: і в підсумку, і в медіані.
+     */
+    const theirs = [video("z", 100, 900_000, OTHER)];
+    store.saveVideos(OTHER, theirs, new Map(), now);
+    store.saveVideoDays(today, now, theirs);
+    store.saveChannelDay({ channelId: OTHER, day: today, ts: now, subs: 90_000, views: 900_000, videoCount: 1 });
   });
 
   it("приріст за добу — різниця з учорашнім знімком", async () => {
@@ -165,5 +188,24 @@ describe("підрахунки над зібраним", () => {
     const b = await board();
     expect(b.days).toBe(2);
     expect(b.history.at(-1)).toMatchObject({ subs: 1240, views: 6000 });
+  });
+
+  it("без імені показується обраний канал — перший підключений", async () => {
+    const b = await board();
+    expect(b.channel?.id).toBe(CHANNEL);
+    expect(b.channel?.email).toBe(`${CHANNEL}@example.com`);
+  });
+
+  it("числа двох каналів не змішуються", async () => {
+    const mine = await board(CHANNEL);
+    expect(mine.videos.map((v) => v.id).sort()).toEqual(["a", "b", "c"]);
+    expect(mine.totals.subs).toBe(1240);
+
+    const theirs = await board(OTHER);
+    expect(theirs.channel?.title).toBe("Другий");
+    expect(theirs.videos.map((v) => v.id)).toEqual(["z"]);
+    expect(theirs.totals).toMatchObject({ subs: 90_000, views: 900_000 });
+    // Учора в другого каналу знімка не було — приросту нема з чим рахувати.
+    expect(theirs.totals.subsDay).toBe(null);
   });
 });

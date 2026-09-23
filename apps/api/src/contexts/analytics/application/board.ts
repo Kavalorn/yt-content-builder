@@ -1,4 +1,4 @@
-import type { AnalyticsBoard, AnalyticsVideo } from "@ycb/contracts";
+import type { AnalyticsBoard, AnalyticsVideo, YouTubeChannel } from "@ycb/contracts";
 import { videoStudioUrl, videoUrl, youtubeStatus } from "../../publishing/public-api";
 import { dayBefore, growth, localDay, median, outlier, perDay, rate } from "../domain/stats";
 import {
@@ -65,12 +65,22 @@ function videoOf(row: VideoRow, now: number, pace: number | null, before: number
   } satisfies AnalyticsVideo;
 }
 
-export async function board(): Promise<AnalyticsBoard> {
+/**
+ * Дошка каналу — названого або, без імені, обраного.
+ *
+ * Від'єднаний канал теж показується: його історія нікуди не ділась, і
+ * подивитись на неї можна без ключа. Не можна лише зняти нові числа.
+ */
+export async function board(channelId?: string | null): Promise<AnalyticsBoard> {
   const now = Date.now();
   const status = await youtubeStatus();
-  const rows = listVideos();
-  const last = lastChannelDay();
-  const sweep = sweepState();
+  const channel = channelId
+    ? (status.channels.find((c) => c.id === channelId) ?? null)
+    : status.channel;
+  const id = channel?.id ?? "";
+  const rows = channel ? listVideos(id) : [];
+  const last = channel ? lastChannelDay(id) : null;
+  const sweep = sweepState(channel?.id ?? null);
 
   /*
    * Учорашній знімок — база для «за добу». Саме вчорашній, а не попередній
@@ -79,7 +89,7 @@ export async function board(): Promise<AnalyticsBoard> {
    * можна назвати словом.
    */
   const yesterday = last ? videosOnDay(dayBefore(last.day)) : new Map();
-  const history = channelHistory(localDay(now - WINDOW_DAYS * DAY_MS));
+  const history = channel ? channelHistory(id, localDay(now - WINDOW_DAYS * DAY_MS)) : [];
 
   /*
    * Темп типового відео каналу — те, з чим порівнюється кожне. Беруться лише
@@ -95,12 +105,14 @@ export async function board(): Promise<AnalyticsBoard> {
 
   const dayBeforeLast = last ? history.find((h) => h.day === dayBefore(last.day)) : undefined;
 
+  const live = channel?.state === "ok";
+
   return {
-    ready: status.connected,
-    note: note(status.connected, rows.length, last !== null),
-    channel: status.channel,
+    ready: live,
+    note: note(channel, rows.length, last !== null),
+    channel,
     sweep: { running: sweep.running, startedAt: sweep.startedAt, at: last?.ts ?? null },
-    nextAt: nextSweepAt(),
+    nextAt: live ? nextSweepAt(id) : null,
     totals: {
       subs: last?.subs ?? null,
       subsDay: growth(last?.subs ?? null, dayBeforeLast?.subs),
@@ -118,9 +130,20 @@ export async function board(): Promise<AnalyticsBoard> {
   };
 }
 
-/** Чому на екрані порожньо — сказане словами, а не порожнім місцем. */
-function note(connected: boolean, videos: number, swept: boolean): string | null {
-  if (!connected) return "канал не підключено — зробіть це в налаштуваннях";
+/**
+ * Чому на екрані порожньо або чому числа не свіжіють — сказане словами, а не
+ * порожнім місцем.
+ */
+function note(channel: YouTubeChannel | null, videos: number, swept: boolean): string | null {
+  if (!channel) return "канал не підключено — зробіть це в налаштуваннях";
+  if (channel.state === "off") {
+    return swept
+      ? "канал від'єднано — видно те, що встигли зібрати; нові числа з'являться після підключення"
+      : "канал від'єднано — підключіть його в налаштуваннях";
+  }
+  if (channel.state === "broken") {
+    return `${channel.problem ?? "згода каналу не діє"} — нові числа з'являться після перепідключення`;
+  }
   if (!swept) return "чисел ще немає: натисніть «оновити», і канал прочитається";
   if (videos === 0) return "на каналі немає жодного відео";
   return null;

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { RefreshCwIcon } from "lucide-react";
 import { useAnalytics, useChannelSweep } from "@/entities/analytics";
+import { ChannelLabel } from "@/entities/youtube";
 import { fmt } from "@/shared/lib";
 import { Button, ErrorNote, Note, Skeleton } from "@/shared/ui";
 import { ChannelPulse } from "@/widgets/channel-pulse";
@@ -28,20 +29,16 @@ export function AnalyticsPage() {
   const sweep = useChannelSweep();
 
   const running = board?.sweep.running || sweep.isPending;
+  const channel = board?.channel ?? null;
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-semibold">Аналітика</h2>
 
-        {board?.channel && (
-          <a
-            href={board.channel.url}
-            target="_blank"
-            rel="noreferrer"
-            className="text-muted-foreground hover:text-foreground text-xs transition-colors"
-          >
-            {board.channel.title}
+        {channel && (
+          <a href={channel.url} target="_blank" rel="noreferrer" className="hover:opacity-80">
+            <ChannelLabel channel={channel} size="sm" />
           </a>
         )}
 
@@ -56,7 +53,7 @@ export function AnalyticsPage() {
           variant="outline"
           size="sm"
           disabled={running || !board?.ready}
-          onClick={() => sweep.mutate()}
+          onClick={() => sweep.mutate(channel?.id ?? null)}
         >
           <RefreshCwIcon className={running ? "animate-spin" : undefined} />
           {running ? "знімаю числа…" : "оновити"}
@@ -70,13 +67,21 @@ export function AnalyticsPage() {
 
       {board && !board.ready && (
         <Note>
-          {board.note} — <Link className="text-primary hover:underline" href="/settings">Налаштування</Link>
+          {board.note} —{" "}
+          <Link className="text-primary hover:underline" href="/settings#channels">
+            Налаштування
+          </Link>
         </Note>
       )}
 
       {board?.ready && board.note && <Note>{board.note}</Note>}
 
-      {board?.ready && board.sweep.at !== null && (
+      {/*
+        Числа показуються й тоді, коли згода каналу вже не діє: зібране нікуди
+        не ділось, і дивитись на нього ключ не потрібен. Не можна лише зняти
+        нові — це й каже примітка вище.
+      */}
+      {board && board.sweep.at !== null && (
         <>
           <ChannelPulse board={board} />
           <ChannelVideos videos={board.videos} />

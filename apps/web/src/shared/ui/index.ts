@@ -26,6 +26,16 @@ export {
   DialogTitle,
   DialogTrigger,
 } from "./dialog";
+export {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./dropdown-menu";
 export { Field, FieldRow } from "./field";
 export { Input } from "./input";
 export { Label } from "./label";

@@ -1,58 +1,36 @@
-import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ExternalLinkIcon } from "lucide-react";
+import type { YouTubeChannel } from "@/shared/api";
 import { Button, ErrorNote, Note } from "@/shared/ui";
-import {
-  useConnectYouTube,
-  useDisconnectYouTube,
-  useRefreshChannel,
-  useYouTube,
-} from "../api/hooks";
+import { useYouTube } from "../api/hooks";
+import { useConsent } from "../model/consent";
+import { ChannelLabel, STATE_LABELS } from "./ChannelLabel";
 import { QuotaBar } from "./QuotaBar";
 
 /**
  * Куди саме поїде відео.
  *
- * Каналів у людини буває кілька, і помилка тут не виправляється кнопкою: відео
- * вже на чужому каналі й уже з посиланням. Тому назва каналу стоїть поруч із
- * кнопкою публікації, а не десь у налаштуваннях.
+ * Каналів у людини кілька, і помилка тут не виправляється кнопкою: відео вже
+ * на чужому каналі й уже з посиланням. Тому канал — з поштою акаунта — стоїть
+ * поруч із кнопкою публікації, а не десь у налаштуваннях.
  *
- * Згода проходить у сусідній вкладці, звідки нам ніхто не постукає, тож поки
- * вона відкрита — опитуємо стан; щойно канал підключився, опитування гасне.
+ * Без `channel` смужка показує обраний канал: так її бачать список задач і
+ * розвідка. Панель публікації передає канал самої задачі — він не мусить
+ * збігатися з обраним.
  *
- * Під назвою каналу — квота Data API: друга річ, яка вирішує, поїде відео
- * сьогодні чи ні. Вона тут саме тому, що ця смужка показується двічі — на
- * дошці задач і в панелі публікації, — і в другому місці стоїть просто над
- * кнопкою, яка ту квоту й витратить.
+ * Під каналом — квота Data API: друга річ, яка вирішує, поїде відео сьогодні
+ * чи ні. Квота одна на всі канали — вона належить застосунку, а не каналу.
  *
- * Підключення буває неповним: у згоді, виданій до того, як тут з'явився перенос
- * дати виходу, немає права правити викладене. Вантажити відео такий токен
- * уміє, тож «канал не підключено» тут було б брехнею — але сказати про це
- * треба, і саме тут, поруч із назвою каналу, а не відмовою Google посеред
- * переносу.
+ * Підключення буває неповним: згода могла протухнути, а в старій може не бути
+ * права правити викладене. Сказати про це треба тут, поруч із назвою каналу, а
+ * не відмовою Google посеред вивантаження чи переносу.
  */
 
 const BAR = "flex flex-wrap items-center gap-3 rounded-lg border bg-sunken px-3 py-2.5";
 
-export function ChannelBar() {
-  const [waiting, setWaiting] = useState(false);
-  const { data: status } = useYouTube(waiting);
-  const connect = useConnectYouTube();
-  const refresh = useRefreshChannel();
-  const disconnect = useDisconnectYouTube();
-
-  // Чекаємо не просто підключення, а повного: після перезгоди сюди повертаються
-  // саме по те право, якого бракувало.
-  useEffect(() => {
-    if (status?.connected && status.canManage) setWaiting(false);
-  }, [status?.connected, status?.canManage]);
-
-  const consent = () =>
-    connect.mutate(undefined, {
-      onSuccess: ({ url }) => {
-        window.open(url, "_blank", "noopener");
-        setWaiting(true);
-      },
-    });
+export function ChannelBar({ channel: given }: { channel?: YouTubeChannel | null }) {
+  const consent = useConsent();
+  const { data: status } = useYouTube(consent.waiting);
 
   if (!status) return <Note>перевіряю підключення…</Note>;
 
@@ -72,7 +50,9 @@ export function ChannelBar() {
     );
   }
 
-  if (!status.connected) {
+  const channel = given === undefined ? status.channel : given;
+
+  if (!channel) {
     return (
       <div className={`${BAR} border-warning/40`}>
         <div className="grid gap-1">
@@ -81,71 +61,80 @@ export function ChannelBar() {
             Згода відкриється в сусідній вкладці — оберіть акаунт із потрібним каналом.
           </Note>
         </div>
-        <Button className="ml-auto" disabled={connect.isPending} onClick={consent}>
-          {waiting ? "чекаю згоди…" : "Підключити канал"}
+        <Button className="ml-auto" disabled={consent.busy} onClick={() => consent.open()}>
+          {consent.waitingFor(null) ? "чекаю згоди…" : "Підключити канал"}
         </Button>
-        <ErrorNote error={connect.error} />
+        <ErrorNote error={consent.error} />
       </div>
     );
   }
 
+  const reconnect = (
+    <Button
+      className="ml-auto"
+      variant="outline"
+      size="sm"
+      disabled={consent.busy}
+      title={channel.email ? `Google запропонує ${channel.email}` : undefined}
+      onClick={() => consent.open(channel.id)}
+    >
+      {consent.waitingFor(channel.id) ? "чекаю згоди…" : "Перепідключити"}
+    </Button>
+  );
+
   return (
     <div className="grid gap-2">
-      {!status.canManage && (
+      {channel.state !== "ok" && (
+        <div className={`${BAR} border-warning/40`}>
+          <div className="grid gap-1">
+            <b className="text-sm">
+              «{channel.title}»: {STATE_LABELS[channel.state]}
+            </b>
+            <Note className="text-xs">
+              {channel.state === "off"
+                ? "Канал від'єднано — ні вантажити, ні знімати числа з нього зараз нічим."
+                : `${channel.problem ?? "Google більше не приймає згоду."} Увійдіть тим самим акаунтом${
+                    channel.email ? ` — ${channel.email}` : ""
+                  }.`}
+            </Note>
+          </div>
+          {reconnect}
+          <ErrorNote error={consent.error} />
+        </div>
+      )}
+
+      {channel.state === "ok" && !channel.canManage && (
         <div className={`${BAR} border-warning/40`}>
           <div className="grid gap-1">
             <b className="text-sm">Згода без права правити викладене</b>
             <Note className="text-xs">
               Вивантаженню це не заважає, але перенести вихід уже запланованого відео YouTube не
-              дасть. Нова згода забере хвилину — канал і токени лишаться ті самі.
+              дасть. Нова згода забере хвилину — канал і його відео лишаться ті самі.
             </Note>
           </div>
-          <Button
-            className="ml-auto"
-            variant="outline"
-            disabled={connect.isPending}
-            onClick={consent}
-          >
-            {waiting ? "чекаю згоди…" : "Перепідключити"}
-          </Button>
-          <ErrorNote error={connect.error} />
+          {reconnect}
+          <ErrorNote error={consent.error} />
         </div>
       )}
 
       <div className={BAR}>
-        <div className="flex flex-wrap items-baseline gap-3">
-          <b className="text-sm">{status.channel?.title ?? "канал підключено"}</b>
-          {status.channel && (
-            <a
-              className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
-              href={status.channel.url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              відкрити канал <ExternalLinkIcon className="size-3" />
-            </a>
-          )}
-        </div>
+        <ChannelLabel channel={channel} />
 
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-auto"
-          disabled={refresh.isPending}
-          title="перепитати Google, як зараз зветься канал"
-          onClick={() => refresh.mutate()}
+        <a
+          className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
+          href={channel.url}
+          target="_blank"
+          rel="noreferrer"
         >
-          Оновити
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={disconnect.isPending}
-          onClick={() => disconnect.mutate()}
+          відкрити канал <ExternalLinkIcon className="size-3" />
+        </a>
+
+        <Link
+          href="/settings#channels"
+          className="text-muted-foreground hover:text-foreground ml-auto text-xs transition-colors"
         >
-          Від'єднати
-        </Button>
-        <ErrorNote error={refresh.error ?? disconnect.error} />
+          {status.channels.length > 1 ? `канали: ${status.channels.length}` : "керувати каналом"}
+        </Link>
       </div>
 
       <QuotaBar />

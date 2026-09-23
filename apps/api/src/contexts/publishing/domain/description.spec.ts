@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { chapterLines, cleanChapters, hashtagLine, sourceLines, timecode, toHashtag } from "./description";
+import {
+  chapterLines,
+  cleanChapters,
+  composeDescription,
+  hashtagLine,
+  sourceLines,
+  swapContact,
+  timecode,
+  toHashtag,
+  withContact,
+} from "./description";
 
 /**
  * Опис під плеєром — те місце, де помилка не падає, а мовчки з'їдає блок.
@@ -120,5 +130,64 @@ describe("джерела", () => {
         { n: 2, title: "", url: "https://example.com/b" },
       ]),
     ).toEqual(["1. Стаття https://example.com/a", "2. https://example.com/b"]);
+  });
+});
+
+/*
+ * Ділова пошта — своя в кожного каналу.
+ *
+ * Помилка тут не ламає нічого видимого: відео виходить, опис гарний, а листи
+ * йдуть не тій людині. Тому три речі перевіряються окремо: пошта стає в опис,
+ * чужа підміняється, а не лишається поруч, і в каналу без пошти її немає зовсім.
+ */
+describe("ділова пошта", () => {
+  const a = "a@example.com";
+  const b = "b@example.com";
+
+  it("стає одразу за обіцянкою", () => {
+    const text = composeDescription({ hook: "Про що відео", contact: a });
+    expect(text).toBe(`Про що відео\n\nBusiness Inquiries:\n📧 ${a}`);
+  });
+
+  it("без пошти каналу блоку немає зовсім — порожнього заголовка теж", () => {
+    const text = composeDescription({ hook: "Про що відео", contact: null });
+    expect(text).toBe("Про що відео");
+  });
+
+  it("дописується в опис без неї — перед таймкодами, щоб не розірвати розділи", () => {
+    const text = withContact("Обіцянка\n\n⏱️ Timestamps\n0:00 Початок", a);
+    expect(text).toBe(`Обіцянка\n\nBusiness Inquiries:\n📧 ${a}\n\n⏱️ Timestamps\n0:00 Початок`);
+  });
+
+  it("чужа пошта в блоці підміняється, а не лишається другим блоком", () => {
+    const text = withContact(`Обіцянка\n\nBusiness Inquiries:\n📧 ${a}\n\nХвіст`, b);
+    expect(text).toBe(`Обіцянка\n\nBusiness Inquiries:\n📧 ${b}\n\nХвіст`);
+    expect(text).not.toContain(a);
+  });
+
+  it("та сама пошта — текст не змінюється зовсім", () => {
+    const text = `Обіцянка\n\nBusiness Inquiries:\n📧 ${a}`;
+    expect(withContact(text, a.toUpperCase())).toBe(text);
+  });
+
+  it("пошта словами автора — не блок, і її не чіпаємо", () => {
+    const text = `Пишіть на ${a}, якщо є питання`;
+    expect(withContact(text, a)).toBe(text);
+  });
+
+  it("перехід на канал без пошти прибирає блок попереднього", () => {
+    const text = swapContact(`Обіцянка\n\nBusiness Inquiries:\n📧 ${a}\n\nХвіст`, null);
+    expect(text).toBe("Обіцянка\n\nХвіст");
+  });
+
+  it("перехід на канал із поштою ставить його пошту", () => {
+    const text = swapContact(`Обіцянка\n\nBusiness Inquiries:\n📧 ${a}`, b);
+    expect(text).toBe(`Обіцянка\n\nBusiness Inquiries:\n📧 ${b}`);
+  });
+
+  it("опис, що прийшов із Windows, теж упізнається", () => {
+    const text = withContact(`Обіцянка\r\n\r\nBusiness Inquiries:\r\n📧 ${a}`, b);
+    expect(text).toContain(b);
+    expect(text).not.toContain(a);
   });
 });

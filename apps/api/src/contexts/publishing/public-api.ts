@@ -11,18 +11,13 @@
  */
 
 export {
-  authUrl,
   channelBrief,
   channelBriefs,
-  completeAuth,
-  disconnect,
   lookupChannel,
   parseChannelQuery,
   parseDuration,
-  readTokens,
   recentUploads,
   redirectUri,
-  refreshChannel,
   rescheduleVideo,
   searchChannels,
   setThumbnail,
@@ -32,15 +27,36 @@ export {
   videoStatuses,
   videoStudioUrl,
   videoUrl,
-  youtubeStatus,
   YouTubeError,
-  type Channel,
   type ChannelBrief,
   type UploadedVideo,
   type VideoFacts,
   type VideoMeta,
-  type YouTubeStatus,
 } from "./infrastructure/youtube/youtube-api";
+
+/**
+ * Канали.
+ *
+ * Обраний канал вирішує, для кого нове відео і чиї відео видно; уже заведене
+ * відео їде на свій канал, хай який обраний. Тому сусідам віддаються обидва
+ * питання окремо: `youtubeStatus` — про обраний, `channelOf` — про канал
+ * конкретної задачі.
+ */
+export {
+  channelOf,
+  connectChannel,
+  consentUrl,
+  disconnectChannel,
+  findChannel,
+  forgetChannel,
+  hasLiveChannel,
+  liveChannels,
+  refreshChannel,
+  setChannelContact,
+  switchChannel,
+  youtubeStatus,
+  type Connected,
+} from "./application/channels";
 
 export {
   affordable,
@@ -60,6 +76,7 @@ export {
   actsOf,
   cardOf,
   cardPatch,
+  contactFor,
   cardProblems,
   defaultDescription,
   parseCard,
@@ -76,4 +93,4 @@ export {
   type Privacy,
 } from "./application/card";
 
-export { composeDescription, timecode, type Chapter } from "./domain/description";
+export { composeDescription, swapContact, timecode, type Chapter } from "./domain/description";

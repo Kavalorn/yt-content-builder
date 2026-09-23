@@ -26,8 +26,14 @@ export const qk = {
   trendBoard: (query: string) => ["trends", "board", query] as const,
   trendSuggest: (query: string) => ["trends", "suggest", query] as const,
 
-  /** Аналітика каналу: один запит на всю сторінку, свій префікс. */
+  /**
+   * Аналітика каналу: один запит на всю сторінку, свій префікс.
+   *
+   * Канал — у ключі: перемкнувшись, сторінка бере числа іншого каналу з кешу,
+   * а не показує секунду чужі, поки їде відповідь.
+   */
   analytics: ["analytics"] as const,
+  analyticsOf: (channel: string | null) => ["analytics", channel ?? "—"] as const,
 
   /** Стрічка джерел: окремий префікс — обходиться вона своїм розкладом. */
   newsBoard: (query: string) => ["news", "board", query] as const,
@@ -36,7 +42,10 @@ export const qk = {
   drafts: ["drafts"] as const,
   draft: (id: string) => ["drafts", id] as const,
 
+  /** Префікс усіх списків задач — його й інвалідують. */
   jobs: ["jobs"] as const,
+  /** Список одного каналу. `null` — каналів ще немає, і список один на всіх. */
+  jobsOf: (channel: string | null) => ["jobs", channel ?? "—"] as const,
   job: (id: string) => ["job", id] as const,
   jobDetail: (id: string) => ["job", id, "detail"] as const,
   jobCalls: (id: string) => ["job", id, "calls"] as const,

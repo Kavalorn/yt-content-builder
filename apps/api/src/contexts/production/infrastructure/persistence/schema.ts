@@ -35,6 +35,12 @@ export const jobs = sqliteTable("jobs", {
 	scriptMode: text("script_mode").default("write").notNull(),
 	scriptText: text("script_text").default("").notNull(),
 	thumbMode: text("thumb_mode").default("design").notNull(),
+	/**
+	 * Канал, для якого відео, — id каналу YouTube, без зовнішнього ключа. Канал
+	 * можуть прибрати зі списку, а відео його лишаються: повернуться до нього,
+	 * щойно канал підключать знову, бо id той самий.
+	 */
+	channelId: text("channel_id"),
 });
 
 export const jobSteps = sqliteTable("job_steps", {

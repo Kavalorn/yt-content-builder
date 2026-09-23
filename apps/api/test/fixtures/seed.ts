@@ -26,6 +26,7 @@ const modes = (custom: Partial<Record<StepKey, Mode>> = {}) =>
 
 export function seed(sqlite: Sqlite): void {
   seedJobs(sqlite);
+  seedChannels(sqlite);
   seedTrends(sqlite);
   seedNews(sqlite);
   seedQuota(sqlite);
@@ -168,6 +169,34 @@ function seedQuota(sqlite: Sqlite): void {
   row.run(1, at(5 * HOUR), day, "search.list", 100, null, null);
   row.run(2, at(4 * HOUR), day, "playlistItems.list", 1, null, null);
   row.run(3, at(3 * HOUR), day, "videos.list", 1, null, null);
+}
+
+/**
+ * Два канали: живий обраний і від'єднаний.
+ *
+ * Друга задача прив'язана до першого, перша — ні: так у знімку видно обидва
+ * випадки, і «своя» задача, і та, що йде за обраним. Ключі вигадані й ніколи
+ * нікуди не йдуть — договір мережі не чіпає.
+ */
+function seedChannels(sqlite: Sqlite): void {
+  const row = sqlite.prepare(
+    `INSERT INTO youtube_channels
+       (id, title, handle, thumb, email, tokens_json, problem, contact_email, connected_at, added_at)
+     VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+  );
+  const tokens = JSON.stringify({
+    refreshToken: "fixture-refresh",
+    accessToken: "fixture-access",
+    expiresAt: at(-DAY),
+    scope: "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.upload",
+  });
+  row.run("UC-fixture-main", "DevLogic", "@devlogic", "https://yt3.example/main.jpg", "main@example.com", tokens, "biz@example.com", at(30 * DAY), at(30 * DAY));
+  row.run("UC-fixture-spare", "Запасний", null, null, "spare@example.com", null, "", at(10 * DAY), at(10 * DAY));
+
+  sqlite.prepare("UPDATE jobs SET channel_id = ? WHERE id = ?").run("UC-fixture-main", "job-rendered");
+  sqlite
+    .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('youtube_active_channel', ?)")
+    .run("UC-fixture-main");
 }
 
 function seedSettings(sqlite: Sqlite): void {
