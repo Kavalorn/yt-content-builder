@@ -14,6 +14,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  InfoTip,
 } from "@/shared/ui";
 import { PaidConfirm } from "./PaidConfirm";
 import type { Notice } from "../model/use-preset-actions";
@@ -36,8 +37,8 @@ import {
  * рядок того ж вибору: «Набір: Опус усюди». Усе інше — в його меню: обрати,
  * змінити, завести новий, записати поточні зміни в набір.
  *
- * Поруч із назвою — тиха відповідь на «на чому зараз?»: підпис набору, або
- * «змінено: мініатюра», або нічого. Саме тиха, без кнопок: відео, у якому одну
+ * Поруч із назвою — тиха відповідь на «на чому зараз?»: «змінено: мініатюра»,
+ * ⓘ з підписом набору, або нічого. Саме тиха, без кнопок: відео, у якому одну
  * модель поміняли свідомо, інакше назавжди носило б на собі прохання «зберегти».
  * Кому це потрібно — меню за один клік.
  */
@@ -260,7 +261,7 @@ function PresetItem({
  * Тихий рядок поруч із набором: що щойно сталось, або чим вибір є зараз.
  *
  * Обрізається `line-clamp`, а не `truncate`: рядок без переносу вимагає під
- * себе всю свою довжину, коли колонка рахує ширину, — і довгий підпис набору
+ * себе всю свою довжину, коли колонка рахує ширину, — і довгий перелік змін
  * розсував би на телефоні всю сторінку налаштувань.
  */
 function Hint({
@@ -289,13 +290,16 @@ function Hint({
     );
   }
 
-  const text =
-    standing.kind === "exact"
-      ? standing.preset.note
-      : standing.kind === "near"
-        ? `змінено: ${stepsOf(standing.diff, payload)}`
-        : null;
-  if (!text) return null;
+  // Підпис набору — це опис, а не стан, тож він за ⓘ. Видно лише те, що
+  // змінилось відносно набору.
+  if (standing.kind === "exact") {
+    return standing.preset.note ? (
+      <InfoTip label="Про набір">{standing.preset.note}</InfoTip>
+    ) : null;
+  }
+  if (standing.kind !== "near") return null;
+
+  const text = `змінено: ${stepsOf(standing.diff, payload)}`;
 
   return (
     <span className="text-muted-foreground line-clamp-1 min-w-0 flex-1 text-xs" title={text}>

@@ -18,9 +18,7 @@ export default function NotFound() {
   return (
     <div className="mx-auto max-w-2xl p-6 space-y-4">
       <h1 className="text-lg font-medium">Такої сторінки немає</h1>
-      <p className="text-muted-foreground text-sm">
-        Можливо, задачу видалили разом із відео, або адресу набрано вручну.
-      </p>
+      <p className="text-muted-foreground text-sm">Можливо, задачу вже видалили.</p>
       <Button asChild>
         <Link href="/">До списку задач</Link>
       </Button>

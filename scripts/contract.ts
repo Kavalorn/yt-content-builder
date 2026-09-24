@@ -54,8 +54,6 @@ const VOLATILE = new Set([
   "rising",
   "heat",
   "growth",
-  // Вага фрази теж спадає з віком відео, які її принесли.
-  "weight",
   // «Свіжих» у джерела — це підрахунок за вікном у годинах: новина просто
   // випадає з нього, поки ми дивимось.
   "fresh",
@@ -109,7 +107,6 @@ const PATHS = [
   "/api/trends",
   "/api/trends?days=30&sort=views&limit=5",
   "/api/trends/channels",
-  "/api/trends/suggest?q=",
   "/api/news",
   "/api/news?days=7&status=open&limit=5",
   "/api/news/sources",

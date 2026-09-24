@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { ArrowRightIcon, FlameIcon } from "lucide-react";
-import { Badge, Note } from "@/shared/ui";
+import { ArrowRightIcon } from "lucide-react";
+import { InfoTip, Note } from "@/shared/ui";
 import { fmt } from "@/shared/lib";
-import { useNewsBoard } from "@/entities/news";
+import { unitsOf, useNewsBoard } from "@/entities/news";
+import { WARM } from "@/entities/trend";
 import { PlanButton } from "@/features/plan-video";
+import { StoryMultiplier } from "./parts";
 
 /**
  * Кілька вільних тем — прямо на дошці трендів.
@@ -23,9 +25,9 @@ export function NewsPeek() {
   return (
     <div className="grid gap-2">
       {board.channels === 0 && (
-        <Note className="text-warning text-xs">
-          Каналів у ніші немає, тож «ніхто не брався» тут поки що нічого не означає — звіряти
-          нема з чим.
+        <Note className="text-warning flex items-center gap-1 text-xs">
+          Каналів у ніші немає — звіряти нема з чим
+          <InfoTip>Тож «ніхто не брався» тут поки що нічого не означає.</InfoTip>
         </Note>
       )}
 
@@ -45,20 +47,15 @@ export function NewsPeek() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground text-xs">
                 {story.sourceTitle} · {fmt.age(story.ageHours)}
-                {story.score !== null && ` · ${story.score} балів`}
+                {story.score !== null && ` · ${story.score} ${unitsOf(story.sourceKind).score}`}
               </span>
-              {story.outlier !== null && story.outlier >= 2 && (
-                <Badge variant="outline" className="border-success/30 text-success font-mono">
-                  <FlameIcon />
-                  {fmt.times(story.outlier)}
-                </Badge>
-              )}
+              {story.outlier !== null && story.outlier >= WARM && <StoryMultiplier story={story} />}
               <PlanButton
                 title={story.title}
                 source={story.url}
                 variant="ghost"
-                label="взяти"
-                className="ml-auto"
+                label=""
+                className="ml-auto px-1.5"
               />
             </div>
           </div>

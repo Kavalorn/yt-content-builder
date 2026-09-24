@@ -300,6 +300,12 @@ export type VideoFacts = {
   likes: number | null;
   comments: number | null;
   thumb: string | null;
+  /** Опис — з нього аналітика бере розділи відео. */
+  description: string | null;
+  /** `public`, `unlisted`, `private` — приховане бачить лише власник. */
+  privacy: string | null;
+  /** Відео заплановане: мить виходу. `null` — уже вийшло або не планувалось. */
+  scheduledAt: number | null;
 };
 
 type FactsItem = {
@@ -307,12 +313,20 @@ type FactsItem = {
   snippet?: {
     channelId?: string;
     title?: string;
+    description?: string;
     publishedAt?: string;
     thumbnails?: { medium?: { url?: string }; default?: { url?: string } };
   };
   contentDetails?: { duration?: string };
   statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
+  status?: { privacyStatus?: string; publishAt?: string };
 };
+
+/** Мить запланованого виходу. Минула — вже не план: відео вийшло. */
+function scheduledOf(iso: string | undefined): number | null {
+  const at = Date.parse(iso ?? "");
+  return Number.isNaN(at) || at <= Date.now() ? null : at;
+}
 
 /** `PT1H2M3S` → секунди. Довжина відрізняє шортс від відео, і лише для цього потрібна. */
 export function parseDuration(iso: string | undefined): number {
@@ -328,6 +342,10 @@ export function parseDuration(iso: string | undefined): number {
  *
  * Саме заради цього обхід іде через плейлист, а не через пошук: `search.list`
  * переглядів не віддає взагалі, і за ними все одно довелось би йти сюди.
+ *
+ * `status` — у ту саму одиницю: Google рахує квоту за запит, а не за частини.
+ * Без нього заплановане відео на власному каналі виглядало б провалом із
+ * нулем переглядів.
  */
 export async function videoFacts(
   ids: string[],
@@ -341,7 +359,7 @@ export async function videoFacts(
   for (let i = 0; i < ids.length; i += 50) {
     const batch = ids.slice(i, i + 50);
     const data = await api<{ items?: FactsItem[] }>(
-      `${API}/videos?part=snippet,statistics,contentDetails&id=${batch.join(",")}`,
+      `${API}/videos?part=snippet,statistics,contentDetails,status&id=${batch.join(",")}`,
       "videos.list",
       { signal },
       spend,
@@ -362,6 +380,9 @@ export async function videoFacts(
         comments: num(item.statistics?.commentCount),
         thumb:
           item.snippet.thumbnails?.medium?.url ?? item.snippet.thumbnails?.default?.url ?? null,
+        description: item.snippet.description?.trim() || null,
+        privacy: item.status?.privacyStatus ?? null,
+        scheduledAt: scheduledOf(item.status?.publishAt),
       });
     }
   }

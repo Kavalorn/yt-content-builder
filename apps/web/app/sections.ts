@@ -10,6 +10,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import {
   analyticsScreen,
+  analyticsVideoScreen,
   calendarScreen,
   jobScreen,
   jobsScreen,
@@ -66,7 +67,13 @@ export const SECTIONS: {
     load: jobsScreen,
   },
   { to: "/calendar", label: "Календар", icon: CalendarDaysIcon, load: calendarScreen },
-  { to: "/analytics", label: "Аналітика", icon: ChartLineIcon, load: analyticsScreen },
+  {
+    to: "/analytics",
+    label: "Аналітика",
+    icon: ChartLineIcon,
+    under: ["/analytics"],
+    load: analyticsScreen,
+  },
   {
     to: "/trends",
     label: "Тренди",
@@ -88,6 +95,7 @@ export const SECTIONS: {
  */
 const DEEP: (() => Promise<unknown>)[] = [
   jobScreen,
+  analyticsVideoScreen,
   newJobScreen,
   newsScreen,
   trendSourcesScreen,

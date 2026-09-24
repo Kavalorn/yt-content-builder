@@ -1,19 +1,13 @@
-import {
-  EyeIcon,
-  EyeOffIcon,
-  ExternalLinkIcon,
-  FlameIcon,
-  MessageSquareIcon,
-  TrendingUpIcon,
-} from "lucide-react";
+import { ExternalLinkIcon, FlameIcon, MessageSquareIcon, TrendingUpIcon } from "lucide-react";
 import { Badge, Button, Note } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
 import type { NewsStory } from "@/shared/api";
-import { isHot, STATUS_CLASS, STATUS_LABEL, useHideStory } from "@/entities/news";
+import { isHot, STATUS_CLASS, STATUS_LABEL, unitsOf } from "@/entities/news";
 import { PlanButton } from "@/features/plan-video";
+import { HideButton, SourceButton, StoryMultiplier } from "./parts";
 
 /**
- * Одна новина як привід зняти відео.
+ * Одна новина як привід зняти відео — звичайний список.
  *
  * Перше, що читається в рядку, — не заголовок і не бали, а те, чи вже зняли.
  * Сама новина нічого не варта: її й так видно на Hacker News. Цінність
@@ -23,10 +17,16 @@ import { PlanButton } from "@/features/plan-video";
  * Lobsters і 1249 на Hacker News — це «вшестеро більше за звичайне» і «втричі»,
  * і саме в такому порядку вони й мають стояти. Абсолютне число лишилось поруч
  * дрібним — для тих, хто ці спільноти знає.
+ *
+ * Назва джерела — кнопка: клік лишає у стрічці тільки його.
  */
-export function StoryCard({ story }: { story: NewsStory }) {
-  const hide = useHideStory();
-
+export function StoryCard({
+  story,
+  onSource,
+}: {
+  story: NewsStory;
+  onSource: (sourceId: string) => void;
+}) {
   return (
     <div
       className={cn(
@@ -40,15 +40,7 @@ export function StoryCard({ story }: { story: NewsStory }) {
           {STATUS_LABEL[story.status]}
         </Badge>
 
-        {story.outlier !== null && (
-          <Badge
-            variant="outline"
-            className="font-mono"
-            title="у скільки разів більше уваги, ніж у типового матеріалу цього ж джерела"
-          >
-            {fmt.times(story.outlier)}
-          </Badge>
-        )}
+        <StoryMultiplier story={story} />
 
         {isHot(story) && (
           <Badge
@@ -62,7 +54,7 @@ export function StoryCard({ story }: { story: NewsStory }) {
         )}
 
         <span className="text-muted-foreground ml-auto text-xs">
-          {story.sourceTitle} · {fmt.age(story.ageHours)}
+          <SourceButton story={story} onSource={onSource} /> · {fmt.age(story.ageHours)}
         </span>
       </div>
 
@@ -76,7 +68,11 @@ export function StoryCard({ story }: { story: NewsStory }) {
       </a>
 
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        {story.score !== null && <span className="font-mono">{story.score} балів</span>}
+        {story.score !== null && (
+          <span className="font-mono">
+            {story.score} {unitsOf(story.sourceKind).score}
+          </span>
+        )}
         {story.comments !== null && (
           <span className="inline-flex items-center gap-1">
             <MessageSquareIcon className="size-3" />
@@ -122,16 +118,9 @@ export function StoryCard({ story }: { story: NewsStory }) {
           </Button>
         )}
 
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-auto"
-          disabled={hide.isPending}
-          title={story.hidden ? "повернути у стрічку" : "прибрати зі стрічки"}
-          onClick={() => hide.mutate({ id: story.id, hidden: !story.hidden })}
-        >
-          {story.hidden ? <EyeIcon /> : <EyeOffIcon />}
-        </Button>
+        <span className="ml-auto">
+          <HideButton story={story} />
+        </span>
       </div>
 
       {story.status !== "open" && story.matched.length > 0 && (

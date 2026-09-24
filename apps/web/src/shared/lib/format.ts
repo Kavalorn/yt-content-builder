@@ -141,3 +141,52 @@ export const delta = (n: number): string =>
 /** Частка у відсотках із однією цифрою після коми: «4,7 %». */
 export const percent = (part: number): string =>
   `${(part * 100).toLocaleString("uk-UA", { maximumFractionDigits: 1 })} %`;
+
+/**
+ * Час перегляду: «12,4 год», а до години — «45 хв».
+ *
+ * Години, а не хвилини: «7 440 хв» ніхто не переводить у голові, а саме
+ * годинами YouTube рахує поріг монетизації і саме так це число впізнають.
+ */
+export function watch(minutes: number): string {
+  if (minutes < 60) return `${Math.round(minutes)} хв`;
+  const hours = minutes / 60;
+  return `${hours.toLocaleString("uk-UA", { maximumFractionDigits: hours < 100 ? 1 : 0 })} год`;
+}
+
+/** Зміна у відсотках зі знаком: «+12 %», «−3 %». Для рівних — «0 %». */
+export function change(ratio: number): string {
+  const pct = Math.round(ratio * 100);
+  if (pct === 0) return "0 %";
+  return `${pct > 0 ? "+" : "−"}${Math.abs(pct).toLocaleString("uk-UA")} %`;
+}
+
+/**
+ * Зміна частки у відсоткових пунктах: CTR 4,1 % → 5,3 % — це «+1,2 п.п.», а не
+ * «+29 %». Друге теж правда, але читається як щось значно більше, ніж сталося.
+ */
+export function points(delta: number): string {
+  const pp = Math.round(delta * 1000) / 10;
+  if (pp === 0) return "0 п.п.";
+  return `${pp > 0 ? "+" : "−"}${Math.abs(pp).toLocaleString("uk-UA", { maximumFractionDigits: 1 })} п.п.`;
+}
+
+/**
+ * День аналітики — `2026-09-12` → «12 вер.».
+ *
+ * День тут — мітка, а не мить: YouTube рахує добу за своїм часом, і
+ * перетворювати її на мить у місцевому поясі означало б зсунути на день.
+ */
+export const dayLabel = (day: string, withYear = false) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString("uk-UA", {
+    day: "numeric",
+    month: "short",
+    ...(withYear ? { year: "numeric" } : {}),
+    timeZone: "UTC",
+  });
+
+const monthName = new Intl.DateTimeFormat("uk-UA", { month: "short", timeZone: "UTC" });
+
+/** Місяць ряду — `2024-05-01` → «трав. 2024». */
+export const monthLabel = (day: string) =>
+  `${monthName.format(new Date(`${day}T12:00:00Z`))} ${day.slice(0, 4)}`;

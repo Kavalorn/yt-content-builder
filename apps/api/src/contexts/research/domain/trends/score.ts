@@ -142,7 +142,46 @@ export function scoreVideo(
   };
 }
 
-export type SortKey = "heat" | "growth" | "views" | "fresh";
+export const SORT_KEYS = [
+  "heat",
+  "outlier",
+  "growth",
+  "views",
+  "fresh",
+  "channel",
+  "duration",
+  "engagement",
+] as const;
+
+export type SortKey = (typeof SORT_KEYS)[number];
+export type SortDir = "asc" | "desc";
+
+export const isSortKey = (value: unknown): value is SortKey =>
+  typeof value === "string" && (SORT_KEYS as readonly string[]).includes(value);
+
+/** Природний напрям кожного порядку: числа — більші спершу, канали — за абеткою. */
+export const DEFAULT_DIR: Record<SortKey, SortDir> = {
+  heat: "desc",
+  outlier: "desc",
+  growth: "desc",
+  views: "desc",
+  fresh: "desc",
+  channel: "asc",
+  duration: "desc",
+  engagement: "desc",
+};
+
+/** Число, за яким шикуємо. `null` — його ще не знаємо. */
+const measure: Record<Exclude<SortKey, "channel">, (v: ScoredVideo) => number | null> = {
+  heat: (v) => v.heat,
+  outlier: (v) => v.outlier,
+  growth: (v) => v.growth,
+  views: (v) => v.views,
+  fresh: (v) => v.publishedAt,
+  // Нуль тут означає «довжини не знаємо», а не «найкоротше».
+  duration: (v) => (v.durationSec > 0 ? v.durationSec : null),
+  engagement: (v) => v.engagement,
+};
 
 /**
  * Порядок на дошці.
@@ -150,15 +189,47 @@ export type SortKey = "heat" | "growth" | "views" | "fresh";
  * Типово — `heat`, тобто «незвично для каналу й ще не охололо». Решта потрібні
  * не для краси: `growth` відповідає на інше питання — що розганяється просто
  * зараз, навіть якщо загалом набрало мало, — і саме воно ловить тему на
- * другий день, а не на десятий.
+ * другий день, а не на десятий. `outlier` — голий множник без поправки на вік:
+ * ним шукають найбільші вибухи вікна, хай і позатижневі.
+ *
+ * За каналом шикуються групами: канали — за абеткою, усередині каналу — за
+ * множником, найбільший спершу. Саме за множником, а не за «незвичним»: у
+ * групі порівнюють відео одного автора, і порядок має збігатися з числом, яке
+ * видно поруч, а не з поправкою на вік, якої не видно. Напрям тут стосується
+ * лише абетки: «найгірше спершу» всередині каналу нікому не потрібне.
+ *
+ * Невідоме — завжди в кінці, куди б не дивився порядок: «ще не міряли» не
+ * означає ні «найменше», ні «найбільше». Рівні розводить `heat`, а далі дата:
+ * інакше порядок однакових рядків залежав би від того, як їх віддала база.
  */
-export function sortScored(videos: ScoredVideo[], key: SortKey): ScoredVideo[] {
-  const by: Record<SortKey, (v: ScoredVideo) => number> = {
-    heat: (v) => v.heat,
-    growth: (v) => v.growth ?? -1,
-    views: (v) => v.views,
-    fresh: (v) => v.publishedAt,
-  };
-  const value = by[key];
-  return [...videos].sort((a, b) => value(b) - value(a));
+export function sortScored(
+  videos: ScoredVideo[],
+  key: SortKey,
+  dir: SortDir = DEFAULT_DIR[key],
+): ScoredVideo[] {
+  const sign = dir === "asc" ? 1 : -1;
+  const tie = (a: ScoredVideo, b: ScoredVideo) => b.heat - a.heat || b.publishedAt - a.publishedAt;
+
+  if (key === "channel") {
+    // Без бази множника немає — таке відео в групі останнє, а не «нульове».
+    const outlier = (v: ScoredVideo) => v.outlier ?? -1;
+    return [...videos].sort(
+      (a, b) =>
+        sign * a.channelTitle.localeCompare(b.channelTitle, "uk", { sensitivity: "base" }) ||
+        a.channelId.localeCompare(b.channelId) ||
+        outlier(b) - outlier(a) ||
+        tie(a, b),
+    );
+  }
+
+  const value = measure[key];
+  return [...videos].sort((a, b) => {
+    const x = value(a);
+    const y = value(b);
+    if (x === null || y === null) {
+      if (x === y) return tie(a, b);
+      return x === null ? 1 : -1;
+    }
+    return sign * (x - y) || tie(a, b);
+  });
 }

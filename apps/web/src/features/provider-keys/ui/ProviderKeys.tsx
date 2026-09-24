@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ModelInfo, ProviderId, ProviderState } from "@/shared/api";
-import { Button, ErrorNote, Input, Label, Note } from "@/shared/ui";
+import { Button, ErrorNote, InfoTip, Input, Label, Note } from "@/shared/ui";
 import { useSaveProviderKey } from "@/entities/settings";
 import { ClaudeStatus } from "./ClaudeStatus";
 
@@ -44,9 +44,15 @@ export function ProviderKeys({
 
   return (
     <div className="grid gap-1.5">
-      <Label asChild>
-        <span>Провайдери моделей</span>
-      </Label>
+      <div className="flex items-center gap-1">
+        <Label asChild>
+          <span>Провайдери моделей</span>
+        </Label>
+        <InfoTip>
+          Ключ перевіряється в провайдера перед записом і лягає в .secrets/providers.json — поза git.
+          Назад він не віддається: лише початок і хвіст.
+        </InfoTip>
+      </div>
 
       {providers.map((provider) => {
         // Недоступні моделі — у списку заради того, щоб про них знали, але не в лічбі.
@@ -67,18 +73,15 @@ export function ProviderKeys({
             </div>
 
             {!provider.needsKey && (
-              <span className="text-muted-foreground text-xs">
-                Ходить по підписці через свій CLI — ключ не потрібен і не заводиться. Список
-                моделей сервер звіряє з самим Claude Code.
-              </span>
+              <span className="text-muted-foreground text-xs">по підписці через CLI, без ключа</span>
             )}
 
             {provider.id === "anthropic" && <ClaudeStatus models={mine} />}
 
             {provider.needsKey && provider.fromEnv && (
-              <span className="text-muted-foreground text-xs">
-                Ключ зі змінної оточення ({provider.key}). Панель його не чіпає: що покладено в
-                оточення, там же й правиться.
+              <span className="text-muted-foreground flex items-center gap-1 text-xs">
+                ключ зі змінної оточення {provider.key}
+                <InfoTip>Панель його не чіпає: що покладено в оточення, там і правиться.</InfoTip>
               </span>
             )}
 
@@ -154,12 +157,6 @@ export function ProviderKeys({
 
       {said && <Note className="text-xs">{said}</Note>}
       <ErrorNote error={save.error} />
-
-      <Note className="text-xs">
-        Ключ перевіряється в провайдера перед записом і лягає в
-        `.secrets/providers.json` — теку, якої немає в git. Назад він не віддається: у відповіді
-        тільки початок і хвіст.
-      </Note>
     </div>
   );
 }

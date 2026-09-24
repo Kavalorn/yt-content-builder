@@ -112,7 +112,7 @@ export function PresetEditor({
         payload={payload}
         value={draft}
         disabled={busy}
-        note="Платна модель у наборі нічого не коштує — спитаємо, коли набір застосують."
+        info="Платна модель у наборі нічого не коштує — спитаємо, коли набір застосують."
         onPick={(key, choice) => setDraft((prev) => ({ ...prev, [key]: choice }))}
       />
 

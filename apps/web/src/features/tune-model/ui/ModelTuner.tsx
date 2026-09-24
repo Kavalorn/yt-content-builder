@@ -31,7 +31,7 @@ export function ModelTuner({ jobId }: { jobId: string }) {
         payload={data}
         value={value}
         disabled={update.isPending}
-        note="Діє на всі виклики цього виду, які ще не відбулись."
+        info="Діє на всі виклики цього виду, які ще не відбулись."
         onChange={(key, choice, confirmedPaid) =>
           update.mutate({ key, choice, confirmPaid: confirmedPaid })
         }

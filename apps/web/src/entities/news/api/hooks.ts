@@ -6,6 +6,7 @@ import type {
   NewsBoard,
   NewsSource,
   NewsSweepResult,
+  SortDir,
   StorySort,
 } from "@/shared/api";
 
@@ -28,8 +29,12 @@ export type NewsFilters = {
   status?: CoverageStatus | "all";
   sourceId?: string | null;
   sort?: StorySort;
+  /** Напрям. Не вказаний — природний для порядку. */
+  dir?: SortDir;
   withHidden?: boolean;
   limit?: number;
+  /** Скільки новин пропустити — тобто на якій ми сторінці. */
+  offset?: number;
 };
 
 function toQuery(filters: NewsFilters): string {
@@ -38,8 +43,10 @@ function toQuery(filters: NewsFilters): string {
   if (filters.status) params.set("status", filters.status);
   if (filters.sourceId) params.set("source", filters.sourceId);
   if (filters.sort) params.set("sort", filters.sort);
+  if (filters.dir) params.set("dir", filters.dir);
   if (filters.withHidden) params.set("hidden", "1");
   if (filters.limit !== undefined) params.set("limit", String(filters.limit));
+  if (filters.offset) params.set("offset", String(filters.offset));
   return params.toString();
 }
 
@@ -53,6 +60,10 @@ export function useNewsBoard(filters: NewsFilters = {}) {
     queryKey: qk.newsBoard(owner, query),
     queryFn: () => http.get<NewsBoard>(`/api/news${query ? `?${query}` : ""}`),
     enabled: ready,
+    // Нова сторінка чи порядок тримають попередній список, поки їде відповідь, —
+    // але лише свого каналу: чужа стрічка не має з'явитись навіть на мить.
+    placeholderData: (previous, last) =>
+      last?.queryKey[2] === (owner ?? "—") ? previous : undefined,
     refetchInterval: (q) => (q.state.data?.sweep.running ? 2000 : 120_000),
     staleTime: 30_000,
   });

@@ -4,7 +4,7 @@ import { config } from "../../../../platform/config";
 import { db } from "../../../../platform/database/connection";
 import { settingsService } from "../../../settings/public-api";
 import { youtubeChannels } from "../persistence/schema";
-import { ACTIVE_KEY, MANAGE_SCOPE } from "./youtube-api";
+import { ACTIVE_KEY, ANALYTICS_SCOPE, MANAGE_SCOPE } from "./youtube-api";
 import type { OwnChannel, Tokens } from "./youtube-api";
 import { effectiveSettings, type StoredSettings } from "../../domain/channel-settings";
 
@@ -52,6 +52,15 @@ export const usable = (row: ChannelRow | null): row is ChannelRow =>
 /** Чи є в збереженій згоді право правити вже викладене відео. */
 export const mayManage = (tokens: Tokens | null): boolean =>
   Boolean(tokens?.scope?.split(" ").includes(MANAGE_SCOPE));
+
+/**
+ * Чи є в збереженій згоді доступ до аналітики.
+ *
+ * Google дає людині зняти окремі галочки на сторінці згоди, і тоді в записі
+ * просто не буде цього скоупу — перевіряти треба саме запис, а не те, що просили.
+ */
+export const mayAnalyze = (tokens: Tokens | null): boolean =>
+  Boolean(tokens?.scope?.split(" ").includes(ANALYTICS_SCOPE));
 
 export function writeTokens(id: string, tokens: Tokens) {
   db.update(youtubeChannels)

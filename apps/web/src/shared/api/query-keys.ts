@@ -31,7 +31,6 @@ export const qk = {
 
   /** Дошка залежить від фільтрів, тож вони частина ключа; префікс один — `trends`. */
   trendBoard: (owner: string | null, query: string) => ["trends", "board", owner ?? "—", query] as const,
-  trendSuggest: (query: string) => ["trends", "suggest", query] as const,
 
   /**
    * Аналітика каналу: один запит на всю сторінку, свій префікс.
@@ -40,7 +39,9 @@ export const qk = {
    * а не показує секунду чужі, поки їде відповідь.
    */
   analytics: ["analytics"] as const,
-  analyticsOf: (channel: string | null) => ["analytics", channel ?? "—"] as const,
+  analyticsOf: (channel: string | null, period: string) => ["analytics", channel ?? "—", period] as const,
+  /** Сторінка відео — під тим самим префіксом: «оновити» освіжає й її. */
+  analyticsVideo: (id: string) => ["analytics", "video", id] as const,
 
   /** Стрічка джерел: окремий префікс — обходиться вона своїм розкладом. */
   newsBoard: (owner: string | null, query: string) => ["news", "board", owner ?? "—", query] as const,

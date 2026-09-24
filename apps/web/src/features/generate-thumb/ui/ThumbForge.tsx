@@ -5,6 +5,7 @@ import {
   ErrorNote,
   Field,
   FieldRow,
+  InfoTip,
   Input,
   LogBox,
   LogLine,
@@ -83,25 +84,20 @@ export function ThumbForge() {
     <div className="grid gap-5">
       <Field
         label="Промпт"
-        hint="англійською, і напис на кадрі — теж: кирилицю модель ламає майже завжди"
+        info="Англійською, і напис на кадрі теж: кирилицю модель ламає майже завжди."
       >
         <Textarea
           value={prompt}
           rows={5}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder={
-            'a glowing PCIe card on a dark workbench, bold white text "8 GB IS ENOUGH"'
-          }
+          placeholder={'glowing PCIe card, bold white text "8 GB IS ENOUGH"'}
         />
       </Field>
 
       <Field
         label="Співвідношення сторін"
-        hint={
-          preset
-            ? `${preset.ratio} · ${tokens} токенів на кадр (${cost.toFixed(2)}× від 1024×1024)`
-            : `свій розмір · ${ratioOf(w, h)} · ${tokens} токенів (${cost.toFixed(2)}×)`
-        }
+        info="Ціна кадру в токенах не пропорційна пікселям: усі співвідношення біля мегапікселя коштують однаково, а 2048×2048 — учетверо дорожче за 1024×1024."
+        meta={`${preset ? "" : `${ratioOf(w, h)} · `}${tokens} ток. · ${cost.toFixed(2)}×`}
       >
         <Select value={preset?.id ?? ""} onValueChange={pick}>
           <SelectTrigger>
@@ -120,7 +116,7 @@ export function ThumbForge() {
       </Field>
 
       <FieldRow>
-        <Field label="Ширина" hint={snapped ? `піде як ${w}` : undefined}>
+        <Field label="Ширина" meta={snapped && `піде як ${w}`}>
           <Input
             type="number"
             min={256}
@@ -130,7 +126,7 @@ export function ThumbForge() {
             onChange={(e) => setWidth(Number(e.target.value))}
           />
         </Field>
-        <Field label="Висота" hint={snapped ? `піде як ${h}` : undefined}>
+        <Field label="Висота" meta={snapped && `піде як ${h}`}>
           <Input
             type="number"
             min={256}
@@ -144,7 +140,7 @@ export function ThumbForge() {
 
       <Field
         label="Скільки кадрів"
-        hint="хвилина на кадр, плюс півтори на завантаження ваг — серія йде одним процесом"
+        info="Хвилина на кадр, плюс півтори на завантаження ваг — серія йде одним процесом."
       >
         <Input
           type="number"
@@ -166,12 +162,28 @@ export function ThumbForge() {
           onCancel={() => cancel.mutate()}
         />
       ) : (
-        <Button
-          disabled={start.isPending || !prompt.trim()}
-          onClick={() => start.mutate({ prompt, count, width: w, height: h })}
-        >
-          Згенерувати серію
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Button
+            disabled={start.isPending || !prompt.trim()}
+            onClick={() => start.mutate({ prompt, count, width: w, height: h })}
+          >
+            Згенерувати серію
+          </Button>
+          <span className="text-muted-foreground flex items-center gap-1 text-xs">
+            потрібно 20 ГБ вільної пам'яті
+            <InfoTip>
+              <p>
+                Трансформер вантажиться трьома шардами по ~9 ГіБ підряд. Без 20 ГБ вільної
+                оперативної пам'яті завантаження обривається <code>MemoryError</code>&apos;ом або
+                мовчки, ще до першого кадру.
+              </p>
+              <p>
+                Запускати пісочницю поверх працюючої задачі чи чужого ноутбука з моделлю не варто:
+                відеокарта одна.
+              </p>
+            </InfoTip>
+          </span>
+        </div>
       )}
 
       {bench && bench.log.length > 0 && (
@@ -184,20 +196,19 @@ export function ThumbForge() {
         </LogBox>
       )}
 
-      <Note>
-        Кадри лягають у <code className="font-mono">apps/video-devlogic/out/thumbs/_bench/</code> як{" "}
-        <code className="font-mono">bench_&lt;зерно&gt;.png</code>, поруч сайдкар із промптом.
-        Зерна не повторюються між прогонами, тож минулі серії лишаються на диску. Той самий
-        промпт із тим самим зерном І тим самим розміром дасть у задачі той самий кадр:
-        інший розмір — це інша форма латентного тензора, тобто вже інша картинка.
-      </Note>
-
-      <Note>
-        Трансформер вантажиться трьома шардами по ~9 ГіБ підряд, тож вільними має лишатись
-        хоча б 20 ГБ оперативної пам'яті — інакше завантаження обривається{" "}
-        <code className="font-mono">MemoryError</code>&apos;ом або мовчки, ще до першого кадру.
-        Запускати пісочницю поверх працюючої задачі чи чужого ноутбука з моделлю не варто:
-        відеокарта тут теж одна.
+      <Note className="text-xs">
+        Кадри лягають у <code className="font-mono">out/thumbs/_bench/</code>{" "}
+        <InfoTip>
+          <p>
+            Тека <code className="break-all">apps/video-devlogic/out/thumbs/_bench/</code>, файли{" "}
+            <code>bench_&lt;зерно&gt;.png</code>, поруч сайдкар із промптом. Зерна не повторюються
+            між прогонами, тож минулі серії лишаються на диску.
+          </p>
+          <p>
+            Той самий промпт із тим самим зерном і тим самим розміром дасть у задачі той самий кадр.
+            Інший розмір — інша форма латентного тензора, тобто вже інша картинка.
+          </p>
+        </InfoTip>
       </Note>
     </div>
   );
@@ -245,10 +256,7 @@ function RunProgress({
       </div>
 
       {queued ? (
-        <Note className="text-xs">
-          Відеокарта зайнята задачею. Прогін почнеться сам, щойно звільниться слот, — сторінку
-          можна не тримати відкритою.
-        </Note>
+        <Note className="text-xs">Відеокарта зайнята — прогін почнеться сам</Note>
       ) : (
         <Progress value={Math.round(share * 100)} />
       )}

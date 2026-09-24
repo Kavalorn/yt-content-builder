@@ -3,7 +3,7 @@ import { ChevronDownIcon, XIcon } from "lucide-react";
 import { fileUrl } from "@/shared/api";
 import type { Track } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
-import { AudioPlayer, Badge, Button, Checkbox, ErrorNote, Input, Note } from "@/shared/ui";
+import { AudioPlayer, Badge, Button, Checkbox, ErrorNote, InfoTip, Input, Note } from "@/shared/ui";
 import { TrackLonger } from "@/features/generate-track";
 import {
   useBench,
@@ -103,12 +103,15 @@ export function TrackLibrary() {
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Note>
-          {pool.length === 0
-            ? "Жодного треку не відібрано — крок «музика» щоразу спинятиметься й питатиме."
-            : pool.length === 1
-              ? "Відібрано один трек: нові задачі підуть із ним без запитань."
-              : `Відібрано ${pool.length} — крок сам візьме той, що перекриє озвучку.`}
+        <Note className="flex items-center gap-1">
+          {pool.length === 0 ? "Нічого не відібрано" : `Відібрано для автовибору: ${pool.length}`}
+          <InfoTip>
+            {pool.length === 0
+              ? "Без відібраних крок «Музика» щоразу спинятиметься й питатиме."
+              : pool.length === 1
+                ? "Нові задачі підуть із цим треком без запитань."
+                : "Крок сам візьме той, що перекриє озвучку."}
+          </InfoTip>
         </Note>
         {pool.length > 0 && (
           <Button variant="ghost" size="sm" onClick={() => save.mutate([])}>
@@ -297,9 +300,8 @@ function TrackRow({
 
       {confirming && (
         <Note className="text-destructive col-span-full">
-          Файл зникне з диска.
-          {(track.usedBy ?? 0) > 0 &&
-            ` На нього посилаються ${track.usedBy} задач — у них лишиться битий шлях.`}
+          Файл зникне з диска
+          {(track.usedBy ?? 0) > 0 && ` · у задачах (${track.usedBy}) лишиться битий шлях`}
         </Note>
       )}
 

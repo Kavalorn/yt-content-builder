@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ModelInfo, ProfilePreset, ProfilesPayload } from "@/shared/api";
 import { ErrorNote } from "@/shared/ui";
 import { ChoiceList } from "./ChoiceList";
@@ -27,15 +27,15 @@ export function ProfileRows({
   payload,
   value,
   disabled,
-  note,
+  info,
   onChange,
   onPreset,
 }: {
   payload: ProfilesPayload;
   value: Record<string, ProfileChoice>;
   disabled?: boolean;
-  /** Рядок під розгорнутим вибором — у різних місцях він різний. */
-  note?: string;
+  /** Пояснення за ⓘ біля підпису «Модель» — у різних місцях воно різне. */
+  info?: ReactNode;
   onChange: (key: string, choice: ProfileChoice, confirmedPaid: boolean) => void;
   /**
    * Застосувати готовий набір — увесь вибір одним рухом.
@@ -130,7 +130,7 @@ export function ProfileRows({
         payload={payload}
         value={value}
         disabled={disabled}
-        note={note}
+        info={info}
         onPick={(key, choice) => apply(key, choice, false)}
       />
 

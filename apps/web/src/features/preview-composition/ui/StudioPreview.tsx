@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, ErrorNote, Note } from "@/shared/ui";
+import { Button, ErrorNote, InfoTip, Note } from "@/shared/ui";
 import { useStartStudio, useStopStudio, useStudio } from "../api/hooks";
 
 /**
@@ -71,6 +71,10 @@ export function StudioPreview({
                 відкрити в окремій вкладці
               </a>
             )}
+            <InfoTip>
+              Правки у файлах сцен підхоплюються тут одразу. Перед рендером перегляд зупиняється сам
+              — інакше він ділив би ядра з рендером.
+            </InfoTip>
           </>
         )}
 
@@ -80,18 +84,12 @@ export function StudioPreview({
       <ErrorNote error={start.error} />
 
       {open && target && (
-        <>
-          <iframe
-            className="bg-sunken h-[70vh] w-full rounded-lg border"
-            src={target}
-            title="Remotion Studio"
-            allow="autoplay; fullscreen"
-          />
-          <Note>
-            Правки у файлах сцен підхоплюються тут одразу. Перед рендером перегляд зупиняється сам —
-            інакше він ділив би ядра з рендером.
-          </Note>
-        </>
+        <iframe
+          className="bg-sunken h-[70vh] w-full rounded-lg border"
+          src={target}
+          title="Remotion Studio"
+          allow="autoplay; fullscreen"
+        />
       )}
     </div>
   );

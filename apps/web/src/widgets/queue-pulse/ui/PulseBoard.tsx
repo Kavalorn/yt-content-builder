@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Pulse, PulseJob } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
-import { Badge, Note, Progress, Separator } from "@/shared/ui";
+import { Badge, InfoTip, Note, Progress, Separator } from "@/shared/ui";
 import { laneLabel } from "@/entities/job";
 import { etaLabel, ranMs } from "@/entities/pulse";
 import { STEP_SHORT, STEP_TITLES, StepDot, stepStatusLabel } from "@/entities/step";
@@ -60,11 +60,10 @@ export function PulseBoard({
       {pulse.totalLeftSec !== null && (
         <>
           <Separator />
-          <p className="text-muted-foreground text-xs">
+          <p className="text-muted-foreground flex flex-wrap items-center gap-x-1 text-xs">
             Разом ~{fmt.span(pulse.totalLeftSec)}
             {pulse.etaAt && <> · звільниться {etaLabel(pulse.etaAt, now)}</>}
-            <br />
-            Прогноз — медіана минулих прогонів, перерахована на довжину цього відео.
+            <InfoTip>Прогноз — медіана минулих прогонів, перерахована на довжину цього відео.</InfoTip>
           </p>
         </>
       )}

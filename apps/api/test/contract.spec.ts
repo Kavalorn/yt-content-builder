@@ -110,7 +110,6 @@ const READS = [
   "/api/trends",
   "/api/trends?days=30&sort=views&limit=5",
   "/api/trends/channels",
-  "/api/trends/suggest?q=",
   "/api/news",
   "/api/news?days=7&status=open&limit=5",
   "/api/news/sources",

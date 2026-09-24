@@ -4,6 +4,7 @@ import { freshVideos, listFollowed } from "../../infrastructure/trends/store";
 import { probeFeed } from "../../infrastructure/news/feeds";
 import { coverage, lexicon, statusOf, type CoverageStatus, type Video } from "../../domain/news/match";
 import { scoreStory, sortStories, type ScoredStory, type StorySort } from "../../domain/news/score";
+import type { SortDir } from "../../domain/trends/score";
 import {
   addSource,
   copySources,
@@ -18,6 +19,7 @@ import {
   type NewsSweepRow,
 } from "../../infrastructure/news/store";
 import { newsProgress, nextNewsSweepAt, windowDays } from "./sweep";
+import { clampOffset } from "../paging";
 
 /**
  * Стрічка «раніше за відео».
@@ -99,6 +101,8 @@ export type NewsBoard = {
   };
   window: { days: number; videoDays: number };
   counts: { open: number; starting: number; covered: number; hidden: number };
+  /** Де ми в стрічці: скільки пропущено, скільки на сторінці, скільки всього пройшло фільтри. */
+  page: { offset: number; limit: number; total: number };
   /**
    * Виміряне випередження: медіана по всіх новинах, які вже перетворились на
    * відео. `samples` менше десятка — це ще не число, а натяк.
@@ -113,9 +117,17 @@ export type NewsFilters = {
   status?: CoverageStatus | "all";
   sourceId?: string;
   sort?: StorySort;
+  /** Напрям. Не вказаний — природний для порядку. */
+  dir?: SortDir;
   withHidden?: boolean;
+  /** Розмір сторінки. Нуль — новини не потрібні зовсім, лише джерела й лічильники. */
   limit?: number;
+  /** Скільки пропустити. Більше за наявне — покажемо останню сторінку. */
+  offset?: number;
 };
+
+/** Скільки новин на сторінці, якщо не попросили інакше. */
+const PAGE_SIZE = 80;
 
 /** Відео ніші цього каналу, за якими звіряємо покриття. */
 function nicheVideos(owner: string, now: number): Video[] {
@@ -179,8 +191,19 @@ export function newsBoard(owner: string, filters: NewsFilters = {}): NewsBoard {
     perSource.set(story.sourceId, (perSource.get(story.sourceId) ?? 0) + 1);
   }
 
+  /*
+   * Стрічка гортається сторінками, а не обрізається.
+   *
+   * Поки порядок був лише «помітне», обрізати хвіст було нестрашно: там тонуло
+   * найменш помітне. Порядок за джерелом так не працює — обрізаний хвіст там
+   * цілі джерела наприкінці абетки, і вони просто зникали б зі стрічки.
+   */
+  const ranked = sortStories(shown, filters.sort ?? "heat", filters.dir);
+  const limit = Math.max(0, filters.limit ?? PAGE_SIZE);
+  const offset = clampOffset(filters.offset ?? 0, limit, ranked.length);
+
   return {
-    stories: sortStories(shown, filters.sort ?? "heat").slice(0, filters.limit ?? 80),
+    stories: limit === 0 ? [] : ranked.slice(offset, offset + limit),
     sources: [...sources.values()].map((s) => toNewsSource(s, perSource.get(s.id) ?? 0)),
     sweep: {
       ...newsProgress(owner),
@@ -189,6 +212,7 @@ export function newsBoard(owner: string, filters: NewsFilters = {}): NewsBoard {
     },
     window: { days, videoDays: VIDEO_WINDOW_DAYS },
     counts,
+    page: { offset, limit, total: ranked.length },
     lead: {
       medianDays: leads.length ? Number(median(leads)!.toFixed(1)) : null,
       samples: leads.length,
@@ -263,4 +287,5 @@ export {
 } from "./sweep";
 export { adoptNews } from "../../infrastructure/news/store";
 export type { CoverageStatus } from "../../domain/news/match";
+export { isStorySort } from "../../domain/news/score";
 export type { StorySort } from "../../domain/news/score";

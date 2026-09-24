@@ -143,10 +143,7 @@
     "windowDays": 14,
     "matureDays": 21,
     "shortMaxSec": 90,
-    "sweepHours": 12,
-    "ideas": {
-      "enabled": false
-    }
+    "sweepHours": 12
   },
   "news": {
     "windowDays": 7,

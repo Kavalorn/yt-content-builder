@@ -71,15 +71,12 @@ function TrackChoice({
   return (
     <ActionPanel>
       <Note>
-        Потрібно перекрити <b className="text-foreground">{seconds} с</b> озвучки. Підходящі за
-        довжиною підсвічені.
+        Потрібно перекрити <b className="text-foreground">{seconds} с</b> озвучки — підходящі
+        підсвічені
       </Note>
 
       {pool.length > 0 && (
-        <Note>
-          Жоден із {pool.length} відібраних наперед треків не перекриває озвучку — вони позначені в
-          списку.
-        </Note>
+        <Note>Жоден із {pool.length} відібраних не перекриває озвучку — вони позначені</Note>
       )}
 
       <RadioGroup

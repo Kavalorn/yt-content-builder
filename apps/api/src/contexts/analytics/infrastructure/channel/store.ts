@@ -42,14 +42,19 @@ export const listVideos = (channelId: string): VideoRow[] =>
  * переписувати її кожним обходом означало б стерти єдину позначку про те, як
  * давно ми за ним стежимо. Прив'язку до задачі теж не стираємо порожнечею —
  * її дає інший бік застосунку й не на кожному обході.
+ *
+ * `chapters` — розділи, уже розібрані з опису: сам опис не зберігаємо, він
+ * довгий, а потрібні з нього лише мітки часу.
  */
 export function saveVideos(
   channelId: string,
   facts: VideoFacts[],
   jobs: Map<string, string>,
+  chapters: Map<string, { at: number; title: string }[]>,
   at: number,
 ) {
   for (const f of facts) {
+    const own = chapters.get(f.id);
     db.insert(channelVideos)
       .values({
         id: f.id,
@@ -64,6 +69,9 @@ export function saveVideos(
         jobId: jobs.get(f.id) ?? null,
         firstSeen: at,
         seenAt: at,
+        privacy: f.privacy,
+        scheduledAt: f.scheduledAt,
+        chaptersJson: own?.length ? JSON.stringify(own) : null,
       })
       .onConflictDoUpdate({
         target: channelVideos.id,
@@ -78,9 +86,27 @@ export function saveVideos(
           comments: sql`excluded.comments`,
           jobId: sql`coalesce(excluded.job_id, ${channelVideos.jobId})`,
           seenAt: sql`excluded.seen_at`,
+          privacy: sql`excluded.privacy`,
+          scheduledAt: sql`excluded.scheduled_at`,
+          chaptersJson: sql`excluded.chapters_json`,
         },
       })
       .run();
+  }
+}
+
+/** Одне відео — для його сторінки. */
+export const getVideo = (videoId: string): VideoRow | null =>
+  db.select().from(channelVideos).where(eq(channelVideos.id, videoId)).get() ?? null;
+
+/** Розділи відео, як їх записав обхід. Зіпсований запис — розділів немає. */
+export function chaptersOf(row: VideoRow): { at: number; title: string }[] {
+  if (!row.chaptersJson) return [];
+  try {
+    const parsed = JSON.parse(row.chaptersJson) as unknown;
+    return Array.isArray(parsed) ? (parsed as { at: number; title: string }[]) : [];
+  } catch {
+    return [];
   }
 }
 

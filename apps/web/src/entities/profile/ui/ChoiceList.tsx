@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Ability, ProfilesPayload } from "@/shared/api";
-import { Button, Note } from "@/shared/ui";
+import { Button } from "@/shared/ui";
 import { ModelPicker } from "./ModelPicker";
 import type { ProfileChoice } from "../api/hooks";
 import { priceText } from "../model/price";
@@ -21,14 +21,14 @@ export function ChoiceList({
   payload,
   value,
   disabled,
-  note,
+  info,
   onPick,
 }: {
   payload: ProfilesPayload;
   value: Record<string, ProfileChoice>;
   disabled?: boolean;
-  /** Рядок під розгорнутим вибором — у різних місцях він різний. */
-  note?: string;
+  /** Пояснення за ⓘ біля підпису «Модель» — у різних місцях воно різне. */
+  info?: ReactNode;
   onPick: (key: string, choice: ProfileChoice) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -98,9 +98,9 @@ export function ChoiceList({
                   efforts={payload.efforts}
                   pricedAt={payload.pricedAt}
                   disabled={disabled}
+                  info={info}
                   onChange={(next) => onPick(key, next)}
                 />
-                {note && <Note className="text-xs">{note}</Note>}
               </div>
             )}
           </div>

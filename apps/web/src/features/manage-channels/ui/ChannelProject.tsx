@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
   ErrorNote,
+  InfoTip,
   Label,
   Note,
   Select,
@@ -46,15 +47,21 @@ export function ChannelProject({ channel, consent }: { channel: YouTubeChannel; 
 
   return (
     <section className="grid gap-2">
-      <Label asChild>
-        <span>Проєкт Google Cloud і квота</span>
-      </Label>
-
-      <Note className="text-xs">
-        {channel.client.own
-          ? `Свій проєкт №${channel.client.project} — його квоту інші канали не чіпають.`
-          : "Спільний проєкт із config.json — його квоту ділять усі канали без свого проєкту."}
-      </Note>
+      <div className="flex items-center gap-1">
+        <Label asChild>
+          <span>Проєкт Google Cloud і квота</span>
+        </Label>
+        <InfoTip>
+          <p>
+            Квота належить проєкту: 10 000 одиниць на добу, тобто шість вивантажень. Спільний проєкт
+            ділять усі канали без свого, власний — лише його канали.
+          </p>
+          <p>
+            Перейти на інший проєкт — це нова згода через його клієнт. Канал і його відео лишаються ті
+            самі.
+          </p>
+        </InfoTip>
+      </div>
 
       <QuotaBar channel={channel.id} />
 
@@ -159,31 +166,35 @@ export function OwnProjectDialog({
           <DialogTitle>
             {channel ? `Свій проєкт для «${channel.title}»` : "Новий канал через свій проєкт"}
           </DialogTitle>
-          <DialogDescription>
-            Своя квота — 10 000 одиниць, тобто шість вивантажень на добу, — лише для каналів цього
-            проєкту. Заводиться один раз у Google Cloud Console, під акаунтом каналу.
-          </DialogDescription>
+          <DialogDescription>Своя квота: шість вивантажень на добу лише для цього проєкту</DialogDescription>
         </DialogHeader>
 
         <ol className="text-muted-foreground grid list-decimal gap-1.5 pl-5 text-sm">
+          <li>console.cloud.google.com → новий проєкт під акаунтом каналу</li>
+          <li>APIs &amp; Services → Library → YouTube Data API v3 → Enable</li>
           <li>
-            console.cloud.google.com → новий проєкт.
-          </li>
-          <li>APIs &amp; Services → Library → YouTube Data API v3 → Enable.</li>
-          <li>
-            OAuth consent screen: тип External; у Test users — пошта акаунта каналу (або відразу
-            In production, щоб згода не протухала за сім днів).
+            OAuth consent screen: External, у Test users — пошта каналу.
+            <InfoTip>
+              Або одразу In production — тоді згода не протухатиме за сім днів.
+            </InfoTip>
           </li>
           <li>
-            Credentials → Create credentials → OAuth client ID → Web application. В Authorized
-            redirect URIs — рівно цю адресу:{" "}
-            <code className="text-foreground font-mono text-xs select-all">{status.redirectUri}</code>
+            Credentials → OAuth client ID → Web, redirect URI:{" "}
+            <code className="text-foreground font-mono text-xs break-all select-all">
+              {status.redirectUri}
+            </code>
           </li>
-          <li>Download JSON — і вставте його сюди або оберіть файлом.</li>
+          <li>Download JSON — вставте сюди або оберіть файлом.</li>
         </ol>
 
         <div className="grid gap-1.5">
-          <Label htmlFor="client-json">client_secret …json</Label>
+          <div className="flex items-center gap-1">
+            <Label htmlFor="client-json">client_secret …json</Label>
+            <InfoTip>
+              Файл лягає в .secrets поруч зі спільним — поза git. Назад сторінка бачить лише id
+              клієнта, секрет не повертається ніколи.
+            </InfoTip>
+          </div>
           <Textarea
             id="client-json"
             className="h-32 font-mono text-xs [field-sizing:fixed]"
@@ -197,16 +208,15 @@ export function OwnProjectDialog({
             className="text-muted-foreground text-xs"
             onChange={(e) => void pick(e.target.files?.[0])}
           />
-          <Note className="text-xs">
-            Файл лягає в .secrets поруч зі спільним — поза git. Назад сторінка бачить лише id
-            клієнта, секрет не повертається ніколи.
-          </Note>
         </div>
 
         {added && (
-          <Note className="text-warning text-sm">
-            У цьому клієнті немає адреси {status.redirectUri} — Google відмовить словами
-            redirect_uri_mismatch. Допишіть її в Credentials і тоді відкривайте згоду.
+          <Note className="text-warning flex items-center gap-1 text-sm">
+            У клієнті немає цього redirect URI — Google відмовить
+            <InfoTip>
+              Допишіть <code className="break-all">{status.redirectUri}</code> у Credentials і тоді
+              відкривайте згоду. Інакше Google відповість redirect_uri_mismatch.
+            </InfoTip>
           </Note>
         )}
 

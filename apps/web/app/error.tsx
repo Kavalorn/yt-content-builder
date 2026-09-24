@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { Alert, AlertDescription, AlertTitle, Button } from "@/shared/ui";
+import { Alert, AlertDescription, AlertTitle, Button, InfoTip } from "@/shared/ui";
 
 /**
  * Що видно, коли екран не намалювався.
@@ -32,9 +32,12 @@ export default function ErrorScreen({
         <AlertTitle>Екран не намалювався</AlertTitle>
         <AlertDescription className="space-y-3">
           <p className="font-mono text-xs break-all">{error.message || "невідома помилка"}</p>
-          <p>
-            Найчастіша причина — сервер даних саме перезапускається. Спробуйте ще раз; якщо
-            повторюється, подробиці є в журналі сервера (<code>logs/</code>).
+          <p className="flex items-center gap-1">
+            Найчастіше сервер саме перезапускається
+            <InfoTip>
+              Спробуйте ще раз. Якщо повторюється, подробиці — в журналі сервера (
+              <code>logs/</code>).
+            </InfoTip>
           </p>
           <div className="flex gap-2">
             <Button onClick={reset}>Спробувати ще раз</Button>

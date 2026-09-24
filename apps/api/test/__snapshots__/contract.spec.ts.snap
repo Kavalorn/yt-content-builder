@@ -668,6 +668,7 @@ Business Inquiries:
           "channel": {
             "app": "apps/video-devlogic",
             "appInherited": true,
+            "canAnalyze": false,
             "canManage": true,
             "client": {
               "clientId": null,
@@ -1220,6 +1221,7 @@ Business Inquiries:
           "channel": {
             "app": "apps/video-devlogic",
             "appInherited": true,
+            "canAnalyze": false,
             "canManage": true,
             "client": {
               "clientId": null,
@@ -1544,6 +1546,11 @@ exports[`договір API > /api/news 1`] = `
       "medianDays": null,
       "samples": 0,
     },
+    "page": {
+      "limit": 80,
+      "offset": 0,
+      "total": 3,
+    },
     "sources": [
       {
         "addedAt": 1770984000000,
@@ -1578,6 +1585,7 @@ exports[`договір API > /api/news 1`] = `
         "rising": 0.6808510638297872,
         "score": 940,
         "sourceId": "src-hn",
+        "sourceKind": "hn",
         "sourceTitle": "Hacker News",
         "status": "open",
         "title": "Нова відкрита модель тримає 128k контексту",
@@ -1601,6 +1609,7 @@ exports[`договір API > /api/news 1`] = `
         "rising": 2,
         "score": 180,
         "sourceId": "src-hn",
+        "sourceKind": "hn",
         "sourceTitle": "Hacker News",
         "status": "open",
         "title": "Драйвери прискорили inference на 12%",
@@ -1624,6 +1633,7 @@ exports[`договір API > /api/news 1`] = `
         "rising": 0,
         "score": 95,
         "sourceId": "src-hn",
+        "sourceKind": "hn",
         "sourceTitle": "Hacker News",
         "status": "open",
         "title": "Стара новина на межі вікна",
@@ -1692,6 +1702,11 @@ exports[`договір API > /api/news?days=7&status=open&limit=5 1`] = `
       "medianDays": null,
       "samples": 0,
     },
+    "page": {
+      "limit": 5,
+      "offset": 0,
+      "total": 3,
+    },
     "sources": [
       {
         "addedAt": 1770984000000,
@@ -1726,6 +1741,7 @@ exports[`договір API > /api/news?days=7&status=open&limit=5 1`] = `
         "rising": 0.6808510638297872,
         "score": 940,
         "sourceId": "src-hn",
+        "sourceKind": "hn",
         "sourceTitle": "Hacker News",
         "status": "open",
         "title": "Нова відкрита модель тримає 128k контексту",
@@ -1749,6 +1765,7 @@ exports[`договір API > /api/news?days=7&status=open&limit=5 1`] = `
         "rising": 2,
         "score": 180,
         "sourceId": "src-hn",
+        "sourceKind": "hn",
         "sourceTitle": "Hacker News",
         "status": "open",
         "title": "Драйвери прискорили inference на 12%",
@@ -1772,6 +1789,7 @@ exports[`договір API > /api/news?days=7&status=open&limit=5 1`] = `
         "rising": 0,
         "score": 95,
         "sourceId": "src-hn",
+        "sourceKind": "hn",
         "sourceTitle": "Hacker News",
         "status": "open",
         "title": "Стара новина на межі вікна",
@@ -2136,13 +2154,11 @@ exports[`договір API > /api/trends 1`] = `
       "noBase": 0,
       "shown": 3,
     },
-    "ideas": false,
     "page": {
       "limit": 20,
       "offset": 0,
       "total": 3,
     },
-    "phrases": [],
     "quota": {
       "left": 9898,
       "limit": 10000,
@@ -2289,13 +2305,6 @@ exports[`договір API > /api/trends/channels 1`] = `
 }
 `;
 
-exports[`договір API > /api/trends/suggest?q= 1`] = `
-{
-  "body": [],
-  "status": 200,
-}
-`;
-
 exports[`договір API > /api/trends?days=30&sort=views&limit=5 1`] = `
 {
   "body": {
@@ -2336,13 +2345,11 @@ exports[`договір API > /api/trends?days=30&sort=views&limit=5 1`] = `
       "noBase": 0,
       "shown": 3,
     },
-    "ideas": false,
     "page": {
       "limit": 5,
       "offset": 0,
       "total": 3,
     },
-    "phrases": [],
     "quota": {
       "left": 9898,
       "limit": 10000,
@@ -2458,6 +2465,7 @@ exports[`договір API > /api/youtube 1`] = `
     "channel": {
       "app": "apps/video-devlogic",
       "appInherited": true,
+      "canAnalyze": false,
       "canManage": true,
       "client": {
         "clientId": null,
@@ -2497,6 +2505,7 @@ exports[`договір API > /api/youtube 1`] = `
       {
         "app": "apps/video-devlogic",
         "appInherited": true,
+        "canAnalyze": false,
         "canManage": true,
         "client": {
           "clientId": null,
@@ -2535,6 +2544,7 @@ exports[`договір API > /api/youtube 1`] = `
       {
         "app": null,
         "appInherited": false,
+        "canAnalyze": false,
         "canManage": false,
         "client": {
           "clientId": "123456789012-fixture.apps.googleusercontent.com",
@@ -2574,6 +2584,7 @@ exports[`договір API > /api/youtube 1`] = `
       "https://www.googleapis.com/auth/youtube.upload",
       "https://www.googleapis.com/auth/youtube.readonly",
       "https://www.googleapis.com/auth/youtube",
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
       "openid",
       "email",
     ],

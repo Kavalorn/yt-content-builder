@@ -37,6 +37,12 @@
   /* Текст поверх неону: чорний по такому яскравому — єдине, що читається. */
   --primary: #15f2d6;
   --primary-foreground: #0d1013;
+  /*
+   * Той самий неон на сходинку тьмяніше — для шкал, де яскравість і є
+   * величина: множник «удвічі» світиться слабше за «учетверо». Тон той самий
+   * (OKLCH h 180), світлість 0,72 проти 0,86; на картці — 6,1:1.
+   */
+  --primary-dim: #2fbda8;
 
   --secondary: #2b343d;
   --secondary-foreground: #e9eef2;
@@ -73,6 +79,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-dim: var(--primary-dim);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -111,6 +118,21 @@
   --animate-page-prev: page-prev 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-page-deep: page-deep 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-page-out: page-out 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  /*
+   * Вогник множника від 50× — живий: мерехтить, як справжній. Лише
+   * трансформація, тож і десяток таких на дошці нічого не коштує; вмикається
+   * тільки з `motion-safe:`.
+   */
+  --animate-flicker: flicker 1.6s ease-in-out infinite;
+
+  /*
+   * Неонове світіння — для найвищої сходинки множника. Вона має світитись
+   * сильніше за решту, не перевертаючи кольорів: темний текст на суцільному
+   * неоні читався як натиснута кнопка, а не як число.
+   */
+  --shadow-glow: 0 0 10px -1px color-mix(in oklab, var(--primary) 55%, transparent);
+  --text-shadow-glow: 0 0 6px color-mix(in oklab, var(--primary) 60%, transparent);
 }
 
 /* Розділ правіше за той, де щойно були, — сторінка приходить справа. */
@@ -142,6 +164,29 @@
   from {
     opacity: 0;
     transform: translate3d(0, -10px, 0);
+  }
+}
+
+/*
+ * Язик вогню тягнеться й хитається від основи. Кроки нерівні навмисно:
+ * рівномірне гойдання читається як маятник, а не як вогонь.
+ */
+@keyframes flicker {
+  0%,
+  100% {
+    transform: scale(1, 1) rotate(-3deg);
+  }
+  20% {
+    transform: scale(1.06, 1.12) rotate(2deg);
+  }
+  40% {
+    transform: scale(0.97, 1.03) rotate(-1deg);
+  }
+  60% {
+    transform: scale(1.04, 1.1) rotate(3deg);
+  }
+  80% {
+    transform: scale(0.99, 1.05) rotate(-2deg);
   }
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, ErrorNote, Note } from "@/shared/ui";
+import { Button, ErrorNote, InfoTip } from "@/shared/ui";
 import { ProfileRows, type ProfileChoice } from "@/entities/profile";
 import { useDefaults, useSaveDefaults } from "@/entities/settings";
 
@@ -30,8 +30,14 @@ export function DefaultModels() {
 
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <span className="text-sm font-medium">Моделі для нових задач</span>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <span className="flex items-center gap-1">
+          <span className="text-sm font-medium">Моделі для нових задач</span>
+          <InfoTip>
+            <p>Діє на задачі, створені після цього. Уже заведені лишаються зі своїм вибором.</p>
+            <p>Вибір лежить у базі й перекриває config.json; «повернути з конфігу» — назад до нього.</p>
+          </InfoTip>
+        </span>
         <Button
           variant="ghost"
           size="sm"
@@ -47,7 +53,6 @@ export function DefaultModels() {
         payload={data}
         value={value}
         disabled={save.isPending}
-        note="Діє на задачі, створені після цього. Уже заведені лишаються зі своїм вибором."
         onChange={(key, choice, confirmedPaid) =>
           save.mutate({ [key]: choice, confirmPaid: confirmedPaid })
         }
@@ -57,9 +62,6 @@ export function DefaultModels() {
       />
 
       <ErrorNote error={save.error} />
-      <Note className="text-xs">
-        Вибір лежить у базі й перекриває `config.json`. Кнопка повертає до того, що в конфігу.
-      </Note>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { MusicMode } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
 import {
+  InfoTip,
   Note,
   Table,
   TableBody,
@@ -76,11 +77,14 @@ export function TimeReport({ targetSec, musicMode }: { targetSec: number; musicM
         </TableFooter>
       </Table>
 
-      <Note>
-        Медіана{" "}
-        {measured === STEP_ORDER.length ? "" : `${measured} з ${STEP_ORDER.length} кроків, `}
-        по останніх прогонах. Кроки без жодного завершеного прогону в суму не входять —
-        справжній час буде більший.
+      <Note className="flex items-center gap-1">
+        медіана останніх прогонів
+        {measured === STEP_ORDER.length ? "" : ` · виміряно ${measured} з ${STEP_ORDER.length} кроків`}
+        {measured < STEP_ORDER.length && (
+          <InfoTip>
+            Кроки без жодного завершеного прогону в суму не входять — справжній час буде більший.
+          </InfoTip>
+        )}
       </Note>
     </div>
   );

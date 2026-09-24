@@ -1,5 +1,5 @@
 import { fmt } from "@/shared/lib";
-import { Checkbox, ErrorNote, Label, Note } from "@/shared/ui";
+import { Checkbox, ErrorNote, InfoTip, Label } from "@/shared/ui";
 import { useOpenJob } from "@/entities/job";
 import { useDefaults, useSaveSettings, useSettings } from "@/entities/settings";
 import { ChannelManager } from "@/features/manage-channels";
@@ -41,26 +41,27 @@ export function SettingsPage() {
 
       <ChannelManager />
 
-      <label className="flex flex-wrap items-center gap-2 text-sm">
-        <Checkbox
-          checked={on}
-          disabled={save.isPending || !data}
-          onCheckedChange={(next) => save.mutate({ autoResumeOnLimit: next === true })}
-        />
-        Доробляти відео, коли в Клода відновляться ліміти
-        <span className="text-muted-foreground text-xs">
-          {on
-            ? "спинене відео дороблюється саме — повертатись і натискати не треба"
-            : "спинене відео чекатиме, доки не перезапустите його руками"}
-        </span>
-      </label>
-
-      <Note>
-        Ліміт — не поломка, а пауза: за годину-другу він відпускає. Оркестратор не смикає модель
-        зайвими запитами, щоб це перевірити — година береться з тексту самої помилки, а якщо її там
-        немає, спроби йдуть із паузами 15 хвилин, потім 30, 60 і 2 години. Виклик, що впирається в
-        ліміт, не коштує нічого, тож найдешевша перевірка — сама спроба продовжити.
-      </Note>
+      <div className="flex items-center gap-1">
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={on}
+            disabled={save.isPending || !data}
+            onCheckedChange={(next) => save.mutate({ autoResumeOnLimit: next === true })}
+          />
+          Доробляти відео, коли в Клода відновляться ліміти
+        </label>
+        <InfoTip>
+          <p>
+            Увімкнено — спинене на ліміті відео дороблюється саме. Вимкнено — чекає, доки його не
+            перезапустять руками.
+          </p>
+          <p>
+            Ліміт відпускає за годину-дві. Час береться з тексту помилки, а якщо його там немає,
+            спроби йдуть через 15 хв, 30 хв, 1 год і 2 год. Спроба, що впирається в ліміт, нічого не
+            коштує.
+          </p>
+        </InfoTip>
+      </div>
 
       {data && defaults && (
         <ProviderKeys providers={data.providers} models={defaults.models} />

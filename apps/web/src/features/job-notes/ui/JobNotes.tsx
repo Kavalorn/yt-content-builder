@@ -3,7 +3,7 @@ import { ImagePlusIcon, TrashIcon, XIcon } from "lucide-react";
 import type { JobNote } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
-import { ActionPanel, Button, ErrorNote, Field, Label, Note, Textarea } from "@/shared/ui";
+import { ActionPanel, Button, ErrorNote, Field, InfoTip, Label, Note, Textarea } from "@/shared/ui";
 import { useAddNote, useDeleteNote } from "@/entities/job";
 
 /**
@@ -95,9 +95,14 @@ export function JobNotes({ jobId, notes }: { jobId: string; notes: JobNote[] }) 
 
   return (
     <div className="grid gap-3">
-      <Label asChild>
-        <span>Замітки</span>
-      </Label>
+      <div className="flex items-center gap-1">
+        <Label asChild>
+          <span>Замітки</span>
+        </Label>
+        <InfoTip>
+          Те, чого конвеєр не знає: що перезняти, звідки взяти кадр, на що зважати наступного разу.
+        </InfoTip>
+      </div>
 
       <ActionPanel
         onDragOver={(e: DragEvent<HTMLDivElement>) => {
@@ -123,7 +128,7 @@ export function JobNotes({ jobId, notes }: { jobId: string; notes: JobNote[] }) 
       >
         <Field
           label="Що записати"
-          hint="Знімок екрана вставляється прямо в поле — Ctrl+V. Файл можна й перетягнути сюди."
+          info="Знімок екрана вставляється прямо в поле — Ctrl+V. Файл можна й перетягнути сюди."
         >
           <Textarea
             value={text}
@@ -193,10 +198,7 @@ export function JobNotes({ jobId, notes }: { jobId: string; notes: JobNote[] }) 
       </ActionPanel>
 
       {notes.length === 0 ? (
-        <Note className="text-xs">
-          Порожньо. Сюди пишуть те, що конвеєр не знає: що перезняти, звідки взяти кадр, на що
-          зважати наступного разу.
-        </Note>
+        <Note className="text-xs">Заміток ще немає</Note>
       ) : (
         <div className="grid gap-2">
           {notes.map((note) => (

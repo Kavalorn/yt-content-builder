@@ -1,12 +1,5 @@
 import { ArrowLeftIcon } from "lucide-react";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/ui";
+import { Button, Card, CardContent, CardHeader, CardTitle, InfoTip } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
 import { ThumbForge } from "@/features/generate-thumb";
 import { ThumbRefs } from "@/features/manage-thumb-refs";
@@ -36,10 +29,10 @@ export function ThumbnailPage() {
           <ArrowLeftIcon />
           назад
         </Button>
-        <h2 className="text-lg font-semibold">Мініатюри</h2>
-        <span className="text-muted-foreground text-xs">
-          пісочниця: та сама модель, що в кроці 7, тільки без задачі
-        </span>
+        <div className="flex items-center gap-1">
+          <h2 className="text-lg font-semibold">Мініатюри</h2>
+          <InfoTip>Пісочниця: та сама модель, що на кроці мініатюри, тільки без задачі.</InfoTip>
+        </div>
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
@@ -67,11 +60,14 @@ export function ThumbnailPage() {
           заради теки з чотирьох картинок окремий екран немає за що. */}
       <Card>
         <CardHeader>
-          <CardTitle>Еталони стилю</CardTitle>
-          <CardDescription>
-            На них дивиться Клод перед тим, як писати промпт у режимі «авто» на кроці
-            мініатюри. Пісочниці вони не стосуються — тут промпт пишете ви.
-          </CardDescription>
+          <CardTitle className="flex items-center gap-1">
+            Еталони стилю
+            <InfoTip>
+              На них дивиться Клод перед тим, як писати промпт у режимі «авто» на кроці мініатюри.
+              Поки їх немає, стиль тримається лише словесним описом, і виходить гірше. Пісочниці
+              вони не стосуються — тут промпт пишете ви.
+            </InfoTip>
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <ThumbRefs />

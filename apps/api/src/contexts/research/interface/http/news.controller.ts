@@ -6,10 +6,10 @@ import {
   copyNews,
   dropSource,
   hideStory,
+  isStorySort,
   newsBoard,
   sweepNews,
   toggleSource,
-  type StorySort,
 } from "../../public-api";
 import { channelOrActive } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
@@ -43,6 +43,7 @@ export class NewsController {
 
     const status = params.get("status");
     const sort = params.get("sort");
+    const dir = params.get("dir");
 
     return newsBoard(ownerOf(params.get("owner")), {
       days: number("days"),
@@ -51,9 +52,13 @@ export class NewsController {
           ? status
           : undefined,
       sourceId: params.get("source") ?? undefined,
-      sort: sort ? (sort as StorySort) : undefined,
+      // Незнайомий порядок — типовий, а не падіння: вкладка, відкрита до
+      // оновлення, може попросити те, чого вже немає.
+      sort: isStorySort(sort) ? sort : undefined,
+      dir: dir === "asc" || dir === "desc" ? dir : undefined,
       withHidden: params.get("hidden") === "1",
       limit: number("limit"),
+      offset: number("offset"),
     });
   }
 

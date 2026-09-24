@@ -20,7 +20,7 @@
     "check": "bun run typecheck && bun run lint && bun run test",
     "contract": "bun scripts/contract.ts",
     "dev": "bun scripts/dev.ts",
-    "lint": "bun scripts/boundaries.ts",
+    "lint": "bun scripts/boundaries.ts && bun scripts/ui-copy.ts",
     "setup": "powershell -ExecutionPolicy Bypass -File scripts/setup.ps1",
     "start": "bun scripts/start.ts",
     "test": "bun run --filter api test",

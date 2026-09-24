@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
   ErrorNote,
+  InfoTip,
   Note,
 } from "@/shared/ui";
 import { usePurgePlan } from "@/entities/job";
@@ -44,8 +45,8 @@ export function DeleteJobDialog({
         <DialogHeader>
           <DialogTitle>Ви впевнені?</DialogTitle>
           <DialogDescription>
-            Задача <b className="text-foreground">«{job.title}»</b> буде видалена разом з усім, що
-            вона лишила на диску. Це не скасовується.
+            <b className="text-foreground">«{job.title}»</b> зникне разом із файлами на диску. Це
+            не скасовується.
           </DialogDescription>
         </DialogHeader>
 
@@ -54,9 +55,9 @@ export function DeleteJobDialog({
         {plan?.running && (
           <Alert variant="warning">
             <TriangleAlertIcon />
-            <AlertDescription>
-              Задача зараз працює. Спершу зупиніть її — інакше крок писатиме у теки, які ми в цю
-              мить видаляємо.
+            <AlertDescription className="flex flex-row items-center gap-1">
+              Задача працює — спершу зупиніть її
+              <InfoTip>Інакше крок писатиме в теки, які в цю мить видаляються.</InfoTip>
             </AlertDescription>
           </Alert>
         )}
@@ -81,14 +82,16 @@ export function DeleteJobDialog({
         )}
 
         {plan && plan.targets.length === 0 && !isPending && (
-          <Note>На диску від цієї задачі нічого не лишилось — піде тільки запис.</Note>
+          <Note>На диску нічого немає — піде тільки запис</Note>
         )}
 
         {plan && plan.edits.length > 0 && (
-          <Note>
-            Плюс правки: {plan.edits.map((e) => e.label).join(", ")}. Композицію треба зняти з{" "}
-            <code className="font-mono">Root.tsx</code> обов'язково — інакше зникла тека погасить
-            усі відео проєкту, не тільки це.
+          <Note className="flex flex-wrap items-center gap-x-1">
+            Плюс правки: {plan.edits.map((e) => e.label).join(", ")}
+            <InfoTip>
+              Композицію треба зняти з <code>Root.tsx</code> обов'язково — інакше зникла тека
+              погасить усі відео проєкту, не тільки це.
+            </InfoTip>
           </Note>
         )}
 

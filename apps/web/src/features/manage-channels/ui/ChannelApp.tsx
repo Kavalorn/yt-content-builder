@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
   ErrorNote,
+  InfoTip,
   Input,
   Label,
   Note,
@@ -91,15 +92,22 @@ export function ChannelApp({ channel }: { channel: YouTubeChannel }) {
 
   return (
     <section className="grid gap-2">
-      <Label asChild>
-        <span>Відео-аппа</span>
-      </Label>
+      <div className="flex items-center gap-1">
+        <Label asChild>
+          <span>Відео-аппа</span>
+        </Label>
+        <InfoTip>
+          <p>
+            Remotion-проєкт зі стилем і конституцією каналу. Нові відео робляться в ній, уже заведені
+            лишаються там, де їх почали.
+          </p>
+          <p>Нова аппа порожня: палітру, шрифти й фон складе перше відео.</p>
+          {shared.length > 0 && <p>Спільна аппа — стиль і компоненти в каналів одні.</p>}
+        </InfoTip>
+      </div>
 
       {!channel.app && (
-        <Note className="text-warning text-xs">
-          Аппи ще немає — нові відео для цього каналу не заводяться. Заведіть порожню: стиль
-          каналу складе перше ж відео.
-        </Note>
+        <Note className="text-warning text-xs">Аппи ще немає — нові відео не заводяться</Note>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -136,17 +144,14 @@ export function ChannelApp({ channel }: { channel: YouTubeChannel }) {
             Конституція
           </Button>
         )}
+
+        {channel.appInherited && channel.app && (
+          <span className="text-muted-foreground text-xs">з config.json</span>
+        )}
       </div>
 
       {shared.length > 0 && (
-        <Note className="text-xs">
-          Спільна з: {shared.map((c) => c.title).join(", ")} — стиль і компоненти в них одні.
-        </Note>
-      )}
-      {channel.appInherited && channel.app && (
-        <Note className="text-xs">
-          з config.json — так живе канал із часів, коли аппа була одна; оберіть іншу, щоб змінити
-        </Note>
+        <Note className="text-xs">спільна з: {shared.map((c) => c.title).join(", ")}</Note>
       )}
       {log.length > 0 && (
         <pre className="bg-background text-muted-foreground max-h-24 overflow-auto rounded border p-2 font-mono text-[11px] whitespace-pre-wrap">
@@ -179,15 +184,23 @@ function CreateAppDialog({ channel, onClose }: { channel: YouTubeChannel; onClos
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Нова аппа для «{channel.title}»</DialogTitle>
-          <DialogDescription>
-            Порожній Remotion-проєкт: каркас і заготовка конституції, без компонентів інших каналів.
-            Палітру, шрифти, фон і оверлей складе перше відео й запише в конституцію — поправити її
-            можна тут же. Залежності ставляться у фоні, кілька хвилин.
+          <DialogDescription className="flex items-center gap-1">
+            Порожній Remotion-проєкт і заготовка конституції
+            <InfoTip>
+              <p>
+                Без компонентів інших каналів. Палітру, шрифти, фон і оверлей складе перше відео й
+                запише в конституцію — поправити її можна тут же.
+              </p>
+              <p>Залежності ставляться у фоні, кілька хвилин.</p>
+            </InfoTip>
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-1.5">
-          <Label htmlFor="app-name">Ім'я</Label>
+          <div className="flex items-center gap-1">
+            <Label htmlFor="app-name">Ім'я</Label>
+            <InfoTip>Латиниця, цифри й дефіс.</InfoTip>
+          </div>
           <div className="flex items-center gap-1 text-sm">
             <span className="text-muted-foreground font-mono">{data?.dir ?? "apps"}/video-</span>
             <Input
@@ -198,16 +211,15 @@ function CreateAppDialog({ channel, onClose }: { channel: YouTubeChannel; onClos
               placeholder="second-brain"
             />
           </div>
-          <Note className="text-xs">латиниця, цифри й дефіс</Note>
         </div>
 
-        <label className="flex items-start gap-2 text-sm">
-          <Checkbox checked={skills} onCheckedChange={(next) => setSkills(next === true)} />
-          <span>
+        <div className="flex items-center gap-1">
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={skills} onCheckedChange={(next) => setSkills(next === true)} />
             Скіли Remotion (remotion-dev/skills)
-            <Note className="text-xs">довідка про сам Remotion, без стилю інших каналів</Note>
-          </span>
-        </label>
+          </label>
+          <InfoTip>Довідка про сам Remotion, без стилю інших каналів.</InfoTip>
+        </div>
 
         <ErrorNote error={create.error} />
         <DialogFooter>
@@ -250,9 +262,12 @@ function ConstitutionDialog({ path, onClose }: { path: string; onClose: () => vo
       <DialogContent className="max-w-4xl">
         <DialogHeader>
           <DialogTitle>Конституція · {path}</DialogTitle>
-          <DialogDescription>
-            CLAUDE.md аппи: модель читає його на кожному кроці. Промпти посилаються на правила 1, 4,
-            5, 12 і 14 за номерами — дописуйте, не перенумеровуючи.
+          <DialogDescription className="flex items-center gap-1">
+            Правила 1, 4, 5, 12 і 14 не перенумеровуйте
+            <InfoTip>
+              CLAUDE.md аппи — модель читає його на кожному кроці. Промпти посилаються на ці правила
+              за номерами, тож нове дописуйте в кінець.
+            </InfoTip>
           </DialogDescription>
         </DialogHeader>
 

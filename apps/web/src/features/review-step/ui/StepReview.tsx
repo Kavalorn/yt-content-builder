@@ -54,11 +54,11 @@ export function StepReview({
   }
 
   if (step.key === "voice" && step.status === "running") {
-    return <Note>Це найдовший крок: близько чотирьох секунд генерації на кожну секунду звуку.</Note>;
+    return <Note>Найдовший крок — близько 4 с генерації на секунду звуку</Note>;
   }
 
   if (step.key === "publish" && step.status === "running") {
-    return <Note>Вивантажую на канал — скільки мегабайтів пішло, видно в стрічці нижче.</Note>;
+    return <Note>Вивантажую на канал — прогрес у стрічці нижче</Note>;
   }
 
   /*

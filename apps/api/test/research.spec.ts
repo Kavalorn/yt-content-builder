@@ -109,6 +109,31 @@ describe("тренди", () => {
     expect(board.channels).toHaveLength(2);
   });
 
+  it("порядок і напрям — з параметрів; незнайомий порядок не валить дошку", async () => {
+    const order = async (query: string) => {
+      const res = await api.ask(`/api/trends?owner=${A}&shorts=all&${query}`);
+      expect(res.status).toBe(200);
+      return (res.body as TrendBoard).videos.map((v) => v.id);
+    };
+
+    // 90 тис. при медіані 10 тис. — 9×; 70 тис. при 20 тис. — 3,5×.
+    expect(await order("sort=outlier")).toEqual(["v-gpu", "v-mix"]);
+    expect(await order("sort=views&dir=asc")).toEqual(["v-mix", "v-gpu"]);
+    expect(await order("sort=bogus&dir=sideways")).toEqual(["v-gpu", "v-mix"]);
+  });
+
+  it("незнайомий порядок не валить і стрічку новин", async () => {
+    const res = await api.ask(`/api/news?owner=${A}&status=all&sort=bogus&dir=sideways`);
+    expect(res.status).toBe(200);
+    expect((res.body as NewsBoard).stories.map((s) => s.id)).toEqual(["hn:1"]);
+  });
+
+  it("стрічка гортається: зсув за кінцем — остання сторінка, а не порожнеча", async () => {
+    const board = (await api.ask(`/api/news?owner=${A}&status=all&limit=1&offset=5`)).body as NewsBoard;
+    expect(board.page).toEqual({ offset: 0, limit: 1, total: 1 });
+    expect(board.stories.map((s) => s.id)).toEqual(["hn:1"]);
+  });
+
   it("прибране з дошки одного каналу лишається на дошці іншого", async () => {
     const res = await api.send("PATCH", "/api/trends/videos/v-mix", { hidden: true, owner: B });
     expect(res.status).toBe(200);

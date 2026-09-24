@@ -1,15 +1,19 @@
 import type { TrendSweepRow } from "@ycb/contracts";
 import {
   affordableFor,
-  channelSetup,
   lookupChannel,
   quotaOfChannel,
   type ChannelBrief,
 } from "../../../publishing/public-api";
 import { recall } from "./discover";
-import { ideasEnabled } from "./ideas";
-import { phrases, type Phrase } from "../../domain/trends/phrases";
-import { scoreVideo, sortScored, type ScoredVideo, type SortKey } from "../../domain/trends/score";
+import { clampOffset } from "../paging";
+import {
+  scoreVideo,
+  sortScored,
+  type ScoredVideo,
+  type SortDir,
+  type SortKey,
+} from "../../domain/trends/score";
 import {
   addChannel,
   copyFollows,
@@ -105,13 +109,10 @@ export const PAGE_SIZE = 20;
 
 export type TrendBoard = {
   videos: ScoredVideo[];
-  phrases: Phrase[];
   channels: BoardChannel[];
   sweep: BoardSweep;
   quota: { spent: number; left: number; limit: number };
   window: { days: number; matureDays: number; shortMaxSec: number; halfLifeDays: number };
-  /** Чи ввімкнено в конфігу необов'язковий крок із моделлю. */
-  ideas: boolean;
   counts: { shown: number; hidden: number; noBase: number };
   /** Де ми в списку: скільки пропущено, скільки на сторінці, скільки всього. */
   page: { offset: number; limit: number; total: number };
@@ -122,6 +123,8 @@ export type BoardFilters = {
   /** Шортси: усе, тільки вони, або без них. Типово — без них. */
   shorts?: "all" | "only" | "none";
   sort?: SortKey;
+  /** Напрям. Не вказаний — природний для порядку: числа спаданням, канали абеткою. */
+  dir?: SortDir;
   channelId?: string;
   /** Скільки медіан каналу має набрати відео, щоб потрапити на дошку. */
   minOutlier?: number;
@@ -163,20 +166,7 @@ export function board(owner: string, filters: BoardFilters = {}): TrendBoard {
     shown = shown.filter((v) => v.outlier !== null && v.outlier >= filters.minOutlier!);
   }
 
-  const ranked = sortScored(shown, sort);
-
-  /*
-   * Фрази рахуються по ВСЬОМУ, що пройшло фільтри, а не по видимій сторінці.
-   *
-   * Тема ніші не змінюється від того, що ми гортаємо: гортання — це спосіб
-   * дивитись, а не спосіб відбирати. Рахувати їх посторінково означало б, що
-   * «про що говорять» показує щоразу інше, варто натиснути «далі», — і жодна
-   * з відповідей не була б правдою про нішу.
-   *
-   * А от фільтри враховуються: інакше вгорі стояла б тема, відкинута двома
-   * рядками вище.
-   */
-  const topics = phrases(ranked);
+  const ranked = sortScored(shown, sort, filters.dir);
 
   const limit = Math.max(0, filters.limit ?? PAGE_SIZE);
   const offset = clampOffset(filters.offset ?? 0, limit, ranked.length);
@@ -193,7 +183,6 @@ export function board(owner: string, filters: BoardFilters = {}): TrendBoard {
 
   return {
     videos: ordered,
-    phrases: topics,
     channels: [...channels.values()].map((c) => toBoardChannel(c, freshPerChannel.get(c.id) ?? 0)),
     sweep: {
       ...progress,
@@ -204,26 +193,11 @@ export function board(owner: string, filters: BoardFilters = {}): TrendBoard {
     },
     quota: { spent: quota.spent, left: quota.left, limit: quota.limit },
     window: { days, matureDays: matureDays(), shortMaxSec: shortMaxSec(), halfLifeDays: 7 },
-    ideas: ideasEnabled(),
     // `shown` — скільки відео пройшло фільтри, а не скільки вміщується на
     // сторінку: сторінка це спосіб дивитись, а не властивість вибірки.
     counts: { shown: ranked.length, hidden, noBase },
     page: { offset, limit, total: ranked.length },
   };
-}
-
-/**
- * Зсув, який точно існує.
- *
- * Сторінку відкривають і за посиланням, і після того, як обхід прибрав частину
- * відео з вікна. Впертись у порожнечу через те, що вчора там щось було, —
- * гірше, ніж показати останню сторінку: людина шукала відео, а не конкретний
- * зсув.
- */
-function clampOffset(offset: number, limit: number, total: number): number {
-  if (limit === 0 || total === 0) return 0;
-  const last = Math.floor((total - 1) / limit) * limit;
-  return Math.min(Math.max(0, Math.floor(offset)), last);
 }
 
 const toBoardChannel = (c: FollowedRow, fresh: number): BoardChannel => ({
@@ -308,20 +282,8 @@ export const hide = (owner: string, id: string, hidden: boolean) => setHidden(ow
 /** Узяти список конкурентів іншого нашого каналу. Скільки додалось. */
 export const copyTrends = (from: string, to: string): number => copyFollows(from, to);
 
-/**
- * Ніша своїми словами — те, з чим модель має працювати, якщо її ввімкнули.
- *
- * Своя в кожного каналу; не вписана — за нішу править назва каналу.
- */
-export function niche(owner: string): string {
-  const setup = channelSetup(owner || null);
-  return setup.settings.niche.trim() || setup.title || "YouTube";
-}
-
 export { CHANNEL_COST, sweep, watchTrends } from "./sweep";
 export { discover, type Candidate, type Discovery } from "./discover";
-export { ideasEnabled, suggestIdeas, type Idea } from "./ideas";
-export { suggest } from "./suggest";
 export { adoptTrends, closeInterruptedSweeps } from "../../infrastructure/trends/store";
-export type { Phrase } from "../../domain/trends/phrases";
-export type { ScoredVideo, SortKey } from "../../domain/trends/score";
+export { isSortKey } from "../../domain/trends/score";
+export type { ScoredVideo, SortDir, SortKey } from "../../domain/trends/score";

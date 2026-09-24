@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ExternalLinkIcon, TrashIcon } from "lucide-react";
-import { Button, Checkbox, ErrorNote, Input, Note } from "@/shared/ui";
+import { Button, Checkbox, ErrorNote, InfoTip, Input, Note } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
 import type { NewsBoard, NewsSource } from "@/shared/api";
 import {
+  unitsOf,
   useAddFeed,
   useCopyNews,
   useDefaultSources,
@@ -70,9 +71,12 @@ export function NewsSources({ board }: { board: NewsBoard }) {
         </div>
       )}
 
-      <Note className="text-xs">
-        Жодне з джерел не витрачає квоту YouTube — це чужі відкриті API та стрічки. Reddit
-        недоступний: він віддає 403 без зареєстрованого застосунку.
+      <Note className="flex items-center gap-1 text-xs">
+        квоти YouTube не витрачають
+        <InfoTip>
+          Це чужі відкриті API та стрічки. Reddit недоступний: він віддає 403 без зареєстрованого
+          застосунку.
+        </InfoTip>
       </Note>
     </div>
   );
@@ -134,7 +138,7 @@ function Row({ source }: { source: NewsSource }) {
         <span className="truncate text-sm">{source.title}</span>
         <span className="text-muted-foreground truncate text-xs">
           {source.median
-            ? `типово ${source.median} балів · ${source.sample} у базі`
+            ? `типово ${source.median} ${unitsOf(source.kind).base} · ${source.sample} у базі`
             : source.kind === "rss"
               ? "без оцінок — тільки свіжість"
               : `бази ще немає (${source.sample} з 8)`}

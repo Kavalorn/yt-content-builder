@@ -95,6 +95,11 @@ export type YouTubeChannel = {
   problem: string | null;
   /** Згода дає право правити викладене — без нього дату виходу не перенести. */
   canManage: boolean;
+  /**
+   * Згода дає доступ до YouTube Analytics: час перегляду, утримання, джерела,
+   * аудиторія. Без нього на сторінці аналітики — лише лічильники.
+   */
+  canAnalyze: boolean;
   connectedAt: number | null;
   /** Пошта для «Business Inquiries» в описі кожного відео каналу. `null` — блоку не буде. */
   contactEmail: string | null;
@@ -604,7 +609,21 @@ export type PurgeResult = {
 
 // ── тренди ──────────────────────────────────────────────────────────────────
 
-export type TrendSort = "heat" | "growth" | "views" | "fresh";
+export type TrendSort =
+  | "heat"
+  | "outlier"
+  | "growth"
+  | "views"
+  | "fresh"
+  | "channel"
+  | "duration"
+  | "engagement";
+
+/**
+ * Напрям порядку — і дошки трендів, і стрічки новин. Без нього — природний:
+ * числа спаданням, назви абеткою.
+ */
+export type SortDir = "asc" | "desc";
 
 export type TrendVideo = {
   id: string;
@@ -631,14 +650,6 @@ export type TrendVideo = {
   rising: number | null;
   engagement: number | null;
   heat: number;
-};
-
-export type TrendPhrase = {
-  text: string;
-  videos: number;
-  weight: number;
-  channels: number;
-  ids: string[];
 };
 
 export type TrendChannel = {
@@ -683,20 +694,15 @@ export type TrendSweep = {
 
 export type TrendBoard = {
   videos: TrendVideo[];
-  phrases: TrendPhrase[];
   channels: TrendChannel[];
   sweep: TrendSweep;
   quota: { spent: number; left: number; limit: number };
   window: { days: number; matureDays: number; shortMaxSec: number; halfLifeDays: number };
-  /** Необов'язковий крок із моделлю ввімкнено в конфігу. */
-  ideas: boolean;
   /** `shown` — скільки відео пройшло фільтри, а не скільки на сторінці. */
   counts: { shown: number; hidden: number; noBase: number };
   /** Де ми в списку: скільки пропущено, скільки на сторінці, скільки всього. */
   page: { offset: number; limit: number; total: number };
 };
-
-export type TrendIdea = { title: string; angle: string; why: string };
 
 export type TrendSweepResult = {
   channels: number;
@@ -734,7 +740,14 @@ export type TrendDiscovery = {
 
 /** Чи вже взявся хтось у ніші за цю тему. */
 export type CoverageStatus = "open" | "starting" | "covered";
-export type StorySort = "heat" | "growth" | "fresh";
+export type StorySort =
+  | "heat"
+  | "outlier"
+  | "growth"
+  | "score"
+  | "comments"
+  | "fresh"
+  | "source";
 
 export type CoveringVideo = {
   id: string;
@@ -750,6 +763,8 @@ export type NewsStory = {
   id: string;
   sourceId: string;
   sourceTitle: string;
+  /** Вид джерела (`NewsSource.kind`) — щоб назвати бал своїм словом: у GitHub це зірки. */
+  sourceKind: string;
   title: string;
   url: string;
   discussion: string | null;
@@ -760,7 +775,10 @@ export type NewsStory = {
   score: number | null;
   comments: number | null;
   hidden: boolean;
-  /** У скільки разів помітніше за типове для свого джерела. */
+  /**
+   * У скільки разів помітніше за типове для свого джерела. У GitHub — темпом:
+   * зірок за добу життя репозиторію проти типового темпу.
+   */
   outlier: number | null;
   growth: number | null;
   rising: number | null;
@@ -780,6 +798,7 @@ export type NewsSource = {
   enabled: boolean;
   addedAt: number;
   checkedAt: number | null;
+  /** Типовий бал; у GitHub — типовий темп, зірок за добу. */
   median: number | null;
   sample: number;
   error: string | null;
@@ -811,6 +830,8 @@ export type NewsBoard = {
   };
   window: { days: number; videoDays: number };
   counts: { open: number; starting: number; covered: number; hidden: number };
+  /** Де ми в стрічці: скільки пропущено, скільки на сторінці, скільки всього пройшло фільтри. */
+  page: { offset: number; limit: number; total: number };
   /** Виміряне випередження стрічки над відео — не обіцяне, а з власних даних. */
   lead: { medianDays: number | null; samples: number };
   /** Скільки каналів у ніші. Без них колонка «чи зняли» нічого не означає. */
@@ -842,74 +863,3 @@ export type DraftRow = {
 
 /** Та сама чернетка з тілом: `body` — форма, як її зберегли. */
 export type DraftDetail = DraftRow & { body: unknown };
-
-// ── аналітика власного каналу ───────────────────────────────────────────────
-
-/**
- * Відео каналу з усім, що про нього порахували.
- *
- * Підсумки тут сусідять із похідними — темпом, частками, відривом від
- * звичайного, — і рахуються вони на сервері. Це не економія: правило «що
- * вважати вдалим відео» має бути одне, і повторене в браузері воно одного дня
- * розійшлося б із тим, за яким сортується список.
- */
-export type AnalyticsVideo = {
-  id: string;
-  title: string;
-  thumb: string | null;
-  publishedAt: number;
-  durationSec: number;
-  views: number;
-  likes: number | null;
-  comments: number | null;
-  /** Перегляди за добу життя — єдине чесне порівняння свіжого зі старим. */
-  perDay: number;
-  /** Приріст переглядів за минулу добу. `null` — учорашнього знімка ще немає. */
-  dayViews: number | null;
-  /** Частка від переглядів; `null` — YouTube сховав лічильник. */
-  likeRate: number | null;
-  commentRate: number | null;
-  /** У скільки разів темп вищий за звичайний для цього каналу. */
-  outlier: number | null;
-  /** Задача, якою це відео зробили. `null` — викладали не цим конвеєром. */
-  jobId: string | null;
-  url: string;
-  studioUrl: string;
-};
-
-/** Точка кривої каналу: один календарний день. */
-export type AnalyticsDay = {
-  /** `YYYY-MM-DD` за місцевим часом. */
-  day: string;
-  subs: number | null;
-  views: number;
-};
-
-export type AnalyticsBoard = {
-  /** Канал підключено — інакше показувати нічого й нема звідки взяти. */
-  ready: boolean;
-  /** Чому порожньо, якщо порожньо. */
-  note: string | null;
-  channel: YouTubeChannel | null;
-  sweep: { running: boolean; startedAt: number | null; at: number | null };
-  /** Коли піде наступне автоматичне оновлення. `null` — лише кнопкою. */
-  nextAt: number | null;
-  totals: {
-    subs: number | null;
-    /** Приріст за минулу добу. `null` — порівняти ще нема з чим. */
-    subsDay: number | null;
-    views: number;
-    viewsDay: number | null;
-    videos: number;
-  };
-  /** Медіанний темп каналу: планка, з якою порівнюється кожне відео. */
-  pace: number | null;
-  /** З якого дня є історія. `null` — її ще немає. */
-  since: string | null;
-  history: AnalyticsDay[];
-  /** Скільки днів історії зібрано. Крива на одній точці — ще не крива. */
-  days: number;
-  videos: AnalyticsVideo[];
-};
-
-export type AnalyticsSweepResult = { videos: number; units: number; at: number };

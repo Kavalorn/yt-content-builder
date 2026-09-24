@@ -48,6 +48,9 @@ export const listFollowedSources = (owner: string): FollowedSource[] =>
 export const getSource = (id: string): SourceRow | null =>
   db.select().from(newsSources).where(eq(newsSources.id, id)).get() ?? null;
 
+/** Увесь каталог — джерела всіх наших каналів разом. */
+export const listSources = (): SourceRow[] => db.select().from(newsSources).all();
+
 /** Джерело в каталозі. Повторне додавання оновлює лише назву й адресу. */
 export function addSource(input: {
   id: string;
@@ -115,6 +118,14 @@ export function markSource(
     .where(eq(newsSources.id, id))
     .run();
 }
+
+/** Лише типове — без позначки прочитання: джерело при цьому ніхто не читав. */
+export const setSourceBase = (id: string, base: { median: number | null; sample: number }) =>
+  db
+    .update(newsSources)
+    .set({ median: base.median, sample: base.sample })
+    .where(eq(newsSources.id, id))
+    .run();
 
 // ── матеріали ───────────────────────────────────────────────────────────────
 

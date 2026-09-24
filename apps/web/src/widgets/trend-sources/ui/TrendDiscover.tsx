@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { CheckIcon, PlusIcon, SearchIcon } from "lucide-react";
-import { Badge, Button, ErrorNote, Input, Note } from "@/shared/ui";
+import { Badge, Button, ErrorNote, InfoTip, Input, Note } from "@/shared/ui";
 import { fmt } from "@/shared/lib";
-import type { TrendBoard, TrendCandidate } from "@/shared/api";
+import type { TrendCandidate } from "@/shared/api";
 import { useDiscoverChannels, useFollowChannel } from "@/entities/trend";
 
 /**
@@ -23,7 +23,7 @@ import { useDiscoverChannels, useFollowChannel } from "@/entities/trend";
  * сто одиниць мають витрачатись зі згоди, а не як наслідок того, що чужа
  * розмітка змінилась.
  */
-export function TrendDiscover({ board }: { board: TrendBoard }) {
+export function TrendDiscover() {
   const [query, setQuery] = useState("");
   const discover = useDiscoverChannels();
 
@@ -33,10 +33,6 @@ export function TrendDiscover({ board }: { board: TrendBoard }) {
     setQuery(value);
     discover.mutate({ query: value, paid });
   };
-
-  // Підказки беремо з того, що вже знайдено на дошці: фрази ніші — найкращий
-  // опис ніші, який у нас є, і набирати його вдруге руками немає сенсу.
-  const hints = board.phrases.slice(0, 5).map((p) => p.text);
 
   return (
     <div className="grid gap-3">
@@ -59,29 +55,15 @@ export function TrendDiscover({ board }: { board: TrendBoard }) {
         </Button>
       </div>
 
-      {hints.length > 0 && !discover.data && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-muted-foreground text-xs">з дошки:</span>
-          {hints.map((hint) => (
-            <button
-              key={hint}
-              type="button"
-              className="hover:bg-accent text-muted-foreground hover:text-foreground rounded-md border px-2 py-0.5 text-xs transition-colors"
-              onClick={() => search(hint)}
-            >
-              {hint}
-            </button>
-          ))}
-        </div>
-      )}
-
       <ErrorNote error={discover.error} />
 
       {discover.data?.needsApi && (
         <div className="border-warning/40 grid gap-2 rounded-lg border p-2.5">
-          <Note className="text-xs">
-            Сторінку видачі прочитати не вдалося — схоже, YouTube змінив розмітку. Лишився
-            шлях через API, і він коштує <b>100 одиниць</b> квоти за один запит.
+          <Note className="flex items-center gap-1 text-xs">
+            Сторінку видачі прочитати не вдалося
+            <InfoTip>
+              Схоже, YouTube змінив розмітку. Лишився шлях через API — 100 одиниць квоти за запит.
+            </InfoTip>
           </Note>
           <Button
             size="sm"
@@ -97,12 +79,15 @@ export function TrendDiscover({ board }: { board: TrendBoard }) {
 
       {discover.data && !discover.data.needsApi && (
         <>
-          <Note className="text-xs">
-            Знайдено {discover.data.candidates.length} за запитом «{discover.data.query}» ·{" "}
-            {discover.data.source === "page"
-              ? `зі сторінки видачі, ${discover.data.units} одиниця на картки`
-              : `через API, ${discover.data.units} одиниць`}
-            . Додавання вже нічого не коштує.
+          <Note className="flex flex-wrap items-center gap-x-1 text-xs">
+            Знайдено {discover.data.candidates.length} за «{discover.data.query}» ·{" "}
+            {discover.data.units} од. квоти
+            <InfoTip>
+              {discover.data.source === "page"
+                ? "Зі сторінки видачі; одиниця пішла на картки каналів."
+                : "Через API."}{" "}
+              Додавання вже нічого не коштує.
+            </InfoTip>
           </Note>
 
           {discover.data.candidates.length === 0 ? (

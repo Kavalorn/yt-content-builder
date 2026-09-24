@@ -1,7 +1,7 @@
 import { TrashIcon, UploadIcon } from "lucide-react";
 import { fileUrl } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
-import { Badge, Button, ErrorNote, Note } from "@/shared/ui";
+import { Badge, Button, ErrorNote, InfoTip, Note } from "@/shared/ui";
 import { useDeleteThumbRef, useThumbRefs, useUploadThumbRef } from "@/entities/catalog";
 
 /**
@@ -16,7 +16,7 @@ import { useDeleteThumbRef, useThumbRefs, useUploadThumbRef } from "@/entities/c
  * ніж з'ясувалось через місяць за чужим виглядом мініатюр.
  */
 const LIMIT_NOTE =
-  "У промпт іде перша четвірка за абеткою — порядком керують іменем файлу (01-…, 02-…).";
+  "Кожна картинка коштує токенів на кожному виклику, тож у промпт іде перша четвірка за абеткою. Порядком керують іменем файлу (01-…, 02-…); решта лежить у теці й нікуди не йде.";
 
 export function ThumbRefs() {
   const { data: refs = [], isPending } = useThumbRefs();
@@ -57,11 +57,7 @@ export function ThumbRefs() {
       {isPending ? (
         <Note>читаю теку…</Note>
       ) : refs.length === 0 ? (
-        <Note>
-          Порожньо. Покладіть сюди 2–4 мініатюри, які вважаєте шаблоном каналу, — Клод
-          подивиться на них перед тим, як писати промпт у режимі «авто». Поки порожньо, стиль
-          тримається лише словесним описом, і виходить гірше.
-        </Note>
+        <Note>Порожньо — додайте 2–4 мініатюри-шаблони каналу</Note>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -105,9 +101,9 @@ export function ThumbRefs() {
             ))}
           </div>
 
-          <Note className="text-xs">
-            {LIMIT_NOTE}
-            {extra > 0 && ` Зайвих зараз ${extra} — вони лежать у теці й нікуди не йдуть.`}
+          <Note className="flex items-center gap-1 text-xs">
+            у промпт ідуть перші чотири{extra > 0 && ` · поза лімітом: ${extra}`}
+            <InfoTip>{LIMIT_NOTE}</InfoTip>
           </Note>
         </>
       )}

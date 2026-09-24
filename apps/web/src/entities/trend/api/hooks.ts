@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
 import { useActiveChannel } from "@/entities/youtube";
 import type {
+  SortDir,
   TrendBoard,
   TrendChannel,
   TrendDiscovery,
-  TrendIdea,
   TrendSort,
   TrendSweepResult,
 } from "@/shared/api";
@@ -31,6 +31,8 @@ export type TrendFilters = {
   days?: number;
   shorts?: "all" | "only" | "none";
   sort?: TrendSort;
+  /** Напрям. Не вказаний — природний для порядку. */
+  dir?: SortDir;
   channelId?: string | null;
   minOutlier?: number;
   withHidden?: boolean;
@@ -45,6 +47,7 @@ function toQuery(filters: TrendFilters): string {
   if (filters.days) params.set("days", String(filters.days));
   if (filters.shorts) params.set("shorts", filters.shorts);
   if (filters.sort) params.set("sort", filters.sort);
+  if (filters.dir) params.set("dir", filters.dir);
   if (filters.channelId) params.set("channel", filters.channelId);
   if (filters.minOutlier) params.set("minOutlier", String(filters.minOutlier));
   if (filters.withHidden) params.set("hidden", "1");
@@ -70,6 +73,11 @@ export function useTrendBoard(filters: TrendFilters = {}) {
     queryFn: () => http.get<TrendBoard>(`/api/trends${query ? `?${query}` : ""}`),
     // Поки не відомо, чия дошка, не питаємо зовсім: інакше на мить з'явилась би чужа.
     enabled: ready,
+    // Нова сторінка чи новий порядок тримають попередній список, поки їде
+    // відповідь: дошка не блимає скелетом на кожне клацання. Але лише в межах
+    // того самого каналу — чужа дошка не має з'явитись навіть на мить.
+    placeholderData: (previous, last) =>
+      last?.queryKey[2] === (owner ?? "—") ? previous : undefined,
     refetchInterval: (q) => (q.state.data?.sweep.running ? 2000 : 60_000),
     staleTime: 10_000,
   });
@@ -165,35 +173,5 @@ export function useCopyTrends() {
   return useMutation({
     mutationFn: (from: string) => http.post<{ added: number }>("/api/trends/copy", { from, owner }),
     onSuccess: invalidate,
-  });
-}
-
-/**
- * Підказки з рядка пошуку YouTube. Квоти не коштують нічого, тож можна вільно.
- *
- * Кеш довгий навмисно: це про звички пошуку, а не про сьогоднішні новини.
- */
-export function useSearchSuggest(query: string) {
-  const trimmed = query.trim();
-  // Мова підказок — мова каналу: люди шукають словами тієї мови, якою він говорить.
-  const owner = useOwner();
-
-  return useQuery({
-    queryKey: [...qk.trendSuggest(trimmed), owner ?? "—"],
-    queryFn: () =>
-      http.get<string[]>(
-        `/api/trends/suggest?q=${encodeURIComponent(trimmed)}${owner ? `&${ownerQuery(owner)}` : ""}`,
-      ),
-    enabled: trimmed.length > 1,
-    staleTime: 6 * 3_600_000,
-  });
-}
-
-/** Необов'язковий крок: попросити модель назвати теми. Один виклик на натискання. */
-export function useTrendIdeas() {
-  const owner = useOwner();
-  return useMutation({
-    mutationFn: (input: { count?: number; days?: number }) =>
-      http.post<TrendIdea[]>("/api/trends/ideas", { ...input, owner }),
   });
 }

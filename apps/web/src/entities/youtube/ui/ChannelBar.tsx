@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ExternalLinkIcon } from "lucide-react";
 import type { YouTubeChannel } from "@/shared/api";
-import { Button, ErrorNote, Note } from "@/shared/ui";
+import { Button, ErrorNote, InfoTip, Note } from "@/shared/ui";
 import { useYouTube } from "../api/hooks";
 import { useConsent } from "../model/consent";
 import { ChannelLabel, STATE_LABELS } from "./ChannelLabel";
@@ -38,15 +38,15 @@ export function ChannelBar({ channel: given }: { channel?: YouTubeChannel | null
   if (!status.configured) {
     return (
       <div className={`${BAR} border-warning/40`}>
-        <div className="grid gap-1">
-          <b className="text-sm">Канал не налаштовано</b>
-          <Note className="text-xs">
+        <b className="flex items-center gap-1 text-sm">
+          Канал не налаштовано
+          <InfoTip>
             Покладіть client_secret із Google Cloud у{" "}
-            <code className="font-mono">{status.credentialsFile}</code> і додайте{" "}
-            <code className="font-mono">{status.redirectUri}</code> в дозволені redirect URI того ж
+            <code className="break-all">{status.credentialsFile}</code> і додайте{" "}
+            <code className="break-all">{status.redirectUri}</code> у дозволені redirect URI того ж
             клієнта.
-          </Note>
-        </div>
+          </InfoTip>
+        </b>
       </div>
     );
   }
@@ -56,12 +56,10 @@ export function ChannelBar({ channel: given }: { channel?: YouTubeChannel | null
   if (!channel) {
     return (
       <div className={`${BAR} border-warning/40`}>
-        <div className="grid gap-1">
-          <b className="text-sm">Канал не підключено</b>
-          <Note className="text-xs">
-            Згода відкриється в сусідній вкладці — оберіть акаунт із потрібним каналом.
-          </Note>
-        </div>
+        <b className="flex items-center gap-1 text-sm">
+          Канал не підключено
+          <InfoTip>Згода відкриється в сусідній вкладці — оберіть акаунт із потрібним каналом.</InfoTip>
+        </b>
         <Button className="ml-auto" disabled={consent.busy} onClick={() => consent.open()}>
           {consent.waitingFor(null) ? "чекаю згоди…" : "Підключити канал"}
         </Button>
@@ -91,13 +89,12 @@ export function ChannelBar({ channel: given }: { channel?: YouTubeChannel | null
             <b className="text-sm">
               «{channel.title}»: {STATE_LABELS[channel.state]}
             </b>
-            <Note className="text-xs">
-              {channel.state === "off"
-                ? "Канал від'єднано — ні вантажити, ні знімати числа з нього зараз нічим."
-                : `${channel.problem ?? "Google більше не приймає згоду."} Увійдіть тим самим акаунтом${
-                    channel.email ? ` — ${channel.email}` : ""
-                  }.`}
-            </Note>
+            {channel.state !== "off" && (
+              <Note className="text-xs">
+                {channel.problem ?? "Google більше не приймає згоду."}
+                {channel.email && ` Увійдіть як ${channel.email}.`}
+              </Note>
+            )}
           </div>
           {reconnect}
           <ErrorNote error={consent.error} />
@@ -106,13 +103,13 @@ export function ChannelBar({ channel: given }: { channel?: YouTubeChannel | null
 
       {channel.state === "ok" && !channel.canManage && (
         <div className={`${BAR} border-warning/40`}>
-          <div className="grid gap-1">
-            <b className="text-sm">Згода без права правити викладене</b>
-            <Note className="text-xs">
-              Вивантаженню це не заважає, але перенести вихід уже запланованого відео YouTube не
-              дасть. Нова згода забере хвилину — канал і його відео лишаться ті самі.
-            </Note>
-          </div>
+          <b className="flex items-center gap-1 text-sm">
+            Згода без права правити викладене
+            <InfoTip>
+              Вивантаженню це не заважає, але перенести вихід запланованого відео YouTube не дасть.
+              Нова згода — хвилина, канал і його відео лишаться ті самі.
+            </InfoTip>
+          </b>
           {reconnect}
           <ErrorNote error={consent.error} />
         </div>

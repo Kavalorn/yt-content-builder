@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { cn, fmt } from "@/shared/lib";
-import { Button, ErrorNote, Note } from "@/shared/ui";
+import { Button, ErrorNote, InfoTip, Note } from "@/shared/ui";
 import { planned, publishLine, useJobs, useOpenJob } from "@/entities/job";
 import { PublishCalendar, SLOT_TONE, YouTubeLink } from "@/widgets/publish-calendar";
 
@@ -114,9 +114,12 @@ export function CalendarPage() {
       <h2 className="text-lg font-semibold">Найближчі</h2>
 
       {soon.length === 0 ? (
-        <Note>
-          Попереду порожньо. Дата з'являється, коли в картці публікації виставлено годину — навіть
-          якщо відео ще не залито, — або доти прогнозом, поки задача йде конвеєром.
+        <Note className="flex items-center gap-1">
+          Попереду порожньо
+          <InfoTip>
+            Дата з'являється, коли в картці публікації виставлено годину — навіть якщо відео ще не
+            залито, — або доти прогнозом, поки задача йде конвеєром.
+          </InfoTip>
         </Note>
       ) : (
         <div className="grid gap-1.5">

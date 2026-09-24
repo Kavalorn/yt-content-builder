@@ -18,13 +18,12 @@ import { TrendDiscover, TrendSources } from "@/widgets/trend-sources";
  * Порядок колонок саме такий: пошук ліворуч і ширший, бо в нього дивляться, а
  * список праворуч — бо в ньому лише звіряються, чи додалось.
  *
- * Відео сюди майже не веземо (`limit`): цьому екрану потрібні канали, а не
- * дошка. Кілька десятків усе ж беремо — з них рахуються фрази, а фрази тут
- * працюють підказками для пошуку.
+ * Відео сюди не веземо зовсім (`limit: 0`): цьому екрану потрібні канали, а не
+ * дошка.
  */
 export function TrendSourcesPage() {
   const back = useGoBack();
-  const { data: board } = useTrendBoard({ limit: 40 });
+  const { data: board } = useTrendBoard({ limit: 0 });
   // Список — обраного каналу: у кожного свій, і назва стоїть поруч, щоб не
   // складати ніші одного каналу, думаючи, що це інший.
   const { channel } = useActiveChannel();
@@ -52,7 +51,7 @@ export function TrendSourcesPage() {
             <CardTitle>Знайти канали</CardTitle>
           </CardHeader>
           <CardContent>
-            {board ? <TrendDiscover board={board} /> : <Note>читаю список…</Note>}
+            <TrendDiscover />
           </CardContent>
         </Card>
 

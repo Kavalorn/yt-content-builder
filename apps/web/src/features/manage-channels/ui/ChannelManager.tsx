@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
   ErrorNote,
+  InfoTip,
   Input,
   Label,
   Note,
@@ -66,10 +67,22 @@ export function ChannelManager() {
   return (
     <section id="channels" className="grid scroll-mt-24 gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="text-base font-semibold">Канали</h3>
-        <Note className="text-xs">
-          обраний — той, для якого нові відео; уже заведені їдуть на свій канал
-        </Note>
+        <div className="flex items-center gap-1">
+          <h3 className="text-base font-semibold">Канали</h3>
+          <InfoTip label="Про канали">
+            <p>
+              Обраний — той, для якого заводяться нові відео. Уже заведені йдуть на свій канал.
+            </p>
+            <p>
+              Згода Google відкривається в сусідній вкладці: оберіть акаунт із потрібним каналом.
+            </p>
+            <p>
+              Поки застосунок у Google Cloud у режимі Testing, кожен акаунт треба дописати в Test
+              users (OAuth consent screen → Audience), а згода живе сім днів. Щоб не
+              перепідключати щотижня, переведіть застосунок у In production.
+            </p>
+          </InfoTip>
+        </div>
         <Button
           className="ml-auto"
           size="sm"
@@ -101,20 +114,20 @@ export function ChannelManager() {
       <ErrorNote error={consent.error} />
 
       {!status.configured && (
-        <Note>
-          Підключати нема чим: покладіть client_secret із Google Cloud у{" "}
-          <code className="font-mono">{status.credentialsFile}</code> і додайте{" "}
-          <code className="font-mono">{status.redirectUri}</code> в дозволені redirect URI того ж
-          клієнта.
+        <Note className="text-warning flex items-center gap-1">
+          Немає клієнта Google — підключати нема чим
+          <InfoTip>
+            <p>
+              Покладіть client_secret із Google Cloud у{" "}
+              <code className="break-all">{status.credentialsFile}</code> і додайте{" "}
+              <code className="break-all">{status.redirectUri}</code> у дозволені redirect URI того
+              ж клієнта.
+            </p>
+          </InfoTip>
         </Note>
       )}
 
-      {status.configured && status.channels.length === 0 && (
-        <Note>
-          Каналу ще немає. Згода відкриється в сусідній вкладці — оберіть акаунт із потрібним
-          каналом.
-        </Note>
-      )}
+      {status.configured && status.channels.length === 0 && <Note>Каналу ще немає.</Note>}
 
       <div className="grid gap-2">
         {status.channels.map((channel) => (
@@ -128,14 +141,6 @@ export function ChannelManager() {
         ))}
       </div>
 
-      {status.channels.length > 0 && (
-        <Note className="text-xs">
-          Кожен новий акаунт, поки застосунок у Google Cloud у режимі Testing, треба дописати в
-          Test users (OAuth consent screen → Audience) — інакше Google його не пустить. У тому ж
-          режимі згода живе сім днів: щоб не перепідключати канали щотижня, переведіть застосунок у
-          In production.
-        </Note>
-      )}
     </section>
   );
 }
@@ -197,20 +202,25 @@ function ChannelRow({
                 {STATE_LABELS[channel.state]}
               </Badge>
             )}
+            {channel.state === "ok" && !channel.canManage && (
+              <Badge variant="outline" title="згода без права переносити дату виходу — перепідключіть">
+                без переносу дати
+              </Badge>
+            )}
+            {channel.state === "ok" && !channel.canAnalyze && (
+              <Badge variant="outline" title="згода без YouTube Analytics — перепідключіть">
+                без аналітики
+              </Badge>
+            )}
           </div>
 
           <span className="text-sm">
-            {channel.email ?? (
-              <span className="text-muted-foreground">
-                пошта акаунта невідома — з'явиться після перепідключення
-              </span>
-            )}
+            {channel.email ?? <span className="text-muted-foreground">пошта акаунта невідома</span>}
           </span>
 
           <span className="text-muted-foreground text-xs">
             {channel.jobs} відео
             {channel.connectedAt && ` · згода від ${fmt.stamp(channel.connectedAt)}`}
-            {channel.state === "ok" && !channel.canManage && " · без права переносити дату виходу"}
           </span>
 
           <span className={cn("text-xs", channel.app ? "text-muted-foreground" : "text-warning")}>
@@ -233,10 +243,7 @@ function ChannelRow({
       )}
 
       {!channel.app && !open && (
-        <Note className="text-warning text-xs">
-          У каналу ще немає відео-аппи — нові відео для нього не заводяться. Розгорніть
-          налаштування й заведіть порожню.
-        </Note>
+        <Note className="text-warning text-xs">Немає відео-аппи — нові відео не заводяться</Note>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -338,16 +345,29 @@ function ContactEmail({ channel }: { channel: YouTubeChannel }) {
 
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={id} className="text-xs">
-        Пошта в описі відео («Business Inquiries»)
-      </Label>
+      <div className="flex items-center gap-1">
+        <Label htmlFor={id} className="text-xs">
+          Пошта в описі відео
+        </Label>
+        <InfoTip>
+          <p>
+            Блок «Business Inquiries» в описі відео каналу. Порожньо — блоку не буде. Своя в кожного
+            каналу, тож листи не підуть не тій людині.
+          </p>
+          {channel.contactInherited && (
+            <p>
+              Зараз узята з config.json — так було, поки канал був один. Збережіть, щоб стала своєю.
+            </p>
+          )}
+        </InfoTip>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Input
           id={id}
           type="email"
           className="h-8 max-w-72 text-sm"
           value={value}
-          placeholder="порожньо — блоку в описі не буде"
+          placeholder="без пошти"
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && changed) save.mutate({ id: channel.id, email: value.trim() });
@@ -366,13 +386,10 @@ function ContactEmail({ channel }: { channel: YouTubeChannel }) {
         >
           {save.isPending ? "зберігаю…" : "Зберегти"}
         </Button>
+        {channel.contactInherited && !changed && (
+          <span className="text-muted-foreground text-xs">з config.json</span>
+        )}
       </div>
-      {channel.contactInherited && !changed && (
-        <Note className="text-xs">
-          взята з config.json — так було, поки канал був один; збережіть тут, щоб вона стала
-          своєю для каналу
-        </Note>
-      )}
       <ErrorNote error={save.error} />
     </div>
   );
@@ -394,11 +411,8 @@ function ForgetDialog({ channel, onClose }: { channel: YouTubeChannel; onClose: 
         <DialogHeader>
           <DialogTitle>Прибрати «{channel.title}» зі списку?</DialogTitle>
           <DialogDescription>
-            {channel.jobs > 0
-              ? `Його ${channel.jobs} відео перейдуть під обраний канал. `
-              : ""}
-            Нічого не стирається: ні відео, ні зібрана аналітика. Підключите канал знову — усе
-            повернеться до нього.
+            {channel.jobs > 0 ? `${channel.jobs} відео перейдуть під обраний канал. ` : ""}
+            Нічого не видаляється.
           </DialogDescription>
         </DialogHeader>
         <ErrorNote error={forget.error} />

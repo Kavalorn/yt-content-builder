@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ArrowLeftIcon } from "lucide-react";
-import { Button, Card, CardContent, CardHeader, CardTitle, Note } from "@/shared/ui";
+import { Button, Card, CardContent, CardHeader, CardTitle, InfoTip, Note } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
-import { useNewsBoard, type NewsFilters } from "@/entities/news";
+import { useNewsBoard, useNewsPrefs, type NewsFilters } from "@/entities/news";
 import { useActiveChannel } from "@/entities/youtube";
 import { NewsFeed, NewsSources } from "@/widgets/news-feed";
 
@@ -26,11 +26,16 @@ import { NewsFeed, NewsSources } from "@/widgets/news-feed";
 export function NewsPage() {
   const back = useGoBack();
   const [filters, setFilters] = useState<NewsFilters>({ status: "open", sort: "heat" });
-  const { data: board, isLoading } = useNewsBoard(filters);
+  // Розмір сторінки — звичка, а не питання: живе у своєму сховищі.
+  const perPage = useNewsPrefs((s) => s.perPage);
+  const { data: board, isLoading, isPlaceholderData } = useNewsBoard({ ...filters, limit: perPage });
   // Стрічка — обраного каналу: свої джерела й своя ніша, з якою звіряється «чи зняли».
   const { channel } = useActiveChannel();
 
-  const patch = (next: Partial<NewsFilters>) => setFilters((prev) => ({ ...prev, ...next }));
+  // Зміна умов повертає на першу сторінку — третя сторінка старого добору не
+  // має нічого спільного з третьою сторінкою нового. Виняток — сам зсув.
+  const patch = (next: Partial<NewsFilters>) =>
+    setFilters((prev) => ({ ...prev, ...next, offset: next.offset ?? 0 }));
 
   return (
     <>
@@ -50,7 +55,13 @@ export function NewsPage() {
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
-        <NewsFeed board={board} filters={filters} onFilters={patch} loading={isLoading} />
+        <NewsFeed
+          board={board}
+          filters={filters}
+          onFilters={patch}
+          loading={isLoading}
+          updating={isPlaceholderData}
+        />
 
         <div className="grid gap-5">
           <Card>
@@ -84,18 +95,24 @@ export function NewsPage() {
 function Lead({ board }: { board: import("@/shared/api").NewsBoard }) {
   if (board.channels === 0) {
     return (
-      <Note className="text-sm">
-        Немає каналів ніші — міряти нема з чим. Стрічка працює, але колонка «чи вже зняли»
-        поки що завжди каже «ніхто», бо порівнювати нема з ким.
+      <Note className="flex items-center gap-1 text-sm">
+        Немає каналів ніші — міряти нема з чим
+        <InfoTip>
+          Стрічка працює, але колонка «чи вже зняли» поки що завжди каже «ніхто», бо порівнювати
+          нема з ким.
+        </InfoTip>
       </Note>
     );
   }
 
   if (board.lead.samples === 0) {
     return (
-      <Note className="text-sm">
-        Жодна новина зі стрічки ще не перетворилась на відео в ніші. Число з'явиться саме —
-        нічого робити не треба, лише почекати кілька тижнів.
+      <Note className="flex items-center gap-1 text-sm">
+        Ще не з чого рахувати
+        <InfoTip>
+          Жодна новина зі стрічки ще не перетворилась на відео в ніші. Число з'явиться саме — за
+          кілька тижнів.
+        </InfoTip>
       </Note>
     );
   }
@@ -108,12 +125,10 @@ function Lead({ board }: { board: import("@/shared/api").NewsBoard }) {
           днів медіанного випередження над відео
         </span>
       </div>
-      <Note className="text-xs">
-        Порахувано на {board.lead.samples}{" "}
-        {board.lead.samples === 1 ? "випадку" : "випадках"}, коли новина зі стрічки згодом
-        стала відео в ніші.
-        {board.lead.samples < 10 &&
-          " Менше десятка — це ще не статистика, а натяк: не робіть із цього висновків."}
+      <Note className={board.lead.samples < 10 ? "text-warning flex items-center gap-1 text-xs" : "flex items-center gap-1 text-xs"}>
+        {board.lead.samples} {board.lead.samples === 1 ? "випадок" : "випадків"}
+        {board.lead.samples < 10 && " — ще натяк, не статистика"}
+        <InfoTip>Випадки, коли новина зі стрічки згодом стала відео в ніші.</InfoTip>
       </Note>
     </div>
   );

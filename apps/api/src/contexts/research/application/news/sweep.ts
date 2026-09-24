@@ -12,8 +12,10 @@ import {
   getSource,
   lastNewsSweep,
   listFollowedSources,
+  listSources,
   markSource,
   pruneStories,
+  setSourceBase,
   sourceStories,
   startNewsSweep,
   upsertStories,
@@ -136,7 +138,7 @@ export async function sweepNews(owner: string, reason: "hand" | "auto" = "hand")
         stories += items.length;
         fresh += upsertStories(items, now);
 
-        const base = sourceBase(sourceStories(source.id), now);
+        const base = sourceBase(sourceStories(source.id), now, source.kind);
         markSource(source.id, { ...base, error: null, at: now });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -209,8 +211,23 @@ async function tick() {
 
 export function watchNews() {
   if (state.timer) return;
+  rebaseSources();
   state.timer = setInterval(() => void tick(), TICK_MS);
   state.timer.unref?.();
+}
+
+/**
+ * Перерахувати типове кожного джерела зі збереженого — без жодного запиту.
+ *
+ * Типове — похідне від збережених матеріалів, а правило, за яким воно
+ * рахується, змінюється разом із версією: так зірки GitHub перейшли із суми на
+ * темп. Без цього до першого обходу стрічка ділила б нові числа на старе
+ * типове, і годину множники були б ні про що.
+ */
+function rebaseSources(now: number = Date.now()) {
+  for (const source of listSources()) {
+    setSourceBase(source.id, sourceBase(sourceStories(source.id), now, source.kind));
+  }
 }
 
 // ── те, з чого починається стрічка ──────────────────────────────────────────

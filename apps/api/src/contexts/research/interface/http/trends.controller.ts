@@ -1,23 +1,18 @@
 import { All, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
-import { REPO_ROOT, videoAppAt } from "../../../../platform/config";
 import {
   board,
   copyTrends,
   discover,
   follow,
   hide,
-  ideasEnabled,
-  niche,
-  suggest,
-  suggestIdeas,
+  isSortKey,
   sweep,
   toggle,
   unfollow,
   type BoardFilters,
-  type SortKey,
 } from "../../public-api";
-import { channelOrActive, channelSetup } from "../../../publishing/public-api";
+import { channelOrActive } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { qs } from "../../../../platform/http/request";
 
@@ -54,11 +49,15 @@ export class TrendsController {
 
     const shorts = params.get("shorts");
     const sort = params.get("sort");
+    const dir = params.get("dir");
 
     const filters: BoardFilters = {
       days: number("days"),
       shorts: shorts === "all" || shorts === "only" || shorts === "none" ? shorts : undefined,
-      sort: sort ? (sort as SortKey) : undefined,
+      // Незнайомий порядок — типовий, а не падіння: вкладка, відкрита до
+      // оновлення, може попросити те, чого вже немає.
+      sort: isSortKey(sort) ? sort : undefined,
+      dir: dir === "asc" || dir === "desc" ? dir : undefined,
       channelId: params.get("channel") ?? undefined,
       minOutlier: number("minOutlier"),
       withHidden: params.get("hidden") === "1",
@@ -156,54 +155,5 @@ export class TrendsController {
     if (typeof body?.hidden !== "boolean") throw bad("потрібне поле hidden");
     hide(ownerOf(body.owner), id, body.hidden);
     return { ok: true };
-  }
-
-  /**
-   * Як це формулюють люди — підказки з рядка пошуку YouTube.
-   *
-   * Квоти не коштує нічого: це не Data API. Через сервер, а не з браузера, бо
-   * той ендпоінт не віддає заголовків для чужого походження. Мова — каналу:
-   * люди шукають словами тієї мови, якою він говорить.
-   */
-  @All("suggest")
-  async suggest(@Req() req: Request) {
-    const params = qs(req);
-    const query = params.get("q") ?? "";
-    if (!query.trim()) return [];
-    const owner = ownerOf(params.get("owner"));
-    return suggest(query, params.get("lang") ?? channelSetup(owner || null).settings.language ?? "uk");
-  }
-
-  /**
-   * Необов'язковий крок: назвати теми словами.
-   *
-   * Вимкнений у конфігу — відмовляємо одразу, не витрачаючи виклик.
-   */
-  @Post("ideas")
-  @HttpCode(200)
-  async ideas(@Body() body: { count?: number; days?: number; owner?: unknown }) {
-    if (!ideasEnabled()) throw bad("крок із моделлю вимкнено в config.json", 409);
-
-    const owner = ownerOf(body?.owner);
-    const current = board(owner, { days: body?.days, limit: 60 });
-    if (current.videos.length === 0) throw bad("на дошці порожньо — спершу обхід");
-
-    // З теки аппи каналу: Claude Code читає її конституцію, і ідеї мають бути
-    // під нішу цього каналу. Аппи в каналу ще немає — з кореня репозиторію,
-    // де чужої конституції немає: краще жодної, ніж сусідня.
-    const setup = channelSetup(owner || null);
-    const cwd = setup.app ? videoAppAt(setup.app).root : REPO_ROOT;
-
-    try {
-      return await suggestIdeas({
-        niche: niche(owner),
-        videos: current.videos,
-        phrases: current.phrases,
-        count: body?.count,
-        cwd,
-      });
-    } catch (error) {
-      throw bad(message(error));
-    }
   }
 }

@@ -20,6 +20,7 @@ import {
   listChannels,
   listClients,
   loadCredentials,
+  mayAnalyze,
   mayManage,
   ownChannel,
   parseClient,
@@ -92,6 +93,7 @@ function viewOf(row: ChannelRow, counts: Map<string, number>): YouTubeChannel {
     // Проблема від'єднаного каналу вже нічого не означає: його підключать наново.
     problem: tokens ? row.problem : null,
     canManage: mayManage(tokens),
+    canAnalyze: mayAnalyze(tokens),
     connectedAt: row.connectedAt,
     contactEmail: contactOf(row),
     contactInherited: contactInherited(row),

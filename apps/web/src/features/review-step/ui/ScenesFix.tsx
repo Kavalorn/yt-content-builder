@@ -9,10 +9,10 @@ import {
   Button,
   ErrorNote,
   Field,
+  InfoTip,
   Label,
   LogBox,
   LogLine,
-  Note,
   Textarea,
 } from "@/shared/ui";
 import { useFixScenes } from "@/entities/job";
@@ -107,7 +107,10 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
 
   return (
     <ActionPanel>
-      <Field label="Що виправити" hint="Знімок екрана вставляється прямо в поле — Ctrl+V.">
+      <Field
+        label="Що виправити"
+        info="Знімок екрана вставляється прямо в поле — Ctrl+V. Модель відкриє картинку сама."
+      >
         <Textarea
           value={text}
           rows={3}
@@ -129,8 +132,6 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
           <span className="text-muted-foreground text-xs">
             {shot.name} ·{" "}
             {shot.size < 1e6 ? `${Math.round(shot.size / 1e3)} КБ` : fmt.megabytes(shot.size)}
-            <br />
-            піде разом із текстом — модель відкриє картинку сама
           </span>
           <Button
             variant="ghost"
@@ -240,6 +241,7 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
                 efforts={profiles.efforts}
                 pricedAt={profiles.pricedAt}
                 disabled={busy}
+                info="Діє тільки на цю правку — модель самого кроку лишається тією ж. Лагодження, якщо композиція після правки не збереться, піде на ній же."
                 onChange={(next) => {
                   if (modelOf(profiles, next)?.confirm) setAsk(next);
                   else {
@@ -248,10 +250,6 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
                   }
                 }}
               />
-              <Note className="text-xs">
-                Діє тільки на цю правку — модель самого кроку лишається тією ж. Лагодження,
-                якщо композиція після правки не збереться, піде на ній же.
-              </Note>
             </div>
           )}
         </div>
@@ -271,7 +269,7 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
 
       <ErrorNote error={fix.error} />
 
-      <div className="flex flex-wrap items-start gap-3">
+      <div className="flex flex-wrap items-center gap-1">
         <Button
           disabled={busy || !text.trim()}
           title={busy ? "задача працює — дочекайтесь або зупиніть її" : undefined}
@@ -299,10 +297,10 @@ export function ScenesFix({ job, step }: { job: Job; step: Step }) {
         >
           Виправити
         </Button>
-        <Note className="flex-1">
+        <InfoTip>
           Один виклик моделі: поправить лише назване, перевірить типи й перезніме кадри. Крок
           спиниться на них іще раз — буде видно, що вийшло.
-        </Note>
+        </InfoTip>
       </div>
 
       {fixes.length > 0 && (

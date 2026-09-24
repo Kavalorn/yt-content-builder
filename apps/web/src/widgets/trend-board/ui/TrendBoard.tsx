@@ -1,24 +1,54 @@
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import Link from "next/link";
-import { Note, Segmented, Skeleton } from "@/shared/ui";
+import {
+  ArrowDownWideNarrowIcon,
+  ArrowUpNarrowWideIcon,
+  LayoutGridIcon,
+  ListIcon,
+  Rows4Icon,
+} from "lucide-react";
+import {
+  Button,
+  InfoTip,
+  Note,
+  Pager,
+  Segmented,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@/shared/ui";
+import { cn } from "@/shared/lib";
 import type { TrendBoard as Board, TrendSort } from "@/shared/api";
 import {
   PAGE_SIZE_OPTIONS,
+  sortDir,
   SORTS,
   useBoardPrefs,
+  VIEWS,
   WINDOWS,
   type TrendFilters,
+  type TrendView,
 } from "@/entities/trend";
-import { Pager } from "./Pager";
-import { TrendCard } from "./TrendCard";
+import { byChannel, GroupTitle } from "./parts";
+import { TrendRow } from "./TrendRow";
+import { TrendTable } from "./TrendTable";
+import { TrendTile } from "./TrendTile";
 
 /**
  * Дошка: що в ніші зайшло краще, ніж зазвичай.
  *
  * Порядок за замовчуванням — «незвичне», і це не одна з рівноправних опцій, а
- * позиція. Решта сортувань відповідають на інші питання, корисні, але вужчі:
- * «перегляди» покажуть найбільші канали, «свіже» — просто хронологію. Питання
- * «що зняти» має рівно одну відповідь із цих чотирьох.
+ * позиція: питання «що зняти» має саме цю відповідь. Решта порядків — для
+ * інших питань: найбільший вибух вікна («множник»), що набирає просто зараз,
+ * що нового, хто з каналів що зняв.
+ *
+ * Сортує сервер, а не сторінка: дошка гортається сторінками, і відсортувати
+ * лише видиму означало б показати найкраще з двадцяти, а не з усіх.
  */
 
 const SHORTS: { value: "none" | "all" | "only"; label: string }[] = [
@@ -27,30 +57,62 @@ const SHORTS: { value: "none" | "all" | "only"; label: string }[] = [
   { value: "only", label: "тільки шортси" },
 ];
 
+const VIEW_LABELS: Record<TrendView, { label: string; icon: typeof ListIcon }> = {
+  list: { label: "Список", icon: ListIcon },
+  dense: { label: "Щільний список", icon: Rows4Icon },
+  grid: { label: "Сітка", icon: LayoutGridIcon },
+};
+
+/** Radix не приймає порожнього значення пункту, тож «усі канали» — окреме слово. */
+const ALL = "all";
+
+const GRID = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
+
 export function TrendBoard({
   board,
   filters,
   onFilters,
   loading,
+  updating = false,
 }: {
   board: Board | undefined;
   filters: TrendFilters;
   onFilters: (patch: Partial<TrendFilters>) => void;
   loading: boolean;
+  /** На екрані ще попередня добірка, нова вже їде — список на мить тьмяніє. */
+  updating?: boolean;
 }) {
   const top = useRef<HTMLDivElement>(null);
-  const perPage = useBoardPrefs((s) => s.perPage);
   const setPerPage = useBoardPrefs((s) => s.setPerPage);
+  const stored = useBoardPrefs((s) => s.view);
+  const setView = useBoardPrefs((s) => s.setView);
+  // Запис у браузері міг лишитись від старішої версії — показуємо те, що знаємо.
+  const view: TrendView = VIEWS.includes(stored) ? stored : "list";
+
+  const sort = filters.sort ?? "heat";
+  const dir = filters.dir ?? sortDir(sort);
+  // Групи — лише на свіжих даних: поки на екрані ще попередній порядок, різати
+  // його на групи за каналом означало б показати випадкові шматки з
+  // повторюваними заголовками.
+  const grouped = sort === "channel" && !updating;
 
   /*
-   * Після «далі» людина стоїть унизу — там, де щойно натиснула, — а нова
-   * сторінка починається вгорі. Без цього гортання виглядає так, ніби нічого
-   * не сталося: під кнопкою кінець уже іншого списку.
+   * Після «далі» чи кліку по каналу людина стоїть унизу — там, де щойно
+   * натиснула, — а нова добірка починається вгорі. Без цього виглядає так,
+   * ніби нічого не сталося: під курсором кінець уже іншого списку.
    */
-  const goto = (offset: number) => {
-    onFilters({ offset });
+  const jump = (patch: Partial<TrendFilters>) => {
+    onFilters(patch);
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  const onChannel = (channelId: string) => jump({ channelId });
+
+  /** Новий порядок — з його природного напряму; той самий удруге — навпаки. */
+  const onSort = (key: TrendSort) =>
+    key === sort
+      ? onFilters({ dir: dir === "asc" ? "desc" : "asc" })
+      : onFilters({ sort: key, dir: sortDir(key) });
 
   return (
     <div className="grid gap-3">
@@ -58,11 +120,41 @@ export function TrendBoard({
       <div ref={top} className="scroll-mt-24" />
 
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented
-          value={filters.sort ?? "heat"}
-          options={SORTS.map((s) => ({ value: s.value, label: s.label }))}
-          onChange={(sort: TrendSort) => onFilters({ sort })}
-        />
+        <span className="flex items-center gap-1">
+          <Select value={sort} onValueChange={(key) => onSort(key as TrendSort)}>
+            <SelectTrigger size="sm" className="w-36" aria-label="Порядок">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SORTS.map((s) => (
+                <SelectItem key={s.value} value={s.value}>
+                  {s.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            variant="outline"
+            size="sm"
+            className="px-2"
+            title={dir === "desc" ? "за спаданням — перевернути" : "за зростанням — перевернути"}
+            aria-label={dir === "desc" ? "за спаданням" : "за зростанням"}
+            onClick={() => onFilters({ dir: dir === "asc" ? "desc" : "asc" })}
+          >
+            {dir === "desc" ? <ArrowDownWideNarrowIcon /> : <ArrowUpNarrowWideIcon />}
+          </Button>
+          <InfoTip label="Як сортується">
+            <ul>
+              {SORTS.map((s) => (
+                <li key={s.value}>
+                  <b className="font-medium">{s.label}</b> — {s.hint}
+                </li>
+              ))}
+            </ul>
+            <p>Невідоме — множник без бази, швидкість до другого обходу — завжди в кінці.</p>
+          </InfoTip>
+        </span>
+
         <Segmented
           value={String(filters.days ?? board?.window.days ?? 14)}
           options={WINDOWS}
@@ -74,71 +166,155 @@ export function TrendBoard({
           onChange={(shorts) => onFilters({ shorts })}
         />
 
-        {filters.channelId && (
-          <button
-            type="button"
-            className="text-primary text-xs hover:underline"
-            onClick={() => onFilters({ channelId: null })}
+        {board && board.channels.length > 1 && (
+          <Select
+            value={filters.channelId ?? ALL}
+            onValueChange={(id) => onFilters({ channelId: id === ALL ? null : id })}
           >
-            показати всі канали
-          </button>
+            <SelectTrigger size="sm" className="w-44" aria-label="Канал">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Усі канали</SelectItem>
+              {board.channels.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
 
-        {/*
-         * Розмір сторінки стоїть із фільтрами, хоч фільтром і не є: рука тягнеться
-         * сюди, бо тут вирішується, що саме буде видно. Скидання на першу сторінку
-         * тут обов'язкове — двадцять третій рядок при десяти на сторінці й при
-         * п'ятдесяти лежить у різних місцях.
-         */}
-        <div className="ml-auto flex items-center gap-2">
-          <span className="text-muted-foreground text-xs">на сторінці</span>
-          <Segmented
-            value={String(perPage)}
-            options={PAGE_SIZE_OPTIONS}
-            onChange={(size) => {
-              setPerPage(Number(size));
-              onFilters({ offset: 0 });
-            }}
-          />
-        </div>
+        <ToggleGroup
+          type="single"
+          size="sm"
+          value={view}
+          onValueChange={(next) => next && setView(next as TrendView)}
+          className="ml-auto"
+          aria-label="Вигляд"
+        >
+          {VIEWS.map((v) => {
+            const { label, icon: Icon } = VIEW_LABELS[v];
+            return (
+              <ToggleGroupItem key={v} value={v} aria-label={label} title={label}>
+                <Icon />
+              </ToggleGroupItem>
+            );
+          })}
+        </ToggleGroup>
       </div>
 
-      <Note className="text-xs">{SORTS.find((s) => s.value === (filters.sort ?? "heat"))?.hint}</Note>
-
-      {loading && !board ? (
-        <div className="grid gap-2">
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-        </div>
-      ) : !board || board.videos.length === 0 ? (
-        <Empty board={board} />
-      ) : (
-        <div className="grid gap-2">
-          {board.videos.map((video) => (
-            <TrendCard key={video.id} video={video} />
-          ))}
-        </div>
-      )}
+      <div className={cn("transition-opacity", updating && "opacity-60")} aria-busy={updating}>
+        {loading && !board ? (
+          <Loading view={view} />
+        ) : !board || board.videos.length === 0 ? (
+          <Empty board={board} />
+        ) : view === "dense" ? (
+          <TrendTable
+            videos={board.videos}
+            channels={board.channels}
+            grouped={grouped}
+            sort={sort}
+            dir={dir}
+            onSort={onSort}
+            onChannel={onChannel}
+          />
+        ) : (
+          <Cards board={board} view={view} grouped={grouped} onChannel={onChannel} />
+        )}
+      </div>
 
       {board && (
         <Pager
           offset={board.page.offset}
           limit={board.page.limit}
           total={board.page.total}
-          onChange={goto}
+          sizes={PAGE_SIZE_OPTIONS}
+          onChange={(offset) => jump({ offset })}
+          onLimit={(size) => {
+            // Двадцять третє відео при десяти на сторінці й при п'ятдесяти
+            // лежить у різних місцях — тож із розміром міняється й сторінка.
+            setPerPage(size);
+            jump({ offset: 0 });
+          }}
         />
       )}
 
-      {board && board.counts.hidden > 0 && !filters.withHidden && (
+      {board && board.counts.hidden > 0 && (
         <button
           type="button"
-          className="text-muted-foreground hover:text-foreground text-left text-xs"
-          onClick={() => onFilters({ withHidden: true })}
+          className="text-muted-foreground hover:text-foreground justify-self-start text-xs"
+          onClick={() => onFilters({ withHidden: !filters.withHidden })}
         >
-          прибрано з дошки: {board.counts.hidden} — показати
+          {filters.withHidden
+            ? "сховати прибрані"
+            : `прибрано з дошки: ${board.counts.hidden} — показати`}
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * Список або сітка — з заголовками каналів, коли порядок «за каналом».
+ *
+ * Без заголовків порядок за каналом виглядав би як випадковий: межу між двома
+ * каналами видно лише по дрібному підпису під назвою.
+ */
+function Cards({
+  board,
+  view,
+  grouped,
+  onChannel,
+}: {
+  board: Board;
+  view: "list" | "grid";
+  grouped: boolean;
+  onChannel: (channelId: string) => void;
+}) {
+  const Item = view === "grid" ? TrendTile : TrendRow;
+  const layout = view === "grid" ? GRID : "grid gap-2";
+  const groups = grouped
+    ? byChannel(board.videos)
+    : [{ id: "", title: "", videos: board.videos }];
+
+  return (
+    <div className={layout}>
+      {groups.map((group, i) => (
+        <Fragment key={`${group.id}-${i}`}>
+          {group.id && (
+            <GroupTitle
+              id={group.id}
+              title={group.title}
+              channels={board.channels}
+              onChannel={onChannel}
+              className="col-span-full pt-1"
+            />
+          )}
+          {group.videos.map((video) => (
+            <Item key={video.id} video={video} onChannel={onChannel} />
+          ))}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+function Loading({ view }: { view: TrendView }) {
+  if (view === "grid") {
+    return (
+      <div className={GRID}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-24 sm:h-60" />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-2">
+      {Array.from({ length: view === "dense" ? 8 : 4 }, (_, i) => (
+        <Skeleton key={i} className={view === "dense" ? "h-10" : "h-24"} />
+      ))}
     </div>
   );
 }
@@ -154,25 +330,28 @@ function Empty({ board }: { board: Board | undefined }) {
 
   if (board.channels.length === 0) {
     return (
-      <Note>
-        Список каналів порожній — порівнювати нема з чим.{" "}
+      <Note className="flex flex-wrap items-center gap-x-1">
+        Список каналів порожній —
         <Link href="/trends/sources" className="text-primary hover:underline">
-          Знайти канали ніші
+          знайти канали ніші
         </Link>
-        : пошук словами коштує одну одиницю квоти на всю видачу.
+        <InfoTip>Пошук словами коштує одну одиницю квоти на всю видачу.</InfoTip>
       </Note>
     );
   }
 
   if (!board.sweep.last) {
-    return <Note>Канали є, обходу ще не було. Натисніть «Обійти зараз».</Note>;
+    return <Note>Канали є, обходу ще не було. Натисніть «Оновити».</Note>;
   }
 
   return (
-    <Note>
-      За обраними умовами нічого немає. Спробуйте ширше вікно або ввімкніть шортси.
-      {board.counts.noBase > 0 &&
-        ` ${board.counts.noBase} відео чекають, поки в їхніх каналів набереться база для порівняння.`}
+    <Note className="flex flex-wrap items-center gap-x-1">
+      Нічого немає — спробуйте ширше вікно, шортси або всі канали
+      {board.counts.noBase > 0 && (
+        <InfoTip>
+          {board.counts.noBase} відео чекають, поки в їхніх каналів набереться база для порівняння.
+        </InfoTip>
+      )}
     </Note>
   );
 }

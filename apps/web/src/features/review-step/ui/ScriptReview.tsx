@@ -1,7 +1,7 @@
 import type { Step } from "@/shared/api";
 import { useFileText } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
-import { Badge, Button, Label, Note, Stat, Stats } from "@/shared/ui";
+import { Badge, Button, InfoTip, Label, Stat, Stats } from "@/shared/ui";
 import { useRetryStep } from "@/entities/job";
 import { artifactsOf, type ScriptArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
@@ -77,12 +77,14 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
 
       {(a.sources?.length ?? 0) > 0 && (
         <div className="grid gap-1.5">
-          <Label asChild>
-            <span>Джерела зі сценарію</span>
-          </Label>
-          <Note className="text-xs">
-            Зрізані з тексту, щоб не поїхати в озвучку — стануть в опис під таймкодами.
-          </Note>
+          <div className="flex items-center gap-1">
+            <Label asChild>
+              <span>Джерела зі сценарію</span>
+            </Label>
+            <InfoTip>
+              Зрізані з тексту, щоб не поїхати в озвучку, — стануть в опис під таймкодами.
+            </InfoTip>
+          </div>
           {a.sources!.map((src, i) => (
             <div
               className="bg-sunken flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md border-l-2 border-l-primary/40 p-2 text-xs"
@@ -111,14 +113,16 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
       )}
 
       <ContinueBar jobId={jobId} step={step} label="Годиться, далі">
-        <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate("script")}>
-          {a.manual ? "Переміряти" : "Переписати"}
-        </Button>
-        <Note className="flex-1">
-          {a.manual
-            ? "Ваш текст. Правте файл руками — «Переміряти» перечитає його з диска й перерахує довжину."
-            : "Файл можна правити руками — далі береться те, що на диску."}
-        </Note>
+        <span className="flex items-center gap-1">
+          <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate("script")}>
+            {a.manual ? "Переміряти" : "Переписати"}
+          </Button>
+          <InfoTip>
+            {a.manual
+              ? "Ваш текст. Правте файл руками — «Переміряти» перечитає його з диска й перерахує довжину."
+              : "Файл можна правити руками — далі береться те, що на диску."}
+          </InfoTip>
+        </span>
       </ContinueBar>
     </div>
   );

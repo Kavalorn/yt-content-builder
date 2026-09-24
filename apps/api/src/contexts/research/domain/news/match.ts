@@ -1,4 +1,4 @@
-import { segments } from "../trends/phrases";
+import { words as tokensOf } from "../words";
 
 /**
  * Чи вже зняли про це відео.
@@ -37,8 +37,6 @@ export type Lexicon = {
   /** Межа, нижче якої слово вважається промовистим. */
   threshold: number;
 };
-
-const tokensOf = (title: string): Set<string> => new Set(segments(title).flat());
 
 /**
  * Рідкісність рахується по ВСЬОМУ, що ми бачили: і новинах, і назвах відео.

@@ -9,6 +9,7 @@ import {
   AlertTitle,
   Button,
   ErrorNote,
+  InfoTip,
   Note,
   Stat,
   Stats,
@@ -64,14 +65,11 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
         — що композицію провели через крок без моделі взагалі.
       */}
       {a.limitedAfterWork && (
-        <Note>
-          Ліміт моделі скінчився вже після того, як композицію було дописано — крок дорахував
-          решту сам, без догенерації.
-        </Note>
+        <Note>Ліміт прийшов уже після роботи — решту крок дорахував сам</Note>
       )}
-      {a.accepted && <Note>Композицію прийнято як є — модель на цьому кроці не кликали.</Note>}
+      {a.accepted && <Note>Прийнято як є — модель на цьому кроці не кликали</Note>}
       {job.state.scenesAccepted && !failed && (
-        <Note>Прийнято як є: крок доробляється без жодного виклику моделі.</Note>
+        <Note>Прийнято як є — крок доробляється без моделі</Note>
       )}
 
       {failed && <AcceptAsIs job={job} step={step} />}
@@ -111,7 +109,7 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
         <ContinueBar
           jobId={job.id}
           step={step}
-          note="Перегляд вище показує все відео зі звуком. Рендер займе близько години, тож дивитись краще зараз."
+          info="Перегляд вище показує все відео зі звуком. Рендер займе близько години, тож дивитись краще зараз."
         />
       )}
     </div>
@@ -146,16 +144,17 @@ function AcceptAsIs({ job, step }: { job: Job; step: Step }) {
         </Alert>
       )}
 
-      <Note>
-        Якщо кадри вище вже такі, як треба, композицію можна прийняти як є: крок перевірить
-        збірку, зніме кадри й закінчиться — без жодного виклику моделі. Якщо ж композиція не
-        збирається, прийняття не допоможе — тоді потрібна правка словами або «Переписати».
-      </Note>
-
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-1">
         <Button variant="outline" disabled={busy} onClick={() => accept.mutate()}>
           {accept.isPending ? "приймаю…" : "Прийняти як є"}
         </Button>
+        <InfoTip>
+          <p>
+            Якщо кадри вище вже такі, як треба: крок перевірить збірку, зніме кадри й закінчиться —
+            без жодного виклику моделі.
+          </p>
+          <p>Якщо композиція не збирається, це не допоможе — тоді правка словами або «Переписати».</p>
+        </InfoTip>
       </div>
 
       <ErrorNote error={accept.error} />

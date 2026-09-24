@@ -7,6 +7,7 @@ import {
   ErrorNote,
   Field,
   FieldRow,
+  InfoTip,
   Input,
   Label,
   Note,
@@ -163,15 +164,16 @@ export function CreateJobForm() {
       {manual && (
         <Field
           label="Текст для озвучки"
-          hint={
-            script
-              ? `${script.length} символів ≈ ${fmt.clock(targetSec)} озвучки · ` +
-                `${blocks.length} блок(ів)` +
-                (longest > 3150
-                  ? ` · найдовший ${longest} символів — чанкер поділить його навпіл, ` +
-                    "і акт відео вже не збігатиметься з блоком"
-                  : "")
-              : "Абзаци як є; рядок із <---> ділить текст на блоки, а блок стає актом відео."
+          info={
+            <p>
+              Абзаци як є. Рядок <code>{"<--->"}</code> ділить текст на блоки, а блок стає актом
+              відео. Блок, довший за 3150 символів, чанкер поділить навпіл — і акт уже не
+              збігатиметься з блоком.
+            </p>
+          }
+          meta={
+            script &&
+            `${script.length} симв. ≈ ${fmt.clock(targetSec)} · блоків: ${blocks.length}`
           }
         >
           <Textarea
@@ -183,35 +185,37 @@ export function CreateJobForm() {
         </Field>
       )}
 
+      {manual && longest > 3150 && (
+        <Note className="text-warning -mt-3 text-xs">
+          найдовший блок — {longest} симв., чанкер поділить його навпіл
+        </Note>
+      )}
+
       <Field
-        label="Опис — про що воно і який кут"
+        label="Опис"
         className={cn(manual && "opacity-50")}
-        hint={manual ? "не потрібен: текст уже написаний" : undefined}
+        info="Про що відео і який кут — з цього модель пише сценарій."
+        meta={manual && "не потрібен"}
       >
         <Textarea
           value={manual ? "" : draft.description}
           disabled={manual}
           onChange={(e) => draft.patch({ description: e.target.value })}
-          placeholder="Порівняння локальних моделей озвучки на довгих текстах: що ламається на сороковій хвилині і чому демо по десять секунд нічого не доводять."
+          placeholder="Моделі озвучки на довгих текстах: що ламається й чому"
         />
       </Field>
 
       <Field
-        label="Референси — звідки брати факти"
+        label="Референси"
         className={cn(manual && "opacity-50")}
-        hint={
-          manual
-            ? "не потрібні: фактів моделі ніхто не замовляє"
-            : "Одне посилання в рядок. Після посилання можна дописати, що саме звідти взяти. Порожньо — модель пише з пам'яті."
-        }
+        info="Звідки брати факти. Одне посилання в рядок; після нього можна дописати, що саме звідти взяти. Порожньо — модель пише з пам'яті."
+        meta={manual && "не потрібні"}
       >
         <Textarea
           value={manual ? "" : draft.refs}
           disabled={manual}
           onChange={(e) => draft.patch({ refs: e.target.value })}
-          placeholder={
-            "https://example.com/benchmark — цифри по VRAM\nhttps://example.com/post — історія з релізом"
-          }
+          placeholder="https://example.com/benchmark — цифри по VRAM"
           rows={3}
         />
       </Field>
@@ -220,7 +224,7 @@ export function CreateJobForm() {
         <Field
           label="Тривалість, хв"
           className={cn(manual && "opacity-50")}
-          hint={manual ? "рахується з тексту: скільки написано, стільки й буде" : undefined}
+          meta={manual && "з тексту"}
         >
           <Input
             type="number"
@@ -252,12 +256,9 @@ export function CreateJobForm() {
       <Field
         as="div"
         label="Музична підкладка"
-        hint={
-          draft.musicMode === "pick"
-            ? pool.length > 0
-              ? `${pool.length} відібрано для автовибору`
-              : "нічого не відібрано — крок спитає"
-            : undefined
+        meta={
+          draft.musicMode === "pick" &&
+          (pool.length > 0 ? `відібрано: ${pool.length}` : "нічого не відібрано — крок спитає")
         }
       >
         <Select
@@ -279,13 +280,15 @@ export function CreateJobForm() {
 
       {defaults && (
         <div className="grid gap-2">
-          <Label asChild>
-            <span>Моделі</span>
-          </Label>
+          <div className="flex items-center gap-1">
+            <Label asChild>
+              <span>Моделі</span>
+            </Label>
+            <InfoTip>Сценарій і сцени працюють інструментами — там потрібна модель, яка їх уміє.</InfoTip>
+          </div>
           <ProfileRows
             payload={defaults}
             value={choices}
-            note="Сценарій і сцени працюють інструментами — там потрібна модель, яка їх уміє."
             onChange={(key, choice, confirmedPaid) =>
               draft.patch({
                 profiles: { ...draft.profiles, [key]: choice },
@@ -302,9 +305,20 @@ export function CreateJobForm() {
       )}
 
       <div className="grid gap-2">
-        <Label asChild>
-          <span>Режим кроків</span>
-        </Label>
+        <div className="flex items-center gap-1">
+          <Label asChild>
+            <span>Режим кроків</span>
+          </Label>
+          <InfoTip>
+            <p>
+              Авто — крок іде далі сам. Підтвердити — чекає вашого «далі». Вручну — роботу робите ви.
+            </p>
+            <p>
+              Ручний сценарій іде без підтвердження: крок лише кладе текст на диск і міряє довжину.
+            </p>
+            <p>Ручна мініатюра — на кроці буде поле для картинки, відеокарта не працює.</p>
+          </InfoTip>
+        </div>
 
         {STEP_ORDER.map((key) => (
           <div className="flex flex-wrap items-center justify-between gap-2" key={key}>
@@ -357,21 +371,7 @@ export function CreateJobForm() {
             )}
           </div>
         ))}
-
-        {manual && (
-          <Note className="text-xs">
-            Ручний сценарій проходить без підтвердження: крок лише кладе ваш текст на диск і міряє
-            довжину — дивитись у ньому нема на що, а пауза тримала б чергу до вашого повернення.
-          </Note>
-        )}
       </div>
-
-      {handThumb && (
-        <Note>
-          Мініатюру робите ви: на кроці буде поле для картинки, а сам крок нічого не генерує —
-          тож і п'ять хвилин відеокарти на нього не йдуть.
-        </Note>
-      )}
 
       <ErrorNote error={create.error ?? save.error} />
 
@@ -383,13 +383,16 @@ export function CreateJobForm() {
         {channel ? (
           <>
             Відео для каналу <ChannelLabel channel={channel} size="sm" />
-            <span className="text-xs">
-              — інший обирається перемикачем угорі
-              {channel.app && ` · робитиметься в ${channel.app.split(/[\\/]/).pop()}`}
-            </span>
+            {channel.app && (
+              <span className="text-xs">· аппа {channel.app.split(/[\\/]/).pop()}</span>
+            )}
+            <InfoTip>Інший канал обирається перемикачем угорі.</InfoTip>
           </>
         ) : (
-          "Канал ще не підключено — відео прив'яжеться до першого підключеного."
+          <>
+            Канал ще не підключено
+            <InfoTip>Відео прив'яжеться до першого підключеного каналу.</InfoTip>
+          </>
         )}
       </div>
 
@@ -399,16 +402,16 @@ export function CreateJobForm() {
         кнопки, а не відмовою сервера після неї.
       */}
       {channel && !channel.app && (
-        <Note className="text-warning text-sm">
-          У «{channel.title}» ще немає відео-аппи — Remotion-проєкту, у якому робляться його відео.{" "}
+        <Note className="text-warning flex flex-wrap items-center gap-x-2 text-sm">
+          У «{channel.title}» немає відео-аппи
           <Link className="text-primary underline" href={`/settings?channel=${channel.id}#channels`}>
-            Завести в налаштуваннях каналу
+            завести
           </Link>
-          {" "}— порожню, стиль складе перше ж відео.
+          <InfoTip>Remotion-проєкт, у якому робляться відео каналу. Нова — порожня: стиль складе перше відео.</InfoTip>
         </Note>
       )}
 
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         <Button
           className="flex-1"
           disabled={
@@ -436,9 +439,10 @@ export function CreateJobForm() {
               ? "Оновити чернетку"
               : "Зберегти чернетку"}
         </Button>
+        <InfoTip side="left">
+          Тільки озвучка двадцятихвилинного відео — близько 80 хвилин на відеокарті.
+        </InfoTip>
       </div>
-
-      <Note>Тільки озвучка двадцятихвилинного відео — близько 80 хвилин на відеокарті.</Note>
     </div>
   );
 }

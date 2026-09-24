@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronDownIcon } from "lucide-react";
-import { Button, Note, Progress } from "@/shared/ui";
+import { Button, InfoTip, Note, Progress } from "@/shared/ui";
 import { cn, fmt, useNow } from "@/shared/lib";
 import type { QuotaState } from "@/shared/api";
 import { useYouTubeQuota } from "../api/hooks";
@@ -57,8 +57,21 @@ export function QuotaBar({ channel = null, className }: { channel?: string | nul
 
   return (
     <div className={cn("grid gap-2 rounded-lg border bg-sunken px-3 py-2.5", className)}>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <b className="text-sm">Квота YouTube</b>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <b className="flex items-center gap-1 text-sm">
+          Квота YouTube
+          <InfoTip>
+            <p>
+              {units(quota.limit)} одиниць на добу на проєкт Google Cloud, публікація коштує{" "}
+              {units(quota.uploadCost)}. Обнуляється опівночі за тихоокеанським часом.
+            </p>
+            <p>
+              Це наш власний підрахунок: залишку YouTube не віддає. Якщо тим самим проєктом
+              користується ще щось, витрачено більше.
+              {quota.since && ` Облік — з ${fmt.stamp(quota.since)}.`}
+            </p>
+          </InfoTip>
+        </b>
         <span
           className="text-muted-foreground text-xs"
           title={
@@ -111,8 +124,7 @@ export function QuotaBar({ channel = null, className }: { channel?: string | nul
       />
 
       <Note className="text-xs">
-        Обнулиться о {fmt.hhmm(quota.resetAt)} — через {fmt.span(left / 1000)}. Північ у Google
-        тихоокеанська, не наша.
+        обнулиться о {fmt.hhmm(quota.resetAt)}, через {fmt.span(left / 1000)}
       </Note>
 
       {open && <Spending quota={quota} />}
@@ -162,12 +174,6 @@ function Spending({ quota }: { quota: QuotaState }) {
           {quota.history.map((h) => `${h.day.slice(5)} — ${units(h.spent)}`).join(" · ")}
         </Note>
       )}
-
-      <Note className="text-xs">
-        Це наш власний підрахунок: залишку YouTube не віддає жодним запитом. Тим самим ключем може
-        користуватись іще щось — тоді витрачено більше, ніж тут написано.
-        {quota.since && ` Облік ведеться з ${fmt.stamp(quota.since)}.`}
-      </Note>
     </div>
   );
 }

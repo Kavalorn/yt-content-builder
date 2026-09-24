@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ExternalLinkIcon, TrashIcon } from "lucide-react";
-import { Button, Checkbox, ErrorNote, Input, Note } from "@/shared/ui";
+import { Button, Checkbox, ErrorNote, InfoTip, Input, Note } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
 import type { TrendBoard, TrendChannel } from "@/shared/api";
 import {
@@ -62,10 +62,12 @@ export function TrendSources({ board }: { board: TrendBoard }) {
 
       {board.channels.length === 0 ? (
         <div className="grid gap-2">
-          <Note className="text-sm">
-            Поки порожньо. Знайдіть канали пошуком вище або вставте посилання — двадцять-сорок
-            каналів своєї ніші, і дошка почне показувати не «багато переглядів», а «незвично
-            багато для цього автора».
+          <Note className="flex items-center gap-1 text-sm">
+            Поки порожньо — знайдіть канали пошуком вище
+            <InfoTip>
+              Двадцять-сорок каналів своєї ніші — і дошка почне показувати не «багато переглядів», а
+              «незвично багато для цього автора».
+            </InfoTip>
           </Note>
           <CopyFrom />
         </div>
@@ -77,10 +79,12 @@ export function TrendSources({ board }: { board: TrendBoard }) {
         </div>
       )}
 
-      <Note className="text-xs">
-        Обхід одного каналу коштує дві одиниці квоти: список завантажень і статистика пачкою.
-        Поле приймає посилання з адресного рядка, @ручку або голий <code>UC…</code>; шукати
-        словами — панеллю вище.
+      <Note className="flex items-center gap-1 text-xs">
+        обхід каналу — 2 одиниці квоти
+        <InfoTip>
+          Список завантажень і статистика пачкою. Поле приймає посилання з адресного рядка, @ручку
+          або голий <code>UC…</code>; шукати словами — панеллю вище.
+        </InfoTip>
       </Note>
     </div>
   );

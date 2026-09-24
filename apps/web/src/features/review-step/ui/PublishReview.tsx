@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { AlertCircleIcon, ExternalLinkIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { Job, JobDetail, Privacy, Step, VideoCard, YouTubeChannel } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
@@ -18,6 +19,7 @@ import {
   DialogTitle,
   ErrorNote,
   Field,
+  InfoTip,
   Note,
   Segmented,
   Select,
@@ -71,9 +73,9 @@ const PRIVACY_OPTIONS: { value: Privacy; label: string }[] = [
 ];
 
 const PRIVACY_HINTS: Record<Privacy, string> = {
-  private: "бачите тільки ви — це типовий вибір, і саме з ним варто дивитись перший раз",
-  unlisted: "не з'явиться в пошуку й на каналі, але відкриється кожному, хто має посилання",
-  public: "на каналі, у пошуку й у підписників у стрічці — назад це вже не забереш",
+  private: "бачите тільки ви",
+  unlisted: "не в пошуку й не на каналі, але відкриється за посиланням",
+  public: "на каналі, у пошуку й у стрічці підписників",
 };
 
 /**
@@ -158,8 +160,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       <div className="grid gap-3">
         <ChannelBar channel={a.channel} />
         <Note>
-          Крок ще не збирав картку.{" "}
-          {step.error ?? "Запустіть його — і тут буде видно, що поїде на канал."}
+          {step.error ? `Картки немає: ${step.error}` : "Картки ще немає — крок не запускався"}
         </Note>
       </div>
     );
@@ -231,10 +232,12 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
       )}
 
       {early && (
-        <Note>
-          Відео ще не готове — на канал звідси зараз нічого не поїде. Але картку можна заповнити
-          вже: збережене дочекається свого кроку, а вивантаження буде там же, окремою кнопкою.
-          {scheduled && " Виставлена година вже видно в календарі — позначкою «намічено»."}
+        <Note className="flex items-center gap-1">
+          Відео ще не готове — картку можна заповнити наперед
+          <InfoTip>
+            <p>Збережене дочекається свого кроку, а вивантаження буде тут же, окремою кнопкою.</p>
+            {scheduled && <p>Виставлену годину вже видно в календарі — позначкою «намічено».</p>}
+          </InfoTip>
         </Note>
       )}
 
@@ -266,17 +269,15 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
               мініатюри немає
             </div>
           )}
-          <Note className="text-xs">
-            {a.thumb?.ready
-              ? "піде на відео окремим запитом, одразу після вивантаження"
-              : early
-                ? "з'явиться на своєму кроці — його черга раніша за публікацію"
-                : "YouTube візьме кадр із відео — краще спершу зробити крок «Мініатюра»"}
-          </Note>
+          {!a.thumb?.ready && (
+            <Note className={early ? "text-xs" : "text-warning text-xs"}>
+              {early ? "з'явиться на кроці «Мініатюра»" : "без мініатюри YouTube візьме кадр із відео"}
+            </Note>
+          )}
         </div>
       </div>
 
-      <Field label="Назва на YouTube" hint={`${draft.title.length} зі 100 символів`}>
+      <Field label="Назва на YouTube" meta={`${draft.title.length}/100`}>
         <Input
           value={draft.title}
           maxLength={100}
@@ -304,7 +305,8 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
 
       <Field
         label="Опис"
-        hint={`${draft.description.length} з 5000 · перші два рядки видно під плеєром і в пошуку · ділова пошта дописується сама`}
+        info="Перші два рядки видно під плеєром і в пошуку. Ділова пошта дописується сама."
+        meta={`${draft.description.length}/5000`}
       >
         <Textarea
           className="min-h-48"
@@ -315,7 +317,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         />
       </Field>
 
-      <Field label="Теги" hint="через кому; разом до 480 символів">
+      <Field label="Теги" info="Через кому; разом до 480 символів.">
         <Input
           value={tagsText}
           disabled={busy}
@@ -324,7 +326,19 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         />
       </Field>
 
-      <Field as="div" label="Хто побачить" hint={PRIVACY_HINTS[draft.privacy]}>
+      <Field
+        as="div"
+        label="Хто побачить"
+        info={
+          <ul>
+            {PRIVACY_OPTIONS.map((p) => (
+              <li key={p.value}>
+                <b className="font-medium">{p.label}</b> — {PRIVACY_HINTS[p.value]}
+              </li>
+            ))}
+          </ul>
+        }
+      >
         <Segmented
           value={draft.privacy}
           options={PRIVACY_OPTIONS}
@@ -339,29 +353,27 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         публікації заради випадку раз на десять. Галочка ставить завтрашній
         полудень, і вже його правлять.
       */}
-      <label className="flex flex-wrap items-center gap-2 text-sm">
-        <Checkbox
-          checked={scheduled}
-          disabled={busy}
-          onCheckedChange={(next) => set("publishAt", next === true ? defaultSchedule() : null)}
-        />
-        Опублікувати пізніше
-        <span className="text-muted-foreground text-xs">
-          {scheduled
-            ? "до того часу відео лежить приховане — так вимагає YouTube"
-            : "зараз вийде одразу після вивантаження"}
-        </span>
-      </label>
+      <div className="flex items-center gap-1">
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={scheduled}
+            disabled={busy}
+            onCheckedChange={(next) => set("publishAt", next === true ? defaultSchedule() : null)}
+          />
+          Опублікувати пізніше
+        </label>
+        <InfoTip>
+          До виходу відео лежить приховане — так вимагає YouTube. Без галочки вийде одразу після
+          вивантаження.
+        </InfoTip>
+      </div>
 
       {scheduled && (
         <Field
           as="div"
           label="Вийде о"
-          hint={
-            draft.publishAt
-              ? `час ваш, місцевий · ${when(draft.publishAt)}`
-              : "час ваш, місцевий"
-          }
+          info="Час ваш, місцевий."
+          meta={draft.publishAt && when(draft.publishAt)}
         >
           <WhenPicker
             value={draft.publishAt}
@@ -371,22 +383,22 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         </Field>
       )}
 
-      <label className="flex flex-wrap items-center gap-2 text-sm">
-        <Checkbox
-          checked={draft.madeForKids}
-          disabled={busy}
-          onCheckedChange={(next) => set("madeForKids", next === true)}
-        />
-        Це відео для дітей
-        <span className="text-muted-foreground text-xs">
-          вимкне коментарі й персоналізовану рекламу
-        </span>
-      </label>
+      <div className="flex items-center gap-1">
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={draft.madeForKids}
+            disabled={busy}
+            onCheckedChange={(next) => set("madeForKids", next === true)}
+          />
+          Це відео для дітей
+        </label>
+        <InfoTip>Вимкне коментарі й персоналізовану рекламу.</InfoTip>
+      </div>
 
       <Field
         as="div"
         label="Категорія"
-        hint="обов'язкове поле YouTube; типове значення береться з config.json"
+        info="Обов'язкове поле YouTube; типове значення — з налаштувань каналу."
       >
         <Select
           value={draft.categoryId}
@@ -443,14 +455,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         Обидві мовчать, поки немає таймкодів: модель пише опис по секціях
         начитки, і до озвучки виклик коштував би грошей за переказ брифу.
       */}
-      {!canAsk && (
-        <Note className="text-xs">
-          Опис і теги від моделі з'являться після кроку «Озвучка»: розділи з таймкодами беруться з
-          готової начитки, а не вигадуються.
-        </Note>
-      )}
-
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
           disabled={busy || !canAsk}
@@ -476,6 +481,12 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         >
           {busy && publish.variables?.action === "retitle" ? "думаю…" : "Інші назви"}
         </Button>
+        {!canAsk && (
+          <span className="text-muted-foreground flex items-center gap-1 text-xs">
+            після кроку «Озвучка»
+            <InfoTip>Розділи з таймкодами беруться з готової начитки, а не вигадуються.</InfoTip>
+          </span>
+        )}
       </div>
 
       {step.status === "failed" && (
@@ -556,16 +567,13 @@ function Confirm({
           <Alert variant="warning">
             <TriangleAlertIcon />
             <AlertDescription>
-              Ляже прихованим і вийде {new Date(card.publishAt).toLocaleString("uk-UA")} — після
-              цього моменту відео побачать усі.
+              Ляже прихованим і вийде для всіх {new Date(card.publishAt).toLocaleString("uk-UA")}
             </AlertDescription>
           </Alert>
         ) : card.privacy === "public" ? (
           <Alert variant="warning">
             <TriangleAlertIcon />
-            <AlertDescription>
-              Одразу публічно: на каналі, у пошуку й у стрічці підписників.
-            </AlertDescription>
+            <AlertDescription>Одразу публічно — {PRIVACY_HINTS.public}</AlertDescription>
           </Alert>
         ) : (
           <Note>
@@ -633,6 +641,19 @@ function Published({ job, step }: { job: Job; step: Step }) {
                 правити в Studio <ExternalLinkIcon className="size-3" />
               </a>
             )}
+            {/* Як відео живе після виходу — на його сторінці аналітики: старт, утримання, джерела. */}
+            {a.videoId && (
+              <Link
+                className="text-primary text-xs hover:underline"
+                href={`/analytics/${encodeURIComponent(a.videoId)}`}
+              >
+                аналітика відео
+              </Link>
+            )}
+            <InfoTip>
+              Обробка на боці YouTube триває ще кілька хвилин після вивантаження: доти відео
+              відкривається не в усіх якостях.
+            </InfoTip>
           </div>
         </div>
       </div>
@@ -643,11 +664,6 @@ function Published({ job, step }: { job: Job; step: Step }) {
         ) : (
           <Note>Вийшло {new Date(a.scheduledAt).toLocaleString("uk-UA")} — уже на каналі.</Note>
         ))}
-
-      <Note>
-        Обробка на боці YouTube триває ще кілька хвилин після вивантаження: доти відео
-        відкривається не в усіх якостях.
-      </Note>
 
       <ErrorNote error={publish.error} />
 
@@ -660,9 +676,7 @@ function Published({ job, step }: { job: Job; step: Step }) {
 
       {asking ? (
         <div className="flex flex-wrap items-center gap-3">
-          <Note className="flex-1">
-            Старий запис на каналі не зникне — його треба прибрати руками.
-          </Note>
+          <Note className="flex-1">Старий запис лишиться — приберіть його руками</Note>
           <Button
             variant="destructive"
             disabled={publish.isPending}
@@ -719,11 +733,13 @@ function Reschedule({
 
   return (
     <div className="bg-sunken grid gap-2 rounded-lg border px-3 py-2.5">
-      <b className="text-sm">Вийде {new Date(at).toLocaleString("uk-UA")}</b>
-      <Note className="text-xs">
-        Доти відео видно тільки вам. Поки час не настав, вихід можна перенести — на каналі він
-        зміниться одразу.
-      </Note>
+      <b className="flex items-center gap-1 text-sm">
+        Вийде {new Date(at).toLocaleString("uk-UA")}
+        <InfoTip>
+          Доти відео видно тільки вам. Поки час не настав, вихід можна перенести — на каналі він
+          зміниться одразу.
+        </InfoTip>
+      </b>
 
       {/*
         Право правити викладене з'явилось у згоді пізніше за саме вивантаження,
@@ -731,16 +747,17 @@ function Reschedule({
         ніж дати натиснути кнопку й показати відмову Google.
       */}
       {channel?.state === "ok" && !channel.canManage && (
-        <Note className="text-warning text-xs">
-          Канал підключали до того, як тут з'явився перенос, і в тій згоді немає права правити
-          викладене. Перепідключіть канал у налаштуваннях — інакше YouTube відмовить.
+        <Note className="text-warning flex items-center gap-1 text-xs">
+          У згоді немає права переносу — перепідключіть канал
+          <InfoTip>
+            Канал підключали до того, як тут з'явився перенос. Без нової згоди YouTube відмовить.
+          </InfoTip>
         </Note>
       )}
 
       {channel && channel.state !== "ok" && (
         <Note className="text-warning text-xs">
-          Згода каналу «{channel.title}» зараз не діє — перенести не вийде, доки його не
-          перепідключите{channel.email ? ` (акаунт ${channel.email})` : ""}.
+          Згода «{channel.title}» не діє — перепідключіть{channel.email ? ` як ${channel.email}` : ""}
         </Note>
       )}
 

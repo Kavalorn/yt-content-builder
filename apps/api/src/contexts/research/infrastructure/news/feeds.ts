@@ -1,3 +1,4 @@
+import { sleep } from "../../../../platform/runtime";
 import { parseFeed, feedTitle } from "./rss";
 import type { SourceKind, SourceRow, Story } from "./store";
 
@@ -119,23 +120,98 @@ type Repo = {
 };
 
 /**
+ * Вікна за віком репозиторію — ті самі, що й у стрічки: доба, три дні, тиждень,
+ * два тижні.
+ *
+ * Один запит «найзірковіші за два тижні» щогодини віддавав ті самі тридцять:
+ * новий репозиторій пробивався туди, лише набравши тисячу зірок, — на третій–
+ * дев'ятий день, коли огляди вже знімають, а у вікні «доба» не лишалось нічого.
+ * Окремий запит на кожне вікно дає верхівку кожного віку, і вчорашній
+ * репозиторій із п'ятьмастами зірок потрапляє в стрічку того ж дня.
+ */
+const GITHUB_WINDOWS_DAYS = [1, 3, 7, 14];
+
+const GITHUB_PER_WINDOW = 30;
+
+const GITHUB_HEADERS = {
+  // GitHub просить у цьому заголовку назву застосунку, а не браузера.
+  "user-agent": "yt-content-builder",
+  accept: "application/vnd.github+json",
+  "x-github-api-version": "2022-11-28",
+};
+
+/** Довше чекати на ліміт немає сенсу: наступний обхід однаково за годину. */
+const GITHUB_MAX_WAIT_MS = 65_000;
+
+/**
+ * Скільки чекати, якщо GitHub відмовив через ліміт. `null` — відмовив не через нього.
+ *
+ * Ліміт пошуку без ключа — десять запитів на хвилину. Скільки лишилось до
+ * скидання, GitHub каже сам: `retry-after` для вторинного ліміту, `x-ratelimit-*`
+ * для основного.
+ */
+function githubWait(res: Response, now: number = Date.now()): number | null {
+  if (res.status !== 403 && res.status !== 429) return null;
+
+  const after = Number(res.headers.get("retry-after") ?? Number.NaN);
+  if (Number.isFinite(after)) return Math.max(0, after) * 1000;
+
+  if (res.headers.get("x-ratelimit-remaining") === "0") {
+    const reset = Number(res.headers.get("x-ratelimit-reset") ?? Number.NaN);
+    return Number.isFinite(reset) ? Math.max(0, reset * 1000 - now) + 1000 : 60_000;
+  }
+  return null;
+}
+
+async function searchRepos(q: string, signal?: AbortSignal): Promise<Repo[]> {
+  const url =
+    `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}` +
+    `&sort=stars&order=desc&per_page=${GITHUB_PER_WINDOW}`;
+
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { signal, headers: GITHUB_HEADERS });
+    if (res.ok) return ((await res.json()) as { items?: Repo[] }).items ?? [];
+
+    // Ліміт скидається щохвилини: раз почекати дешевше, ніж годину стояти без
+    // GitHub. Удруге не чекаємо — тоді це вже не випадковий збіг запитів.
+    const wait = githubWait(res);
+    if (wait !== null && attempt === 0 && wait <= GITHUB_MAX_WAIT_MS) {
+      await sleep(wait);
+      signal?.throwIfAborted();
+      continue;
+    }
+    throw new Error(
+      wait === null
+        ? `api.github.com відповів ${res.status}`
+        : "GitHub: вичерпано ліміт пошуку без ключа — наступний обхід спробує знову",
+    );
+  }
+}
+
+/**
  * Репозиторії, які щойно з'явились і вже набирають зірки.
  *
  * Окремий вид сигналу: новий інструмент розходиться зірками за кілька днів до
- * того, як про нього знімуть огляд. Оцінка тут — самі зірки.
+ * того, як про нього знімуть огляд. Оцінка тут — самі зірки; порівнюються вони
+ * темпом, а не сумою (див. `domain/news/score`).
+ *
+ * Вікна читаються по черзі, а не разом: GitHub просить не слати пошукові
+ * запити паралельно, і десять на хвилину чотирма послідовними не вичерпати.
  */
 async function github(query: string, signal?: AbortSignal): Promise<Story[]> {
-  const since = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
-  const q = `${query ? `${query} ` : ""}created:>${since}`;
+  const now = Date.now();
+  const repos = new Map<number, Repo>();
 
-  const res = await get(
-    `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}` +
-      `&sort=stars&order=desc&per_page=30`,
-    signal,
-  );
-  const data = (await res.json()) as { items?: Repo[] };
+  for (const days of GITHUB_WINDOWS_DAYS) {
+    // Межа — з точністю до секунди: «за добу» означає останні 24 години, а не
+    // з учорашньої опівночі.
+    const since = new Date(now - days * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    const q = `${query ? `${query} ` : ""}created:>=${since}`;
+    // Той самий репозиторій буває у верхівці кількох вікон — він один.
+    for (const repo of await searchRepos(q, signal)) repos.set(repo.id, repo);
+  }
 
-  return (data.items ?? []).map((repo) => ({
+  return [...repos.values()].map((repo) => ({
     id: `github:${repo.id}`,
     sourceId: "github",
     // Опис тут важливіший за ім'я: з `owner/repo` не видно, що воно робить, а

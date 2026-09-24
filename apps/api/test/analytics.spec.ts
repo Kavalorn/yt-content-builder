@@ -37,20 +37,23 @@ describe("сторінка аналітики", () => {
     expect(board.note).toContain("не підключено");
     expect(board.videos).toEqual([]);
     expect(board.history).toEqual([]);
-    expect(board.days).toBe(0);
+    expect(board.deep).toMatchObject({ state: "off", through: null, since: null });
   });
 
   it("числа на порожньому каналі — нулі й прочерки, а не вигадки", async () => {
     const board = (await api.ask("/api/analytics")).body as AnalyticsBoard;
 
-    expect(board.totals).toMatchObject({ subs: null, subsDay: null, views: 0, viewsDay: null });
+    expect(board.live).toMatchObject({ subs: null, subsDay: null, views: 0, viewsDay: null });
     expect(board.pace).toBe(null);
-    expect(board.since).toBe(null);
+    // Аналітики немає — підсумків і ряду немає теж, а не нулі за вигаданий місяць.
+    expect(board.range).toBe(null);
+    expect(board.totals).toBe(null);
+    expect(board.series).toEqual([]);
     expect(board.sweep).toMatchObject({ running: false, at: null });
   });
 
   /*
-   * Три таблиці мають існувати після міграції. Питаємо базу прямо, бо порожня
+   * Таблиці мають існувати після міграції. Питаємо базу прямо, бо порожня
    * відповідь вище виглядала б однаково і тоді, коли таблиць немає, — помилка
    * просто перетворилась би на порожній список.
    */
@@ -60,9 +63,18 @@ describe("сторінка аналітики", () => {
       .all()
       .map((row) => (row as { name: string }).name);
 
-    expect(names).toContain("channel_videos");
-    expect(names).toContain("channel_days");
-    expect(names).toContain("video_days");
+    for (const table of [
+      "channel_videos",
+      "channel_days",
+      "video_days",
+      "analytics_channel_days",
+      "analytics_video_days",
+      "analytics_reach_days",
+      "analytics_slices",
+      "analytics_sync",
+    ]) {
+      expect(names).toContain(table);
+    }
   });
 
   /*
@@ -101,6 +113,9 @@ describe("підрахунки над зібраним", () => {
     likes: Math.round(views * 0.05),
     comments: Math.round(views * 0.01),
     thumb: null,
+    description: null,
+    privacy: "public",
+    scheduledAt: null,
   });
 
   let board: (channel?: string | null) => Promise<AnalyticsBoard>;
@@ -134,7 +149,7 @@ describe("підрахунки над зібраним", () => {
     const fresh = [video("a", 100, 1000), video("b", 100, 1000), video("c", 100, 4000)];
     const before = [video("a", 100, 900), video("b", 100, 1000), video("c", 100, 3500)];
 
-    store.saveVideos(CHANNEL, fresh, new Map([["c", "job-1"]]), now);
+    store.saveVideos(CHANNEL, fresh, new Map([["c", "job-1"]]), new Map(), now);
     store.saveVideoDays(yesterday, now - DAY, before);
     store.saveVideoDays(today, now, fresh);
     store.saveChannelDay({ channelId: CHANNEL, day: yesterday, ts: now - DAY, subs: 1200, views: 5400, videoCount: 3 });
@@ -145,15 +160,15 @@ describe("підрахунки над зібраним", () => {
      * просочаться в перший, це видно одразу: і в підсумку, і в медіані.
      */
     const theirs = [video("z", 100, 900_000, OTHER)];
-    store.saveVideos(OTHER, theirs, new Map(), now);
+    store.saveVideos(OTHER, theirs, new Map(), new Map(), now);
     store.saveVideoDays(today, now, theirs);
     store.saveChannelDay({ channelId: OTHER, day: today, ts: now, subs: 90_000, views: 900_000, videoCount: 1 });
   });
 
   it("приріст за добу — різниця з учорашнім знімком", async () => {
     const b = await board();
-    expect(b.totals.subsDay).toBe(40);
-    expect(b.totals.viewsDay).toBe(600);
+    expect(b.live.subsDay).toBe(40);
+    expect(b.live.viewsDay).toBe(600);
     expect(b.videos.find((v) => v.id === "a")?.dayViews).toBe(100);
     // Відео, яке не зрушило, має показати нуль, а не прочерк: нуль — теж відповідь.
     expect(b.videos.find((v) => v.id === "b")?.dayViews).toBe(0);
@@ -178,15 +193,25 @@ describe("підрахунки над зібраним", () => {
     expect(b.videos.find((v) => v.id === "a")?.jobId).toBe(null);
   });
 
-  it("частки рахуються від переглядів", async () => {
+  it("лічильники відео — такі, як їх віддав YouTube", async () => {
     const b = await board();
-    expect(b.videos.find((v) => v.id === "a")?.likeRate).toBeCloseTo(0.05, 3);
-    expect(b.videos.find((v) => v.id === "a")?.commentRate).toBeCloseTo(0.01, 3);
+    expect(b.videos.find((v) => v.id === "a")).toMatchObject({ views: 1000, likes: 50, comments: 10 });
+  });
+
+  /*
+   * Без згоди на аналітику сторінка живе лічильниками — і каже, чого бракує,
+   * замість того щоб показати порожні підсумки як нулі.
+   */
+  it("без аналітики — лише лічильники й пояснення чому", async () => {
+    const b = await board();
+    expect(b.deep.state).toBe("consent");
+    expect(b.totals).toBe(null);
+    expect(b.videos.find((v) => v.id === "a")).toMatchObject({ period: null, lifetime: null, launch: null });
   });
 
   it("історія стала кривою на два дні", async () => {
     const b = await board();
-    expect(b.days).toBe(2);
+    expect(b.history).toHaveLength(2);
     expect(b.history.at(-1)).toMatchObject({ subs: 1240, views: 6000 });
   });
 
@@ -199,13 +224,13 @@ describe("підрахунки над зібраним", () => {
   it("числа двох каналів не змішуються", async () => {
     const mine = await board(CHANNEL);
     expect(mine.videos.map((v) => v.id).sort()).toEqual(["a", "b", "c"]);
-    expect(mine.totals.subs).toBe(1240);
+    expect(mine.live.subs).toBe(1240);
 
     const theirs = await board(OTHER);
     expect(theirs.channel?.title).toBe("Другий");
     expect(theirs.videos.map((v) => v.id)).toEqual(["z"]);
-    expect(theirs.totals).toMatchObject({ subs: 90_000, views: 900_000 });
+    expect(theirs.live).toMatchObject({ subs: 90_000, views: 900_000 });
     // Учора в другого каналу знімка не було — приросту нема з чим рахувати.
-    expect(theirs.totals.subsDay).toBe(null);
+    expect(theirs.live.subsDay).toBe(null);
   });
 });

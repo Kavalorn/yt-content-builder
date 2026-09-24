@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Step } from "@/shared/api";
-import { ActionPanel, Button, ErrorNote, Note } from "@/shared/ui";
+import { ActionPanel, Button, ErrorNote, InfoTip, Note } from "@/shared/ui";
 import { useApproveStep } from "@/entities/job";
 
 /**
@@ -13,12 +13,16 @@ export function ContinueBar({
   jobId,
   step,
   note,
+  info,
   label = "Продовжити",
   children,
 }: {
   jobId: string;
   step: Step;
+  /** Стан, який треба бачити перед «далі», — рядком над кнопкою. */
   note?: ReactNode;
+  /** Пояснення — за ⓘ біля кнопки. */
+  info?: ReactNode;
   label?: string;
   children?: ReactNode;
 }) {
@@ -29,9 +33,12 @@ export function ContinueBar({
     <ActionPanel>
       {note && <Note>{note}</Note>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button disabled={approve.isPending} onClick={() => approve.mutate({ step: step.key })}>
-          {label}
-        </Button>
+        <span className="flex items-center gap-1">
+          <Button disabled={approve.isPending} onClick={() => approve.mutate({ step: step.key })}>
+            {label}
+          </Button>
+          {info && <InfoTip>{info}</InfoTip>}
+        </span>
         {children}
       </div>
       <ErrorNote error={approve.error} />

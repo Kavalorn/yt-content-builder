@@ -1,4 +1,4 @@
-import { Label, Note, ToggleGroup, ToggleGroupItem } from "@/shared/ui";
+import { InfoTip, Label, Note, ToggleGroup, ToggleGroupItem } from "@/shared/ui";
 
 /**
  * Глибина міркування — та сама, що `/effort` у Claude Code.
@@ -21,7 +21,7 @@ import { Label, Note, ToggleGroup, ToggleGroupItem } from "@/shared/ui";
  */
 
 /** Останній рівень б'є по гаманцю сильніше за решту — про це варто сказати. */
-const MAX_NOTE = "Може з'їсти купу токенів і думати довше, ніж треба. Лише для найважчого.";
+const MAX_NOTE = "max — купа токенів, лише для найважчого";
 
 export function EffortPicker({
   value,
@@ -41,9 +41,15 @@ export function EffortPicker({
   return (
     <div className="grid gap-1.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Label asChild>
-          <span>Глибина</span>
-        </Label>
+        <span className="flex items-center gap-1">
+          <Label asChild>
+            <span>Глибина</span>
+          </Label>
+          <InfoTip>
+            Те саме, що /effort у Claude Code: вище — розумніше, але довше й дорожче. max може думати
+            довше, ніж треба.
+          </InfoTip>
+        </span>
         <span className="text-muted-foreground text-xs">швидше → розумніше</span>
 
         <ToggleGroup
@@ -63,7 +69,7 @@ export function EffortPicker({
         </ToggleGroup>
       </div>
 
-      {value === "max" && <Note className="text-xs">{MAX_NOTE}</Note>}
+      {value === "max" && <Note className="text-warning text-xs">{MAX_NOTE}</Note>}
     </div>
   );
 }

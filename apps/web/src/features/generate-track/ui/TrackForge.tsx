@@ -9,6 +9,7 @@ import {
   ErrorNote,
   Field,
   FieldRow,
+  InfoTip,
   Input,
   Label,
   LogBox,
@@ -107,7 +108,7 @@ export function TrackForge() {
 
   return (
     <div className="grid gap-5">
-      <Field label="Ім'я файлу" hint="має бути унікальним у каталозі">
+      <Field label="Ім'я файлу" info="Має бути унікальним у каталозі.">
         <Input
           value={name}
           onChange={(e) => {
@@ -156,7 +157,7 @@ export function TrackForge() {
         )}
       </div>
 
-      <Field label="Опис треку" hint="порожньо — опис із config.json">
+      <Field label="Опис треку" info="Порожньо — опис із налаштувань каналу.">
         <Textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -189,26 +190,27 @@ export function TrackForge() {
 
       <ErrorNote error={start.error} />
 
-      <Button
-        className="w-full"
-        disabled={start.isPending || minutes < 1}
-        onClick={() =>
-          start.mutate({
-            name: name.trim(),
-            prompt: prompt.trim(),
-            durationSec: Math.round(minutes * 60),
-            bpm: bpm.trim() ? Number(bpm) : undefined,
-            vocal: false,
-          })
-        }
-      >
-        {start.isPending ? "запускаю…" : "Згенерувати"}
-      </Button>
-
-      <Note>
-        ACE-Step робить приблизно хвилину звуку за хвилину роботи відеокарти — і на цей час вона
-        зайнята, тож задача, що саме озвучує, чекатиме.
-      </Note>
+      <div className="flex items-center gap-1">
+        <Button
+          className="flex-1"
+          disabled={start.isPending || minutes < 1}
+          onClick={() =>
+            start.mutate({
+              name: name.trim(),
+              prompt: prompt.trim(),
+              durationSec: Math.round(minutes * 60),
+              bpm: bpm.trim() ? Number(bpm) : undefined,
+              vocal: false,
+            })
+          }
+        >
+          {start.isPending ? "запускаю…" : "Згенерувати"}
+        </Button>
+        <InfoTip side="left">
+          ACE-Step робить приблизно хвилину звуку за хвилину роботи відеокарти. На цей час вона
+          зайнята, тож задача, що саме озвучує, чекатиме.
+        </InfoTip>
+      </div>
     </div>
   );
 }
@@ -289,10 +291,10 @@ function BenchView({
 
       {bench.result && (
         <>
-          <Note>
+          <Note className="flex flex-wrap items-center gap-x-1">
             Готово: <b className="text-foreground">{bench.result.name}</b> —{" "}
-            {fmt.clock(bench.result.durationSec)}. Він уже в каталозі праворуч, лишилось позначити
-            його для автовибору.
+            {fmt.clock(bench.result.durationSec)}, уже в каталозі
+            <InfoTip>Щоб крок «Музика» міг узяти його сам, позначте трек для автовибору.</InfoTip>
           </Note>
           <AudioPlayer src={fileUrl(bench.result.path)} durationSec={bench.result.durationSec} />
 

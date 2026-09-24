@@ -130,9 +130,7 @@ export function QueuePulse() {
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Черга</DialogTitle>
-          <DialogDescription>
-            Працює завжди одна задача — решта стоїть, і час старту кожної це враховує.
-          </DialogDescription>
+          <DialogDescription>Працює одна задача, решта чекає своєї черги</DialogDescription>
         </DialogHeader>
 
         {data && <PulseBoard pulse={data} now={now} onLeave={() => setOpen(false)} />}

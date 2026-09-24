@@ -10,8 +10,11 @@ import {
   YouTubeError,
   type VideoFacts,
 } from "../../publishing/public-api";
+import type { AnalyticsSweepResult } from "@ycb/contracts";
 import { listJobs } from "../../production/public-api";
+import { parseChapters } from "../domain/chapters";
 import { localDay } from "../domain/stats";
+import { deepDue, deepSync, startDeepSync } from "./deep-sync";
 import {
   dropMissing,
   lastChannelDay,
@@ -117,7 +120,8 @@ export async function sweep(channelId?: string | null, signal?: AbortSignal): Pr
     const at = Date.now();
     const day = localDay(at);
 
-    saveVideos(channel.id, facts, ourVideos(), at);
+    const chapters = new Map(facts.map((f) => [f.id, parseChapters(f.description, f.durationSec)]));
+    saveVideos(channel.id, facts, ourVideos(), chapters, at);
     dropMissing(channel.id, facts.map((f) => f.id));
     saveVideoDays(day, at, facts);
 
@@ -141,6 +145,28 @@ export async function sweep(channelId?: string | null, signal?: AbortSignal): Pr
     return { videos: facts.length, units: quotaOfChannel(channel.id).spent - before, at };
   } finally {
     running.delete(channel.id);
+  }
+}
+
+/**
+ * Кнопка «оновити»: зняти лічильники й почати забирати аналітику.
+ *
+ * Лічильники — за секунду, і відповідь чекає на них: їхню відмову («квота
+ * скінчилась») людина має побачити одразу. Аналітика — довше, до хвилини
+ * вперше, тож вона йде у фоні, а сторінка показує, що саме зараз забирається.
+ * Іде вона й тоді, коли лічильники не знялись: квота Data API до неї
+ * стосунку не має.
+ */
+export async function refresh(channelId?: string | null): Promise<AnalyticsSweepResult> {
+  const status = await youtubeStatus();
+  const channel = (channelId ? status.channels.find((c) => c.id === channelId) : status.channel) ?? null;
+
+  try {
+    const result = await sweep(channel?.id ?? channelId);
+    return { ...result, deep: startDeepSync(channel) };
+  } catch (error) {
+    startDeepSync(channel);
+    throw error;
   }
 }
 
@@ -177,8 +203,10 @@ async function tick() {
   try {
     for (const id of liveChannels()) {
       const at = nextSweepAt(id);
-      if (at === null || Date.now() < at || running.has(id)) continue;
-      await sweep(id).catch(quiet);
+      if (at === null || running.has(id)) continue;
+      if (Date.now() >= at) await sweep(id).catch(quiet);
+      // Аналітика — своїм розкладом: Google рахує її раз на добу. Не кидає.
+      if (deepDue(id)) await deepSync(id);
     }
   } finally {
     ticking = false;

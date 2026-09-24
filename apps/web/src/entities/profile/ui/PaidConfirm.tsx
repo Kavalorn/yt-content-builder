@@ -42,21 +42,17 @@ export function PaidConfirm({
         <DialogHeader>
           <DialogTitle>{model?.credits ? "Ця модель — поза підпискою" : "Це платна модель"}</DialogTitle>
           <DialogDescription>
-            {model?.credits ? (
-              <>
-                {model.title} ({model.id}) не входить у вашу підписку: кожен виклик списується з
-                usage credits — окремих грошей понад місячну плату.
-                {known &&
-                  ` За цінами API це $${model.price.input} за мільйон вхідних токенів і $${model.price.output} за вихідні.`}
-              </>
-            ) : (
-              <>
-                {model?.title} ({model?.id}) — ${model?.price.input} за мільйон вхідних токенів і $
-                {model?.price.output} за вихідні. Рахунок піде на ваш ключ {model?.provider}.
-              </>
-            )}
+            {model?.credits
+              ? `${model.title} списує usage credits — гроші понад підписку.`
+              : `${model?.title} — рахунок піде на ваш ключ ${model?.provider}.`}
           </DialogDescription>
         </DialogHeader>
+        {known && (
+          <p className="font-mono text-sm tabular-nums">
+            ${model.price.input} / ${model.price.output}{" "}
+            <span className="text-muted-foreground font-sans">за млн токенів, вхід / вихід</span>
+          </p>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel}>
             Скасувати

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scoreStory, sortStories } from "./score";
+import { scoreStory, sortStories, sourceBase } from "./score";
 import { coverage, lexicon, rareTokens, statusOf } from "./match";
 import type { Source, Story } from "./types";
 
@@ -17,6 +17,7 @@ const NOW = Date.UTC(2026, 2, 15, 12);
 
 const source = (over: Partial<Source> = {}): Source => ({
   title: "Hacker News",
+  kind: "hn",
   median: 120,
   ...over,
 });
@@ -92,6 +93,107 @@ describe("оцінка новини", () => {
     // За помітністю — навпаки: гучне позавчорашнє переважує свіже, але дрібне.
     // Два різні питання, два різні порядки, і плутати їх не можна.
     expect(sortStories(scored, "heat").map((s) => s.id)).toEqual(["old", "new"]);
+  });
+
+  const ids = (list: { id: string }[]) => list.map((s) => s.id);
+
+  it("без балів — у кінці, хоч за множником, хоч за балами, в обидва боки", () => {
+    const hn = scoreStory(story({ id: "hn", score: 600 }), source(), NOW);
+    // Techmeme балів не дає: у нього немає ні множника, ні балів.
+    const rss = scoreStory(
+      story({ id: "rss", sourceId: "tm", score: null }),
+      source({ title: "Techmeme", median: null }),
+      NOW,
+    );
+
+    for (const key of ["outlier", "score"] as const) {
+      expect(ids(sortStories([rss, hn], key))).toEqual(["hn", "rss"]);
+      expect(ids(sortStories([rss, hn], key, "asc"))).toEqual(["hn", "rss"]);
+    }
+  });
+
+  it("за джерелом — групами за абеткою, у групі найбільший множник спершу", () => {
+    const lobsters = source({ title: "Lobsters", median: 20 });
+    const list = [
+      scoreStory(story({ id: "lb", sourceId: "lb", score: 60 }), lobsters, NOW),
+      scoreStory(story({ id: "hn-small", score: 130 }), source(), NOW),
+      // Старше, але вшестеро: «помітне» ставить його нижче за свіже.
+      scoreStory(story({ id: "hn-big", score: 720, publishedAt: NOW - 5 * DAY }), source(), NOW),
+    ];
+    const byHeat = ids(sortStories(list, "heat"));
+    expect(byHeat.indexOf("hn-small")).toBeLessThan(byHeat.indexOf("hn-big"));
+
+    expect(ids(sortStories(list, "source"))).toEqual(["hn-big", "hn-small", "lb"]);
+    expect(ids(sortStories(list, "source", "desc"))).toEqual(["lb", "hn-big", "hn-small"]);
+  });
+
+  it("коментарі — окремий порядок від балів", () => {
+    const loud = scoreStory(story({ id: "loud", score: 900, comments: 20 }), source(), NOW);
+    const argued = scoreStory(story({ id: "argued", score: 150, comments: 400 }), source(), NOW);
+
+    expect(ids(sortStories([argued, loud], "score"))).toEqual(["loud", "argued"]);
+    expect(ids(sortStories([loud, argued], "comments"))).toEqual(["argued", "loud"]);
+  });
+});
+
+describe("зірки GitHub", () => {
+  /*
+   * Бали HN набираються за добу й далі стоять, зірки GitHub ідуть тижнями.
+   * Порівнювати суму — означало б ставити вгору тих, хто просто довше живе, а
+   * вчорашній репозиторій, заради якого джерело й заведене, ховати.
+   */
+  const github = (over: Partial<Source> = {}) =>
+    source({ title: "Нові репозиторії GitHub", kind: "github", median: 300, ...over });
+
+  it("порівнюються темпом: учорашній із шістьмастами помітніший за десятиденний із трьома тисячами", () => {
+    const young = scoreStory(story({ id: "young", publishedAt: NOW - DAY, score: 600 }), github(), NOW);
+    const old = scoreStory(
+      story({ id: "old", publishedAt: NOW - 10 * DAY, score: 3_000 }),
+      github(),
+      NOW,
+    );
+
+    expect(young.outlier).toBeCloseTo(2);
+    expect(old.outlier).toBeCloseTo(1);
+    expect(sortStories([old, young], "heat").map((s) => s.id)).toEqual(["young", "old"]);
+
+    // Бали HN за добу вже не зростуть — там сума і є мірило.
+    const settled = scoreStory(story({ publishedAt: NOW - 10 * DAY, score: 3_000 }), source({ median: 300 }), NOW);
+    expect(settled.outlier).toBeCloseTo(10);
+  });
+
+  it("молодшому за добу темп рахується за повну добу", () => {
+    // Сто зірок за дві години — це не тисяча двісті «за добу».
+    const scored = scoreStory(
+      story({ publishedAt: NOW - 2 * HOUR, score: 100 }),
+      github({ median: 100 }),
+      NOW,
+    );
+
+    expect(scored.outlier).toBeCloseTo(1);
+  });
+
+  it("типове — темп останнього прочитання, без тих, хто випав із верхівки", () => {
+    // Вісім дозрілих у свіжому прочитанні: темп 100…800 зірок за добу.
+    const latest = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+      publishedAt: NOW - (n + 1) * DAY,
+      seenAt: NOW,
+      score: n * 100 * (n + 1),
+    }));
+    // Випали з верхівки п'ять днів тому — їхні зірки з тих пір прибули, і
+    // давній замір лише тягнув би типове вниз.
+    const dropped = Array.from({ length: 10 }, () => ({
+      publishedAt: NOW - 6 * DAY,
+      seenAt: NOW - 5 * DAY,
+      score: 20,
+    }));
+    // Дві години життя — ще не привід щось про нього казати.
+    const newborn = { publishedAt: NOW - 2 * HOUR, seenAt: NOW, score: 5_000 };
+    const stored = [...latest, ...dropped, newborn];
+
+    expect(sourceBase(stored, NOW, "github")).toEqual({ median: 450, sample: 8 });
+    // Бали HN не старіють: там типове — з усього збереженого, як і було.
+    expect(sourceBase(stored, NOW, "hn").sample).toBe(18);
   });
 });
 

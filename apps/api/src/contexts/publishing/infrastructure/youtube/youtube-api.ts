@@ -30,11 +30,22 @@ import { exists, fileSize, readBytes, readChunk, readJson } from "../../../../pl
 export const MANAGE_SCOPE = "https://www.googleapis.com/auth/youtube";
 
 /**
- * Вивантаження, читання каналу, правка вже викладеного — і пошта акаунта.
+ * Аналітика каналу: час перегляду, утримання, джерела, аудиторія, покази.
+ *
+ * Лише читання — і лише аналітика: грошового скоупу (`yt-analytics-monetary`)
+ * тут немає, канал не монетизований, а зайвий рядок на сторінці згоди — зайвий
+ * привід її не дати. Той самий скоуп відкриває й Reporting API, звідки
+ * беруться покази мініатюр і CTR.
+ */
+export const ANALYTICS_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly";
+
+/**
+ * Вивантаження, читання каналу, правка вже викладеного, аналітика — і пошта акаунта.
  *
  * Другий скоуп потрібен лише щоб назвати канал; третій — щоб перенести дату
  * виходу запланованому відео. Без нього Google відповідає 403
  * `insufficientPermissions`, і дізнавались би про це посеред переносу.
+ * Четвертий — сторінка аналітики: без нього на ній лише лічильники.
  *
  * `openid email` — щоб знати, через який Google-акаунт канал підключено.
  * Жоден скоуп YouTube пошти не віддає, а каналів тепер кілька, і на кожен —
@@ -45,6 +56,7 @@ export const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube.readonly",
   MANAGE_SCOPE,
+  ANALYTICS_SCOPE,
   "openid",
   "email",
 ];

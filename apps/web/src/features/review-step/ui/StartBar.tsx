@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Step } from "@/shared/api";
 import { fmt } from "@/shared/lib";
-import { ActionPanel, Button, ErrorNote, Note } from "@/shared/ui";
+import { ActionPanel, Button, ErrorNote, InfoTip, Note } from "@/shared/ui";
 import { STEP_TITLES } from "@/entities/step";
 import { useApproveStep } from "@/entities/job";
 
@@ -32,19 +32,18 @@ export function StartBar({
 
   return (
     <ActionPanel>
-      <Note>
-        Крок стоїть у режимі «підтвердити» й сам не почнеться.
-        {estimateSec ? ` За минулими прогонами це приблизно ${fmt.span(estimateSec)}.` : ""}
-      </Note>
-
       {note && <Note>{note}</Note>}
 
-      <div>
+      <div className="flex flex-wrap items-center gap-1">
         <Button disabled={approve.isPending} onClick={() => approve.mutate({ step: step.key })}>
           {approve.isPending
             ? "запускаю…"
             : `Запустити «${title}»${estimateSec ? ` — ~${fmt.span(estimateSec)}` : ""}`}
         </Button>
+        <InfoTip>
+          Крок у режимі «підтвердити» й сам не почнеться.
+          {estimateSec ? " Час на кнопці — за минулими прогонами." : ""}
+        </InfoTip>
       </div>
 
       <ErrorNote error={approve.error} />

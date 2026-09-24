@@ -3,7 +3,7 @@
 import { ArrowUpCircleIcon, LoaderIcon, RefreshCwIcon } from "lucide-react";
 import type { ModelInfo } from "@/shared/api";
 import { fmt } from "@/shared/lib";
-import { Button, Checkbox, ErrorNote } from "@/shared/ui";
+import { Button, Checkbox, ErrorNote, InfoTip } from "@/shared/ui";
 import { useCheckClaude, useClaudeAutoUpdate, useClaudeCatalog, useUpdateClaude } from "../api/claude";
 
 /**
@@ -33,10 +33,10 @@ export function ClaudeStatus({ models }: { models: ModelInfo[] }) {
     <div className="grid gap-1.5 text-xs">
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 flex-1">
-          {data.version ? `Claude Code ${data.version}` : "Claude Code ще не звірявся"}
+          {data.version ? `Claude Code ${data.version}` : "CLI ще не звірявся"}
           {data.plan && ` · ${data.plan}`}
           {` · моделей: ${data.models}`}
-          {data.checkedAt ? ` · звірено ${fmt.stamp(data.checkedAt)}` : " · поки вбудований список"}
+          {data.checkedAt ? ` · звірено ${fmt.stamp(data.checkedAt)}` : " · вбудований список"}
         </span>
         <Button variant="ghost" size="sm" className="h-7" disabled={busy} onClick={() => check.mutate()}>
           {checking ? <LoaderIcon className="animate-spin" /> : <RefreshCwIcon />}
@@ -54,7 +54,13 @@ export function ClaudeStatus({ models }: { models: ModelInfo[] }) {
           собі нічого не каже — `opus` учора був Opus 5, сьогодні Opus 5.5. */}
       {models.some((m) => m.resolved) && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-muted-foreground">Claude Code віддає:</span>
+          <span className="text-muted-foreground flex items-center gap-0.5">
+            Claude Code віддає:
+            <InfoTip>
+              Пункт меню → модель, якою він піде. Якою моделлю пішов кожен виклик насправді, видно в
+              картці відео, у «куди пішли токени»: там модель, яку назвав сервер Anthropic.
+            </InfoTip>
+          </span>
           {models.map((m) => (
             <span
               key={m.id}
@@ -69,11 +75,6 @@ export function ClaudeStatus({ models }: { models: ModelInfo[] }) {
           ))}
         </div>
       )}
-      <span className="text-muted-foreground">
-        Якою моделлю пішов кожен виклик насправді — у картці відео, «куди пішли токени»: там модель,
-        яку назвав сервер Anthropic у відповіді.
-      </span>
-
       {data.error && (
         <span className="text-warning">
           Не звірилось: {data.error}. У списку — останні відомі моделі.
@@ -95,14 +96,20 @@ export function ClaudeStatus({ models }: { models: ModelInfo[] }) {
         </div>
       ))}
 
-      <label className="flex items-center gap-2">
-        <Checkbox
-          checked={data.autoUpdate}
-          disabled={auto.isPending}
-          onCheckedChange={(next) => auto.mutate(next === true)}
-        />
-        Оновлювати Claude Code самостійно, коли вийшла модель, якої він ще не знає
-      </label>
+      <div className="flex items-center gap-1">
+        <label className="flex items-center gap-2">
+          <Checkbox
+            checked={data.autoUpdate}
+            disabled={auto.isPending}
+            onCheckedChange={(next) => auto.mutate(next === true)}
+          />
+          Оновлювати Claude Code самостійно
+        </label>
+        <InfoTip>
+          Коли вийшла модель, якої цей CLI ще не знає, сервер оновить його сам — щойно не йтиме жоден
+          виклик моделі.
+        </InfoTip>
+      </div>
 
       {data.lastUpdate && (
         <span className={data.lastUpdate.ok ? "text-muted-foreground" : "text-warning"}>

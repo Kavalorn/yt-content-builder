@@ -5,10 +5,20 @@
  * відповідає «чи довезли»; розвідка — «що зараз заходить у ніші», і дивиться
  * вона на чужі канали. Це — «що вийшло в нас», і дивиться воно назад.
  *
- * До YouTube ходить не сам: клієнт, квота й згода живуть у публікації, і
- * беруться звідти через її `public-api`. Своє тут — лише пам'ять про те, якими
- * числа були вчора, бо цього не віддає більше ніхто.
+ * Лічильники Data API беруться через публікацію: клієнт, квота й згода живуть
+ * там. YouTube Analytics і Reporting API — свої, аналітиці й більше нікому,
+ * тож до них вона ходить сама, лише з токеном каналу від публікації. Своє тут
+ * — пам'ять: якими лічильники були вчора (цього не віддає більше ніхто) і
+ * копія аналітики, щоб сторінка рахувала, не виходячи в мережу.
  */
 
 export { board } from "./application/board";
-export { sweep, sweepState, nextSweepAt, watchChannel, type SweepResult } from "./application/sweep";
+export { videoDetail } from "./application/video";
+export {
+  refresh,
+  sweep,
+  sweepState,
+  nextSweepAt,
+  watchChannel,
+  type SweepResult,
+} from "./application/sweep";

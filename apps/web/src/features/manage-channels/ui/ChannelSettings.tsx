@@ -15,6 +15,7 @@ import {
 import {
   Button,
   ErrorNote,
+  InfoTip,
   Input,
   Label,
   Note,
@@ -148,9 +149,15 @@ export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
       </div>
 
       <div className="grid gap-1.5">
-        <Label className="text-xs" htmlFor={`caption-${channel.id}`}>
-          Стиль фонової музики — опис для ACE-Step
-        </Label>
+        <div className="flex items-center gap-1">
+          <Label className="text-xs" htmlFor={`caption-${channel.id}`}>
+            Стиль фонової музики
+          </Label>
+          <InfoTip>
+            Опис і темп для ACE-Step. Діють на відео, де підкладку генерують; обрана з каталогу
+            лишається як є.
+          </InfoTip>
+        </div>
         <Textarea
           id={`caption-${channel.id}`}
           className="min-h-14 text-sm"
@@ -170,21 +177,24 @@ export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
             value={draft.musicBpm}
             onChange={(e) => set("musicBpm", Number(e.target.value))}
           />
-          <Note className="text-xs">
-            для відео, де підкладку генерують; обрана з каталогу лишається як є
-          </Note>
         </div>
       </div>
 
       <div className="grid gap-1.5">
-        <Label className="text-xs" htmlFor={`niche-${channel.id}`}>
-          Ніша словами — для ідей на дошці трендів
-        </Label>
+        <div className="flex items-center gap-1">
+          <Label className="text-xs" htmlFor={`niche-${channel.id}`}>
+            Ніша
+          </Label>
+          <InfoTip>
+            Одним-двома реченнями — піде в конституцію нової відео-аппи каналу. Порожньо — там
+            лишиться місце, щоб описати нішу пізніше.
+          </InfoTip>
+        </div>
         <Input
           id={`niche-${channel.id}`}
           className="h-8 text-sm"
           value={draft.niche}
-          placeholder={`порожньо — нішею буде назва каналу, «${channel.title}»`}
+          placeholder={channel.title}
           onChange={(e) => set("niche", e.target.value)}
         />
       </div>
@@ -201,8 +211,7 @@ export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
         {inherited.length > 0 && (
           <>
             <Note className="text-xs">
-              {inherited.map((key) => TITLES[key]).join(", ")} — як у config.json: так живе канал із
-              часів, коли канал був один
+              з config.json: {inherited.map((key) => TITLES[key]).join(", ")}
             </Note>
             {changed.length === 0 && (
               <Button

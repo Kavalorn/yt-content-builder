@@ -12,3 +12,4 @@ export * from "./job";
 export * from "./models";
 export * from "./channel";
 export * from "./wire";
+export * from "./analytics";

@@ -8,6 +8,7 @@ import {
   Button,
   ErrorNote,
   Field,
+  InfoTip,
   Input,
   Note,
   Textarea,
@@ -187,10 +188,19 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
           : byHand
             ? "Вибрати картинку"
             : "Вставити свою картинку"}
-      <span className="text-muted-foreground text-xs">
-        png, jpg або webp — перетягніть сюди файл або тицьніть; впишеться в 1280×720
-      </span>
+      <span className="text-muted-foreground text-xs">png, jpg, webp → 1280×720</span>
     </label>
+  );
+
+  /*
+   * PNG із фотофоном не влазить у два мегабайти, які YouTube дозволяє на
+   * мініатюру, — тому поруч лежить jpeg, і саме його шлях тут показано.
+   */
+  const jpeg = a.jpg && (
+    <Note className="flex flex-wrap items-center gap-x-1">
+      Для завантаження: <code className="font-mono break-all">{a.jpg}</code>
+      <InfoTip>PNG 1280×720 із фотофоном не влазить у дозволені YouTube 2 МБ, тому поруч лежить jpeg.</InfoTip>
+    </Note>
   );
 
   const preview = a.path ? (
@@ -204,9 +214,11 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
   if (byHand) {
     return (
       <ActionPanel className="gap-4">
-        <Note>
-          Мініатюра в ручному режимі: модель її не чіпає — крок бере той файл, що ви дасте.
-          Повернути генерацію можна перемикачем у рядку кроку.
+        <Note className="flex items-center gap-1">
+          Ручний режим — крок бере ваш файл
+          <InfoTip>
+            Модель мініатюру не чіпає. Повернути генерацію можна перемикачем у рядку кроку.
+          </InfoTip>
         </Note>
 
         {preview}
@@ -216,28 +228,23 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         {queued && (
           <Note>
             {a.path
-              ? "Картинка вже лежить на місці, хоч прогін до кроку ще не дійшов: він її просто " +
-                "візьме й піде далі, ні про що не питаючи."
-              : "Черги ця картинка не чекає — файл можна принести просто зараз, хоч посеред " +
-                "озвучки. Крок, дійшовши, візьме те, що лежить, і піде далі."}
+              ? "Картинка на місці — крок візьме її й піде далі"
+              : "Файл можна принести вже зараз — крок візьме його, коли дійде"}
           </Note>
         )}
 
         {!a.path && !queued && (
-          <Note>
-            Крок стоїть і чекає картинку. Її можна не тільки вибрати тут, а й покласти файлом
-            у <code className="font-mono">{a.dir ?? "теку мініатюр цього відео"}</code> під
-            іменем <code className="font-mono">upload.png</code> — крок візьме те, що знайде
-            на диску.
+          <Note className="flex items-center gap-1">
+            Крок чекає картинку
+            <InfoTip>
+              Можна й покласти файлом у{" "}
+              <code className="break-all">{a.dir ?? "теку мініатюр цього відео"}</code> під іменем{" "}
+              <code>upload.png</code> — крок візьме те, що знайде на диску.
+            </InfoTip>
           </Note>
         )}
 
-        {a.jpg && (
-          <Note>
-            Для завантаження: <code className="font-mono">{a.jpg}</code> — PNG 1280×720 із
-            фотофоном не влазить у дозволені YouTube два мегабайти, тому поруч лежить jpeg.
-          </Note>
-        )}
+        {jpeg}
 
         {resumeBar}
 
@@ -252,55 +259,50 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
       {/* Слід автомата. Промпт і кадр обрала модель, і без цього рядка панель
           виглядала б так, ніби це зробила людина й забула, що саме. */}
       {a.auto && (
-        <Note>
-          Мініатюру вів Клод: сам написав промпт, подивився на кадри й вибрав.
+        <Note className="flex flex-wrap items-center gap-x-1">
+          Промпт і кадр обрав Клод
           {a.top && (
             <>
               {" "}
-              Текст: <b>«{a.top}»</b>
+              · текст <b>«{a.top}»</b>
               {a.bottom && (
                 <>
                   {" "}
                   / <b>«{a.bottom}»</b>
                 </>
               )}
-              .
             </>
           )}
-          {a.verdict && <> {a.verdict}</>}
-          {a.rounds ? ` Пачок знадобилось: ${a.rounds}.` : ""}
+          {a.rounds ? ` · пачок: ${a.rounds}` : ""}
+          {a.verdict && <InfoTip label="Чому цей кадр">{a.verdict}</InfoTip>}
         </Note>
       )}
 
       <Field
         label="Промпт для Krea 2 Turbo"
-        hint="англійською, і напис на кадрі — теж: кирилицю модель ламає майже завжди"
+        info="Англійською, і напис на кадрі теж: кирилицю модель ламає майже завжди."
       >
         <Textarea
           value={prompt}
           rows={4}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder={
-            'cinematic YouTube thumbnail, a cracked GPU on a dark workbench, ' +
-            'teal rim light, bold white text "LOCAL TTS BREAKS" across the top, high contrast'
-          }
+          placeholder={'cracked GPU, teal rim light, bold text "LOCAL TTS BREAKS"'}
         />
       </Field>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="Кадрів за прогін" className="w-40">
-          <Input
-            type="number"
-            min={1}
-            max={24}
-            value={count}
-            onChange={(e) => setCount(Number(e.target.value))}
-          />
-        </Field>
-        <span className="text-muted-foreground pb-2 text-xs">
-          приблизно хвилина на кадр, плюс півтори на завантаження ваг
-        </span>
-      </div>
+      <Field
+        label="Кадрів за прогін"
+        className="w-40"
+        info="Приблизно хвилина на кадр, плюс півтори на завантаження ваг."
+      >
+        <Input
+          type="number"
+          min={1}
+          max={24}
+          value={count}
+          onChange={(e) => setCount(Number(e.target.value))}
+        />
+      </Field>
 
       <div className="flex flex-wrap gap-2">
         <Button
@@ -342,15 +344,12 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
       {candidates.length === 0 ? (
         <Note>
-          {queued
-            ? "Промпт можна вписати вже зараз — крок, дійшовши, візьме його й намалює серію."
-            : "Кадрів ще немає. Впишіть промпт і натисніть «Згенерувати» — серія стане в чергу " +
-              "до відеокарти й з'явиться тут уся."}
+          {queued ? "Промпт можна вписати вже зараз" : "Кадрів ще немає"}
         </Note>
       ) : (
         <div className="grid gap-4">
           <span className="text-muted-foreground text-xs">
-            {candidates.length} кадрів — тицьніть у той, де напис вийшов правильно
+            {candidates.length} кадрів — оберіть той, де напис правильний
           </span>
 
           {candidates.map((src, i) => (
@@ -391,12 +390,7 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
       {picker}
       <ErrorNote error={refused ?? upload.error} />
 
-      {a.jpg && (
-        <Note>
-          Для завантаження: <code className="font-mono">{a.jpg}</code> — PNG 1280×720 із фотофоном
-          не влазить у дозволені YouTube два мегабайти, тому поруч лежить jpeg.
-        </Note>
-      )}
+      {jpeg}
 
       {resumeBar}
 

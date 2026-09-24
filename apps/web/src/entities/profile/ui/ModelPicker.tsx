@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Ability, ModelInfo, ProviderId, ProviderState } from "@/shared/api";
 import { cn } from "@/shared/lib";
-import { Input, Label, Note, ToggleGroup, ToggleGroupItem } from "@/shared/ui";
+import { InfoTip, Input, Label, Note, ToggleGroup, ToggleGroupItem } from "@/shared/ui";
 import { EffortPicker } from "./EffortPicker";
 import { fits } from "../model/fit";
 import { priceText } from "../model/price";
@@ -37,6 +37,7 @@ export function ModelPicker({
   efforts,
   pricedAt,
   disabled,
+  info,
   onChange,
 }: {
   value: { provider: ProviderId; model: string; effort: string | null };
@@ -47,6 +48,8 @@ export function ModelPicker({
   efforts: string[];
   pricedAt?: string;
   disabled?: boolean;
+  /** Пояснення за ⓘ біля підпису — що саме цей вибір зачепить. */
+  info?: ReactNode;
   onChange: (next: { provider: ProviderId; model: string; effort: string | null }) => void;
 }) {
   const [provider, setProvider] = useState<ProviderId>(value.provider);
@@ -77,10 +80,13 @@ export function ModelPicker({
   return (
     <div className="grid gap-3">
       <div className="grid gap-1.5">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <Label asChild>
-            <span>Модель</span>
-          </Label>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="flex items-center gap-1">
+            <Label asChild>
+              <span>Модель</span>
+            </Label>
+            {info && <InfoTip>{info}</InfoTip>}
+          </span>
 
           <ToggleGroup
             type="single"
@@ -140,8 +146,7 @@ export function ModelPicker({
         <div className="grid gap-1">
           {unknown && (
             <div className="border-destructive/40 bg-destructive/5 rounded-md border px-2 py-1.5 text-xs">
-              Обрано {value.model} — такої моделі в каталозі {state?.title ?? provider} немає.
-              Виберіть іншу.
+              {value.model} — немає в каталозі {state?.title ?? provider}, виберіть іншу
             </div>
           )}
 
@@ -230,7 +235,7 @@ export function ModelPicker({
       {/* Глибини — ті, що модель приймає, якщо вона про них каже. Haiku не приймає
           жодної, і ряд перемикачів біля неї обіцяв би вибір, якого немає. */}
       {chosen?.efforts && chosen.efforts.length === 0 ? (
-        <Note className="text-xs">Глибини міркування {chosen.title} не має — цей вибір її не стосується.</Note>
+        <Note className="text-xs">{chosen.title} — без глибини міркування</Note>
       ) : (
         <EffortPicker
           value={value.effort ?? "medium"}

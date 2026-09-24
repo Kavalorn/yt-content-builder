@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn, fmt } from "@/shared/lib";
-import { Button, ErrorNote, Field, FieldRow, Input, Note, Textarea } from "@/shared/ui";
+import { Button, ErrorNote, Field, FieldRow, InfoTip, Input, Note, Textarea } from "@/shared/ui";
 import { useBench, useMakeLonger } from "@/entities/catalog";
 
 /**
@@ -70,11 +70,12 @@ export function TrackLonger({
 
       <Field
         label="Опис"
-        hint={
+        info={
           track.caption
-            ? "опис самого треку — правте, якщо довша версія має звучати інакше"
-            : "опису в треку немає: порожньо — з config.json, і звучання може поїхати"
+            ? "Опис самого треку — правте, якщо довша версія має звучати інакше."
+            : "Опису в треку немає: порожньо — з налаштувань каналу, і звучання може поїхати."
         }
+        meta={!track.caption && "без опису"}
       >
         <Textarea
           rows={2}
@@ -87,7 +88,7 @@ export function TrackLonger({
 
       <ErrorNote error={longer.error} />
 
-      <div className="flex flex-wrap items-start gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           disabled={busy || !enough}
           title={bench?.running ? "верстак зайнятий — дочекайтесь або зупиніть прогін" : undefined}
@@ -105,14 +106,19 @@ export function TrackLonger({
             ні
           </Button>
         )}
-        <Note className={cn("flex-1", !enough && "text-warning")}>
+        <Note className={cn("flex flex-1 items-center gap-1", !enough && "text-warning")}>
           {enough
-            ? `${fmt.clock(target)} звуку — приблизно стільки ж роботи відеокарти. ` +
-              "Це не продовження запису, а генерація наново за рецептом цього треку: " +
-              "той самий опис, темп, тональність і зерно. Настрій буде той самий, " +
-              "музика — інша: той самий звук на іншій довжині не повторюється. " +
-              "Оригінал лишиться на місці; прогін видно в картці «Новий трек»."
-            : `Трек уже ${fmt.clock(have)} — ця кнопка робить довшу версію, не коротшу.`}
+            ? `≈ ${fmt.clock(target)} роботи відеокарти`
+            : `трек уже ${fmt.clock(have)} — тут лише довша версія`}
+          {enough && (
+            <InfoTip>
+              <p>
+                Це не продовження запису, а генерація наново за рецептом цього треку: той самий опис,
+                темп, тональність і зерно. Настрій буде той самий, музика — інша.
+              </p>
+              <p>Оригінал лишиться на місці; прогін видно в картці «Новий трек».</p>
+            </InfoTip>
+          )}
         </Note>
       </div>
     </div>

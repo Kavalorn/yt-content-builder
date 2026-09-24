@@ -3,7 +3,12 @@ import { AlertCircleIcon } from "lucide-react";
 import { cn } from "@/shared/lib";
 import { Alert, AlertDescription } from "./alert";
 
-/** Приглушений рядок: пояснення, «порожньо», «завантажую…». */
+/**
+ * Приглушений рядок стану: «порожньо», «завантажую…», «обнулиться о 10:00».
+ *
+ * Не для пояснень. Як і чому щось працює — у `InfoTip` поруч із тим, що
+ * пояснюється; `bun run lint` не пропустить тут абзацу.
+ */
 function Note({ className, ...props }: ComponentProps<"p">) {
   return (
     <p
