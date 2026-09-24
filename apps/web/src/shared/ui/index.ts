@@ -14,7 +14,7 @@ export {
   CardTitle,
 } from "./card";
 export { Checkbox } from "./checkbox";
-export { CopyChip } from "./copy-chip";
+export { CopyButton, CopyChip } from "./copy-chip";
 export {
   Dialog,
   DialogClose,

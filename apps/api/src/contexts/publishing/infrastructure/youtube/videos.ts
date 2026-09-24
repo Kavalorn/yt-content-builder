@@ -169,3 +169,71 @@ export async function rescheduleVideo(
 
   return statusOf(updated);
 }
+
+// ── що видно на відео ───────────────────────────────────────────────────────
+
+/** Назва й мініатюра, які глядач бачить зараз. */
+export type VideoLook = {
+  id: string;
+  title: string;
+  /** Мініатюра 320×180 — єдиний розмір без чорних смуг, який є в кожного відео. */
+  thumbUrl: string;
+};
+
+type SnippetItem = {
+  id: string;
+  snippet?: { title?: string; thumbnails?: { medium?: { url?: string } } };
+};
+
+/**
+ * Назва й мініатюра кількох відео одним запитом — одиниця квоти на півсотні.
+ *
+ * Ключем власника: заплановане відео приховане, і чужим ключем його не видно.
+ * Відео, якого YouTube не повернув, у мапі немає — його прибрали з каналу.
+ */
+export async function videoLooks(
+  ids: string[],
+  channel: string,
+  signal?: AbortSignal,
+): Promise<Map<string, VideoLook>> {
+  const found = new Map<string, VideoLook>();
+
+  for (let i = 0; i < ids.length; i += IDS_PER_CALL) {
+    const batch = ids.slice(i, i + IDS_PER_CALL);
+    const data = await api<{ items?: SnippetItem[] }>(
+      `${API}/videos?part=snippet&id=${batch.map(encodeURIComponent).join(",")}`,
+      "videos.list",
+      { signal },
+      { note: "A/B-тест: що на відео", channel },
+    );
+
+    for (const item of data.items ?? []) {
+      found.set(item.id, {
+        id: item.id,
+        title: item.snippet?.title ?? "",
+        thumbUrl:
+          item.snippet?.thumbnails?.medium?.url ?? `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`,
+      });
+    }
+  }
+
+  return found;
+}
+
+/**
+ * Байти мініатюри, яку глядач бачить зараз.
+ *
+ * Адреса в YouTube стала, а картинка за нею змінюється, і кеш між нами й
+ * YouTube може віддати вчорашню. Мітка в запиті просить свіжу — у гіршому разі
+ * її проігнорують, і наступна перевірка побачить заміну.
+ */
+export async function lookBytes(url: string, signal?: AbortSignal): Promise<Uint8Array> {
+  const target = new URL(url);
+  target.searchParams.set("ycb", String(Date.now()));
+
+  const res = await fetch(target, { signal });
+  if (!res.ok) {
+    throw new YouTubeError(`мініатюра відео не віддалась (${res.status})`, res.status);
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}

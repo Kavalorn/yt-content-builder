@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cardProblems, sanitizeCard, splitTags, TITLE_MAX, type Card } from "./card";
+import {
+  cardProblems,
+  sanitizeCard,
+  splitTags,
+  TITLE_MAX,
+  titleTestFromIdeas,
+  type Card,
+} from "./card";
 
 /**
  * Картка — останнє, що люди бачать перед каналом, і єдине місце, де помилка
@@ -15,6 +22,7 @@ const base: Card = {
   publishAt: null,
   categoryId: "28",
   madeForKids: false,
+  titleTest: [],
 };
 
 describe("картка відео", () => {
@@ -80,5 +88,48 @@ describe("картка відео", () => {
     const problems = cardProblems({ ...base, title: "", categoryId: "" });
     expect(problems).toContain("порожня назва");
     expect(problems).toContain("не обрано категорію");
+  });
+});
+
+/**
+ * Назви B і C через API не їдуть — їх людина вставляє в Studio руками. Тож
+ * помилка в них вилізла б аж там, коли вже нема кого питати: ті самі правила,
+ * що в головної, перевіряються тут.
+ */
+describe("назви для A/B-тесту", () => {
+  it("приймає до двох, порожні поля пропускає", () => {
+    const res = sanitizeCard({ titleTest: ["Друга назва", "  ", "Третя  назва "] }, base, null);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.value.titleTest).toEqual(["Друга назва", "Третя назва"]);
+  });
+
+  it("третьої поруч із головною тест не бере", () => {
+    const res = sanitizeCard({ titleTest: ["B", "C", "D"] }, base, null);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain("не більше 2");
+  });
+
+  it("кутові дужки й задовгу назву називає за літерою поля", () => {
+    const angle = sanitizeCard({ titleTest: ["", "Чому <б>"] }, base, null);
+    expect(angle.ok).toBe(false);
+    if (!angle.ok) expect(angle.error).toContain("у назві C");
+
+    const long = sanitizeCard({ titleTest: ["я".repeat(TITLE_MAX + 1)] }, base, null);
+    expect(long.ok).toBe(false);
+    if (!long.ok) expect(long.error).toContain("назва B");
+  });
+
+  it("не список — відмова, а не мовчазна порожнеча", () => {
+    expect(sanitizeCard({ titleTest: "B, C" }, base, null).ok).toBe(false);
+  });
+
+  it("з ідей моделі — ті, що відрізняються від головної", () => {
+    const ideas = [base.title, "Інший кут", "Третій кут"];
+    expect(titleTestFromIdeas(base, ideas)).toEqual(["Інший кут", "Третій кут"]);
+  });
+
+  it("вписане людиною нова пачка ідей не перебиває", () => {
+    const card = { ...base, titleTest: ["Моя назва"] };
+    expect(titleTestFromIdeas(card, ["Інший кут", "Третій кут"])).toEqual(["Моя назва"]);
   });
 });

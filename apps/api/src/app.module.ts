@@ -14,7 +14,7 @@ import { SettingsModule } from "./contexts/settings/settings.module";
 import { watchChannel } from "./contexts/analytics/public-api";
 import { watchClaudeModels, watchLimits } from "./contexts/assistant/public-api";
 import { stopAllServices, stopStudio } from "./contexts/media/public-api";
-import { seedSpentToday } from "./contexts/publishing/public-api";
+import { seedSpentToday, watchAbTests } from "./contexts/publishing/public-api";
 import {
   closeInterruptedNewsSweeps,
   closeInterruptedSweeps,
@@ -81,6 +81,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     closeInterruptedNewsSweeps();
     watchNews();
     watchChannel();
+    // Підсумки A/B-тестів, чиї два тижні минули: що лишилось на відео.
+    watchAbTests();
   }
 
   /**

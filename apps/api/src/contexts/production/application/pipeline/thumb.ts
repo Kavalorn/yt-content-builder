@@ -89,17 +89,52 @@ export function quotedLines(prompt: string): string[] {
 }
 
 /**
- * Промпт від Клода — для режиму `авто`, де писати його нема кому.
+ * Концепти з відповіді моделі.
+ *
+ * Дві форми, і обидві законні: `{"top","bottom","prompt"}` — один концепт,
+ * `{"concepts":[...]}` — кілька, для A/B-тесту. Модель, у якої просили
+ * кілька, часом віддає один — це не помилка, а менший набір. Концепт без
+ * промпта випадає: малювати за ним нема чого.
+ */
+export function parseConcepts(text: string): ThumbComposition[] {
+  type Loose = { top?: unknown; bottom?: unknown; prompt?: unknown };
+  const parsed = firstObject<Loose & { concepts?: unknown }>(text);
+  if (!parsed) return [];
+
+  const raw: Loose[] = Array.isArray(parsed.concepts)
+    ? parsed.concepts.filter((c): c is Loose => Boolean(c) && typeof c === "object")
+    : [parsed];
+
+  const str = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  return raw.flatMap((c) => {
+    const prompt = str(c.prompt);
+    return prompt ? [{ top: str(c.top), bottom: str(c.bottom), prompt }] : [];
+  });
+}
+
+/**
+ * Промпт від Клода — для режиму `авто`, де писати його нема кому. Або кілька:
+ * головний і варіанти для A/B-тесту.
  *
  * Два рядки тексту повертаються окремо від промпта не для краси: саме за ними
  * потім звіряють кадр по літерах, і брати їх назад із промпта регуляркою
  * означало б виловлювати лапки з англійського абзацу.
+ *
+ * Коли головний промпт написала людина (`brief.fixed`), у відповіді лише
+ * варіанти до нього — і порожня відповідь тоді не помилка: тест просто буде
+ * без запасних кадрів.
  */
-export async function composeThumbPrompt(
+export async function composeThumbConcepts(
   ctx: ThumbCallCtx,
   brief: ThumbBrief,
-): Promise<ThumbComposition> {
-  ctx.log("Клод складає промпт мініатюри");
+): Promise<ThumbComposition[]> {
+  ctx.log(
+    brief.fixed
+      ? "Клод складає варіанти мініатюри для A/B-тесту"
+      : brief.concepts > 1
+        ? `Клод складає ${brief.concepts} концепти мініатюри — головний і для A/B-тесту`
+        : "Клод складає промпт мініатюри",
+  );
   if (brief.refs.length) ctx.log(`еталони стилю: ${brief.refs.length}`, "debug");
   else ctx.log(`теку еталонів ${thumbRefsDir} не знайдено — стиль тільки словами`, "warn");
 
@@ -113,15 +148,9 @@ export async function composeThumbPrompt(
     timeoutMs: 600_000,
   });
 
-  const parsed = firstObject<Partial<ThumbComposition>>(res.result);
-  const prompt = parsed?.prompt?.trim();
-  if (!prompt) throw new Error("Клод не віддав промпт мініатюри");
-
-  return {
-    top: (parsed?.top ?? "").trim(),
-    bottom: (parsed?.bottom ?? "").trim(),
-    prompt,
-  };
+  const concepts = parseConcepts(res.result);
+  if (!concepts.length && !brief.fixed) throw new Error("Клод не віддав промпт мініатюри");
+  return concepts.slice(0, brief.fixed ? Math.max(0, brief.concepts - 1) : brief.concepts);
 }
 
 export type ThumbVerdict = {

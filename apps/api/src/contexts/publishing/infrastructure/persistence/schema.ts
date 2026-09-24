@@ -1,5 +1,6 @@
 /**
- * Таблиці контексту публікації: книга витрат квоти й підключені канали.
+ * Таблиці контексту публікації: книга витрат квоти, підключені канали й
+ * A/B-тести викладених відео.
  */
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
@@ -80,3 +81,38 @@ export const youtubeChannels = sqliteTable("youtube_channels", {
 	niche: text(),
 	clientId: text("client_id"),
 });
+
+/**
+ * A/B-тест назви й мініатюри — по рядку на викладене відео.
+ *
+ * Сам тест іде в YouTube Studio, і API про нього не знає нічого. Тут лежить
+ * набір, з яким людина його запускала, і те, що з нього лишилось на відео:
+ * інакше через два тижні ніхто б уже не згадав, з чого вибирали.
+ *
+ * Ключ — відео, а не задача: «опублікувати ще раз» кладе на канал друге відео,
+ * і тест у нього свій. `job_id` без зовнішнього ключа — історія тестів
+ * переживає прибрану задачу, як і книга квоти.
+ *
+ * `thumbs_json` — `[{ path, print }]`, варіант A перший; `print` — відбиток
+ * картинки (див. `domain/ab-test.ts`), `null` — не знявся. `titles_json` —
+ * назви, A перша. `launched_at` ставить людина кнопкою: запустили тест у
+ * Studio чи ні, звідси не видно. `kept_*` — номер варіанта, що лишився на
+ * відео після тесту; `null` разом із `decided_at` — не з набору.
+ */
+export const abTests = sqliteTable("ab_tests", {
+	videoId: text("video_id").primaryKey(),
+	jobId: text("job_id").notNull(),
+	channelId: text("channel_id").notNull(),
+	createdAt: integer("created_at").notNull(),
+	thumbsJson: text("thumbs_json").notNull(),
+	titlesJson: text("titles_json").notNull(),
+	launchedAt: integer("launched_at"),
+	checkedAt: integer("checked_at"),
+	problem: text(),
+	decidedAt: integer("decided_at"),
+	keptThumb: integer("kept_thumb"),
+	keptTitle: integer("kept_title"),
+},
+(table) => [
+	index("ab_tests_job_idx").on(table.jobId),
+]);

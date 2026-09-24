@@ -25,6 +25,16 @@ export type ThumbBrief = {
   height: number;
   /** Еталони стилю каналу: абсолютні шляхи до кількох готових мініатюр. */
   refs: string[];
+  /**
+   * Скільки концептів потрібно: головний і варіанти для A/B-тесту в YouTube
+   * Studio. Один — лише головний, як було до тестів.
+   */
+  concepts: number;
+  /**
+   * Промпт головного кадру, уже написаний людиною. Тоді модель його не
+   * переписує, а дописує до нього лише варіанти для тесту.
+   */
+  fixed?: string | null;
 };
 
 /**
@@ -51,7 +61,48 @@ THE CHANNEL STYLE:
 - No stock photography of people, no emoji, no "look at me" frames or borders.`;
 
 /**
- * Перше звернення: скласти промпт для Krea 2 Turbo.
+ * Що саме просимо: один промпт, кілька концептів для тесту чи варіанти до
+ * промпта, який уже написала людина. І в якій формі чекаємо відповідь.
+ *
+ * Варіанти для тесту мусять відрізнятись гачком — іншим верхнім рядком і іншим
+ * центром кадру. Той самий задум іншими словами YouTube покаже як «Performed
+ * same», і тест пропаде даремно.
+ */
+function task(b: ThumbBrief): { ask: string; answer: string } {
+  const one = `{"top": "the top line", "bottom": "the bottom line", "prompt": "the full prompt in English"}`;
+  const many = (n: number) =>
+    `{"concepts": [${Array.from({ length: n }, () => one).join(", ")}]}`;
+
+  const differ = `They go into a YouTube A/B test (Test & Compare), where viewers see them side by side
+in the feed and the one that holds attention wins. So every concept must differ from the
+others in the HOOK — a different top line AND a different centre of the frame — not be
+the same idea reworded. All of them follow the template and the style below.`;
+
+  if (b.fixed) {
+    const extra = Math.max(1, b.concepts - 1);
+    return {
+      ask: `The main thumbnail prompt is already written by a person, and it stays as it is:
+"""
+${b.fixed}
+"""
+
+Write ${extra} alternative concept${extra > 1 ? "s" : ""} to it. ${differ}`,
+      answer: many(extra),
+    };
+  }
+
+  if (b.concepts > 1) {
+    return {
+      ask: `Write ${b.concepts} concepts. The first is the main thumbnail — your best one. ${differ}`,
+      answer: many(b.concepts),
+    };
+  }
+
+  return { ask: "", answer: one };
+}
+
+/**
+ * Перше звернення: скласти промпт для Krea 2 Turbo — або кілька, для A/B-тесту.
  *
  * Текст на кадрі модель мусить відтворити БУКВАЛЬНО, тому промпт зобов'язаний
  * містити обидва рядки в лапках — інакше дифузійна модель напише щось своє, а
@@ -64,6 +115,8 @@ the style reference:
 ${b.refs.map((r) => `- ${r}`).join("\n")}`
     : `There are no reference thumbnails on disk — hold the style from the description below.`;
 
+  const { ask, answer } = task(b);
+
   return `You are writing a prompt for the Krea 2 Turbo diffusion model, which will draw the
 YouTube thumbnail for this video. The frame is ${b.width}x${b.height}.
 
@@ -74,7 +127,7 @@ The video:
 - Description: ${b.description || "—"}
 ${b.excerpt ? `- Opening of the script:\n${b.excerpt}` : ""}
 
-${TEMPLATE}
+${ask ? `${ask}\n\n` : ""}${TEMPLATE}
 
 HOW TO WRITE THE PROMPT:
 - In English, one paragraph, no bullet lists.
@@ -86,7 +139,7 @@ HOW TO WRITE THE PROMPT:
   signatures, borders.
 
 Return ONLY JSON, with nothing before or after it:
-{"top": "the top line", "bottom": "the bottom line", "prompt": "the full prompt in English"}`;
+${answer}`;
 }
 
 export type JudgeBrief = {

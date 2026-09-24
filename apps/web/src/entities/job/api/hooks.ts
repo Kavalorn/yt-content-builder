@@ -4,6 +4,7 @@ import { useActiveChannel } from "@/entities/youtube";
 import type { JobDetail, StepKey, StepMode } from "@/shared/api";
 import {
   jobApi,
+  type AbAction,
   type ApproveInput,
   type CreateJobInput,
   type NoteInput,
@@ -121,6 +122,23 @@ export function usePublish(jobId: string) {
       absorb(client, detail);
       // Відео перейшло на інший канал — лічильники в перемикачі теж змінились.
       if (input.action === "channel") void client.invalidateQueries({ queryKey: qk.youtube, exact: true });
+    },
+  });
+}
+
+/**
+ * A/B-тест викладеного відео: «запущено», «уже скінчився», «скинути».
+ *
+ * Разом із карткою освіжається й історія тестів: підсумок, записаний тут,
+ * має з'явитись і там, не чекаючи перезавантаження сторінки.
+ */
+export function useAbTest(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (action: AbAction) => jobApi.ab(jobId, action),
+    onSuccess: (detail) => {
+      absorb(client, detail);
+      void client.invalidateQueries({ queryKey: qk.abTests });
     },
   });
 }

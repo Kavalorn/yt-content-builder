@@ -4,13 +4,14 @@ import { config } from "../../../../../platform/config";
 import { addCost } from "../../../infrastructure/persistence/jobs.repository";
 import { toJpeg } from "../../../../../platform/ffmpeg";
 import {
-  composeThumbPrompt,
+  composeThumbConcepts,
   installCustomThumb,
   judgeThumbs,
   promotePick,
   quotedLines,
   styleRefs,
   thumbPaths,
+  type ThumbComposition,
 } from "../thumb";
 import { generateThumbs, randomSeeds } from "../../../../media/public-api";
 import { NeedsInput, type Step, type StepContext } from "../types";
@@ -134,45 +135,150 @@ async function layManualThumb(
  * Спроби скінчились — крок не бере «найменш зіпсований», а стає й кличе людину.
  * Кадри при цьому лишаються всі: вибір із восьми поганих — теж вибір, і робити
  * його за людину, яка сказала «покличте мене», було б підміною.
+ *
+ * Поруч із головним Клод складає ще два концепти — для A/B-тесту в YouTube
+ * Studio — і так само шукає придатний кадр для кожного. Концепти пишуться одним
+ * зверненням і мусять відрізнятись гачком: той самий задум іншими словами тест
+ * покаже нічиєю. Невдалий варіант лише зменшує набір; головний кадр від них не
+ * залежить і обирається першим.
  */
 async function autoThumb(ctx: StepContext, paths: ReturnType<typeof thumbPaths>): Promise<void> {
-  const { batch, rounds } = config.thumb.auto;
+  const { rounds } = config.thumb.auto;
   const claude = { ...ctx, cost: (usd: number) => addCost(ctx.jobId, "thumb", usd) };
 
   let prompt = (ctx.state.thumbPrompt ?? "").trim();
   let top = ctx.state.thumbTop ?? "";
   let bottom = ctx.state.thumbBottom ?? "";
 
-  if (!prompt) {
-    const excerpt = ctx.state.scriptPath
+  /*
+   * Варіанти для A/B-тесту — лише коли людина не відібрала їх сама: її вибір
+   * кадрів переважує, як і її промпт.
+   */
+  const variants = Math.min(Math.max(Math.round(config.thumb.auto.variants ?? 3), 1), 3);
+  const wantTests = variants > 1 && !ctx.state.thumbTest?.length;
+  let extras: ThumbComposition[] = [];
+
+  const brief = async (fixed: string | null) => ({
+    title: ctx.job.title,
+    description: ctx.job.description,
+    excerpt: ctx.state.scriptPath
       ? (await readText(ctx.state.scriptPath).catch(() => "")).slice(0, 1500)
-      : "";
+      : "",
+    width: config.thumb.width,
+    height: config.thumb.height,
+    refs: await styleRefs(),
+    concepts: wantTests ? variants : 1,
+    fixed,
+  });
 
-    const made = await composeThumbPrompt(claude, {
-      title: ctx.job.title,
-      description: ctx.job.description,
-      excerpt,
-      width: config.thumb.width,
-      height: config.thumb.height,
-      refs: await styleRefs(),
-    });
-
-    prompt = made.prompt;
-    top = made.top;
-    bottom = made.bottom;
+  if (!prompt) {
+    const [main, ...rest] = await composeThumbConcepts(claude, await brief(null));
+    prompt = main!.prompt;
+    top = main!.top;
+    bottom = main!.bottom;
+    extras = rest;
     ctx.patch({ thumbPrompt: prompt, thumbTop: top, thumbBottom: bottom });
     ctx.log(`текст мініатюри: «${top}» / «${bottom}»`);
-  } else if (!top && !bottom) {
-    // Промпт написала людина. Рядки для звірки дістаємо з лапок — за тим самим
-    // правилом, за яким їх ставить Клод; не вийшло — судимо за промптом.
-    const [first, second] = quotedLines(prompt);
-    top = first ?? "";
-    bottom = second ?? "";
-    if (top) ctx.log(`текст для звірки з промпта: «${top}»${bottom ? ` / «${bottom}»` : ""}`);
-    else ctx.log("у промпті немає тексту в лапках — суджу кадри за самим промптом", "warn");
+  } else {
+    if (!top && !bottom) {
+      // Промпт написала людина. Рядки для звірки дістаємо з лапок — за тим
+      // самим правилом, за яким їх ставить Клод; не вийшло — судимо за промптом.
+      const [first, second] = quotedLines(prompt);
+      top = first ?? "";
+      bottom = second ?? "";
+      if (top) ctx.log(`текст для звірки з промпта: «${top}»${bottom ? ` / «${bottom}»` : ""}`);
+      else ctx.log("у промпті немає тексту в лапках — суджу кадри за самим промптом", "warn");
+    }
+
+    // Промпт людини лишається головним; Клод дописує до нього лише варіанти.
+    // Не вийшло — тест буде без них, а головний кадр від цього не залежить.
+    if (wantTests) {
+      extras = await composeThumbConcepts(claude, await brief(prompt)).catch((error: unknown) => {
+        if (ctx.signal?.aborted) throw error;
+        ctx.log(`варіантів для A/B-тесту немає: ${String(error)}`, "warn");
+        return [];
+      });
+    }
   }
 
-  let known = ctx.state.thumbCandidates ?? [];
+  const series = { known: ctx.state.thumbCandidates ?? [] };
+  const main = await hunt(ctx, paths, claude, { prompt, top, bottom }, series, "", (fixed) =>
+    ctx.patch({ thumbPrompt: fixed }),
+  );
+  prompt = main.prompt;
+
+  if (main.frame === null) {
+    ctx.setArtifacts({
+      prompt,
+      top,
+      bottom,
+      candidates: series.known,
+      pick: ctx.state.thumbPick ?? 0,
+      test: ctx.state.thumbTest ?? [],
+      path: ctx.state.thumbPath ?? null,
+      jpg: ctx.state.thumbJpg ?? null,
+      dir: paths.outDir,
+      auto: true,
+    });
+
+    throw new NeedsInput(
+      `за ${rounds} спроб (${series.known.length} кадрів) Клод не знайшов кадру без вад у тексті — ` +
+        "оберіть самі в панелі кроку або перезапустіть його",
+    );
+  }
+
+  const pick = series.known.indexOf(main.frame);
+  const { png, jpg } = await promotePick(paths.outDir, main.frame, ctx.signal);
+  ctx.patch({ thumbPick: pick, thumbPath: png, thumbJpg: jpg, thumbCustom: false });
+  ctx.log(`Клод узяв кадр ${pick + 1} з ${series.known.length}: ${main.verdict}`);
+
+  const { test, concepts } = await huntExtras(ctx, paths, claude, extras, series);
+  const kept = wantTests ? test : (ctx.state.thumbTest ?? []);
+  if (wantTests) ctx.patch({ thumbTest: kept });
+
+  ctx.setArtifacts({
+    prompt,
+    top,
+    bottom,
+    candidates: series.known,
+    pick,
+    test: kept,
+    path: png,
+    jpg,
+    dir: paths.outDir,
+    auto: true,
+    verdict: main.verdict,
+    rounds: main.rounds,
+    concepts,
+  });
+}
+
+/** Що вийшло з концепту: придатний кадр або нічого — і чому. */
+type Hunt = { frame: string | null; verdict: string; prompt: string; rounds: number };
+
+/**
+ * Пачки кадрів за одним концептом, поки Клод не знайде придатний.
+ *
+ * Цикл простий: пачка кадрів → Клод дивиться всю пачку → або бере придатний,
+ * або каже, що зіпсовано, і йде наступна пачка. Промпт міняється лише тоді,
+ * коли Клод бачить причину саме в ньому; інакше наступна пачка йде тим самим
+ * промптом з іншими зернами.
+ *
+ * Серія спільна для всіх концептів: людина потім бачить у панелі всі кадри, і
+ * вибір із них лишається за нею.
+ */
+async function hunt(
+  ctx: StepContext,
+  paths: ReturnType<typeof thumbPaths>,
+  claude: Parameters<typeof judgeThumbs>[0],
+  concept: ThumbComposition,
+  series: { known: string[] },
+  label: string,
+  onFix?: (prompt: string) => void,
+): Promise<Hunt> {
+  const { batch, rounds } = config.thumb.auto;
+  let prompt = concept.prompt;
+  let verdict = "";
 
   for (let round = 1; round <= rounds; round++) {
     const { paths: fresh } = await generateThumbs(ctx, {
@@ -181,69 +287,71 @@ async function autoThumb(ctx: StepContext, paths: ReturnType<typeof thumbPaths>)
       seeds: randomSeeds(batch),
     });
 
-    known = [...known, ...fresh];
-    ctx.patch({ thumbCandidates: known, thumbPrompt: prompt });
+    series.known = [...series.known, ...fresh];
+    ctx.patch({ thumbCandidates: series.known });
 
-    const verdict = await judgeThumbs(claude, {
+    const judged = await judgeThumbs(claude, {
       files: fresh,
-      top: top || null,
-      bottom: bottom || null,
+      top: concept.top || null,
+      bottom: concept.bottom || null,
       prompt,
       round,
       rounds,
     });
+    verdict = judged.reason;
 
-    if (verdict.pick !== null) {
-      const chosen = fresh[verdict.pick]!;
-      const pick = known.indexOf(chosen);
-      const { png, jpg } = await promotePick(paths.outDir, chosen, ctx.signal);
+    if (judged.pick !== null) return { frame: fresh[judged.pick]!, verdict, prompt, rounds: round };
 
-      ctx.patch({ thumbPick: pick, thumbPath: png, thumbJpg: jpg, thumbCustom: false });
-      ctx.setArtifacts({
-        prompt,
-        top,
-        bottom,
-        candidates: known,
-        pick,
-        path: png,
-        jpg,
-        dir: paths.outDir,
-        auto: true,
-        verdict: verdict.reason,
-        rounds: round,
-      });
+    ctx.log(`${label}пачка ${round}/${rounds} не пройшла: ${judged.reason}`, "warn");
 
-      ctx.log(`Клод узяв кадр ${pick + 1} з ${known.length}: ${verdict.reason}`);
-      return;
-    }
-
-    ctx.log(`пачка ${round}/${rounds} не пройшла: ${verdict.reason}`, "warn");
-
-    // Промпт міняється лише тоді, коли Клод бачить причину саме в ньому; інакше
-    // наступна пачка йде тим самим промптом з іншими зернами.
-    if (verdict.promptFix && verdict.promptFix !== prompt) {
-      prompt = verdict.promptFix;
-      ctx.patch({ thumbPrompt: prompt });
-      ctx.log("промпт виправлено — наступна пачка піде з ним");
+    if (judged.promptFix && judged.promptFix !== prompt) {
+      prompt = judged.promptFix;
+      onFix?.(prompt);
+      ctx.log(`${label}промпт виправлено — наступна пачка піде з ним`);
     }
   }
 
-  ctx.setArtifacts({
-    prompt,
-    top,
-    bottom,
-    candidates: known,
-    pick: ctx.state.thumbPick ?? 0,
-    path: ctx.state.thumbPath ?? null,
-    jpg: ctx.state.thumbJpg ?? null,
-    dir: paths.outDir,
-    auto: true,
-  });
+  return { frame: null, verdict, prompt, rounds };
+}
 
-  throw new NeedsInput(
-    `за ${rounds} спроб (${known.length} кадрів) Клод не знайшов кадру без вад у тексті — ` +
-      "оберіть самі в панелі кроку або перезапустіть його",
-  );
+/**
+ * Варіанти B і C для A/B-тесту — після головного кадру й не замість нього.
+ *
+ * Головний уже обрано й записано, тож невдача тут — не падіння кроку, а тест
+ * без цього варіанта: зіпсований напис на запасному кадрі гірший за його
+ * відсутність. Падає лише зупинка людиною — її треба поважати й тут.
+ */
+async function huntExtras(
+  ctx: StepContext,
+  paths: ReturnType<typeof thumbPaths>,
+  claude: Parameters<typeof judgeThumbs>[0],
+  extras: ThumbComposition[],
+  series: { known: string[] },
+): Promise<{
+  test: string[];
+  concepts: (ThumbComposition & { letter: string; frame: string | null; verdict: string })[];
+}> {
+  const test: string[] = [];
+  const concepts: (ThumbComposition & { letter: string; frame: string | null; verdict: string })[] = [];
+
+  for (const [i, extra] of extras.entries()) {
+    const letter = "BC"[i];
+    if (!letter) break;
+    ctx.log(`варіант ${letter} для A/B-тесту: «${extra.top}» / «${extra.bottom}»`);
+
+    try {
+      const found = await hunt(ctx, paths, claude, extra, series, `${letter}: `);
+      concepts.push({ ...extra, prompt: found.prompt, letter, frame: found.frame, verdict: found.verdict });
+      if (found.frame) test.push(found.frame);
+      else ctx.log(`варіант ${letter} не вийшов — тест буде без нього`, "warn");
+    } catch (error) {
+      if (ctx.signal?.aborted) throw error;
+      concepts.push({ ...extra, letter, frame: null, verdict: String(error) });
+      ctx.log(`варіант ${letter} зірвався — тест буде без нього: ${String(error)}`, "warn");
+    }
+  }
+
+  return { test, concepts };
 }
 
 /**
@@ -292,6 +400,7 @@ export const thumbStep: Step = {
         prompt: "",
         candidates: known,
         pick: ctx.state.thumbPick ?? 0,
+        test: ctx.state.thumbTest ?? [],
         path: ctx.state.thumbPath ?? null,
         jpg: ctx.state.thumbJpg ?? null,
         dir: paths.outDir,
@@ -312,10 +421,13 @@ export const thumbStep: Step = {
     const candidates = [...known, ...fresh];
     const pick = Math.min(Math.max(ctx.state.thumbPick ?? 0, 0), candidates.length - 1);
     const { png, jpg } = await promotePick(paths.outDir, candidates[pick]!, ctx.signal);
+    // Кадри тесту переживають догенерацію: серія лише доростає. Обраний — це A.
+    const test = (ctx.state.thumbTest ?? []).filter((file) => file !== candidates[pick]);
 
     ctx.patch({
       thumbCandidates: candidates,
       thumbPick: pick,
+      thumbTest: test,
       thumbPath: png,
       thumbJpg: jpg,
       thumbCustom: false,
@@ -327,6 +439,7 @@ export const thumbStep: Step = {
       prompt,
       candidates,
       pick,
+      test,
       path: png,
       jpg,
       dir: paths.outDir,

@@ -1,4 +1,5 @@
 export type {
+  AbAction,
   ApproveInput,
   CreateJobInput,
   PublishInput,
@@ -7,6 +8,7 @@ export type {
 } from "./api/endpoints";
 export { jobApi } from "./api/endpoints";
 export {
+  useAbTest,
   useApproveStep,
   useAddNote,
   useCancelJob,

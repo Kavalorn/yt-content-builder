@@ -111,8 +111,6 @@ export function NewsFeed({
 
   return (
     <div className="grid gap-3">
-      {/* Якір для повернення вгору. Відступ — на висоту липкої шапки. */}
-      <div ref={top} className="scroll-mt-24" />
 
       <div className="flex flex-wrap items-center gap-2">
         <Segmented

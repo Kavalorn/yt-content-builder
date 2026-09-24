@@ -4,6 +4,7 @@ import { useGoBack } from "@/shared/lib";
 import { ThumbForge } from "@/features/generate-thumb";
 import { ThumbRefs } from "@/features/manage-thumb-refs";
 import { ThumbCandidates } from "@/widgets/thumb-candidates";
+import { AbHistory } from "@/widgets/ab-history";
 
 /**
  * Пісочниця мініатюр.
@@ -71,6 +72,24 @@ export function ThumbnailPage() {
         </CardHeader>
         <CardContent>
           <ThumbRefs />
+        </CardContent>
+      </Card>
+
+      {/* Що з наборів для тесту лишилось на відео — історія того, яка
+          мініатюра й назва працюють на каналі. */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-1">
+            A/B-тести
+            <InfoTip>
+              Набори, з якими відео виходили в тест YouTube Studio, і те, що лишилось на відео
+              після тесту: через два тижні після позначки «Тест запущено» панель сама дивиться,
+              яка назва й мініатюра стоять на відео. «Не з набору» — там стоїть щось інше.
+            </InfoTip>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <AbHistory />
         </CardContent>
       </Card>
     </>

@@ -15,6 +15,8 @@ export const qk = {
 
   thumbBench: ["thumbs", "bench"] as const,
   thumbRefs: ["thumbs", "refs"] as const,
+  /** A/B-тести всіх відео — історія на сторінці мініатюр. */
+  abTests: ["ab-tests"] as const,
   studio: ["studio"] as const,
   youtube: ["youtube"] as const,
   youtubeQuota: ["youtube", "quota"] as const,

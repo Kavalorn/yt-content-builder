@@ -1,4 +1,4 @@
-import type { Reference, Step, Track, VideoCard, YouTubeChannel } from "@/shared/api";
+import type { AbTest, Reference, Step, Track, VideoCard, YouTubeChannel } from "@/shared/api";
 
 /**
  * Артефакти кроків.
@@ -93,6 +93,17 @@ export type ThumbArtifacts = {
   /** Уся серія кадрів, найстарші перші. */
   candidates?: string[];
   pick?: number;
+  /** Кадри серії для A/B-тесту поруч з обраним — B і C. */
+  test?: string[];
+  /** Режим `авто`: концепти B і C, які Клод склав для тесту, і що з них вийшло. */
+  concepts?: {
+    letter: string;
+    top: string;
+    bottom: string;
+    prompt: string;
+    frame: string | null;
+    verdict: string;
+  }[];
   path?: string | null;
   jpg?: string | null;
   /** Мініатюру вставили руками — згенерованих кадрів може й не бути. */
@@ -119,6 +130,10 @@ export type PublishArtifacts = {
   authProblem?: string | null;
   /** Назви, які запропонувала модель. */
   titleIdeas?: string[];
+  /** До вивантаження: кадри B і C, відібрані в A/B-тест на кроці мініатюри. */
+  testThumbs?: string[];
+  /** Після вивантаження: набір для A/B-тесту в Studio. `null` — тестувати нічого. */
+  abTest?: AbTest | null;
   /** Чому картку не можна вивантажити просто зараз. */
   problems?: string[];
   videoId?: string;

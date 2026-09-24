@@ -45,6 +45,10 @@ export type JobState = {
   thumbPath?: string;
   thumbCandidates?: string[];
   thumbPick?: number;
+  /** Кадри серії, узяті в A/B-тест поруч з обраним, — B і C. */
+  thumbTest?: string[];
+  /** Назви для A/B-тесту поруч із головною — B і C. */
+  publishTitleTest?: string[];
   publishVideoId?: string;
   publishUrl?: string;
   publishedAt?: number;
@@ -60,6 +64,42 @@ export type VideoCard = {
   publishAt: string | null;
   categoryId: string;
   madeForKids: boolean;
+  /**
+   * Назви B і C для A/B-тесту в YouTube Studio. На канал через API вони не
+   * їдуть: тест запускає людина, і в набір потрапляють лише для неї.
+   */
+  titleTest: string[];
+};
+
+/**
+ * A/B-тест назви й мініатюри викладеного відео.
+ *
+ * Сам тест іде в YouTube Studio — API для нього немає. Тут набір, з яким його
+ * запускають, і те, що з нього лишилось на відео після тесту.
+ */
+export type AbTest = {
+  videoId: string;
+  jobId: string;
+  url: string;
+  studioUrl: string;
+  /** Файли мініатюр, варіант A перший. Один файл — мініатюри не тестуються. */
+  thumbs: string[];
+  /** Назви, A перша. Одна назва — назви не тестуються. */
+  titles: string[];
+  createdAt: number;
+  /** Людина сказала, що запустила тест у Studio. `null` — ще ні. */
+  launchedAt: number | null;
+  /** Коли тест уже мав скінчитись: через два тижні після запуску. */
+  dueAt: number | null;
+  /** Остання перевірка того, що стоїть на відео. */
+  checkedAt: number | null;
+  /** Чому остання перевірка не вдалась. */
+  problem: string | null;
+  /** Підсумок записано. */
+  decidedAt: number | null;
+  /** Номер варіанта, що лишився на відео; `null` після підсумку — не з набору. */
+  keptThumb: number | null;
+  keptTitle: number | null;
 };
 
 /**

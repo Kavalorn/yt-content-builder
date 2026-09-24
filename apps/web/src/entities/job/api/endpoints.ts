@@ -52,10 +52,18 @@ export type ThumbInput = {
   /** Скільки кадрів домалювати наступним прогоном. */
   count?: number;
   pick?: number;
+  /** Кадри серії для A/B-тесту поруч з обраним — B і C, шляхами. */
+  test?: string[];
   /** Перемикання «малює модель» ↔ «своя картинка». Без нього режим не змінюється. */
   mode?: ThumbMode;
   action?: "save" | "generate" | "clear";
 };
+
+/**
+ * A/B-тест викладеного відео. Сам тест іде в Studio; тут — позначка
+ * «запущено», підсумок просто зараз і скидання того й іншого.
+ */
+export type AbAction = "launch" | "settle" | "reset";
 
 /**
  * Правка композиції: одне місце, назване словами, замість переписування з нуля.
@@ -92,6 +100,8 @@ export type PublishInput = {
   publishAt?: string | null;
   categoryId?: string;
   madeForKids?: boolean;
+  /** Назви B і C для A/B-тесту в Studio. На канал через API не їдуть. */
+  titleTest?: string[];
   /** Канал, на який перевести відео, — для дії `channel`. */
   channel?: string;
   action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule" | "channel";
@@ -136,6 +146,7 @@ export const jobApi = {
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/upload`, file),
   publish: (id: string, input: PublishInput) =>
     http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
+  ab: (id: string, action: AbAction) => http.post<JobDetail>(`/api/jobs/${id}/ab`, { action }),
   retry: (id: string, step: StepKey) => http.post<JobDetail>(`/api/jobs/${id}/retry`, { step }),
   /** Замітка: сам текст або текст із картинками. */
   addNote: (id: string, input: NoteInput) => {

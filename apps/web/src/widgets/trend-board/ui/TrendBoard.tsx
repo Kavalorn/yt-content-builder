@@ -116,8 +116,6 @@ export function TrendBoard({
 
   return (
     <div className="grid gap-3">
-      {/* Якір для гортання. Відступ — на висоту липкої шапки. */}
-      <div ref={top} className="scroll-mt-24" />
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-1">

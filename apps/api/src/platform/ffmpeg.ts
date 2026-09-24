@@ -1,6 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { runOrThrow } from "./process";
 
-/** ffmpeg є в PATH (перевірено: 8.1.2). Обгортка потрібна лише двом місцям. */
+/** ffmpeg є в PATH (перевірено: 8.1.2). Обгортка потрібна лише кільком місцям. */
 
 export async function toMp3(
   src: string,
@@ -55,4 +59,46 @@ export async function toThumbPng(
     ],
     { signal },
   );
+}
+
+/**
+ * Картинка → сірі пікселі заданого розміру, по байту на піксель.
+ *
+ * Потрібно для відбитка мініатюри: зменшена сіра копія тримається за
+ * композицію кадру, а не за те, яким JPEG його стиснули. Зменшення — усередненням
+ * (`area`): найближчий сусід на такому масштабі брав би випадкові пікселі.
+ *
+ * Через файл, а не через потік: обгортка процесу читає вивід рядками тексту,
+ * а тут байти.
+ */
+export async function grayPixels(
+  src: string,
+  width: number,
+  height: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const out = path.join(os.tmpdir(), `ycb-gray-${randomUUID()}.raw`);
+  try {
+    await runOrThrow(
+      "ffmpeg",
+      [
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        src,
+        "-vf",
+        `scale=${width}:${height}:flags=area,format=gray`,
+        "-frames:v",
+        "1",
+        "-f",
+        "rawvideo",
+        out,
+      ],
+      { signal },
+    );
+    return new Uint8Array(await readFile(out));
+  } finally {
+    await rm(out, { force: true });
+  }
 }

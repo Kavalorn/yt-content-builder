@@ -57,8 +57,16 @@ import {
   sourcesOf,
   suggestCard,
   swapContact,
+  titleTestFromIdeas,
 } from "../../../publishing/public-api";
 import { channelOf, findChannel, rescheduleVideo } from "../../../publishing/public-api";
+import {
+  AB_VARIANTS,
+  AbTestError,
+  launchAbTest,
+  resetAbTest,
+  settleAbTest,
+} from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { jobPayload, message } from "./shared";
 import { sanitizeProfiles } from "./profiles";
@@ -301,9 +309,9 @@ export class StepsController {
   /**
    * Правка мініатюри.
    *
-   * Дій рівно три, і ділить їх ціна. `save` — промпт, довжина серії й вибір
-   * кадру. `generate` — п'ять хвилин відеокарти, тож іде через чергу. `clear`
-   * викидає серію зі стану, лишаючи файли на диску.
+   * Дій рівно три, і ділить їх ціна. `save` — промпт, довжина серії, вибір
+   * кадру й кадри для A/B-тесту. `generate` — п'ять хвилин відеокарти, тож іде
+   * через чергу. `clear` викидає серію зі стану, лишаючи файли на диску.
    */
   @Post("jobs/:id/thumb")
   @HttpCode(200)
@@ -314,6 +322,8 @@ export class StepsController {
       prompt?: string;
       count?: number;
       pick?: number;
+      /** Кадри серії для A/B-тесту поруч з обраним — B і C, шляхами. */
+      test?: string[];
       mode?: ThumbMode;
       action?: "save" | "generate" | "clear";
     },
@@ -362,9 +372,30 @@ export class StepsController {
       patch.thumbPick = body.pick;
     }
 
+    /*
+     * Головний кадр — A. Кадр серії, коли його щойно обрали або коли своєї
+     * картинки немає; своя картинка — сама по собі A, і тоді в тест можна брати
+     * будь-які кадри серії.
+     */
+    const main =
+      patch.thumbPick !== undefined || !state.thumbCustom
+        ? (state.thumbCandidates?.[patch.thumbPick ?? state.thumbPick ?? 0] ?? null)
+        : null;
+
+    if (body.test !== undefined) patch.thumbTest = thumbTestOf(body.test, state, main);
+
+    // Людина, яка зробила обраним кадр із тесту, просила поміняти їх місцями, а
+    // не мати той самий кадр і в A, і в B.
+    if (patch.thumbPick !== undefined && main) {
+      const test = patch.thumbTest ?? state.thumbTest ?? [];
+      if (test.includes(main)) patch.thumbTest = test.filter((file) => file !== main);
+    }
+
     if (action === "clear") {
       patch.thumbCandidates = [];
       patch.thumbPick = 0;
+      // Кадри тесту — з тієї самої серії: без неї вони висіли б посиланнями в нікуди.
+      patch.thumbTest = [];
     }
 
     const next = patchState(jobId, patch);
@@ -421,6 +452,7 @@ export class StepsController {
         prompt: fresh.thumbPrompt ?? "",
         candidates: fresh.thumbCandidates ?? [],
         pick: fresh.thumbPick ?? 0,
+        test: fresh.thumbTest ?? [],
         path: fresh.thumbPath ?? null,
         jpg: fresh.thumbJpg ?? null,
         custom: fresh.thumbCustom ?? false,
@@ -628,6 +660,8 @@ export class StepsController {
       publishAt?: string | null;
       categoryId?: string;
       madeForKids?: boolean;
+      /** Назви B і C для A/B-тесту в Studio. */
+      titleTest?: string[];
       /** Канал, на який перевести відео, — для дії `channel`. */
       channel?: string;
       action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule" | "channel";
@@ -688,6 +722,9 @@ export class StepsController {
           { job, state, card: sane.value },
         );
         patch.publishTitleIdeas = ideas.titles;
+        // Назви B і C для тесту — з тих самих ідей, поки людина їх не вписала.
+        // Головну назву модель не чіпає; ці на канал через API не їдуть.
+        patch.publishTitleTest = titleTestFromIdeas(sane.value, ideas.titles);
         if (action === "describe") {
           if (ideas.description) patch.publishDescription = ideas.description;
           if (ideas.tags.length) patch.publishTags = ideas.tags;
@@ -833,4 +870,68 @@ export class StepsController {
     publishStateChange(jobId);
     return jobPayload(jobId);
   }
+
+  /**
+   * A/B-тест викладеного відео.
+   *
+   * Сам тест людина запускає в YouTube Studio: API для нього немає. Тут три
+   * дії навколо нього. `launch` — «запустив»: без цієї позначки підсумок не
+   * записується, бо звідси не видно, чи тест узагалі йшов. `settle` — «тест
+   * уже скінчився»: подивитись, що лишилось на відео, не чекаючи двох тижнів.
+   * `reset` — прибрати позначку й підсумок.
+   */
+  @Post("jobs/:id/ab")
+  @HttpCode(200)
+  async abTest(
+    @Param("id") jobId: string,
+    @Body() body: { action?: "launch" | "settle" | "reset" },
+  ) {
+    const job = getJob(jobId);
+    if (!job) throw bad("немає такої задачі", 404);
+
+    const action = body?.action;
+    if (action !== "launch" && action !== "settle" && action !== "reset") {
+      throw bad("дія: launch, settle або reset");
+    }
+
+    const videoId = getState(jobId).publishVideoId;
+    if (!videoId) throw bad("відео ще не на каналі — тестувати нічого", 409);
+
+    // Це кнопка, і причину відмови людина має прочитати — хай то згода каналу,
+    // мережа чи картинка, яку не вдалось розібрати.
+    try {
+      if (action === "launch") launchAbTest(videoId);
+      else if (action === "settle") await settleAbTest(videoId, AbortSignal.timeout(60_000));
+      else resetAbTest(videoId);
+    } catch (error) {
+      throw bad(message(error), error instanceof AbTestError ? error.status : 400);
+    }
+
+    publishStateChange(jobId);
+    return jobPayload(jobId);
+  }
+}
+
+/**
+ * Кадри для A/B-тесту з форми.
+ *
+ * Лише з серії цієї задачі: шлях — це файл на диску, і приймати будь-який
+ * означало б дати панелі показати будь-що. Головний кадр (`main`) — сам по собі
+ * A, тож у B чи C він не йде; `null` — головна картинка своя, не з серії.
+ */
+function thumbTestOf(raw: unknown, state: JobState, main: string | null): string[] {
+  if (!Array.isArray(raw) || raw.some((file) => typeof file !== "string")) {
+    throw bad("кадри для A/B-тесту — список шляхів");
+  }
+
+  const series = state.thumbCandidates ?? [];
+  const picked = [...new Set(raw as string[])];
+
+  if (picked.some((file) => !series.includes(file))) throw bad("такого кадру в серії немає");
+  if (main && picked.includes(main)) throw bad("обраний кадр і так іде в тест — як A");
+  if (picked.length > AB_VARIANTS - 1) {
+    throw bad(`поруч з обраним тест бере не більше ${AB_VARIANTS - 1} кадрів`);
+  }
+
+  return picked;
 }

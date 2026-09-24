@@ -664,6 +664,7 @@ Business Inquiries:
             "publishAt": null,
             "tags": [],
             "title": "Чому локальні моделі просять чергу до відеокарти",
+            "titleTest": [],
           },
           "channel": {
             "app": "apps/video-devlogic",
@@ -707,6 +708,7 @@ Business Inquiries:
           "chaptersReady": false,
           "connected": true,
           "problems": [],
+          "testThumbs": [],
           "titleIdeas": [],
         },
         "artifacts_json": "{}",
@@ -1217,6 +1219,7 @@ Business Inquiries:
             "publishAt": null,
             "tags": [],
             "title": "17 000 токенів за секунду",
+            "titleTest": [],
           },
           "channel": {
             "app": "apps/video-devlogic",
@@ -1260,6 +1263,7 @@ Business Inquiries:
           "chaptersReady": false,
           "connected": true,
           "problems": [],
+          "testThumbs": [],
           "titleIdeas": [],
         },
         "artifacts_json": "{}",

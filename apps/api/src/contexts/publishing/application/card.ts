@@ -11,6 +11,7 @@ import {
 import { publishPrompt, type Section } from "./card-prompt";
 import { callModel, type CallCtx } from "../../assistant/public-api";
 import { composeDescription, sectionSec, withContact, type Chapter } from "../domain/description";
+import { MAX_VARIANTS } from "../domain/ab-test";
 import { exists, readText } from "../../../platform/files";
 import { channelOfJob, contactOf, settingsOf } from "../infrastructure/youtube/channels";
 
@@ -64,7 +65,15 @@ export type Card = {
   publishAt: string | null;
   categoryId: string;
   madeForKids: boolean;
+  /**
+   * Назви B і C для A/B-тесту. Через API на канал не їдуть — лише в набір, з
+   * яким людина запускає тест у Studio.
+   */
+  titleTest: string[];
 };
+
+/** Поруч із головною назвою тест YouTube бере ще дві. */
+export const TITLE_TEST_MAX = MAX_VARIANTS - 1;
 
 /**
  * Опис за замовчуванням: бриф, пошта й розділи з актів.
@@ -112,7 +121,21 @@ export function cardOf(job: Job, state: JobState): Card {
     publishAt: state.publishAt ?? null,
     categoryId: state.publishCategoryId ?? defaultsFor(job).categoryId,
     madeForKids: state.publishMadeForKids ?? false,
+    titleTest: state.publishTitleTest ?? [],
   };
+}
+
+/**
+ * Назви B і C з того, що запропонувала модель.
+ *
+ * Лише ті, що відрізняються від головної, і лише коли людина ще нічого туди
+ * не вписала: її вибір переважує будь-яку нову пачку ідей. Три назви від
+ * моделі й так пишуться під різні кути — рівно те, що потрібно тесту.
+ */
+export function titleTestFromIdeas(card: Card, ideas: string[]): string[] {
+  if (card.titleTest.length) return card.titleTest;
+  const main = card.title.trim().toLowerCase();
+  return ideas.filter((idea) => idea.trim().toLowerCase() !== main).slice(0, TITLE_TEST_MAX);
 }
 
 /**
@@ -158,6 +181,7 @@ export function sanitizeCard(
     publishAt?: unknown;
     categoryId?: unknown;
     madeForKids?: unknown;
+    titleTest?: unknown;
   },
   base: Card,
   /** Пошта каналу задачі — та, що має стояти в описі. */
@@ -215,10 +239,43 @@ export function sanitizeCard(
 
   if (raw.madeForKids !== undefined) next.madeForKids = Boolean(raw.madeForKids);
 
+  if (raw.titleTest !== undefined) {
+    const titles = titleTestOf(raw.titleTest);
+    if (typeof titles === "string") return { ok: false, error: titles };
+    next.titleTest = titles;
+  }
+
   const problems = cardProblems(next);
   if (problems.length) return { ok: false, error: problems.join("; ") };
 
   return { ok: true, value: next };
+}
+
+/**
+ * Назви B і C з форми: або список, або текст помилки.
+ *
+ * Правила ті самі, що в головної: Studio відхилить задовгу назву чи кутові
+ * дужки так само, як API, — тільки вже тоді, коли людина вставлятиме її руками.
+ * Порожні рядки не помилка: поле просто лишили незаповненим.
+ */
+function titleTestOf(raw: unknown): string[] | string {
+  if (!Array.isArray(raw)) return "назви для A/B-тесту мають бути списком";
+
+  const titles: string[] = [];
+  for (const [i, value] of raw.entries()) {
+    if (typeof value !== "string") return "назви для A/B-тесту мають бути рядками";
+    const title = value.replace(/\s+/g, " ").trim();
+    if (!title) continue;
+    const letter = "BC"[i] ?? String(i + 2);
+    if (title.length > TITLE_MAX) return `назва ${letter} довша за ${TITLE_MAX} символів`;
+    if (/[<>]/.test(title)) return `у назві ${letter} є < або > — YouTube їх не приймає`;
+    titles.push(title);
+  }
+
+  if (titles.length > TITLE_TEST_MAX) {
+    return `поруч із головною тест бере не більше ${TITLE_TEST_MAX} назв`;
+  }
+  return titles;
 }
 
 /** Теги з одного рядка: людина пише через кому, а API хоче список. */
@@ -238,6 +295,7 @@ export function cardPatch(card: Card): JobState {
     publishAt: card.publishAt,
     publishCategoryId: card.categoryId,
     publishMadeForKids: card.madeForKids,
+    publishTitleTest: card.titleTest,
   };
 }
 

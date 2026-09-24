@@ -5,6 +5,7 @@ import { fileUrl } from "@/shared/api";
 import { cn } from "@/shared/lib";
 import {
   ActionPanel,
+  Badge,
   Button,
   ErrorNote,
   Field,
@@ -13,6 +14,7 @@ import {
   Note,
   Textarea,
 } from "@/shared/ui";
+import { LETTERS, letterOf } from "@/entities/ab-test";
 import { useApproveStep, useThumb, useUploadThumb } from "@/entities/job";
 import { artifactsOf, type ThumbArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
@@ -69,6 +71,12 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
   const candidates = a.candidates ?? [];
   const pick = a.pick ?? 0;
+  /** Кадри B і C для A/B-тесту; обраний — сам по собі A. */
+  const test = a.test ?? [];
+  const testFull = test.length >= LETTERS.length - 1;
+
+  const toggleTest = (src: string) =>
+    thumb.mutate({ test: test.includes(src) ? test.filter((f) => f !== src) : [...test, src] });
 
   /*
    * Картинку приймаємо навіть тоді, коли задача ще не починалась.
@@ -278,6 +286,22 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         </Note>
       )}
 
+      {/* Концепти B і C для A/B-тесту — теж від Клода, і так само з поясненням. */}
+      {a.auto &&
+        a.concepts?.map((c) => (
+          <Note key={c.letter} className="flex flex-wrap items-center gap-x-1">
+            <Badge variant="secondary">{c.letter}</Badge>
+            <b>«{c.top}»</b>
+            {c.bottom && (
+              <>
+                / <b>«{c.bottom}»</b>
+              </>
+            )}
+            {!c.frame && <span className="text-warning">· не вийшов</span>}
+            {c.verdict && <InfoTip label={`Про варіант ${c.letter}`}>{c.verdict}</InfoTip>}
+          </Note>
+        ))}
+
       <Field
         label="Промпт для Krea 2 Turbo"
         info="Англійською, і напис на кадрі теж: кирилицю модель ламає майже завжди."
@@ -348,42 +372,76 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         </Note>
       ) : (
         <div className="grid gap-4">
-          <span className="text-muted-foreground text-xs">
+          <span className="text-muted-foreground flex items-center gap-1 text-xs">
             {candidates.length} кадрів — оберіть той, де напис правильний
+            <InfoTip label="A/B-тест">
+              Обраний кадр — мініатюра A, вона й поїде на канал. Ще два можна позначити «у тест»:
+              вони стануть B і C у наборі для A/B-тесту в YouTube Studio — разом із назвами B і C
+              з картки публікації.
+            </InfoTip>
           </span>
 
-          {candidates.map((src, i) => (
-            <div className="grid gap-2" key={src}>
-              <button
-                type="button"
-                title={i === pick ? "обрано" : "зробити обраним"}
-                disabled={thumb.isPending}
-                onClick={() => thumb.mutate({ pick: i })}
-                className={cn(
-                  "overflow-hidden rounded-md border-2 transition-colors disabled:opacity-50",
-                  i === pick ? "border-primary" : "border-transparent hover:border-primary/40",
-                )}
-              >
-                <img src={fileUrl(src)} alt={`кадр ${i + 1}`} className="w-full" />
-              </button>
+          {candidates.map((src, i) => {
+            const main = i === pick && !a.custom;
+            const slot = test.indexOf(src);
+            return (
+              <div className="grid gap-2" key={src}>
+                <button
+                  type="button"
+                  title={i === pick ? "обрано" : "зробити обраним"}
+                  disabled={thumb.isPending}
+                  onClick={() => thumb.mutate({ pick: i })}
+                  className={cn(
+                    "overflow-hidden rounded-md border-2 transition-colors disabled:opacity-50",
+                    i === pick
+                      ? "border-primary"
+                      : slot >= 0
+                        ? "border-primary/45"
+                        : "border-transparent hover:border-primary/40",
+                  )}
+                >
+                  <img src={fileUrl(src)} alt={`кадр ${i + 1}`} className="w-full" />
+                </button>
 
-              {/* Той самий файл у розмірі стрічки телефона. Напис, який на весь
-                  екран читається, тут часто зникає — і це єдиний чесний тест. */}
-              <div className="flex items-end justify-between gap-3">
-                <span className="text-muted-foreground text-xs">
-                  кадр {i + 1}
-                  {i === pick && " · обраний"}
-                </span>
-                <img
-                  style={{ width: 168 }}
-                  src={fileUrl(src)}
-                  alt="168 пікселів завширшки"
-                  title="168 px — як у стрічці телефона"
-                  className="rounded-xs border"
-                />
+                {/* Той самий файл у розмірі стрічки телефона. Напис, який на весь
+                    екран читається, тут часто зникає — і це єдиний чесний тест. */}
+                <div className="flex items-end justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-muted-foreground text-xs">
+                      кадр {i + 1}
+                      {i === pick && " · обраний"}
+                    </span>
+                    {slot >= 0 && <Badge variant="secondary">{letterOf(slot + 1)}</Badge>}
+                    {!main && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        disabled={thumb.isPending || (slot < 0 && testFull)}
+                        title={
+                          slot >= 0
+                            ? "прибрати з A/B-тесту"
+                            : testFull
+                              ? "у тесті вже два кадри поруч з обраним"
+                              : "узяти в A/B-тест поруч з обраним"
+                        }
+                        onClick={() => toggleTest(src)}
+                      >
+                        {slot >= 0 ? "з тесту" : "у тест"}
+                      </Button>
+                    )}
+                  </div>
+                  <img
+                    style={{ width: 168 }}
+                    src={fileUrl(src)}
+                    alt="168 пікселів завширшки"
+                    title="168 px — як у стрічці телефона"
+                    className="rounded-xs border"
+                  />
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

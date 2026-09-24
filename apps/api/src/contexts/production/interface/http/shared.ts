@@ -13,7 +13,7 @@ import {
   type JobState,
 } from "../../infrastructure/persistence/jobs.repository";
 import { currentJob, queued, slotOf } from "../../application/queue";
-import { cardOf, cardProblems, channelOf } from "../../../publishing/public-api";
+import { abTestOf, cardOf, cardProblems, channelOf } from "../../../publishing/public-api";
 import { refsOf } from "../../domain/refs";
 import { estimateJob } from "../../application/estimate";
 
@@ -74,6 +74,10 @@ export function isReadable(file: string): boolean {
  * каналу могла протухнути. З тієї ж причини картка складається наново, доки
  * відео не поїхало: каналу могли змінити пошту для опису, і показувати
  * треба ту, з якою відео поїде. Поїхало — картка лишається такою, якою пішла.
+ *
+ * A/B-тест теж свіжий: набір живе в сховищі публікації, і позначку «запущено»
+ * чи підсумок туди пишуть без кроку. До вивантаження замість набору — кадри,
+ * відібрані в тест на кроці мініатюри: їх видно поруч із назвами B і C.
  */
 export function publishPreview(
   job: Job,
@@ -84,7 +88,9 @@ export function publishPreview(
   const channel = channelOf(job.channel_id);
   const live = { channel, connected: channel?.state === "ok" };
 
-  if (artifacts.card && state.publishVideoId) return { ...artifacts, ...live, chaptersReady };
+  if (artifacts.card && state.publishVideoId) {
+    return { ...artifacts, ...live, chaptersReady, abTest: abTestOf(state.publishVideoId) };
+  }
 
   const card = cardOf(job, state);
   return {
@@ -92,6 +98,7 @@ export function publishPreview(
     ...live,
     card,
     titleIdeas: state.publishTitleIdeas ?? [],
+    testThumbs: state.thumbTest ?? [],
     problems: cardProblems(card),
     chaptersReady,
   };

@@ -101,13 +101,35 @@ export {
   sourcesOf,
   splitTags,
   suggestCard,
+  titleTestFromIdeas,
   PRIVACIES,
   PRIVACY_LABELS,
   TITLE_MAX,
+  TITLE_TEST_MAX,
   DESCRIPTION_MAX,
   TAGS_MAX_CHARS,
   type Card,
   type Privacy,
 } from "./application/card";
+
+/**
+ * A/B-тест назви й мініатюри. Сам тест іде в YouTube Studio — API для нього
+ * немає, — тож звідси: набір у мить публікації, позначка «запущено» й підсумок
+ * через два тижні.
+ */
+export {
+  AbTestError,
+  abTestOf,
+  createAbTest,
+  launchAbTest,
+  listAbTests,
+  resetAbTest,
+  settleAbTest,
+  watchAbTests,
+  type AbTestInput,
+} from "./application/ab-tests";
+
+/** Скільки варіантів бере тест YouTube: головний і ще два. */
+export { MAX_VARIANTS as AB_VARIANTS } from "./domain/ab-test";
 
 export { composeDescription, swapContact, timecode, type Chapter } from "./domain/description";

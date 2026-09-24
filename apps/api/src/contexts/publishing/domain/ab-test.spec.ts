@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import {
+  PRINT_HEIGHT,
+  PRINT_WIDTH,
+  printDistance,
+  printOf,
+  resultDueAt,
+  testTitles,
+  verdictOf,
+  whichThumb,
+  whichTitle,
+} from "./ab-test";
+
+/**
+ * A/B-тест іде в YouTube Studio, і API про нього мовчить. Усе, що звідси
+ * видно, — картинка й назва на відео, тож помилка тут означає записати в
+ * історію переможцем не той варіант. Перевіряється саме це.
+ */
+
+/** Сіра картинка 17×16 з функції яскравості. */
+const image = (at: (x: number, y: number) => number): Uint8Array => {
+  const out = new Uint8Array(PRINT_WIDTH * PRINT_HEIGHT);
+  for (let y = 0; y < PRINT_HEIGHT; y++) {
+    for (let x = 0; x < PRINT_WIDTH; x++) out[y * PRINT_WIDTH + x] = at(x, y) & 0xff;
+  }
+  return out;
+};
+
+/** Псевдовипадкові пікселі: сусідні зерна дають незалежні картинки. */
+const noise = (seed: number) =>
+  image((x, y) => Math.floor(Math.abs(Math.sin(seed * 97 + x * 12.9898 + y * 78.233) * 43758.5453) % 256));
+
+describe("відбиток мініатюри", () => {
+  it("256 бітів — 64 шістнадцяткові знаки", () => {
+    expect(printOf(noise(1))).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("та сама картинка дає той самий відбиток, і відстань до себе — нуль", () => {
+    const a = printOf(noise(7));
+    expect(printOf(noise(7))).toBe(a);
+    expect(printDistance(a, a)).toBe(0);
+  });
+
+  it("стискання й дрібні зсуви яскравості відбитка майже не чіпають", () => {
+    const base = noise(3);
+    // Те, що робить із картинкою JPEG YouTube: трохи шуму в кожному пікселі.
+    const recompressed = base.map((v, i) => Math.max(0, Math.min(255, v + ((i % 3) - 1))));
+    expect(printDistance(printOf(base), printOf(recompressed))).toBeLessThan(0.05);
+  });
+
+  it("чужі картинки розходяться десь на половину бітів", () => {
+    const d = printDistance(printOf(noise(1)), printOf(noise(2)));
+    expect(d).toBeGreaterThan(0.3);
+    expect(d).toBeLessThan(0.7);
+  });
+
+  it("замала картинка — помилка, а не відбиток із нулів", () => {
+    expect(() => printOf(new Uint8Array(10))).toThrow(/17×16/);
+  });
+
+  it("відбитки різної довжини не порівнюються — відстань найбільша", () => {
+    expect(printDistance("ab", "abcd")).toBe(1);
+  });
+});
+
+describe("котра мініатюра на відео", () => {
+  const prints = [1, 2, 3].map((seed) => printOf(noise(seed)));
+
+  it("впізнає свою серед трьох", () => {
+    expect(whichThumb(prints[1]!, prints)).toBe(1);
+    expect(whichThumb(prints[2]!, prints)).toBe(2);
+  });
+
+  it("чужа картинка — не з набору", () => {
+    expect(whichThumb(printOf(noise(99)), prints)).toBeNull();
+  });
+
+  it("варіант без відбитка пропускається, а не впізнається випадково", () => {
+    expect(whichThumb(prints[0]!, [null, prints[1]!, prints[0]!])).toBe(2);
+  });
+
+  it("два майже однакові варіанти — не вгадує, котрий із них", () => {
+    const flip = (hex: string, at: number) =>
+      hex.slice(0, at) + ((Number.parseInt(hex[at]!, 16) ^ 1).toString(16)) + hex.slice(at + 1);
+    const twin = flip(prints[0]!, 5);
+    expect(whichThumb(prints[0]!, [prints[0]!, twin])).toBeNull();
+  });
+});
+
+describe("котра назва на відео", () => {
+  const titles = ["Local TTS breaks", "Why local TTS fails", "Three TTS traps"];
+
+  it("знаходить свою", () => {
+    expect(whichTitle("Why local TTS fails", titles)).toBe(1);
+  });
+
+  it("регістр, пробіли й лапки — та сама назва", () => {
+    expect(whichTitle("  why  LOCAL tts fails ", titles)).toBe(1);
+    expect(whichTitle("Він сказав «так»", ['Він сказав "так"'])).toBe(0);
+  });
+
+  it("чужа назва — не з набору", () => {
+    expect(whichTitle("Something else", titles)).toBeNull();
+  });
+});
+
+describe("назви для тесту", () => {
+  it("головна перша, повтори й порожні випадають", () => {
+    expect(testTitles("Main", ["", "main ", "Other", "Other", "Third"])).toEqual([
+      "Main",
+      "Other",
+      "Third",
+    ]);
+  });
+
+  it("більше трьох YouTube не бере", () => {
+    expect(testTitles("A", ["B", "C", "D"])).toEqual(["A", "B", "C"]);
+  });
+});
+
+describe("підсумок тесту", () => {
+  it("два тижні від запуску", () => {
+    expect(resultDueAt(0)).toBe(14 * 86_400_000);
+  });
+
+  it("частина, якої не тестували, підсумку не має", () => {
+    expect(verdictOf({ thumb: 0, title: 2 }, 1, 3)).toEqual({ keptThumb: null, keptTitle: 2 });
+  });
+
+  it("не з набору — так і записується, без здогаду", () => {
+    expect(verdictOf({ thumb: null, title: 0 }, 3, 3)).toEqual({ keptThumb: null, keptTitle: 0 });
+  });
+});

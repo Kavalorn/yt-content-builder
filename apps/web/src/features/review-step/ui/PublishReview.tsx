@@ -36,6 +36,8 @@ import {
 import { ChannelBar, ChannelLabel } from "@/entities/youtube";
 import { usePublish, useRetryStep } from "@/entities/job";
 import { artifactsOf, type PublishArtifacts } from "../model/artifacts";
+import { AbDraft } from "./AbDraft";
+import { AbKit } from "./AbKit";
 import { ContinueBar } from "./ContinueBar";
 import { PublishTarget } from "./PublishTarget";
 
@@ -188,6 +190,20 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
     setDraft({ ...draft, [key]: value });
   };
 
+  /*
+   * Ідея моделі стає головною назвою. Якщо вона стояла в A/B-тесті як B чи C,
+   * її місце займає попередня головна: людина міняла назви місцями, а не
+   * викидала одну з тесту.
+   */
+  const chooseTitle = (idea: string) => {
+    setTouched(true);
+    setDraft({
+      ...draft,
+      title: idea,
+      titleTest: (draft.titleTest ?? []).map((t) => (t === idea ? draft.title : t)),
+    });
+  };
+
   const setTags = (value: string) => {
     setTouched(true);
     setTagsText(value);
@@ -295,13 +311,20 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
               variant={draft.title === idea ? "default" : "secondary"}
               className="cursor-pointer"
             >
-              <button type="button" disabled={busy} onClick={() => set("title", idea)}>
+              <button type="button" disabled={busy} onClick={() => chooseTitle(idea)}>
                 {idea}
               </button>
             </Badge>
           ))}
         </div>
       )}
+
+      <AbDraft
+        titles={draft.titleTest ?? []}
+        thumbs={a.thumb?.ready && a.thumb.jpg ? [a.thumb.jpg, ...(a.testThumbs ?? [])] : []}
+        disabled={busy}
+        onChange={(titles) => set("titleTest", titles)}
+      />
 
       <Field
         label="Опис"
@@ -664,6 +687,15 @@ function Published({ job, step }: { job: Job; step: Step }) {
         ) : (
           <Note>Вийшло {new Date(a.scheduledAt).toLocaleString("uk-UA")} — уже на каналі.</Note>
         ))}
+
+      {a.abTest && (
+        <AbKit
+          jobId={job.id}
+          test={a.abTest}
+          hidden={privacy === "private" && !a.scheduledAt}
+          name={job.slug ?? a.abTest.videoId}
+        />
+      )}
 
       <ErrorNote error={publish.error} />
 

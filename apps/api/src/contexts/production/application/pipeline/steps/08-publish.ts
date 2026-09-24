@@ -1,6 +1,7 @@
 import {
   channelOf,
   channelSetup,
+  createAbTest,
   setThumbnail,
   uploadVideo,
   videoStudioUrl,
@@ -82,6 +83,7 @@ export const publishStep: Step = {
       configured: status.configured,
       authProblem: status.problem ?? channel?.problem ?? null,
       titleIdeas: ctx.state.publishTitleIdeas ?? [],
+      testThumbs: ctx.state.thumbTest ?? [],
       problems: cardProblems(card),
     };
 
@@ -179,6 +181,34 @@ export const publishStep: Step = {
       publishStatus: uploaded.privacyStatus,
       publishThumbOk: thumbOk,
     });
+
+    /*
+     * Набір для A/B-тесту — після того, як відео вже на каналі, і так само
+     * окремим ризиком, як мініатюра: не зібраний набір не має перекреслювати
+     * вдале вивантаження. Сам тест запускає людина в Studio — API для нього
+     * немає, — тож тут лише файли й назви, з яких вибирати.
+     */
+    try {
+      const test = await createAbTest({
+        jobId: ctx.jobId,
+        videoId: uploaded.id,
+        channelId: channel.id,
+        thumbs: thumbReady && thumb ? [thumb, ...(ctx.state.thumbTest ?? [])] : [],
+        titles: [card.title, ...card.titleTest],
+        signal: ctx.signal,
+      });
+      if (test) {
+        ctx.log(
+          `набір для A/B-тесту: мініатюр ${test.thumbs.length}, назв ${test.titles.length} — ` +
+            "запустіть тест у Studio",
+        );
+      }
+    } catch (error) {
+      ctx.log(
+        `набір для A/B-тесту не зібрався: ${error instanceof Error ? error.message : String(error)}`,
+        "warn",
+      );
+    }
 
     ctx.setArtifacts({
       ...preview,
