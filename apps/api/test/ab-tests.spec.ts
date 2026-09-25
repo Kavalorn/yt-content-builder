@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -22,6 +22,7 @@ import { startApi, type Api } from "./harness";
 
 let api: Api;
 let dir: string;
+let appDir: string;
 
 const CHANNEL = "UC-abtestaaaaaaaaaaaaaaaa";
 const VIDEO = "vid-ab-1";
@@ -104,11 +105,18 @@ beforeAll(async () => {
   draw(files.liveC, ["-i", files.c, "-vf", "scale=320:180"]);
   draw(files.stranger, ["-f", "lavfi", "-i", "cellauto=size=320x180:rule=30"]);
 
+  // Аппа каналу — у тимчасовій теці: завантажені варіанти лягають у теку
+  // мініатюр задачі, і писати їх у справжню відео-аппу тест не має права.
+  appDir = path.join(process.env.YCB_APPS_DIR!, "video-abtest");
+  mkdirSync(path.join(appDir, "src"), { recursive: true });
+  writeFileSync(path.join(appDir, "package.json"), "{}");
+  writeFileSync(path.join(appDir, "src", "Root.tsx"), "export {};");
+
   api = await startApi();
   api.sqlite
     .prepare(
-      `INSERT INTO youtube_channels (id, title, tokens_json, contact_email, connected_at, added_at)
-       VALUES (?, ?, ?, '', ?, ?)`,
+      `INSERT INTO youtube_channels (id, title, tokens_json, contact_email, connected_at, added_at, video_app)
+       VALUES (?, ?, ?, '', ?, ?, ?)`,
     )
     .run(
       CHANNEL,
@@ -123,6 +131,7 @@ beforeAll(async () => {
       }),
       Date.now(),
       Date.now(),
+      appDir,
     );
 }, 60_000);
 
@@ -163,7 +172,7 @@ describe("кадри для тесту на кроці мініатюри", () =
   it("чужий файл не приймається", async () => {
     const res = await api.send("POST", `/api/jobs/${id}/thumb`, { test: ["C:/Windows/win.ini"] });
     expect(res.status).toBe(400);
-    expect(JSON.stringify(res.body)).toContain("такого кадру в серії немає");
+    expect(JSON.stringify(res.body)).toContain("такого кадру немає");
   });
 
   it("поруч з обраним — не більше двох", async () => {
@@ -175,6 +184,151 @@ describe("кадри для тесту на кроці мініатюри", () =
   it("очищена серія забирає з собою й кадри тесту", async () => {
     await api.send("POST", `/api/jobs/${id}/thumb`, { action: "clear" });
     expect((await detail(id)).job.state.thumbTest).toEqual([]);
+  });
+});
+
+// ── свої картинки ───────────────────────────────────────────────────────────
+
+describe("свої картинки як варіанти — те, чим живе ручний режим", () => {
+  let id: string;
+
+  /** Файл із компʼютера — так, як його шле панель. */
+  const send = async (file: string, name: string) => {
+    const form = new FormData();
+    form.set("file", new Blob([readFileSync(file)]), name);
+    const res = await fetch(`${api.base}/api/jobs/${id}/thumb/variant`, { method: "POST", body: form });
+    return { status: res.status, body: (await res.json()) as JobDetail & { error?: string } };
+  };
+
+  beforeAll(async () => {
+    id = await createJob("своя мініатюра з варіантами");
+  });
+
+  it("картинка стає варіантом B — у теці мініатюр задачі, 1280×720", async () => {
+    const res = await send(files.b, "b.png");
+    expect(res.status).toBe(200);
+
+    const test = res.body.job.state.thumbTest ?? [];
+    expect(test).toHaveLength(1);
+    expect(test[0]!.startsWith(path.join(appDir, "out", "thumbs"))).toBe(true);
+    expect(existsSync(test[0]!)).toBe(true);
+
+    const probe = spawnSync("ffprobe", [
+      "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", test[0]!,
+    ]);
+    expect(String(probe.stdout).trim()).toBe("1280,720");
+
+    const thumb = res.body.steps.find((s) => s.key === "thumb")!;
+    expect(thumb.artifacts.test).toEqual(test);
+  });
+
+  it("друга — C; третьої поруч із головною тест не бере", async () => {
+    expect((await send(files.c, "c.jpg")).status).toBe(200);
+    const third = await send(files.a, "a.jpg");
+    expect(third.status).toBe(409);
+    expect(third.body.error).toContain("приберіть");
+  });
+
+  it("не картинка — відмова", async () => {
+    await api.send("POST", `/api/jobs/${id}/thumb`, { test: [] });
+    const res = await send(files.a, "notes.txt");
+    expect(res.status).toBe(400);
+  });
+
+  it("прибирається тим самим списком, що й кадр серії, — разом зі своєю назвою", async () => {
+    await send(files.b, "b.png");
+    const added = await send(files.c, "c.png");
+    const [b, c] = added.body.job.state.thumbTest!;
+    await api.send("POST", `/api/jobs/${id}/publish`, { action: "save", titleTest: ["Назва B", "Назва C"] });
+
+    const removed = await api.send("POST", `/api/jobs/${id}/thumb`, { test: [c] });
+    expect(removed.status).toBe(200);
+    expect((removed.body as JobDetail).job.state.thumbTest).toEqual([c]);
+    expect((removed.body as JobDetail).job.state.publishTitleTest).toEqual(["Назва C"]);
+    expect(b).toBeTruthy();
+
+    await api.send("POST", `/api/jobs/${id}/thumb`, { action: "clear" });
+    expect((await detail(id)).job.state.thumbTest).toEqual([c]);
+  });
+
+  it("«зробити A» в картці: варіант стає головним цілим — картинка й назва", async () => {
+    // Головна — своя картинка, як у ручному режимі.
+    const form = new FormData();
+    form.set("file", new Blob([readFileSync(files.a)]), "main.jpg");
+    const up = await fetch(`${api.base}/api/jobs/${id}/thumb/upload`, { method: "POST", body: form });
+    expect(up.status).toBe(200);
+    await api.send("POST", `/api/jobs/${id}/publish`, { action: "save", title: "Головна назва" });
+
+    const before = (await detail(id)).job.state;
+    const [c] = before.thumbTest!;
+    const mainBytes = readFileSync(before.thumbPath!);
+
+    const res = await api.send("POST", `/api/jobs/${id}/publish`, { action: "promote", variant: 0 });
+    expect(res.status).toBe(200);
+    const body = res.body as JobDetail;
+    const after = body.job.state;
+
+    // Колишня головна переписалась би разом із thumb.png — тож лягла окремим файлом.
+    const [former] = after.thumbTest!;
+    expect(former).not.toBe(c);
+    expect(readFileSync(former!).equals(mainBytes)).toBe(true);
+    expect(readFileSync(after.thumbPath!).equals(mainBytes)).toBe(false);
+
+    // Назва переїхала разом із картинкою: C — головна, колишня головна — на місці C.
+    expect(after.publishTitle).toBe("Назва C");
+    expect(after.publishTitleTest).toEqual(["Головна назва"]);
+    const card = body.steps.find((s) => s.key === "publish")!.artifacts.card as { title: string };
+    expect(card.title).toBe("Назва C");
+
+    // Крок мініатюри бачить новий набір — не той, що був до обміну.
+    const thumb = body.steps.find((s) => s.key === "thumb")!;
+    expect(thumb.artifacts.test).toEqual(after.thumbTest);
+    expect(thumb.artifacts.path).toBe(after.thumbPath);
+  });
+
+  it("у варіанта з назвою «як у A» міняються самі картинки", async () => {
+    await api.send("POST", `/api/jobs/${id}/publish`, { action: "save", titleTest: [] });
+    const title = (await detail(id)).job.state.publishTitle;
+
+    const res = await api.send("POST", `/api/jobs/${id}/publish`, { action: "promote", variant: 0 });
+    expect(res.status).toBe(200);
+    const after = (res.body as JobDetail).job.state;
+    expect(after.publishTitle).toBe(title);
+    expect(after.publishTitleTest ?? []).toEqual([]);
+  });
+
+  it("варіанта, якого немає, головним не зробити", async () => {
+    const res = await api.send("POST", `/api/jobs/${id}/publish`, { action: "promote", variant: 5 });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain("немає такого варіанта");
+  });
+
+  it("на кроці мініатюри обміну немає — лише в картці", async () => {
+    const [b] = (await detail(id)).job.state.thumbTest!;
+    const before = (await detail(id)).job.state.thumbPath;
+    await api.send("POST", `/api/jobs/${id}/thumb`, { main: b } as Record<string, unknown>);
+    expect((await detail(id)).job.state.thumbPath).toBe(before);
+    expect((await detail(id)).job.state.thumbTest).toEqual([b]);
+  });
+});
+
+describe("клік у серії по кадру з тесту", () => {
+  it("кадр стає головним і виходить із тесту разом зі своєю назвою", async () => {
+    const id = await createJob("серія з тестом");
+    setState(id, {
+      thumbCandidates: [files.b, files.c],
+      thumbPick: 0,
+      thumbTest: [files.c],
+      publishTitleTest: ["Назва C"],
+    });
+
+    const res = await api.send("POST", `/api/jobs/${id}/thumb`, { pick: 1 });
+    expect(res.status).toBe(200);
+    const state = (res.body as JobDetail).job.state;
+    expect(state.thumbPick).toBe(1);
+    expect(state.thumbTest).toEqual([]);
+    expect(state.publishTitleTest).toEqual([]);
+    expect(existsSync(state.thumbPath!)).toBe(true);
   });
 });
 
@@ -220,12 +374,15 @@ describe("набір після публікації", () => {
       jobId: id,
       videoId: VIDEO,
       channelId: CHANNEL,
-      thumbs: [files.a, files.b, files.c],
-      titles: ["Назва A", "Назва B", "назва a "],
+      variants: [
+        { thumb: files.a, title: "Назва A" },
+        { thumb: files.b, title: "Назва B" },
+        { thumb: files.c, title: "назва a " },
+      ],
     });
   });
 
-  it("мініатюри — копіями з відео в імені, назви — без повторів", async () => {
+  it("мініатюри — копіями з відео в імені, назви — кожна під своєю", async () => {
     const test = (await abTestOf(id))!;
     expect(test.thumbs).toHaveLength(3);
     expect(test.thumbs.map((f) => path.basename(f))).toEqual([
@@ -234,7 +391,8 @@ describe("набір після публікації", () => {
       `ab-${VIDEO}-c.jpg`,
     ]);
     for (const file of test.thumbs) expect(existsSync(file)).toBe(true);
-    expect(test.titles).toEqual(["Назва A", "Назва B"]);
+    // Назва C збігається з головною — це «як у A», а не третій варіант.
+    expect(test.titles).toEqual(["Назва A", "Назва B", ""]);
     expect(test.studioUrl).toContain(VIDEO);
     expect(test.launchedAt).toBeNull();
   });
@@ -326,18 +484,38 @@ describe("набір після публікації", () => {
     const res = await api.send("POST", `/api/jobs/${other}/ab`, { action: "launch" });
     expect(res.status).toBe(409);
   });
+
+  it("головну після публікації вже не міняють — відео на каналі", async () => {
+    const res = await api.send("POST", `/api/jobs/${id}/publish`, { action: "promote", variant: 0 });
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toContain("вже на каналі");
+  });
 });
 
 describe("набір, у якому нема чого тестувати", () => {
-  it("одна мініатюра й одна назва — набору немає", async () => {
+  it("без другої мініатюри набору немає — назви без картинок не тестуються", async () => {
     const { createAbTest } = await import("../src/contexts/publishing/public-api");
     const made = await createAbTest({
       jobId: "job-x",
       videoId: "vid-single",
       channelId: CHANNEL,
-      thumbs: [files.a],
-      titles: ["Одна", "одна"],
+      variants: [{ thumb: files.a, title: "Одна" }],
     });
     expect(made).toBeNull();
+  });
+
+  it("варіант, файлу якого вже немає, випадає разом зі своєю назвою", async () => {
+    const { createAbTest } = await import("../src/contexts/publishing/public-api");
+    const made = await createAbTest({
+      jobId: "job-y",
+      videoId: "vid-gone",
+      channelId: CHANNEL,
+      variants: [
+        { thumb: files.a, title: "Назва A" },
+        { thumb: path.join(dir, "gone.png"), title: "Назва зниклого" },
+        { thumb: files.c, title: "Назва C" },
+      ],
+    });
+    expect(made?.titles).toEqual(["Назва A", "Назва C"]);
   });
 });

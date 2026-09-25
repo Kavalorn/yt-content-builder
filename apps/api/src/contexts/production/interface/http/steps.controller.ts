@@ -11,6 +11,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { AnyFilesInterceptor, FileInterceptor } from "@nestjs/platform-express";
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Response } from "express";
@@ -47,7 +48,13 @@ import { cancel, enqueue, inFlight, isRunning, stopStep } from "../../applicatio
 import { STOPPED_BY_HAND } from "../../application/pipeline/run";
 import { ensureSlug } from "../../application/naming";
 import { appOfJob } from "../../application/video-apps";
-import { installCustomThumb, promotePick, thumbPaths } from "../../application/pipeline/thumb";
+import {
+  installCustomThumb,
+  installVariant,
+  promotePick,
+  swapWithMain,
+  thumbPaths,
+} from "../../application/pipeline/thumb";
 import {
   cardOf,
   cardPatch,
@@ -58,6 +65,7 @@ import {
   suggestCard,
   swapContact,
   titleTestFromIdeas,
+  titlesFollow,
 } from "../../../publishing/public-api";
 import { channelOf, findChannel, rescheduleVideo } from "../../../publishing/public-api";
 import {
@@ -312,6 +320,10 @@ export class StepsController {
    * Дій рівно три, і ділить їх ціна. `save` — промпт, довжина серії, вибір
    * кадру й кадри для A/B-тесту. `generate` — п'ять хвилин відеокарти, тож іде
    * через чергу. `clear` викидає серію зі стану, лишаючи файли на диску.
+   *
+   * Обміну варіанта з головною тут немає навмисно: варіант тесту — це картинка
+   * разом із назвою, і міняють їх цілим там, де видно обидві, — у картці
+   * публікації (дія `promote`).
    */
   @Post("jobs/:id/thumb")
   @HttpCode(200)
@@ -377,6 +389,7 @@ export class StepsController {
      * картинки немає; своя картинка — сама по собі A, і тоді в тест можна брати
      * будь-які кадри серії.
      */
+    const test = state.thumbTest ?? [];
     const main =
       patch.thumbPick !== undefined || !state.thumbCustom
         ? (state.thumbCandidates?.[patch.thumbPick ?? state.thumbPick ?? 0] ?? null)
@@ -384,18 +397,26 @@ export class StepsController {
 
     if (body.test !== undefined) patch.thumbTest = thumbTestOf(body.test, state, main);
 
-    // Людина, яка зробила обраним кадр із тесту, просила поміняти їх місцями, а
-    // не мати той самий кадр і в A, і в B.
+    // Кадр із тесту, щойно обраний головним, у тесті бути вже не може: A і B —
+    // різні картинки. Він іде з тесту разом зі своєю назвою.
     if (patch.thumbPick !== undefined && main) {
-      const test = patch.thumbTest ?? state.thumbTest ?? [];
-      if (test.includes(main)) patch.thumbTest = test.filter((file) => file !== main);
+      const current = patch.thumbTest ?? test;
+      if (current.includes(main)) patch.thumbTest = current.filter((file) => file !== main);
     }
 
     if (action === "clear") {
       patch.thumbCandidates = [];
       patch.thumbPick = 0;
-      // Кадри тесту — з тієї самої серії: без неї вони висіли б посиланнями в нікуди.
-      patch.thumbTest = [];
+      // Кадри тесту із серії йдуть разом із нею — інакше висіли б посиланнями в
+      // нікуди. Завантажені варіанти лишаються: серії вони не належать.
+      const series = state.thumbCandidates ?? [];
+      patch.thumbTest = (patch.thumbTest ?? test).filter((f) => !series.includes(f));
+    }
+
+    // Назви B і C у картці стоять під своїми картинками, тож прибрана чи
+    // переставлена картинка забирає свою назву з собою.
+    if (patch.thumbTest !== undefined) {
+      patch.publishTitleTest = titlesFollow(test, patch.thumbTest, state.publishTitleTest ?? []);
     }
 
     const next = patchState(jobId, patch);
@@ -442,24 +463,7 @@ export class StepsController {
       }
     }
 
-    // Панель малює артефакти кроку, а не стан, тож їх треба оновити разом.
-    const step = getStep(jobId, "thumb");
-    if (step) {
-      const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
-      const fresh = getState(jobId);
-      setStepArtifacts(jobId, "thumb", {
-        ...artifacts,
-        prompt: fresh.thumbPrompt ?? "",
-        candidates: fresh.thumbCandidates ?? [],
-        pick: fresh.thumbPick ?? 0,
-        test: fresh.thumbTest ?? [],
-        path: fresh.thumbPath ?? null,
-        jpg: fresh.thumbJpg ?? null,
-        custom: fresh.thumbCustom ?? false,
-        dir: job.slug ? thumbPaths(appOfJob(job), job.slug).outDir : null,
-      });
-    }
-
+    refreshThumbArtifacts(jobId);
     publishStateChange(jobId);
     return jobPayload(jobId);
   }
@@ -529,6 +533,68 @@ export class StepsController {
       if (step.status === "awaiting_input" || step.status === "failed") {
         setStepStatus(jobId, "thumb", "waiting");
       }
+    }
+
+    publishStateChange(jobId);
+    return jobPayload(jobId);
+  }
+
+  /**
+   * Своя картинка як варіант B чи C для A/B-тесту.
+   *
+   * Той самий вхід, що й «вставити свою картинку», тільки картинка лягає не
+   * замість головної, а поруч: у ручному режимі серії кадрів немає, і інакше
+   * варіантам для тесту не було б звідки взятись. Прибирають варіант так само,
+   * як кадр серії, — списком `test` у маршруті мініатюри.
+   *
+   * Крок від цього не рухається: варіант — не відповідь на його питання, а
+   * запас для тесту після публікації.
+   */
+  @Post("jobs/:id/thumb/variant")
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor("file"))
+  async uploadVariant(@Param("id") jobId: string, @UploadedFile() uploaded?: Express.Multer.File) {
+    const job = getJob(jobId);
+    if (!job) throw bad("немає такої задачі", 404);
+
+    const slug = ensureSlug(job);
+    const step = getStep(jobId, "thumb");
+    if (step?.status === "running") {
+      throw bad("крок мініатюри саме працює — дочекайтесь або зупиніть його", 409);
+    }
+
+    const room = AB_VARIANTS - 1;
+    const full = `поруч із головною тест бере ще ${room} — спершу приберіть один із варіантів`;
+    if ((getState(jobId).thumbTest ?? []).length >= room) throw bad(full, 409);
+
+    const file: Upload | null = upload(uploaded);
+    if (!file) throw bad("потрібен файл у полі file");
+
+    const ext = path.extname(file.name).toLowerCase();
+    if (!IMAGE_EXTS.includes(ext)) throw bad(`картинка має бути ${IMAGE_EXTS.join(", ")}`);
+    if (file.size > IMAGE_MAX_BYTES) throw bad("файл більший за 25 МБ");
+
+    const paths = thumbPaths(appOfJob(job), slug);
+    // Оригінал лягає поруч, як і в головної, — із нього перескладають.
+    const source = path.join(paths.outDir, `variant-${randomUUID().slice(0, 8)}-src${ext}`);
+
+    let png: string;
+    try {
+      await mkdir(paths.outDir, { recursive: true });
+      await writeFile(source, file.bytes);
+      png = await installVariant(source);
+    } catch (error) {
+      throw bad(message(error));
+    }
+
+    // Поки картинка складалась, могла доїхати інша — місце перевіряється ще раз.
+    const test = getState(jobId).thumbTest ?? [];
+    if (test.length >= room) throw bad(full, 409);
+    patchState(jobId, { thumbTest: [...test, png] });
+
+    if (step) {
+      const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
+      setStepArtifacts(jobId, "thumb", { ...artifacts, test: [...test, png] });
     }
 
     publishStateChange(jobId);
@@ -664,7 +730,17 @@ export class StepsController {
       titleTest?: string[];
       /** Канал, на який перевести відео, — для дії `channel`. */
       channel?: string;
-      action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule" | "channel";
+      /** Котрий варіант тесту стає головним — для дії `promote`: 0 — B, 1 — C. */
+      variant?: number;
+      action?:
+        | "save"
+        | "describe"
+        | "retitle"
+        | "publish"
+        | "again"
+        | "reschedule"
+        | "channel"
+        | "promote";
     },
   ) {
     const job = getJob(jobId);
@@ -677,7 +753,8 @@ export class StepsController {
 
     // Канал задачі можна міняти й посеред рендеру — він потрібен лише в кінці.
     // Не можна лише тоді, коли відео саме вантажиться: це перевіряє сама дія.
-    if (action !== "save" && action !== "channel" && isRunning(jobId)) {
+    // Обмін варіанта з головною — теж лише файли й картка, і його перевіряє сам.
+    if (action !== "save" && action !== "channel" && action !== "promote" && isRunning(jobId)) {
       throw bad("задача працює — дочекайтесь або зупиніть її", 409);
     }
 
@@ -686,6 +763,41 @@ export class StepsController {
     if (!sane.ok) throw bad(sane.error);
 
     const patch: JobState = cardPatch(sane.value);
+
+    /*
+     * Варіант тесту стає головним: картинка — головною мініатюрою, назва —
+     * головною назвою, а колишні A — на його місце. Варіант — це один кейс, і
+     * міняють його цілим, тут, де видно й картинку, і назву.
+     *
+     * Назва «як у A» лишається такою: у цього варіанта своєї назви немає, тож
+     * міняються самі картинки. Головну назву тут переписує людина власною
+     * кнопкою — це не підміна мовчки.
+     */
+    if (action === "promote") {
+      if (state.publishVideoId) throw bad("відео вже на каналі — головну міняють до публікації", 409);
+      if (step.status === "running" || getStep(jobId, "thumb")?.status === "running") {
+        throw bad("мініатюра чи публікація саме працює — дочекайтесь", 409);
+      }
+
+      const test = state.thumbTest ?? [];
+      const at = body.variant;
+      if (typeof at !== "number" || !Number.isInteger(at) || at < 0 || at >= test.length) {
+        throw bad("немає такого варіанта в тесті");
+      }
+
+      try {
+        const outDir = thumbPaths(appOfJob(job), ensureSlug(job)).outDir;
+        Object.assign(patch, await swapWithMain(outDir, state, test[at]!));
+      } catch (error) {
+        throw bad(message(error));
+      }
+
+      const own = (sane.value.titleTest[at] ?? "").trim();
+      if (own) {
+        patch.publishTitle = own;
+        patch.publishTitleTest = sane.value.titleTest.map((t, i) => (i === at ? sane.value.title : t));
+      }
+    }
 
     /*
      * Опис і назви розділені навмисно.
@@ -722,9 +834,14 @@ export class StepsController {
           { job, state, card: sane.value },
         );
         patch.publishTitleIdeas = ideas.titles;
-        // Назви B і C для тесту — з тих самих ідей, поки людина їх не вписала.
-        // Головну назву модель не чіпає; ці на канал через API не їдуть.
-        patch.publishTitleTest = titleTestFromIdeas(sane.value, ideas.titles);
+        // Назви B і C для тесту — з тих самих ідей, поки людина їх не вписала, і
+        // лише під картинки, що вже є в тесті. Головну назву модель не чіпає; ці
+        // на канал через API не їдуть.
+        patch.publishTitleTest = titleTestFromIdeas(
+          sane.value,
+          ideas.titles,
+          (state.thumbTest ?? []).length,
+        );
         if (action === "describe") {
           if (ideas.description) patch.publishDescription = ideas.description;
           if (ideas.tags.length) patch.publishTags = ideas.tags;
@@ -825,6 +942,9 @@ export class StepsController {
 
     patchState(jobId, patch);
 
+    // Обмін переклав файли мініатюри — її крок має показати нову головну.
+    if (action === "promote") refreshThumbArtifacts(jobId);
+
     // Панель малює артефакти кроку, а не стан, тож їх треба оновити разом.
     // Задачу перечитуємо: канал міг щойно змінитись, а з ним — пошта в описі.
     const fresh = getState(jobId);
@@ -913,21 +1033,51 @@ export class StepsController {
 }
 
 /**
+ * Артефакти кроку мініатюри — зі свіжого стану.
+ *
+ * Панель малює артефакти кроку, а не стан, тож після кожної правки мініатюри
+ * — на її кроці чи обміном у картці публікації — їх треба оновити разом.
+ */
+function refreshThumbArtifacts(jobId: string): void {
+  const step = getStep(jobId, "thumb");
+  const job = getJob(jobId);
+  if (!step || !job) return;
+
+  const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
+  const fresh = getState(jobId);
+  setStepArtifacts(jobId, "thumb", {
+    ...artifacts,
+    prompt: fresh.thumbPrompt ?? "",
+    candidates: fresh.thumbCandidates ?? [],
+    pick: fresh.thumbPick ?? 0,
+    test: fresh.thumbTest ?? [],
+    path: fresh.thumbPath ?? null,
+    jpg: fresh.thumbJpg ?? null,
+    custom: fresh.thumbCustom ?? false,
+    dir: job.slug ? thumbPaths(appOfJob(job), job.slug).outDir : null,
+  });
+}
+
+/**
  * Кадри для A/B-тесту з форми.
  *
- * Лише з серії цієї задачі: шлях — це файл на диску, і приймати будь-який
- * означало б дати панелі показати будь-що. Головний кадр (`main`) — сам по собі
- * A, тож у B чи C він не йде; `null` — головна картинка своя, не з серії.
+ * Лише з серії цієї задачі або з уже завантажених варіантів: шлях — це файл на
+ * диску, і приймати будь-який означало б дати панелі показати будь-що. Нові
+ * свої картинки додаються не сюди, а маршрутом `thumb/variant`. Головний кадр
+ * (`main`) — сам по собі A, тож у B чи C він не йде; `null` — головна картинка
+ * своя, не з серії.
  */
 function thumbTestOf(raw: unknown, state: JobState, main: string | null): string[] {
   if (!Array.isArray(raw) || raw.some((file) => typeof file !== "string")) {
     throw bad("кадри для A/B-тесту — список шляхів");
   }
 
-  const series = state.thumbCandidates ?? [];
+  const known = new Set([...(state.thumbCandidates ?? []), ...(state.thumbTest ?? [])]);
   const picked = [...new Set(raw as string[])];
 
-  if (picked.some((file) => !series.includes(file))) throw bad("такого кадру в серії немає");
+  if (picked.some((file) => !known.has(file))) {
+    throw bad("такого кадру немає ні в серії, ні серед завантажених варіантів");
+  }
   if (main && picked.includes(main)) throw bad("обраний кадр і так іде в тест — як A");
   if (picked.length > AB_VARIANTS - 1) {
     throw bad(`поруч з обраним тест бере не більше ${AB_VARIANTS - 1} кадрів`);

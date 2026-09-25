@@ -122,29 +122,38 @@ const plain = (title: string): string =>
     .trim()
     .toLowerCase();
 
-/** Котра з назв набору стоїть на відео. `null` — жодна з них. */
+/**
+ * Котра з назв набору стоїть на відео. `null` — жодна з них.
+ *
+ * Порожня назва варіанта означає «як у A» і сама по собі не шукається: інакше
+ * відео з назвою A впізнавалось би ще й як B.
+ */
 export function whichTitle(live: string, titles: string[]): number | null {
   const wanted = plain(live);
-  const found = titles.findIndex((title) => plain(title) === wanted);
+  const found = titles.findIndex((title) => title !== "" && plain(title) === wanted);
   return found < 0 ? null : found;
 }
 
 /**
- * Назви для тесту: головна перша, далі — ті, що від неї відрізняються.
+ * Назви варіантів — по одній на мініатюру, у тому самому порядку.
  *
- * Однакові назви в тесті — це не варіант, а зайвий прохід YouTube по тому
- * самому. Порожні теж випадають.
+ * Варіант — це картинка з назвою під нею, як у стрічці, тож назва стоїть на
+ * місці своєї картинки. Порожня — «як у A»: варіант тестує лише мініатюру.
+ * Назва, що збігається з головною, — теж порожня: це не другий варіант, а
+ * той самий.
  */
-export function testTitles(main: string, extra: string[]): string[] {
-  const out: string[] = [];
-  for (const title of [main, ...extra]) {
-    const clean = title.replace(/\s+/g, " ").trim();
-    if (!clean || out.some((known) => plain(known) === plain(clean))) continue;
-    out.push(clean);
-    if (out.length === MAX_VARIANTS) break;
-  }
-  return out;
+export function variantTitles(main: string, extra: string[], count: number): string[] {
+  const clean = (title: string) => title.replace(/\s+/g, " ").trim();
+  const head = clean(main);
+  return Array.from({ length: Math.max(1, count) }, (_, i) => {
+    if (i === 0) return head;
+    const title = clean(extra[i - 1] ?? "");
+    return plain(title) === plain(head) ? "" : title;
+  });
 }
+
+/** Чи тестуються назви — чи є хоч одна своя, відмінна від головної. */
+export const titlesTested = (titles: string[]): boolean => titles.slice(1).some((t) => t !== "");
 
 // ── підсумок ────────────────────────────────────────────────────────────────
 
@@ -161,12 +170,12 @@ export type Verdict = { keptThumb: number | null; keptTitle: number | null };
  * перший варіант. Обидва випадки звідси виглядають однаково, і назвати перший
  * перемогою означало б записати в історію те, чого ніхто не бачив.
  *
- * Варіант, якого в наборі не було (набір з однією мініатюрою), — не підсумок,
- * а його відсутність: тест тієї частини просто не йшов.
+ * Назви, яких не тестували (у всіх варіантів назва «як у A»), підсумку не
+ * мають: тест тієї частини просто не йшов.
  */
-export function verdictOf(seen: Seen, thumbs: number, titles: number): Verdict {
+export function verdictOf(seen: Seen, titles: string[]): Verdict {
   return {
-    keptThumb: thumbs > 1 ? seen.thumb : null,
-    keptTitle: titles > 1 ? seen.title : null,
+    keptThumb: seen.thumb,
+    keptTitle: titlesTested(titles) ? seen.title : null,
   };
 }

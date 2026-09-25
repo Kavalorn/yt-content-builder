@@ -104,7 +104,20 @@ export type PublishInput = {
   titleTest?: string[];
   /** Канал, на який перевести відео, — для дії `channel`. */
   channel?: string;
-  action?: "save" | "describe" | "retitle" | "publish" | "again" | "reschedule" | "channel";
+  /**
+   * Котрий варіант тесту стає головним — для дії `promote`: 0 — B, 1 — C.
+   * Картинка й назва міняються з A разом: варіант — це один кейс.
+   */
+  variant?: number;
+  action?:
+    | "save"
+    | "describe"
+    | "retitle"
+    | "publish"
+    | "again"
+    | "reschedule"
+    | "channel"
+    | "promote";
 };
 
 export const jobApi = {
@@ -144,6 +157,9 @@ export const jobApi = {
   acceptScenes: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/scenes/accept`),
   uploadThumb: (id: string, file: File) =>
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/upload`, file),
+  /** Своя картинка як варіант B чи C для A/B-тесту — поруч із головною. */
+  uploadThumbVariant: (id: string, file: File) =>
+    http.upload<JobDetail>(`/api/jobs/${id}/thumb/variant`, file),
   publish: (id: string, input: PublishInput) =>
     http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
   ab: (id: string, action: AbAction) => http.post<JobDetail>(`/api/jobs/${id}/ab`, { action }),

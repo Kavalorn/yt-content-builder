@@ -635,7 +635,9 @@ exports[`договір API > /api/jobs/job-paused 1`] = `
         "worked_ms": 0,
       },
       {
-        "artifacts": {},
+        "artifacts": {
+          "at": 0,
+        },
         "artifacts_json": "{}",
         "cost_usd": 0,
         "error": null,
@@ -709,6 +711,12 @@ Business Inquiries:
           "connected": true,
           "problems": [],
           "testThumbs": [],
+          "thumb": {
+            "at": 0,
+            "jpg": null,
+            "path": null,
+            "ready": false,
+          },
           "titleIdeas": [],
         },
         "artifacts_json": "{}",
@@ -1190,7 +1198,9 @@ exports[`договір API > /api/jobs/job-rendered 1`] = `
         "worked_ms": 1800000,
       },
       {
-        "artifacts": {},
+        "artifacts": {
+          "at": 0,
+        },
         "artifacts_json": "{}",
         "cost_usd": 0,
         "error": null,
@@ -1264,6 +1274,12 @@ Business Inquiries:
           "connected": true,
           "problems": [],
           "testThumbs": [],
+          "thumb": {
+            "at": 0,
+            "jpg": null,
+            "path": null,
+            "ready": false,
+          },
           "titleIdeas": [],
         },
         "artifacts_json": "{}",

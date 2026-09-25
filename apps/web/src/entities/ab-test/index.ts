@@ -6,6 +6,7 @@ export {
   phaseLine,
   phaseOf,
   shortDay,
+  titlesTested,
   type AbPhase,
 } from "./model/view";
-export { AbThumbs, AbTitles } from "./ui/AbVariants";
+export { AbCards } from "./ui/AbVariants";

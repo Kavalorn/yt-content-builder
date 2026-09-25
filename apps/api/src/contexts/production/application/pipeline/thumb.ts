@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { exists } from "../../../../platform/files";
+import type { JobState } from "../../infrastructure/persistence/jobs.repository";
 import { config, thumbRefsDir } from "../../../../platform/config";
 import { listThumbRefs } from "../../../library/public-api";
 import {
@@ -209,6 +212,7 @@ export async function promotePick(
 ): Promise<{ png: string; jpg: string }> {
   const png = path.join(outDir, "thumb.png");
   const jpg = path.join(outDir, "thumb.jpg");
+  await mkdir(outDir, { recursive: true });
   await copyFile(candidate, png);
   await toJpeg(png, jpg, 3, signal);
   return { png, jpg };
@@ -235,6 +239,74 @@ export async function installCustomThumb(
   await toJpeg(png, jpg, 3, signal);
 
   return { png, jpg };
+}
+
+/**
+ * Своя картинка як варіант B чи C для A/B-тесту — поруч із головною, а не
+ * замість неї.
+ *
+ * Підгонка та сама, що в головної, і не для краси: YouTube стискає ВСІ
+ * варіанти тесту до 480p, щойно хоч один із них менший за 1280×720. Ім'я —
+ * від оригіналу без `-src`: у кожного варіанта своє, і завантажений пізніше не
+ * затирає раніший.
+ */
+export async function installVariant(source: string, signal?: AbortSignal): Promise<string> {
+  const { dir, name } = path.parse(source);
+  const png = path.join(dir, `${name.replace(/-src$/, "")}.png`);
+  await toThumbPng(source, png, signal);
+  return png;
+}
+
+/** Що треба знати про мініатюру задачі, щоб поміняти головну з варіантом. */
+type ThumbState = Pick<
+  JobState,
+  "thumbCandidates" | "thumbPick" | "thumbTest" | "thumbPath" | "thumbCustom"
+>;
+
+/**
+ * Варіант тесту стає головною мініатюрою (A), а колишня головна — на його місце.
+ *
+ * Обмін, а не заміна: людина вирішила, котра з картинок піде на канал, а не
+ * викинула одну з тесту. Кадр серії стає головним так само, як від кліку в
+ * серії; своя картинка — так само, як від «вставити свою картинку».
+ *
+ * Колишня головна, якщо вона кадр серії, так ним і лишається. Якщо своя —
+ * `thumb.png` зараз перепишуть, тож спершу вона копіюється в окремий файл
+ * варіанта. Тут лише картинки: назву варіанта разом із картинкою переносить
+ * картка публікації — там, де варіант видно цілим.
+ */
+export async function swapWithMain(
+  outDir: string,
+  state: ThumbState,
+  target: string,
+  signal?: AbortSignal,
+): Promise<JobState> {
+  const test = state.thumbTest ?? [];
+  const at = test.indexOf(target);
+  if (at < 0) throw new Error("цього варіанта в тесті немає");
+
+  const series = state.thumbCandidates ?? [];
+  const pickedFrame = state.thumbCustom ? null : (series[state.thumbPick ?? 0] ?? null);
+
+  let former: string | null = pickedFrame;
+  if (!former && state.thumbPath && (await exists(state.thumbPath))) {
+    former = path.join(outDir, `variant-${randomUUID().slice(0, 8)}.png`);
+    await copyFile(state.thumbPath, former);
+  }
+
+  const frame = series.indexOf(target);
+  const main =
+    frame >= 0
+      ? { ...(await promotePick(outDir, target, signal)), pick: frame, custom: false }
+      : { ...(await installCustomThumb(outDir, target, signal)), pick: state.thumbPick ?? 0, custom: true };
+
+  return {
+    thumbPick: main.pick,
+    thumbPath: main.png,
+    thumbJpg: main.jpg,
+    thumbCustom: main.custom,
+    thumbTest: former ? test.map((file, i) => (i === at ? former! : file)) : test.filter((_, i) => i !== at),
+  };
 }
 
 export type { StepContext };

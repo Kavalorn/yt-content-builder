@@ -1,68 +1,100 @@
-import { AbThumbs, letterOf } from "@/entities/ab-test";
-import { Badge, Field, Input, Note } from "@/shared/ui";
+import { letterOf } from "@/entities/ab-test";
+import { fileUrl } from "@/shared/api";
+import { Badge, Button, InfoTip, Input } from "@/shared/ui";
 
 /**
  * A/B-тест у картці — ще до вивантаження.
  *
- * Назва A — поле вище, мініатюра A — обрана на кроці «Мініатюра». Тут лише
- * B і C: дві назви поруч і кадри, відібрані в тест на кроці мініатюри. На
- * канал через API не їде нічого з цього — тест людина запускає в Studio, і
+ * Лише B і C: A — це мініатюра й назва вище, і повторювати їх тут означало б
+ * показати те саме двічі. Кожен варіант — картинка з кроку мініатюри, а під
+ * нею назва, як у стрічці. Порожня назва — «як у A»: тоді варіант тестує лише
+ * мініатюру.
+ *
+ * Варіант — один кейс, тож і головним він стає цілим: «зробити A» міняє з A
+ * і картинку, і назву. Тут, а не на кроці мініатюри, — бо лише тут видно
+ * обидві.
+ *
+ * Без картинок тесту блоку немає зовсім: назви без картинок не тестуються.
+ * На канал через API не їде нічого з цього — тест людина запускає в Studio, і
  * після вивантаження все це лежить набором у панелі публікації.
  */
 export function AbDraft({
-  titles,
   thumbs,
+  titles,
   disabled,
   onChange,
+  onPromote,
 }: {
-  /** Назви B і C, як лежать у картці. */
-  titles: string[];
-  /** Мініатюри для тесту: A перша, далі B і C. Без A — показувати нічого. */
+  /** Мініатюри B і C з кроку мініатюри. */
   thumbs: string[];
+  /** Назви під ними, у тому самому порядку. */
+  titles: string[];
   disabled: boolean;
   onChange: (titles: string[]) => void;
+  /** Варіант стає головним: 0 — B, 1 — C. */
+  onPromote: (variant: number) => void;
 }) {
-  const slots = [titles[0] ?? "", titles[1] ?? ""];
+  if (!thumbs.length) return null;
+
+  const slots = thumbs.map((_, i) => titles[i] ?? "");
 
   return (
-    <Field
-      as="div"
-      label="A/B-тест"
-      info={
-        <>
+    <div className="grid gap-2">
+      <span className="flex items-center gap-1 text-sm font-medium">
+        A/B-тест
+        <InfoTip>
           <p>
-            Набір для тесту в YouTube Studio: до трьох назв і мініатюр, глядачі бачать їх порівну,
-            лишається та, що дала більше часу перегляду.
+            Варіанти для тесту в YouTube Studio: глядачі бачать їх порівну, лишається той, що дав
+            більше часу перегляду. A — мініатюра й назва вище, B і C — тут.
           </p>
           <p>
-            A — назва вище й обрана мініатюра. Кадри B і C позначають на кроці «Мініатюра»; назви
-            B і C «Інші назви» підставляють самі, поки поля порожні.
+            Порожня назва — як у A: тоді тест лише мініатюр. «Інші назви» підставляють назви самі,
+            поки поля порожні. Через API на канал іде лише A.
           </p>
-          <p>Через API на канал ідуть лише A. Решта чекає в панелі публікації.</p>
-        </>
-      }
-    >
-      <div className="grid gap-1.5">
-        {slots.map((value, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <Badge variant="secondary">{letterOf(i + 1)}</Badge>
-            <Input
-              value={value}
-              maxLength={100}
-              disabled={disabled}
-              aria-label={`назва ${letterOf(i + 1)}`}
-              placeholder={`назва ${letterOf(i + 1)}`}
-              onChange={(e) => onChange(slots.map((v, j) => (j === i ? e.target.value : v)))}
-            />
-          </div>
-        ))}
-      </div>
+          <p>
+            «Зробити A» міняє варіант із головною цілим — і картинку, і назву; колишня A стає на
+            його місце.
+          </p>
+        </InfoTip>
+      </span>
 
-      {thumbs.length > 1 ? (
-        <AbThumbs className="mt-1 max-w-md" files={thumbs} kept={null} decided={false} />
-      ) : (
-        <Note className="text-xs">кадри B і C позначають на кроці «Мініатюра»</Note>
-      )}
-    </Field>
+      <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
+        {thumbs.map((file, i) => {
+          const letter = letterOf(i + 1);
+          return (
+            <figure key={file} className="grid min-w-0 content-start gap-2">
+              <img
+                src={`${fileUrl(file)}&w=420`}
+                alt={`мініатюра ${letter}`}
+                className="aspect-video w-full rounded-md border object-cover"
+              />
+              <figcaption className="grid gap-1.5">
+                <div className="flex items-center gap-2">
+                  <Badge variant="secondary">{letter}</Badge>
+                  <Input
+                    value={slots[i]}
+                    maxLength={100}
+                    disabled={disabled}
+                    aria-label={`назва ${letter}`}
+                    placeholder="назва як у A"
+                    onChange={(e) => onChange(slots.map((v, j) => (j === i ? e.target.value : v)))}
+                  />
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-fit px-2 text-xs"
+                  disabled={disabled}
+                  title="картинка й назва стануть головними, а теперішні A — на місце цього варіанта"
+                  onClick={() => onPromote(i)}
+                >
+                  зробити A
+                </Button>
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+    </div>
   );
 }

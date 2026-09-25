@@ -21,18 +21,22 @@ export const phaseOf = (test: AbTest): AbPhase =>
 export const shortDay = (at: number): string =>
   new Date(at).toLocaleDateString("uk-UA", { day: "numeric", month: "short" });
 
+/** Чи тестувались назви: хоч один варіант має свою, а не «як у A». */
+export const titlesTested = (test: AbTest): boolean => test.titles.slice(1).some((t) => t !== "");
+
 /**
  * Що лишилось на відео — словами.
  *
  * «Не з набору» — чесна відповідь, коли на відео стоїть щось, чого ми не
- * давали: людина поставила в Studio свою мініатюру чи переписала назву.
+ * давали: людина поставила в Studio свою мініатюру чи переписала назву. Про
+ * назву — лише коли їх тестували: у тесті самих мініатюр назва одна на всіх.
  */
 export function keptLine(test: AbTest): string {
   const parts: string[] = [];
   if (test.thumbs.length > 1) {
     parts.push(test.keptThumb === null ? "мініатюра не з набору" : `мініатюра ${letterOf(test.keptThumb)}`);
   }
-  if (test.titles.length > 1) {
+  if (titlesTested(test)) {
     parts.push(test.keptTitle === null ? "назва не з набору" : `назва ${letterOf(test.keptTitle)}`);
   }
   return parts.join(", ");

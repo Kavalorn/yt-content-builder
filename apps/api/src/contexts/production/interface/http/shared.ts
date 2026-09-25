@@ -15,6 +15,7 @@ import {
 import { currentJob, queued, slotOf } from "../../application/queue";
 import { abTestOf, cardOf, cardProblems, channelOf } from "../../../publishing/public-api";
 import { refsOf } from "../../domain/refs";
+import { fileTime } from "../../../../platform/files";
 import { estimateJob } from "../../application/estimate";
 
 /**
@@ -93,15 +94,32 @@ export function publishPreview(
   }
 
   const card = cardOf(job, state);
+  // Мініатюра — зі стану, а не з артефактів: після проходу кроку її могли
+  // поміняти на кроці мініатюри, а в картці має стояти та, що поїде.
+  const jpg = state.thumbJpg ?? state.thumbPath ?? null;
+  const at = jpg ? fileTime(jpg) : 0;
+
   return {
     ...artifacts,
     ...live,
     card,
+    thumb: { path: state.thumbPath ?? null, jpg, ready: at > 0, at },
     titleIdeas: state.publishTitleIdeas ?? [],
     testThumbs: state.thumbTest ?? [],
     problems: cardProblems(card),
     chaptersReady,
   };
+}
+
+/**
+ * Крок мініатюри — з міткою версії головного файлу.
+ *
+ * Шлях `thumb.png` сталий, а файл за ним переписують: обмін із варіантом
+ * тесту, своя картинка, інший кадр серії. Час зміни файлу й є його версією —
+ * без неї браузер показував би вчорашню картинку під тим самим посиланням.
+ */
+function thumbPreview(state: JobState, artifacts: Record<string, unknown>): Record<string, unknown> {
+  return { ...artifacts, at: state.thumbPath ? fileTime(state.thumbPath) : 0 };
 }
 
 export function jobPayload(id: string) {
@@ -127,7 +145,12 @@ export function jobPayload(id: string) {
       const artifacts = JSON.parse(s.artifacts_json) as Record<string, unknown>;
       return {
         ...s,
-        artifacts: s.key === "publish" ? publishPreview(job, state, artifacts) : artifacts,
+        artifacts:
+          s.key === "publish"
+            ? publishPreview(job, state, artifacts)
+            : s.key === "thumb"
+              ? thumbPreview(state, artifacts)
+              : artifacts,
       };
     }),
     estimate: estimateJob(job, state, done),

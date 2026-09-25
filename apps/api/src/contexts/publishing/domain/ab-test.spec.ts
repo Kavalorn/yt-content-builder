@@ -5,7 +5,8 @@ import {
   printDistance,
   printOf,
   resultDueAt,
-  testTitles,
+  titlesTested,
+  variantTitles,
   verdictOf,
   whichThumb,
   whichTitle,
@@ -104,17 +105,27 @@ describe("котра назва на відео", () => {
   });
 });
 
-describe("назви для тесту", () => {
-  it("головна перша, повтори й порожні випадають", () => {
-    expect(testTitles("Main", ["", "main ", "Other", "Other", "Third"])).toEqual([
-      "Main",
-      "Other",
-      "Third",
-    ]);
+describe("назви варіантів", () => {
+  it("по одній на мініатюру, на місці своєї картинки", () => {
+    expect(variantTitles("Main", ["Other", "Third"], 3)).toEqual(["Main", "Other", "Third"]);
   });
 
-  it("більше трьох YouTube не бере", () => {
-    expect(testTitles("A", ["B", "C", "D"])).toEqual(["A", "B", "C"]);
+  it("порожня — «як у A» — тримає своє місце", () => {
+    expect(variantTitles("Main", ["", "Third"], 3)).toEqual(["Main", "", "Third"]);
+  });
+
+  it("назва, що збігається з головною, — теж «як у A»", () => {
+    expect(variantTitles("Main", ["  main "], 2)).toEqual(["Main", ""]);
+  });
+
+  it("назв рівно стільки, скільки мініатюр", () => {
+    expect(variantTitles("A", ["B", "C"], 2)).toEqual(["A", "B"]);
+    expect(variantTitles("A", [], 3)).toEqual(["A", "", ""]);
+  });
+
+  it("порожня назва не впізнається — відео з назвою A не стає ще й B", () => {
+    expect(whichTitle("Main", ["Main", "", "Third"])).toBe(0);
+    expect(whichTitle("", ["Main", "", "Third"])).toBeNull();
   });
 });
 
@@ -123,11 +134,12 @@ describe("підсумок тесту", () => {
     expect(resultDueAt(0)).toBe(14 * 86_400_000);
   });
 
-  it("частина, якої не тестували, підсумку не має", () => {
-    expect(verdictOf({ thumb: 0, title: 2 }, 1, 3)).toEqual({ keptThumb: null, keptTitle: 2 });
+  it("назви, яких не тестували, підсумку не мають", () => {
+    expect(titlesTested(["Main", "", ""])).toBe(false);
+    expect(verdictOf({ thumb: 2, title: 0 }, ["Main", "", ""])).toEqual({ keptThumb: 2, keptTitle: null });
   });
 
   it("не з набору — так і записується, без здогаду", () => {
-    expect(verdictOf({ thumb: null, title: 0 }, 3, 3)).toEqual({ keptThumb: null, keptTitle: 0 });
+    expect(verdictOf({ thumb: null, title: 0 }, ["A", "B", "C"])).toEqual({ keptThumb: null, keptTitle: 0 });
   });
 });

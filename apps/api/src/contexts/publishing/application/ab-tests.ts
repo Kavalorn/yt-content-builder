@@ -14,7 +14,7 @@ import {
   printOf,
   resultDueAt,
   TEST_DAYS,
-  testTitles,
+  variantTitles,
   verdictOf,
   whichThumb,
   whichTitle,
@@ -133,37 +133,44 @@ async function snapshot(
   return dest;
 }
 
+/** Варіант тесту: картинка й назва під нею. Порожня назва — «як у A». */
+export type AbVariant = { thumb: string; title: string };
+
 export type AbTestInput = {
   jobId: string;
   videoId: string;
   channelId: string;
-  /** Мініатюри: та, що поїхала на канал, перша, далі кадри B і C. */
-  thumbs: string[];
-  /** Назви: та, з якою відео вийшло, перша. */
-  titles: string[];
+  /** Варіанти: той, з яким відео вийшло на канал, перший, далі B і C. */
+  variants: AbVariant[];
   signal?: AbortSignal;
 };
 
 /**
  * Набір для A/B-тесту — у мить публікації.
  *
- * `null` — тестувати нічого: одна мініатюра й одна назва. Мініатюра, файлу
- * якої вже немає, у набір не йде: показати її людині все одно не буде чим.
+ * Тест починається з картинок: без другої мініатюри набору немає, і назви B і
+ * C тоді не потрібні теж. Варіант, файлу якого вже немає, у набір не йде —
+ * разом зі своєю назвою: показати його людині все одно не буде чим.
  */
 export async function createAbTest(input: AbTestInput): Promise<AbTest | null> {
-  const titles = testTitles(input.titles[0] ?? "", input.titles.slice(1));
-
-  const sources: string[] = [];
-  for (const file of new Set(input.thumbs)) {
-    if (sources.length === MAX_VARIANTS) break;
-    if (await exists(file)) sources.push(file);
+  const present: AbVariant[] = [];
+  for (const variant of input.variants) {
+    if (present.length === MAX_VARIANTS) break;
+    if (present.some((v) => v.thumb === variant.thumb)) continue;
+    if (await exists(variant.thumb)) present.push(variant);
   }
 
-  if (sources.length < 2 && titles.length < 2) return null;
+  if (present.length < 2) return null;
+
+  const titles = variantTitles(
+    present[0]!.title,
+    present.slice(1).map((v) => v.title),
+    present.length,
+  );
 
   const thumbs: AbThumbRow[] = [];
-  for (const [i, source] of sources.entries()) {
-    const file = await snapshot(source, input.videoId, LETTERS[i]!, input.signal);
+  for (const [i, variant] of present.entries()) {
+    const file = await snapshot(variant.thumb, input.videoId, LETTERS[i]!, input.signal);
     thumbs.push({ path: file, print: await printOfFile(file, input.signal) });
   }
 
@@ -255,7 +262,7 @@ async function settle(row: AbTestRow, signal?: AbortSignal): Promise<void> {
       checkedAt: now,
       problem: null,
       decidedAt: now,
-      ...verdictOf(seen, row.thumbs.length, row.titles.length),
+      ...verdictOf(seen, row.titles),
     });
   } catch (error) {
     patchAbTest(row.videoId, { checkedAt: now, problem: message(error) });

@@ -29,6 +29,7 @@ export {
   useStopStep,
   useThumb,
   useUploadThumb,
+  useUploadThumbVariant,
 } from "./api/hooks";
 export { useOpenJob } from "./model/navigate";
 export { isOnChannel, publishLine } from "./model/publish";

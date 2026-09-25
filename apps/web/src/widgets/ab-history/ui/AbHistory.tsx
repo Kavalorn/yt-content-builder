@@ -1,12 +1,5 @@
 import Link from "next/link";
-import {
-  AbThumbs,
-  AbTitles,
-  phaseLine,
-  phaseOf,
-  shortDay,
-  useAbTests,
-} from "@/entities/ab-test";
+import { AbCards, phaseLine, phaseOf, shortDay, useAbTests } from "@/entities/ab-test";
 import { cn } from "@/shared/lib";
 import { ErrorNote, Note } from "@/shared/ui";
 
@@ -49,17 +42,14 @@ export function AbHistory() {
               </span>
             </div>
 
-            {test.thumbs.length > 1 && (
-              <AbThumbs
-                className="max-w-xl"
-                files={test.thumbs}
-                kept={test.keptThumb}
-                decided={decided}
-              />
-            )}
-            {test.titles.length > 1 && (
-              <AbTitles titles={test.titles} kept={test.keptTitle} decided={decided} />
-            )}
+            <AbCards
+              className="max-w-3xl"
+              thumbs={test.thumbs}
+              titles={test.titles}
+              keptThumb={test.keptThumb}
+              keptTitle={test.keptTitle}
+              decided={decided}
+            />
           </li>
         );
       })}

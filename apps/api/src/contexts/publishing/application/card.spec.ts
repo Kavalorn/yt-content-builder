@@ -5,6 +5,7 @@ import {
   splitTags,
   TITLE_MAX,
   titleTestFromIdeas,
+  titlesFollow,
   type Card,
 } from "./card";
 
@@ -97,10 +98,16 @@ describe("картка відео", () => {
  * що в головної, перевіряються тут.
  */
 describe("назви для A/B-тесту", () => {
-  it("приймає до двох, порожні поля пропускає", () => {
-    const res = sanitizeCard({ titleTest: ["Друга назва", "  ", "Третя  назва "] }, base, null);
+  it("порожня назва — «як у A» — тримає місце своєї картинки", () => {
+    const res = sanitizeCard({ titleTest: ["", "Третя  назва "] }, base, null);
     expect(res.ok).toBe(true);
-    if (res.ok) expect(res.value.titleTest).toEqual(["Друга назва", "Третя назва"]);
+    if (res.ok) expect(res.value.titleTest).toEqual(["", "Третя назва"]);
+  });
+
+  it("порожні в кінці відкидаються — за ними нічого не стоїть", () => {
+    const res = sanitizeCard({ titleTest: ["Друга назва", "  "] }, base, null);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.value.titleTest).toEqual(["Друга назва"]);
   });
 
   it("третьої поруч із головною тест не бере", () => {
@@ -125,11 +132,22 @@ describe("назви для A/B-тесту", () => {
 
   it("з ідей моделі — ті, що відрізняються від головної", () => {
     const ideas = [base.title, "Інший кут", "Третій кут"];
-    expect(titleTestFromIdeas(base, ideas)).toEqual(["Інший кут", "Третій кут"]);
+    expect(titleTestFromIdeas(base, ideas, 2)).toEqual(["Інший кут", "Третій кут"]);
+  });
+
+  it("лише під картинки, що вже є в тесті", () => {
+    expect(titleTestFromIdeas(base, ["Інший кут", "Третій кут"], 1)).toEqual(["Інший кут"]);
+    expect(titleTestFromIdeas(base, ["Інший кут", "Третій кут"], 0)).toEqual([]);
   });
 
   it("вписане людиною нова пачка ідей не перебиває", () => {
     const card = { ...base, titleTest: ["Моя назва"] };
-    expect(titleTestFromIdeas(card, ["Інший кут", "Третій кут"])).toEqual(["Моя назва"]);
+    expect(titleTestFromIdeas(card, ["Інший кут", "Третій кут"], 2)).toEqual(["Моя назва"]);
+  });
+
+  it("назва йде слідом за своєю картинкою, а назва прибраної зникає", () => {
+    expect(titlesFollow(["b.png", "c.png"], ["c.png"], ["Назва B", "Назва C"])).toEqual(["Назва C"]);
+    expect(titlesFollow(["b.png", "c.png"], ["c.png", "b.png"], ["Назва B", ""])).toEqual(["", "Назва B"]);
+    expect(titlesFollow(["b.png"], ["b.png", "new.png"], ["Назва B"])).toEqual(["Назва B"]);
   });
 });

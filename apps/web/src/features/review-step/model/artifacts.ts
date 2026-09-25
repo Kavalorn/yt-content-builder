@@ -112,6 +112,12 @@ export type ThumbArtifacts = {
   manual?: boolean;
   source?: string;
   dir?: string | null;
+  /**
+   * Коли головну мініатюру змінювали востаннє. Шлях сталий, а файл за ним
+   * переписують — обмін із варіантом, своя картинка, — тож версія картинки
+   * береться звідси.
+   */
+  at?: number;
 };
 
 /**
@@ -121,7 +127,8 @@ export type ThumbArtifacts = {
  */
 export type PublishArtifacts = {
   video?: { path: string; bytes: number; durationSec: number | null };
-  thumb?: { path: string | null; jpg: string | null; ready: boolean };
+  /** `at` — коли файл мініатюри змінювали: мітка версії для адреси картинки. */
+  thumb?: { path: string | null; jpg: string | null; ready: boolean; at?: number };
   card?: VideoCard;
   /** Канал задачі — свіжий, а не той, що записав крок. `null` — жодного каналу немає. */
   channel?: YouTubeChannel | null;

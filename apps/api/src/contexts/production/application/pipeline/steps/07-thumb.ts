@@ -76,6 +76,8 @@ async function layManualThumb(
       custom: true,
       candidates: [],
       pick: 0,
+      // Варіанти для A/B-тесту приносять так само руками — і так само наперед.
+      test: ctx.state.thumbTest ?? [],
       path: null,
       jpg: null,
       dir: paths.outDir,
@@ -105,6 +107,7 @@ async function layManualThumb(
     custom: true,
     candidates: [],
     pick: 0,
+    test: ctx.state.thumbTest ?? [],
     path: png,
     jpg,
     dir: paths.outDir,

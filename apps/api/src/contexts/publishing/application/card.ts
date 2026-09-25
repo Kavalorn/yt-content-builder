@@ -66,8 +66,9 @@ export type Card = {
   categoryId: string;
   madeForKids: boolean;
   /**
-   * Назви B і C для A/B-тесту. Через API на канал не їдуть — лише в набір, з
-   * яким людина запускає тест у Studio.
+   * Назви B і C для A/B-тесту — кожна під своєю мініатюрою з кроку мініатюри,
+   * у тому самому порядку. Порожня — «як у A». Через API на канал не їдуть —
+   * лише в набір, з яким людина запускає тест у Studio.
    */
   titleTest: string[];
 };
@@ -128,14 +129,30 @@ export function cardOf(job: Job, state: JobState): Card {
 /**
  * Назви B і C з того, що запропонувала модель.
  *
- * Лише ті, що відрізняються від головної, і лише коли людина ще нічого туди
- * не вписала: її вибір переважує будь-яку нову пачку ідей. Три назви від
- * моделі й так пишуться під різні кути — рівно те, що потрібно тесту.
+ * Лише під ті мініатюри тесту, що вже є (`slots`): назва без картинки тесту не
+ * потрібна. Лише відмінні від головної і лише коли людина ще нічого туди не
+ * вписала: її вибір переважує будь-яку нову пачку ідей. Три назви від моделі й
+ * так пишуться під різні кути — рівно те, що потрібно тесту.
  */
-export function titleTestFromIdeas(card: Card, ideas: string[]): string[] {
-  if (card.titleTest.length) return card.titleTest;
+export function titleTestFromIdeas(card: Card, ideas: string[], slots: number): string[] {
+  if (card.titleTest.some((t) => t.trim())) return card.titleTest;
   const main = card.title.trim().toLowerCase();
-  return ideas.filter((idea) => idea.trim().toLowerCase() !== main).slice(0, TITLE_TEST_MAX);
+  return ideas
+    .filter((idea) => idea.trim().toLowerCase() !== main)
+    .slice(0, Math.min(slots, TITLE_TEST_MAX));
+}
+
+/**
+ * Назви тесту слідом за своїми мініатюрами.
+ *
+ * Мініатюри B і C міняються на кроці мініатюри — прибрали одну, і наступна
+ * зсунулась на її місце. Назва належить картинці, тож їде разом із нею; назва
+ * прибраної картинки зникає.
+ */
+export function titlesFollow(before: string[], after: string[], titles: string[]): string[] {
+  const moved = after.map((file) => titles[before.indexOf(file)] ?? "");
+  while (moved.length && !moved[moved.length - 1]) moved.pop();
+  return moved;
 }
 
 /**
@@ -256,7 +273,10 @@ export function sanitizeCard(
  *
  * Правила ті самі, що в головної: Studio відхилить задовгу назву чи кутові
  * дужки так само, як API, — тільки вже тоді, коли людина вставлятиме її руками.
- * Порожні рядки не помилка: поле просто лишили незаповненим.
+ *
+ * Порожній рядок — не помилка й не пропуск: це «як у A», і місце він тримає,
+ * бо назва стоїть під своєю картинкою. Порожні в кінці відкидаються — за ними
+ * нічого не стоїть.
  */
 function titleTestOf(raw: unknown): string[] | string {
   if (!Array.isArray(raw)) return "назви для A/B-тесту мають бути списком";
@@ -265,13 +285,13 @@ function titleTestOf(raw: unknown): string[] | string {
   for (const [i, value] of raw.entries()) {
     if (typeof value !== "string") return "назви для A/B-тесту мають бути рядками";
     const title = value.replace(/\s+/g, " ").trim();
-    if (!title) continue;
     const letter = "BC"[i] ?? String(i + 2);
     if (title.length > TITLE_MAX) return `назва ${letter} довша за ${TITLE_MAX} символів`;
     if (/[<>]/.test(title)) return `у назві ${letter} є < або > — YouTube їх не приймає`;
     titles.push(title);
   }
 
+  while (titles.length && !titles[titles.length - 1]) titles.pop();
   if (titles.length > TITLE_TEST_MAX) {
     return `поруч із головною тест бере не більше ${TITLE_TEST_MAX} назв`;
   }

@@ -169,8 +169,8 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
   }
 
   const send = (
-    action: "save" | "describe" | "retitle" | "publish" | "channel",
-    extra?: Partial<VideoCard> & { channel?: string },
+    action: "save" | "describe" | "retitle" | "publish" | "channel" | "promote",
+    extra?: Partial<VideoCard> & { channel?: string; variant?: number },
   ) =>
     publish.mutate(
       {
@@ -277,7 +277,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
           {a.thumb?.ready && a.thumb.jpg ? (
             <img
               className="w-full rounded-lg border"
-              src={`${fileUrl(a.thumb.jpg)}&v=${step.finished_at ?? step.started_at ?? 0}`}
+              src={`${fileUrl(a.thumb.jpg)}&v=${a.thumb.at || step.finished_at || 0}`}
               alt="мініатюра"
             />
           ) : (
@@ -319,11 +319,15 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         </div>
       )}
 
+      {/* Обмін іде разом із набраним у полях: сервер спершу зберігає картку, а
+          тоді міняє варіант із головною — інакше назва, щойно вписана під B,
+          поміняла б місцями ще стару. */}
       <AbDraft
+        thumbs={a.testThumbs ?? []}
         titles={draft.titleTest ?? []}
-        thumbs={a.thumb?.ready && a.thumb.jpg ? [a.thumb.jpg, ...(a.testThumbs ?? [])] : []}
         disabled={busy}
         onChange={(titles) => set("titleTest", titles)}
+        onPromote={(variant) => send("promote", { variant })}
       />
 
       <Field
@@ -628,7 +632,9 @@ function Published({ job, step }: { job: Job; step: Step }) {
   return (
     <ActionPanel className="gap-4">
       <div className="flex flex-wrap items-start gap-4">
-        {a.thumb?.jpg && (
+        {/* З набором для тесту мініатюра стоїть у ньому як A — удруге не треба.
+            До того ж після тесту на відео може стояти вже не вона. */}
+        {a.thumb?.jpg && (a.abTest?.thumbs.length ?? 0) < 2 && (
           <img
             className="w-full max-w-64 rounded-lg border"
             src={fileUrl(a.thumb.jpg)}

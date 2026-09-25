@@ -18,6 +18,7 @@ import { LETTERS, letterOf } from "@/entities/ab-test";
 import { useApproveStep, useThumb, useUploadThumb } from "@/entities/job";
 import { artifactsOf, type ThumbArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
+import { ThumbVariants } from "./ThumbVariants";
 
 /**
  * Мініатюра: серія кадрів від Krea 2 Turbo — або своя картинка.
@@ -62,8 +63,10 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
   const [prompt, setPrompt] = useState(a.prompt ?? "");
   const [count, setCount] = useState(6);
   // Шлях до картинки сталий, а файл за ним підмінюється — без позначки браузер
-  // показував би попередню.
+  // показував би попередню. Сервер віддає час зміни файлу (`at`); своя мітка —
+  // запас на мить, поки свіжа відповідь ще не приїхала.
   const [stamp, setStamp] = useState(0);
+  const version = a.at || stamp || step.finished_at || 0;
   /** Файл тягнуть над полем просто зараз — поле має це показувати. */
   const [over, setOver] = useState(false);
   /** Відмова ще до відправки: не той файл або взагалі не файл. */
@@ -213,11 +216,22 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
   const preview = a.path ? (
     <img
-      src={`${fileUrl(a.path)}&v=${stamp || step.finished_at || 0}`}
+      src={`${fileUrl(a.path)}&v=${version}`}
       alt="мініатюра"
       className="border-primary w-full max-w-md rounded-md border-2"
     />
   ) : null;
+
+  /** Набір для A/B-тесту: головна й ще два варіанти — своїми файлами або кадрами серії. */
+  const variants = (
+    <ThumbVariants
+      jobId={job.id}
+      main={a.path ?? null}
+      mainStamp={version}
+      test={test}
+      locked={locked}
+    />
+  );
 
   if (byHand) {
     return (
@@ -232,6 +246,8 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         {preview}
         {picker}
         <ErrorNote error={refused ?? upload.error} />
+
+        {variants}
 
         {queued && (
           <Note>
@@ -388,7 +404,13 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
               <div className="grid gap-2" key={src}>
                 <button
                   type="button"
-                  title={i === pick ? "обрано" : "зробити обраним"}
+                  title={
+                    i === pick
+                      ? "обрано"
+                      : slot >= 0
+                        ? "зробити обраним — з тесту він вийде разом зі своєю назвою"
+                        : "зробити обраним"
+                  }
                   disabled={thumb.isPending}
                   onClick={() => thumb.mutate({ pick: i })}
                   className={cn(
@@ -447,6 +469,8 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
       {picker}
       <ErrorNote error={refused ?? upload.error} />
+
+      {variants}
 
       {jpeg}
 

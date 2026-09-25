@@ -1,7 +1,7 @@
 import { ExternalLinkIcon } from "lucide-react";
 import type { AbTest } from "@/shared/api";
 import { Button, ErrorNote, InfoTip, Note } from "@/shared/ui";
-import { AbThumbs, AbTitles, keptLine, phaseOf, shortDay } from "@/entities/ab-test";
+import { AbCards, keptLine, phaseOf, shortDay } from "@/entities/ab-test";
 import { useAbTest } from "@/entities/job";
 
 /**
@@ -13,8 +13,9 @@ import { useAbTest } from "@/entities/job";
  * цього не видно, а без цього через два тижні записалось би «лишилась A» про
  * тест, якого не було.
  *
- * Після підсумку набір лишається тим самим, лише той варіант, що стоїть на
- * відео, підсвічений, — щоб видно було, з чого вибирали.
+ * Варіант — картинка з назвою під нею, як у стрічці: A, B і C поруч. Після
+ * підсумку набір лишається тим самим, лише той варіант, що стоїть на відео,
+ * підсвічений, — щоб видно було, з чого вибирали.
  */
 export function AbKit({
   jobId,
@@ -76,13 +77,15 @@ export function AbKit({
         </Note>
       )}
 
-      {test.thumbs.length > 1 && (
-        <AbThumbs files={test.thumbs} kept={test.keptThumb} decided={decided} download={name} />
-      )}
-
-      {test.titles.length > 1 && (
-        <AbTitles titles={test.titles} kept={test.keptTitle} decided={decided} copy />
-      )}
+      <AbCards
+        thumbs={test.thumbs}
+        titles={test.titles}
+        keptThumb={test.keptThumb}
+        keptTitle={test.keptTitle}
+        decided={decided}
+        download={name}
+        copy
+      />
 
       {test.problem && !decided && (
         <Note className="text-warning text-xs">Перевірка не вдалась: {test.problem}</Note>

@@ -186,22 +186,25 @@ export const publishStep: Step = {
      * Набір для A/B-тесту — після того, як відео вже на каналі, і так само
      * окремим ризиком, як мініатюра: не зібраний набір не має перекреслювати
      * вдале вивантаження. Сам тест запускає людина в Studio — API для нього
-     * немає, — тож тут лише файли й назви, з яких вибирати.
+     * немає, — тож тут лише варіанти: картинка й назва під нею.
      */
     try {
+      const extra = ctx.state.thumbTest ?? [];
       const test = await createAbTest({
         jobId: ctx.jobId,
         videoId: uploaded.id,
         channelId: channel.id,
-        thumbs: thumbReady && thumb ? [thumb, ...(ctx.state.thumbTest ?? [])] : [],
-        titles: [card.title, ...card.titleTest],
+        variants:
+          thumbReady && thumb
+            ? [
+                { thumb, title: card.title },
+                ...extra.map((file, i) => ({ thumb: file, title: card.titleTest[i] ?? "" })),
+              ]
+            : [],
         signal: ctx.signal,
       });
       if (test) {
-        ctx.log(
-          `набір для A/B-тесту: мініатюр ${test.thumbs.length}, назв ${test.titles.length} — ` +
-            "запустіть тест у Studio",
-        );
+        ctx.log(`набір для A/B-тесту: варіантів ${test.thumbs.length} — запустіть тест у Studio`);
       }
     } catch (error) {
       ctx.log(

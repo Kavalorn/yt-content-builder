@@ -102,6 +102,7 @@ export {
   splitTags,
   suggestCard,
   titleTestFromIdeas,
+  titlesFollow,
   PRIVACIES,
   PRIVACY_LABELS,
   TITLE_MAX,
@@ -127,6 +128,7 @@ export {
   settleAbTest,
   watchAbTests,
   type AbTestInput,
+  type AbVariant,
 } from "./application/ab-tests";
 
 /** Скільки варіантів бере тест YouTube: головний і ще два. */

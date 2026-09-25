@@ -70,6 +70,21 @@ export function fileSize(target: string): number {
   }
 }
 
+/**
+ * Коли файл змінювали востаннє — мітка версії для адреси картинки.
+ *
+ * Шлях до головної мініатюри сталий, а файл за ним переписують: обмін із
+ * варіантом тесту, своя картинка. Без мітки браузер показував би вчорашню.
+ * Файлу немає — нуль.
+ */
+export function fileTime(target: string): number {
+  try {
+    return Math.round(statSync(target).mtimeMs);
+  } catch {
+    return 0;
+  }
+}
+
 /** Веб-потік: стрічку сесії читають рядок за рядком через `TextDecoder`. */
 export function openStream(target: string): ReadableStream<Uint8Array> {
   return Readable.toWeb(createReadStream(target)) as ReadableStream<Uint8Array>;
