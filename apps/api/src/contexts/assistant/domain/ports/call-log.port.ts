@@ -1,12 +1,4 @@
-import type { ProviderId } from "@ycb/contracts";
-
-/**
- * Книга викликів моделі.
- *
- * Рядок з'являється лише після вдалого виклику: обірваний нічого не коштував,
- * і сліду по собі лишати не має. З цієї ж книги рахується вартість відео й
- * звіт «куди пішли токени».
- */
+import type { ClaudeCall, ProviderId } from "@ycb/contracts";
 
 export type CallRecord = {
   jobId: string;
@@ -24,17 +16,12 @@ export type CallRecord = {
   cacheRead: number;
 };
 
-/** Рядок книги так, як його читає інтерфейс. */
-export type CallRow = CallRecord & { id: number; ts: number };
+/** Рядок книги в тому вигляді, у якому його читає панель «куди пішли токени». */
+export type CallLogRow = ClaudeCall & { job_id: string; resumed: number; provider: string };
 
-export interface CallLog {
-  record(call: CallRecord): void;
-  list(jobId: string): CallRow[];
-  /**
-   * Чи ця стрічка розмови взагалі наша.
-   *
-   * Єдиний ключ, за яким переглядач стрічок погоджується відкрити файл у
-   * `~/.claude`: без нього ендпоінт читав би будь-яку чужу розмову на машині.
-   */
-  knowsSession(sessionId: string): boolean;
+/** Книга завершених викликів моделі: з неї рахується вартість відео. */
+export abstract class CallLogRepository {
+  abstract record(call: CallRecord): void;
+  abstract listByJob(jobId: string): CallLogRow[];
+  abstract hasSession(sessionId: string): boolean;
 }

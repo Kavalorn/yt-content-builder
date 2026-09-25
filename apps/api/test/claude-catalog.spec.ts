@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { modelFits } from "@ycb/contracts";
-import {
-  blockedReason,
-  catalogFromCli,
-  familyOf,
-  olderThan,
-  scanRegistry,
-  staleAnswer,
-  titleFromId,
-  updateWanted,
-  type CliModels,
-  type Registry,
-} from "../src/contexts/assistant/domain/claude-catalog";
-import { sortModels } from "../src/contexts/assistant/domain/model-choice";
+import { modelFits, type ModelInfo } from "@ycb/contracts";
+import { ModelCatalog } from "../src/contexts/assistant/domain/catalog/model-catalog";
+import { ClaudeFamily } from "../src/contexts/assistant/domain/claude-code/claude-family";
+import { ClaudeRegistryScanner, type ClaudeRegistry } from "../src/contexts/assistant/domain/claude-code/claude-registry";
+import { ClaudeSubscriptionCatalog } from "../src/contexts/assistant/domain/claude-code/claude-subscription-catalog";
+import type { CliModels } from "../src/contexts/assistant/domain/claude-code/cli-models";
+import { CliVersion } from "../src/contexts/assistant/domain/claude-code/cli-version";
+
+const catalogOf = (cli: CliModels, registry: ClaudeRegistry | null, version: string | null) =>
+  new ClaudeSubscriptionCatalog(cli, registry, version).models();
+const wantedUpdate = (cli: CliModels, version: string | null) =>
+  new ClaudeSubscriptionCatalog(cli, null, version).wantedUpdate();
+const isStale = (cli: CliModels, version: string | null) => new ClaudeSubscriptionCatalog(cli, null, version).isStale();
+const sorted = (models: ModelInfo[]) => ModelCatalog.sorted(models).list();
 
 /**
  * Моделі підписки — з відповіді самого Claude Code.
@@ -90,9 +90,9 @@ const BINARY_TEXT =
   "tier_10_50_cache_read_0_25:{input:10,output:50,cache_write_5m:12.5,cache_write_1h:20,cache_read:0.25,web_search:0.01}," +
   "haiku_45:{input:1,output:5,cache_write_5m:1.25,cache_write_1h:2,cache_read:0.1,web_search:0.01}}}";
 
-function registry(): Registry {
-  const into: Registry = { models: [], tiers: {} };
-  scanRegistry(BINARY_TEXT, into);
+function registry(): ClaudeRegistry {
+  const into = ClaudeRegistryScanner.empty();
+  ClaudeRegistryScanner.scan(BINARY_TEXT, into);
   return into;
 }
 
@@ -125,12 +125,12 @@ describe("реєстр усередині виконуваного файлу", 
   });
 
   it("об'єкт, розрізаний краєм шматка, не ламає розбір — його дочитає наступний", () => {
-    const into: Registry = { models: [], tiers: {} };
+    const into = ClaudeRegistryScanner.empty();
     const cut = BINARY_TEXT.indexOf('{id:"claude-sonnet-5"') + 40;
-    scanRegistry(BINARY_TEXT.slice(0, cut), into);
+    ClaudeRegistryScanner.scan(BINARY_TEXT.slice(0, cut), into);
     expect(into.models.map((m) => m.id)).toEqual(["claude-haiku-4-5"]);
     // Наступний шматок починається з перекриттям — і повторів не дає.
-    scanRegistry(BINARY_TEXT.slice(0), into);
+    ClaudeRegistryScanner.scan(BINARY_TEXT.slice(0), into);
     expect(into.models.map((m) => m.id)).toEqual([
       "claude-haiku-4-5",
       "claude-sonnet-5",
@@ -141,7 +141,7 @@ describe("реєстр усередині виконуваного файлу", 
 });
 
 describe("каталог підписки з відповіді CLI", () => {
-  const models = catalogFromCli(INIT, registry(), "2.1.270");
+  const models = catalogOf(INIT, registry(), "2.1.270");
   const byId = (id: string) => models.find((m) => m.id === id)!;
 
   it("бере все, що пропонує CLI, крім `default` — він лише вказує на Sonnet", () => {
@@ -155,8 +155,8 @@ describe("каталог підписки з відповіді CLI", () => {
   });
 
   it("у списку свіжіші версії сімейства вище", () => {
-    const opusFamily = sortModels(
-      catalogFromCli(
+    const opusFamily = sorted(
+      catalogOf(
         {
           plan: null,
           models: ["claude-opus-4-6", "claude-opus-5", "claude-opus-4-8"].map((id) => ({
@@ -214,18 +214,18 @@ describe("каталог підписки з відповіді CLI", () => {
     const next = byId("cc-update-required-1");
     expect(next.unavailable).toBe("потрібен Claude Code 2.1.280+, зараз 2.1.270");
     expect(modelFits(next, "text")).toBe(next.unavailable);
-    expect(sortModels(models).at(-1)!.id).toBe("cc-update-required-1");
+    expect(sorted(models).at(-1)!.id).toBe("cc-update-required-1");
   });
 
   it("без реєстру список однаково приходить — ціни й вікна за сімейством", () => {
-    const bare = catalogFromCli(INIT, null, "2.1.270");
+    const bare = catalogOf(INIT, null, "2.1.270");
     expect(bare.map((m) => m.id)).toEqual(models.map((m) => m.id));
     expect(bare.find((m) => m.id === "opus")!.price).toEqual({ input: 5, output: 25, cacheRead: 0.5 });
     expect(bare.find((m) => m.id === "haiku")!.title).toBe("Haiku 4.5");
   });
 
   it("нове сімейство, про яке CLI не сказав ні слова про гроші, — теж під питання", () => {
-    const fresh = catalogFromCli(
+    const fresh = catalogOf(
       {
         plan: "Claude Pro",
         models: [{ value: "claude-poem-1", resolvedModel: "claude-poem-1", displayName: "Poem 1", description: "Poem 1 · Writes verse" }],
@@ -242,23 +242,23 @@ describe("каталог підписки з відповіді CLI", () => {
 
 describe("коли Claude Code пора оновити", () => {
   it("версії порівнюються числами, а не рядками", () => {
-    expect(olderThan("2.1.270", "2.1.280")).toBe(true);
-    expect(olderThan("2.1.280", "2.1.280")).toBe(false);
-    expect(olderThan("2.1.1000", "2.1.280")).toBe(false);
-    expect(olderThan("2.1.9", "2.1.10")).toBe(true);
+    expect(CliVersion.isOlder("2.1.270", "2.1.280")).toBe(true);
+    expect(CliVersion.isOlder("2.1.280", "2.1.280")).toBe(false);
+    expect(CliVersion.isOlder("2.1.1000", "2.1.280")).toBe(false);
+    expect(CliVersion.isOlder("2.1.9", "2.1.10")).toBe(true);
   });
 
   it("чекає Opus 5.5 — треба 2.1.280; після оновлення — вже ні", () => {
-    expect(updateWanted(INIT, "2.1.270")).toBe("2.1.280");
-    expect(updateWanted(INIT, "2.1.280")).toBeNull();
-    expect(updateWanted({ ...INIT, unavailable: [] }, "2.1.270")).toBeNull();
+    expect(wantedUpdate(INIT, "2.1.270")).toBe("2.1.280");
+    expect(wantedUpdate(INIT, "2.1.280")).toBeNull();
+    expect(wantedUpdate({ ...INIT, unavailable: [] }, "2.1.270")).toBeNull();
   });
 
   it("«оновіться до 2.1.280», сказане версією 2.1.280, — застаріла відповідь, а не причина оновлюватись", () => {
-    expect(staleAnswer(INIT, "2.1.280")).toBe(true);
-    expect(staleAnswer(INIT, "2.1.270")).toBe(false);
-    expect(updateWanted(INIT, "2.1.280")).toBeNull();
-    expect(catalogFromCli(INIT, null, "2.1.280").at(-1)!.unavailable).toContain("ще не підхопив");
+    expect(isStale(INIT, "2.1.280")).toBe(true);
+    expect(isStale(INIT, "2.1.270")).toBe(false);
+    expect(wantedUpdate(INIT, "2.1.280")).toBeNull();
+    expect(catalogOf(INIT, null, "2.1.280").at(-1)!.unavailable).toContain("ще не підхопив");
   });
 
   it("змішана відповідь: `opus` уже Opus 5.5, а поруч хвіст «оновіться» — хвіст відкидається", () => {
@@ -271,7 +271,7 @@ describe("коли Claude Code пора оновити", () => {
           : m,
       ),
     };
-    const models = catalogFromCli(mixed, null, "2.1.280");
+    const models = catalogOf(mixed, null, "2.1.280");
     expect(models.find((m) => m.id === "opus")!.title).toBe("Opus 5.5");
     expect(models.filter((m) => m.unavailable)).toEqual([]);
     // `default` тут вказує на те саме, що й `opus`, — окремим рядком не йде.
@@ -279,7 +279,7 @@ describe("коли Claude Code пора оновити", () => {
   });
 
   it("причина без версії — словами CLI", () => {
-    expect(blockedReason({ value: "x", description: "Not available on your plan" }, "2.1.270")).toBe(
+    expect(ClaudeSubscriptionCatalog.blockedReason({ value: "x", description: "Not available on your plan" }, "2.1.270")).toBe(
       "Not available on your plan",
     );
   });
@@ -287,11 +287,11 @@ describe("коли Claude Code пора оновити", () => {
 
 describe("назви й сімейства з id", () => {
   it("розбирає id будь-якого вигляду", () => {
-    expect(titleFromId("claude-opus-5-5")).toBe("Opus 5.5");
-    expect(titleFromId("claude-haiku-4-5-20251001")).toBe("Haiku 4.5");
-    expect(titleFromId("claude-3-5-haiku")).toBe("Haiku 3.5");
-    expect(titleFromId("claude-fable-5-1[1m]")).toBe("Fable 5.1");
-    expect(familyOf("claude-3-7-sonnet")).toBe("sonnet");
-    expect(familyOf("Opus 5.5")).toBe("opus");
+    expect(ClaudeFamily.titleFromId("claude-opus-5-5")).toBe("Opus 5.5");
+    expect(ClaudeFamily.titleFromId("claude-haiku-4-5-20251001")).toBe("Haiku 4.5");
+    expect(ClaudeFamily.titleFromId("claude-3-5-haiku")).toBe("Haiku 3.5");
+    expect(ClaudeFamily.titleFromId("claude-fable-5-1[1m]")).toBe("Fable 5.1");
+    expect(ClaudeFamily.of("claude-3-7-sonnet")).toBe("sonnet");
+    expect(ClaudeFamily.of("Opus 5.5")).toBe("opus");
   });
 });

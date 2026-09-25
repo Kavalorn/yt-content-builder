@@ -9,7 +9,7 @@ import {
   type Source,
 } from "../../production/public-api";
 import { publishPrompt, type Section } from "./card-prompt";
-import { callModel, type CallCtx } from "../../assistant/public-api";
+import { AssistantBridge, type CallContext } from "../../assistant/public-api";
 import { composeDescription, sectionSec, withContact, type Chapter } from "../domain/description";
 import { MAX_VARIANTS } from "../domain/ab-test";
 import { exists, readText } from "../../../platform/files";
@@ -439,7 +439,7 @@ function byClock(cues: { start: number; text: string }[]): Section[] {
  * вона називає номер репліки, а секунду підставляє начитка.
  */
 export async function suggestCard(
-  ctx: CallCtx,
+  ctx: CallContext,
   brief: { job: Job; state: JobState; card: Card },
 ): Promise<{ titles: string[]; description: string | null; tags: string[] }> {
   const excerpt = brief.state.scriptPath
@@ -450,7 +450,7 @@ export async function suggestCard(
   const { sections, fromScript } = await sectionsOf(brief.state);
   const sources = await sourcesOf(brief.job, brief.state);
 
-  const res = await callModel(ctx, "publish-card", null, {
+  const res = await AssistantBridge.calls.call(ctx, "publish-card", null, {
     prompt: publishPrompt({
       title: brief.job.title,
       description: brief.job.description,

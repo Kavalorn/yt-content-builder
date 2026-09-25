@@ -18,13 +18,7 @@ import {
   setStepStatus,
 } from "../../infrastructure/persistence/jobs.repository";
 import { publish, publishStateChange } from "../journal";
-import {
-  autoResume,
-  clearLimit,
-  isLimit,
-  LimitError,
-  markLimited,
-} from "../../../assistant/public-api";
+import { AssistantBridge, LimitError } from "../../../assistant/public-api";
 import { NeedsInput, stoppedStep, type Step, type StepContext } from "./types";
 import { appOfJob } from "../video-apps";
 import { scriptStep } from "./steps/01-script";
@@ -223,7 +217,7 @@ export async function runJob(
       }
       clearRedo(jobId, step.key);
       // Крок пройшов — минулий ліміт більше нічого не означає.
-      clearLimit(jobId);
+      AssistantBridge.limits.clear(jobId);
     } catch (err) {
       if (err instanceof NeedsInput) {
         publish(jobId, step.key, `${title}: ${err.message}`, "warn");
@@ -267,14 +261,14 @@ export async function runJob(
        * Мітку ставимо незалежно від галочки: її вмикають і після того, як усе
        * стало, і тоді ці задачі мають підхопитись без ручного перезапуску.
        */
-      const limited = err instanceof LimitError || isLimit(message);
+      const limited = err instanceof LimitError || LimitError.matches(message);
       if (limited) {
-        const retryAt = markLimited(jobId, message);
+        const retryAt = AssistantBridge.limits.mark(jobId, message);
         const when = new Date(retryAt).toLocaleTimeString("uk-UA");
         publish(
           jobId,
           step.key,
-          autoResume()
+          AssistantBridge.limits.autoResume()
             ? `${title}: ліміт моделі — спробую далі після ${when}`
             : `${title}: ліміт моделі. Автопродовження вимкнене — увімкніть його в налаштуваннях`,
           "warn",

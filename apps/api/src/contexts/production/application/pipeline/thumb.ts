@@ -19,7 +19,7 @@ import {
   snapTo16,
   type ThumbRunCtx,
 } from "../../../media/public-api";
-import { callModel, dialectFor, type CallCtx } from "../../../assistant/public-api";
+import { AssistantBridge, type CallContext } from "../../../assistant/public-api";
 import type { Progress, StepContext } from "./types";
 
 /**
@@ -52,7 +52,7 @@ export function thumbPaths(app: { out: string }, slug: string) {
 }
 
 /** Виклик моделі з кроку мініатюри: з теки аппи, щоб перед очима була її конституція. */
-type ThumbCallCtx = CallCtx & ThumbRunCtx & { app: { root: string } };
+type ThumbCallCtx = CallContext & ThumbRunCtx & { app: { root: string } };
 
 /**
  * Еталони стилю — ті з них, що справді йдуть у промпт.
@@ -141,8 +141,8 @@ export async function composeThumbConcepts(
   if (brief.refs.length) ctx.log(`еталони стилю: ${brief.refs.length}`, "debug");
   else ctx.log(`теку еталонів ${thumbRefsDir} не знайдено — стиль тільки словами`, "warn");
 
-  const res = await callModel(ctx, "thumb-compose", null, {
-    prompt: thumbComposePrompt(brief, dialectFor(ctx.jobId, "thumb")),
+  const res = await AssistantBridge.calls.call(ctx, "thumb-compose", null, {
+    prompt: thumbComposePrompt(brief, AssistantBridge.calls.dialectFor(ctx.jobId, "thumb")),
     profile: "thumb",
     needs: "vision",
     cwd: ctx.app.root,
@@ -177,8 +177,8 @@ export async function judgeThumbs(
 ): Promise<ThumbVerdict> {
   ctx.log(`Клод дивиться ${brief.files.length} кадрів пачки ${brief.round}/${brief.rounds}`);
 
-  const res = await callModel(ctx, "thumb-judge", null, {
-    prompt: thumbJudgePrompt(brief, dialectFor(ctx.jobId, "thumb")),
+  const res = await AssistantBridge.calls.call(ctx, "thumb-judge", null, {
+    prompt: thumbJudgePrompt(brief, AssistantBridge.calls.dialectFor(ctx.jobId, "thumb")),
     profile: "thumb",
     needs: "vision",
     cwd: ctx.app.root,

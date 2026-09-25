@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { modelFits, type Ability, type ModelInfo } from "@ycb/contracts";
-import { engineOf, needsConfirm, sortModels } from "../src/contexts/assistant/domain/model-choice";
-import { explainProviderError } from "../src/contexts/assistant/domain/provider-error";
-import { readCatalog } from "../src/contexts/assistant/infrastructure/pi/openrouter-live";
+import { ModelCatalog } from "../src/contexts/assistant/domain/catalog/model-catalog";
+import { PaidModelPolicy } from "../src/contexts/assistant/domain/catalog/paid-model.policy";
+import { ModelEngine } from "../src/contexts/assistant/domain/engine/model-engine";
+import { ProviderFault } from "../src/contexts/assistant/domain/provider/provider-fault";
+import { OpenRouterCatalogParser } from "../src/contexts/assistant/infrastructure/pi/openrouter-catalog.parser";
 
 /**
  * Правила вибору моделі.
@@ -32,26 +34,26 @@ const model = (patch: Partial<ModelInfo>): ModelInfo => ({
 
 describe("рушій за провайдером", () => {
   it("Claude ходить лише власним CLI", () => {
-    expect(engineOf("anthropic")).toBe("cli");
+    expect(ModelEngine.idFor("anthropic")).toBe("cli");
   });
 
   it("решта — через pi", () => {
-    expect(engineOf("openrouter")).toBe("pi");
-    expect(engineOf("groq")).toBe("pi");
+    expect(ModelEngine.idFor("openrouter")).toBe("pi");
+    expect(ModelEngine.idFor("groq")).toBe("pi");
   });
 });
 
 describe("коли питати дозволу", () => {
   it("платна модель OpenRouter — питаємо", () => {
-    expect(needsConfirm({ provider: "openrouter", free: false })).toBe(true);
+    expect(PaidModelPolicy.needsConfirmation({ provider: "openrouter", free: false })).toBe(true);
   });
 
   it("безкоштовна — ні", () => {
-    expect(needsConfirm({ provider: "openrouter", free: true })).toBe(false);
+    expect(PaidModelPolicy.needsConfirmation({ provider: "openrouter", free: true })).toBe(false);
   });
 
   it("підписка Claude — ні: вона вже оплачена", () => {
-    expect(needsConfirm({ provider: "anthropic", free: false })).toBe(false);
+    expect(PaidModelPolicy.needsConfirmation({ provider: "anthropic", free: false })).toBe(false);
   });
 
   /*
@@ -60,7 +62,7 @@ describe("коли питати дозволу", () => {
    * перестають читати — і тоді воно не захищає ні від чого.
    */
   it("Groq — ні, бо тариф акаунта безкоштовний", () => {
-    expect(needsConfirm({ provider: "groq", free: false })).toBe(false);
+    expect(PaidModelPolicy.needsConfirmation({ provider: "groq", free: false })).toBe(false);
   });
 });
 
@@ -90,13 +92,13 @@ describe("чи годиться модель для задачі", () => {
 
 describe("порядок у списку", () => {
   it("безкоштовні першими, далі — за силою й ціною", () => {
-    const list = sortModels([
+    const list = ModelCatalog.sorted([
       model({ id: "paid-cheap", free: false, price: { input: 1, output: 2, cacheRead: 0 } }),
       model({ id: "claude", provider: "anthropic", free: false, power: 3, price: { input: 5, output: 25, cacheRead: 0 } }),
       model({ id: "free-b", free: true }),
       model({ id: "paid-dear", free: false, price: { input: 9, output: 9, cacheRead: 0 } }),
       model({ id: "free-a", free: true }),
-    ]);
+    ]).list();
 
     expect(list.map((m) => m.id)).toEqual(["free-a", "free-b", "claude", "paid-cheap", "paid-dear"]);
   });
@@ -112,14 +114,14 @@ const SHARED_POOL_429 =
 
 describe("розбір відмови провайдера", () => {
   it("спільний пул упізнається, і видно, хто його тримає", () => {
-    const fault = explainProviderError(SHARED_POOL_429);
+    const fault = ProviderFault.explain(SHARED_POOL_429);
     expect(fault.sharedPool).toBe(true);
     expect(fault.text).toContain("ModelRun");
     expect(fault.text).toContain("не наша квота");
   });
 
   it("наша вичерпана квота — не спільний пул", () => {
-    const fault = explainProviderError('429: {"message":"quota exceeded for free models today"}');
+    const fault = ProviderFault.explain('429: {"message":"quota exceeded for free models today"}');
     expect(fault.sharedPool).toBe(false);
   });
 
@@ -128,14 +130,14 @@ describe("розбір відмови провайдера", () => {
    * середину пояснення: людина бачила початок JSON і жодної причини.
    */
   it("з відмови дістається речення постачальника, а не початок JSON", () => {
-    const fault = explainProviderError(
+    const fault = ProviderFault.explain(
       '400: {"message":"Provider returned error","metadata":{"raw":"Context length exceeded","provider_name":"Groq"}}',
     );
     expect(fault.text).toBe("Context length exceeded");
   });
 
   it("відмова без JSON переказується як є", () => {
-    expect(explainProviderError("fetch failed").text).toBe("fetch failed");
+    expect(ProviderFault.explain("fetch failed").text).toBe("fetch failed");
   });
 });
 
@@ -148,7 +150,7 @@ describe("розбір відмови провайдера", () => {
  * моделей ціною в п'ять звичайних відповідей — стояв у списку зеленим.
  */
 describe("живий каталог OpenRouter", () => {
-  const catalog = (...rows: unknown[]) => readCatalog({ data: rows });
+  const catalog = (...rows: unknown[]) => OpenRouterCatalogParser.parse({ data: rows });
 
   const row = (patch: Record<string, unknown>) => ({
     id: "vendor/model",
@@ -253,8 +255,8 @@ describe("живий каталог OpenRouter", () => {
   });
 
   it("чужа відповідь не тієї форми — порожній список, а не виняток", () => {
-    expect(readCatalog(null)).toEqual([]);
-    expect(readCatalog({ data: "не масив" })).toEqual([]);
-    expect(readCatalog({})).toEqual([]);
+    expect(OpenRouterCatalogParser.parse(null)).toEqual([]);
+    expect(OpenRouterCatalogParser.parse({ data: "не масив" })).toEqual([]);
+    expect(OpenRouterCatalogParser.parse({})).toEqual([]);
   });
 });

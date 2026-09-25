@@ -4,7 +4,7 @@ import path from "node:path";
 import { ttsProject, musicProject, type VideoApp } from "../../../platform/config";
 import { getState, trackUsedByOthers, type Job, type JobState } from "../infrastructure/persistence/jobs.repository";
 import { assetsDir, videoDirName } from "../domain/naming";
-import { locateSession } from "../../assistant/public-api";
+import { AssistantBridge } from "../../assistant/public-api";
 import { readText, writeFile } from "../../../platform/files";
 import { appOfJob } from "./video-apps";
 
@@ -171,7 +171,7 @@ async function candidates(
     ["стрічка «сцени»", job.scenes_session_id],
   ] as const) {
     if (!sid) continue;
-    const file = await locateSession(sid);
+    const file = await AssistantBridge.sessions.locate(sid);
     if (file) list.push({ label, path: file });
   }
 

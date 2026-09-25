@@ -2,6 +2,7 @@ import os from "node:os";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProfilesPayload, TitleIdeas } from "@ycb/contracts";
 import { FROZEN } from "./frozen";
+import { ClaudeCodeCli } from "../src/contexts/assistant/infrastructure/claude-code/claude-code.cli";
 import { startApi, type Api } from "./harness";
 
 /**
@@ -14,11 +15,8 @@ import { startApi, type Api } from "./harness";
  * платну модель не запустити повз питання.
  */
 
-const claude = vi.hoisted(() => ({ runClaude: vi.fn() }));
-vi.mock("../src/contexts/assistant/infrastructure/cli/claude-cli", async (original) => ({
-  ...(await original<object>()),
-  runClaude: claude.runClaude,
-}));
+const claude = { run: vi.fn() };
+const fakeClaude = { provide: ClaudeCodeCli, useValue: { run: claude.run, isBusy: () => false } };
 
 vi.mock("node:dns/promises", () => ({
   lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]),
@@ -88,7 +86,7 @@ const answer = (result: string) => ({
 });
 
 type Opts = { prompt: string; tools?: string[]; settings?: Record<string, unknown>; model: string; cwd: string };
-const call = (i = 0) => claude.runClaude.mock.calls[i]![0] as Opts;
+const call = (i = 0) => claude.run.mock.calls[i]![0] as Opts;
 
 const SONNET = { provider: "anthropic", model: "sonnet" };
 const ideas = (body: object) => api.send("POST", "/api/titles/ideas", { owner: AI, ...SONNET, ...body });
@@ -124,15 +122,15 @@ beforeAll(async () => {
     video.run("rivalvid001", RIVAL, "I tried every local TTS", at(5 * DAY), 900, 8000, at(5 * DAY), at(HOUR));
     video.run("rivalvid002", RIVAL, "Звичайне відео", at(6 * DAY), 900, 1100, at(6 * DAY), at(HOUR));
     video.run("rivalshort1", RIVAL, "Шортс, що вистрілив", at(4 * DAY), 40, 50_000, at(4 * DAY), at(HOUR));
-  });
+  }, [fakeClaude]);
   models = ((await api.ask("/api/defaults")).body as ProfilesPayload).models;
 }, 60_000);
 
 beforeEach(() => {
   asked = [];
   sites();
-  claude.runClaude.mockReset();
-  claude.runClaude.mockResolvedValue(answer(TEN));
+  claude.run.mockReset();
+  claude.run.mockResolvedValue(answer(TEN));
 });
 
 afterEach(() => {
@@ -169,7 +167,7 @@ describe("назви з референсів", () => {
       { url: "https://paywall.example/x", read: false, headline: null, why: expect.stringMatching(/403/) },
     ]);
 
-    expect(claude.runClaude).toHaveBeenCalledTimes(1);
+    expect(claude.run).toHaveBeenCalledTimes(1);
     const opts = call();
     expect(opts.tools).toEqual([]);
     expect(opts.settings).toEqual({ alwaysThinkingEnabled: false });
@@ -196,7 +194,7 @@ describe("назви з референсів", () => {
   });
 
   it("назву референсу й робочу назву модель повторила — вони не пропозиція", async () => {
-    claude.runClaude.mockResolvedValue(
+    claude.run.mockResolvedValue(
       answer(`1. I tried every local TTS\n2. Локальний TTS для оповідань\n3. Перша нова\n4. Друга нова\n5. Третя нова`),
     );
     const res = await ideas({ title: "Локальний TTS для оповідань", refs: [WATCH] });
@@ -214,7 +212,7 @@ describe("назви з референсів", () => {
     const res = await ideas({ refs: ["https://paywall.example/x"] });
     expect(res.status).toBe(502);
     expect((res.body as { error: string }).error).toMatch(/жодного референсу/);
-    expect(claude.runClaude).not.toHaveBeenCalled();
+    expect(claude.run).not.toHaveBeenCalled();
   });
 });
 
@@ -254,18 +252,18 @@ describe("назви без референсів", () => {
   it("порожня форма — 400", async () => {
     const res = await ideas({ title: "  ", refs: [] });
     expect(res.status).toBe(400);
-    expect(claude.runClaude).not.toHaveBeenCalled();
+    expect(claude.run).not.toHaveBeenCalled();
   });
 
   it("модель відповіла не списком — відмова словами", async () => {
-    claude.runClaude.mockResolvedValue(answer("Вибачте, не можу."));
+    claude.run.mockResolvedValue(answer("Вибачте, не можу."));
     const res = await ideas({ title: "Локальний TTS" });
     expect(res.status).toBe(502);
     expect((res.body as { error: string }).error).toMatch(/не списком/);
   });
 
   it("ліміт моделі — словами", async () => {
-    claude.runClaude.mockRejectedValue(new Error("You've hit your limit · resets 5pm"));
+    claude.run.mockRejectedValue(new Error("You've hit your limit · resets 5pm"));
     const res = await ideas({ title: "Локальний TTS" });
     expect(res.status).toBe(502);
     expect((res.body as { error: string }).error).toMatch(/ліміт моделі/);
@@ -290,6 +288,6 @@ describe("модель", () => {
       expect(nokey.status).toBe(409);
       expect((nokey.body as { error: string }).error).toMatch(/немає ключа OpenRouter/);
     }
-    expect(claude.runClaude).not.toHaveBeenCalled();
+    expect(claude.run).not.toHaveBeenCalled();
   });
 });

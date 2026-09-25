@@ -1,7 +1,7 @@
 import os from "node:os";
 import type { ModelInfo, StoryDigest, StoryFit, StorySummary, SummaryModel } from "@ycb/contracts";
-import { PROVIDER_IDS, PROVIDER_TITLES } from "@ycb/contracts";
-import { callModel, isLimit, providerReady, unfit } from "../../../assistant/public-api";
+import { modelFits, PROVIDER_IDS, PROVIDER_TITLES } from "@ycb/contracts";
+import { AssistantBridge, LimitError } from "../../../assistant/public-api";
 import {
   fitPrompt,
   parseFit,
@@ -161,7 +161,7 @@ export async function setSummaryModel(input: {
   const known = await findModel({ provider, model });
   if (!known) throw new SummaryError(`${provider} не знає моделі ${model}`, 400);
 
-  const why = unfit(known, "text");
+  const why = modelFits(known, "text");
   if (why) throw new SummaryError(`${known.title} не годиться для короткого змісту: ${why}`, 400);
 
   if (known.confirm && input.confirmPaid !== true) throw new SummaryError(paidQuestion(known), 409);
@@ -173,14 +173,14 @@ export async function setSummaryModel(input: {
 /** Обрана модель, перевірена перед викликом: є ключ і вона вміє текст. */
 async function usableModel(): Promise<{ choice: SummaryChoice; known: ModelInfo | null }> {
   const choice = savedSummaryModel();
-  if (choice.provider !== "anthropic" && !providerReady(choice.provider)) {
+  if (!AssistantBridge.catalog.isProviderReady(choice.provider)) {
     throw new SummaryError(
       `немає ключа ${PROVIDER_TITLES[choice.provider]} — заведіть його в налаштуваннях або виберіть іншу модель`,
       409,
     );
   }
   const known = await findModel(choice);
-  const why = known ? unfit(known, "text") : null;
+  const why = known ? modelFits(known, "text") : null;
   if (known && why) throw new SummaryError(`${known.title}: ${why} — виберіть іншу модель`, 409);
   return { choice, known };
 }
@@ -188,7 +188,7 @@ async function usableModel(): Promise<{ choice: SummaryChoice; known: ModelInfo 
 /** Один виклик моделі без задачі, без інструментів і без міркувань. */
 async function ask(prompt: string, label: string, choice: SummaryChoice): Promise<{ text: string; cost: number }> {
   try {
-    const res = await callModel(
+    const res = await AssistantBridge.calls.call(
       // Задачі тут немає: виклик не належить жодному відео, і в книгу викликів
       // задач він не лягає — ціна лягає поруч із самим змістом. Вид виклику —
       // лише основа, яку вибір моделі перекриває повністю.
@@ -213,7 +213,7 @@ async function ask(prompt: string, label: string, choice: SummaryChoice): Promis
     return { text: res.result, cost: res.costUsd };
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
-    throw new SummaryError(isLimit(text) ? `ліміт моделі — ${text}` : `модель не відповіла: ${text}`, 502);
+    throw new SummaryError(LimitError.matches(text) ? `ліміт моделі — ${text}` : `модель не відповіла: ${text}`, 502);
   }
 }
 

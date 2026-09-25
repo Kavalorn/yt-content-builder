@@ -43,7 +43,7 @@ import {
   type ThumbMode,
 } from "../../infrastructure/persistence/jobs.repository";
 import { publish, publishStateChange } from "../../application/journal";
-import { clearLimit } from "../../../assistant/public-api";
+import { ModelLimitService } from "../../../assistant/public-api";
 import { exists, writeFile } from "../../../../platform/files";
 import { cancel, enqueue, inFlight, isRunning, stopStep } from "../../application/queue";
 import { STOPPED_BY_HAND } from "../../application/pipeline/run";
@@ -92,6 +92,7 @@ import { upload } from "../../../../platform/http/request";
  */
 @Controller("api")
 export class StepsController {
+  constructor(private readonly limits: ModelLimitService) {}
 
   @Post("jobs/:id/approve")
   @HttpCode(200)
@@ -225,7 +226,7 @@ export class StepsController {
       scenesFixProfile: undefined,
     });
     // Мітка ліміту більше ні до чого: рішення вже прийняте, і воно «без моделі».
-    clearLimit(jobId);
+    this.limits.clear(jobId);
 
     setStepStatus(jobId, "scenes", "pending");
     publish(jobId, "scenes", `${STEP_TITLES.scenes}: приймаю як є — доводжу крок без моделі`);
@@ -647,7 +648,7 @@ export class StepsController {
      * Мітку ліміту знімаємо: далі задачу веде людина. Інакше вартовий підняв би
      * її ще раз через годину, і два прогони боролись би за один слот.
      */
-    clearLimit(jobId);
+    this.limits.clear(jobId);
 
     publish(jobId, null, "продовжую з того місця, де спинились");
     enqueue(jobId);

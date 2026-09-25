@@ -1,7 +1,7 @@
 import os from "node:os";
 import type { TitleIdeas, TitleIdeasRef } from "@ycb/contracts";
-import { PROVIDER_IDS, PROVIDER_TITLES } from "@ycb/contracts";
-import { callModel, isLimit, providerReady, unfit } from "../../../assistant/public-api";
+import { modelFits, PROVIDER_IDS, PROVIDER_TITLES } from "@ycb/contracts";
+import { AssistantBridge, LimitError } from "../../../assistant/public-api";
 import {
   IDEAS,
   parseIdeas,
@@ -81,7 +81,7 @@ async function usable(input: TitleIdeasInput) {
   if (!model) throw new TitleIdeasError("не вказано модель", 400);
   const choice: TextChoice = { provider, model };
 
-  if (provider !== "anthropic" && !providerReady(provider)) {
+  if (!AssistantBridge.catalog.isProviderReady(provider)) {
     throw new TitleIdeasError(
       `немає ключа ${PROVIDER_TITLES[provider]} — заведіть його в налаштуваннях або виберіть іншу модель`,
       409,
@@ -89,7 +89,7 @@ async function usable(input: TitleIdeasInput) {
   }
   const known = await findModel(choice);
   if (!known) throw new TitleIdeasError(`${provider} не знає моделі ${model}`, 400);
-  const why = unfit(known, "text");
+  const why = modelFits(known, "text");
   if (why) throw new TitleIdeasError(`${known.title} не годиться для назв: ${why}`, 400);
   if (known.confirm && input.confirmPaid !== true) throw new TitleIdeasError(paidQuestion(known), 409);
   return { choice, known };
@@ -131,7 +131,7 @@ async function readRef(line: RefLine): Promise<ReadRef> {
 
 async function ask(prompt: string, choice: TextChoice) {
   try {
-    return await callModel(
+    return await AssistantBridge.calls.call(
       // Задачі ще немає: виклик не належить жодному відео й у його журнал не
       // лягає. Вид виклику — лише основа, яку вибір із форми перекриває цілком.
       { key: "publish", jobId: null, signal: new AbortController().signal, cost: () => {} },
@@ -152,7 +152,7 @@ async function ask(prompt: string, choice: TextChoice) {
     );
   } catch (error) {
     const why = message(error);
-    throw new TitleIdeasError(isLimit(why) ? `ліміт моделі — ${why}` : `модель не відповіла: ${why}`, 502);
+    throw new TitleIdeasError(LimitError.matches(why) ? `ліміт моделі — ${why}` : `модель не відповіла: ${why}`, 502);
   }
 }
 

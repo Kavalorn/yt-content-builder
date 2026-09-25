@@ -2,6 +2,7 @@ import os from "node:os";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NewsBoard, ProfilesPayload, StoryDigest, SummaryModel } from "@ycb/contracts";
 import { FROZEN } from "./frozen";
+import { ClaudeCodeCli } from "../src/contexts/assistant/infrastructure/claude-code/claude-code.cli";
 import { startApi, type Api } from "./harness";
 
 /**
@@ -15,11 +16,8 @@ import { startApi, type Api } from "./harness";
  * питання.
  */
 
-const claude = vi.hoisted(() => ({ runClaude: vi.fn() }));
-vi.mock("../src/contexts/assistant/infrastructure/cli/claude-cli", async (original) => ({
-  ...(await original<object>()),
-  runClaude: claude.runClaude,
-}));
+const claude = { run: vi.fn() };
+const fakeClaude = { provide: ClaudeCodeCli, useValue: { run: claude.run, isBusy: () => false } };
 
 // Хости в тесті вигадані: DNS каже, що всі вони в інтернеті.
 vi.mock("node:dns/promises", () => ({
@@ -112,7 +110,7 @@ beforeAll(async () => {
     story.run("hn:2", "За пейволом", "https://paywall.example/x", "https://news.ycombinator.com/item?id=2", at(3 * HOUR), at(3 * HOUR), at(HOUR));
     story.run("hn:3", "Сайт не пускає", "https://blocked.example/y", null, at(4 * HOUR), at(4 * HOUR), at(HOUR));
     story.run("hn:4", "Ще одна", "https://blog.example/other", null, at(5 * HOUR), at(5 * HOUR), at(HOUR));
-  });
+  }, [fakeClaude]);
   // Каталог моделей збирається при першому зверненні, і це секунди — нехай
   // вони підуть тут, а не в межах першого тесту.
   await api.ask("/api/news/summary-model");
@@ -120,8 +118,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   sites();
-  claude.runClaude.mockReset();
-  claude.runClaude.mockResolvedValue(answer(ANSWER));
+  claude.run.mockReset();
+  claude.run.mockResolvedValue(answer(ANSWER));
 });
 
 afterEach(() => {
@@ -152,8 +150,8 @@ describe("короткий зміст", () => {
       costUsd: 0.0012,
     });
 
-    expect(claude.runClaude).toHaveBeenCalledTimes(1);
-    const opts = claude.runClaude.mock.calls[0]![0] as {
+    expect(claude.run).toHaveBeenCalledTimes(1);
+    const opts = claude.run.mock.calls[0]![0] as {
       prompt: string;
       tools?: string[];
       settings?: Record<string, unknown>;
@@ -179,7 +177,7 @@ describe("короткий зміст", () => {
     const res = await summarize("hn:1");
     expect(res.status).toBe(200);
     expect((res.body as StoryDigest).summary.gist).toMatch(/^Про нову відеокарту/);
-    expect(claude.runClaude).not.toHaveBeenCalled();
+    expect(claude.run).not.toHaveBeenCalled();
   });
 
   it("стрічка віддає готовий зміст разом із новиною", async () => {
@@ -189,10 +187,10 @@ describe("короткий зміст", () => {
   });
 
   it("«скласти заново» кличе модель ще раз і перекриває старий", async () => {
-    claude.runClaude.mockResolvedValue(answer("Інакше сказано.\n- пункт"));
+    claude.run.mockResolvedValue(answer("Інакше сказано.\n- пункт"));
     const res = await summarize("hn:1", { force: true });
     expect((res.body as StoryDigest).summary.gist).toBe("Інакше сказано.");
-    expect(claude.runClaude).toHaveBeenCalledTimes(1);
+    expect(claude.run).toHaveBeenCalledTimes(1);
     expect(((await summarize("hn:1")).body as StoryDigest).summary.gist).toBe("Інакше сказано.");
   });
 
@@ -203,7 +201,7 @@ describe("короткий зміст", () => {
       basis: "discussion",
       sourceUrl: "https://news.ycombinator.com/item?id=2",
     });
-    const prompt = (claude.runClaude.mock.calls[0]![0] as { prompt: string }).prompt;
+    const prompt = (claude.run.mock.calls[0]![0] as { prompt: string }).prompt;
     expect(prompt).toMatch(/discussion thread/);
     expect(prompt).toContain("компанія випустила відеокарту");
   });
@@ -212,7 +210,7 @@ describe("короткий зміст", () => {
     const res = await summarize("hn:3");
     expect(res.status).toBe(502);
     expect((res.body as { error: string }).error).toMatch(/не вдалося прочитати статтю: blocked\.example .*403/);
-    expect(claude.runClaude).not.toHaveBeenCalled();
+    expect(claude.run).not.toHaveBeenCalled();
   });
 
   it("новини немає — 404", async () => {
@@ -222,21 +220,21 @@ describe("короткий зміст", () => {
 
   it("дві кнопки на ту саму новину — один виклик моделі", async () => {
     let release: (value: unknown) => void = () => {};
-    claude.runClaude.mockImplementation(() => new Promise((resolve) => (release = resolve)));
+    claude.run.mockImplementation(() => new Promise((resolve) => (release = resolve)));
 
     const first = summarize("hn:4");
     const second = summarize("hn:4");
-    await vi.waitFor(() => expect(claude.runClaude).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(claude.run).toHaveBeenCalledTimes(1));
     release(answer(ANSWER));
 
     const [a, b] = await Promise.all([first, second]);
     expect(a.status).toBe(200);
     expect(b.body).toEqual(a.body);
-    expect(claude.runClaude).toHaveBeenCalledTimes(1);
+    expect(claude.run).toHaveBeenCalledTimes(1);
   });
 
   it("ліміт моделі — словами, і нічого не зберігається", async () => {
-    claude.runClaude.mockRejectedValue(new Error("Claude usage limit reached; resets 3pm"));
+    claude.run.mockRejectedValue(new Error("Claude usage limit reached; resets 3pm"));
     const res = await summarize("hn:4", { force: true });
     expect(res.status).toBe(502);
     expect((res.body as { error: string }).error).toMatch(/^ліміт моделі/);
@@ -245,7 +243,7 @@ describe("короткий зміст", () => {
   });
 
   it("порожня відповідь моделі — відмова, а не порожній зміст", async () => {
-    claude.runClaude.mockResolvedValue(answer("   "));
+    claude.run.mockResolvedValue(answer("   "));
     const res = await summarize("hn:4", { force: true });
     expect(res.status).toBe(502);
     expect((res.body as { error: string }).error).toMatch(/порожнім/);
@@ -286,7 +284,7 @@ describe("модель короткого змісту", () => {
     const res = await summarize("hn:4", { force: true });
     expect(res.status).toBe(409);
     expect((res.body as { error: string }).error).toMatch(/немає ключа OpenRouter/);
-    expect(claude.runClaude).not.toHaveBeenCalled();
+    expect(claude.run).not.toHaveBeenCalled();
   });
 
   it("незнайома модель чи провайдер — 400", async () => {
@@ -304,6 +302,6 @@ describe("модель короткого змісту", () => {
       model: "sonnet",
       modelTitle: "Sonnet 5",
     });
-    expect((claude.runClaude.mock.calls[0]![0] as { model: string }).model).toBe("sonnet");
+    expect((claude.run.mock.calls[0]![0] as { model: string }).model).toBe("sonnet");
   });
 });

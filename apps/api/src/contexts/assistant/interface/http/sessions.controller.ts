@@ -1,50 +1,42 @@
-import { All, Controller, Req, Res } from "@nestjs/common";
+import { All, Controller, Param, Query, Res } from "@nestjs/common";
+import type { SessionPage } from "@ycb/contracts";
+import type { Response } from "express";
 import { createReadStream } from "node:fs";
-import type { Request, Response } from "express";
 import { bad } from "../../../../platform/http/errors";
-import { qs } from "../../../../platform/http/request";
-import { callLog, profiles } from "../../deps";
-import { locateSession, readSession } from "../../infrastructure/transcripts/session-reader";
+import { SessionTranscriptService } from "../../application/sessions/session-transcript.service";
 
-/**
- * Перегляд стрічки розмови з моделлю.
- *
- * Стрічки лежать у `~/.claude`, а не в керованих проєктах, тож перевірка
- * шляхів тут не годиться. Єдиний ключ — «цей ідентифікатор є в нашій базі»:
- * його або завела задача, або він лишився в книзі викликів. Без цієї перевірки
- * ендпоінт читав би будь-яку чужу розмову на машині.
- */
+const DEFAULT_LIMIT = 400;
+
 @Controller("api/sessions")
 export class SessionsController {
-  private ours(sid: string): boolean {
-    return profiles.knowsSession(sid) || callLog.knowsSession(sid);
-  }
+  constructor(private readonly sessions: SessionTranscriptService) {}
 
   @All(":sid")
-  async page(@Req() req: Request) {
-    const sid = req.params.sid as string;
-    if (!this.ours(sid)) throw bad("невідома сесія", 403);
-
-    const params = qs(req);
-    const before = params.get("before");
-    const page = await readSession(sid, {
-      before: before === null ? undefined : Number(before),
-      limit: Number(params.get("limit") ?? 400),
+  async page(
+    @Param("sid") sessionId: string,
+    @Query("before") before?: string,
+    @Query("limit") limit?: string,
+  ): Promise<SessionPage> {
+    this.ensureKnown(sessionId);
+    const page = await this.sessions.read(sessionId, {
+      before: before === undefined ? undefined : Number(before),
+      limit: Number(limit ?? DEFAULT_LIMIT),
     });
-
     if (!page) throw bad("стрічку не знайдено на диску", 404);
     return page;
   }
 
   @All(":sid/raw")
-  async raw(@Req() req: Request, @Res() res: Response) {
-    const sid = req.params.sid as string;
-    if (!this.ours(sid)) throw bad("невідома сесія", 403);
-
-    const file = await locateSession(sid);
+  async raw(@Param("sid") sessionId: string, @Res() res: Response): Promise<void> {
+    this.ensureKnown(sessionId);
+    const file = await this.sessions.locate(sessionId);
     if (!file) throw bad("стрічку не знайдено на диску", 404);
 
     res.setHeader("content-type", "application/x-ndjson");
     createReadStream(file).pipe(res);
+  }
+
+  private ensureKnown(sessionId: string): void {
+    if (!this.sessions.isKnown(sessionId)) throw bad("невідома сесія", 403);
   }
 }
