@@ -1,8 +1,14 @@
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Profile } from "@ycb/contracts";
-import type { CallSpec, LiveSnapshot } from "../src/contexts/assistant/domain/ports/model-engine.port";
-import { retrying } from "../src/contexts/assistant/infrastructure/pi/retry";
+import type { CallSpec } from "../src/contexts/assistant/domain/engine/model-engine";
+import type { ModelProgress } from "../src/contexts/assistant/domain/progress/model-progress";
+import { FileProviderKeyStore } from "../src/contexts/assistant/infrastructure/provider-keys/file-provider-key.store";
+import { PiRetryPolicy, type RetryPolicy } from "../src/contexts/assistant/infrastructure/pi/pi-retry.policy";
+import { PiRetryingStream } from "../src/contexts/assistant/infrastructure/pi/pi-retrying.stream";
+import { PiTranscriptWriter } from "../src/contexts/assistant/infrastructure/pi/pi-transcript.writer";
+import type { PiRuntime } from "../src/contexts/assistant/infrastructure/pi/pi.runtime";
+import { PiToolkit } from "../src/contexts/assistant/infrastructure/pi/tools/pi.toolkit";
 
 /**
  * Рушій чужих моделей — на підставному провайдері.
@@ -22,7 +28,7 @@ const browser = vi.hoisted(() => ({ renderPage: vi.fn() }));
 vi.mock("../src/platform/browser", () => ({ renderPage: browser.renderPage }));
 
 type Engine = typeof import("../src/contexts/assistant/infrastructure/pi/pi.engine");
-type Pi = import("../src/contexts/assistant/infrastructure/pi/runtime").Pi;
+type Pi = import("../src/contexts/assistant/infrastructure/pi/pi.runtime").Pi;
 
 let PiEngine: Engine["PiEngine"];
 let ai: typeof import("@earendil-works/pi-ai");
@@ -69,6 +75,16 @@ async function fake(
   return { pi: { ai, core, models } as Pi, faux };
 }
 
+/** Рушій зі справжніми інструментами й ключами, але з підставним pi і своєю політикою перепитувань. */
+const piEngine = (pi: Pi, policy?: RetryPolicy) =>
+  new PiEngine(
+    { load: async () => pi } as unknown as PiRuntime,
+    new FileProviderKeyStore(),
+    policy ? ({ current: () => policy } as PiRetryPolicy) : new PiRetryPolicy(),
+    new PiToolkit(),
+    new PiTranscriptWriter(),
+  );
+
 beforeAll(async () => {
   // Ключ рушій питає перед першим запитом — підставному провайдеру він не
   // потрібен, але шлях перевірки той самий, що й у роботі.
@@ -83,7 +99,7 @@ beforeAll(async () => {
 describe("рушій pi", () => {
   it("віддає сказане словами, вартість і токени", async () => {
     const { pi } = await fake([ai.fauxAssistantMessage([ai.fauxText("Готово.")])]);
-    const res = await new PiEngine(async () => pi).run(PROFILE, spec());
+    const res = await piEngine(pi).run(PROFILE, spec());
 
     expect(res.result).toBe("Готово.");
     expect(res.numTurns).toBe(1);
@@ -107,7 +123,7 @@ describe("рушій pi", () => {
       ),
       ai.fauxAssistantMessage([ai.fauxText("Ось підсумок.")]),
     ]);
-    const res = await new PiEngine(async () => pi).run(PROFILE, spec({ tools: "read-only" }));
+    const res = await piEngine(pi).run(PROFILE, spec({ tools: "read-only" }));
     expect(res.result).toBe("Ось підсумок.");
   }, 60_000);
 
@@ -120,16 +136,16 @@ describe("рушій pi", () => {
       ai.fauxAssistantMessage([ai.fauxText("Прочитав.")]),
     ]);
 
-    const live: LiveSnapshot[] = [];
+    const live: ModelProgress[] = [];
     const tools: string[] = [];
-    const res = await new PiEngine(async () => pi).run(
+    const res = await piEngine(pi).run(
       PROFILE,
       spec({
         // Справжні інструменти pi, у пісочниці теки сервера: так перевіряється
         // й те, що вони взагалі піднімаються з нашого коду.
         tools: "read-only",
         cwd: path.resolve(process.cwd()),
-        onLive: (snapshot) => live.push(snapshot),
+        onProgress: (snapshot) => live.push(snapshot),
         onTool: (name) => tools.push(name),
       }),
     );
@@ -184,7 +200,7 @@ describe("рушій pi", () => {
 
     const results: { url: string; ok: boolean; text: string }[] = [];
     try {
-      await new PiEngine(async () => pi).run(
+      await piEngine(pi).run(
         PROFILE,
         spec({
           web: true,
@@ -215,10 +231,10 @@ describe("рушій pi", () => {
     const { pi } = await fake([
       ai.fauxAssistantMessage([], { stopReason: "error", errorMessage: "429 rate limit exceeded for free models" }),
     ]);
-    const { LimitError } = await import("../src/contexts/assistant/domain/limit");
+    const { LimitError } = await import("../src/contexts/assistant/domain/limits/limit.error");
 
     await expect(
-      new PiEngine(async () => pi, () => NO_RETRY).run(PROFILE, spec()),
+      piEngine(pi, NO_RETRY).run(PROFILE, spec()),
     ).rejects.toBeInstanceOf(LimitError);
   });
 
@@ -228,7 +244,7 @@ describe("рушій pi", () => {
     ctrl.abort();
 
     await expect(
-      new PiEngine(async () => pi).run(PROFILE, spec({ signal: ctrl.signal })),
+      piEngine(pi).run(PROFILE, spec({ signal: ctrl.signal })),
     ).rejects.toThrow("скасовано");
   });
 
@@ -237,7 +253,7 @@ describe("рушій pi", () => {
     const saved = process.env.OPENROUTER_API_KEY;
     delete process.env.OPENROUTER_API_KEY;
     try {
-      await expect(new PiEngine(async () => pi).run(PROFILE, spec())).rejects.toThrow(
+      await expect(piEngine(pi).run(PROFILE, spec())).rejects.toThrow(
         ".secrets/providers.json",
       );
     } finally {
@@ -248,7 +264,7 @@ describe("рушій pi", () => {
   it("невідома модель — зрозуміла відмова, а не мовчазна підміна", async () => {
     const { pi } = await fake([ai.fauxAssistantMessage([ai.fauxText("нічого")])]);
     await expect(
-      new PiEngine(async () => pi).run({ ...PROFILE, model: "нема-такої" }, spec()),
+      piEngine(pi).run({ ...PROFILE, model: "нема-такої" }, spec()),
     ).rejects.toThrow("невідома провайдеру openrouter");
   });
 });
@@ -264,7 +280,7 @@ describe("рушій pi", () => {
 describe("перепитування", () => {
   const patient = { enabled: true, maxRetries: 3, baseDelayMs: 1, maxAgentDelayMs: 4, sharedPoolDelayMs: 4, maxStallMs: 600_000 };
 
-  const engine = (pi: Pi, policy = patient) => new PiEngine(async () => pi, () => policy);
+  const engine = (pi: Pi, policy = patient) => piEngine(pi, policy);
 
   it("заминка провайдера — чекаємо й пробуємо ще", async () => {
     const { pi } = await fake([
@@ -351,7 +367,7 @@ describe("перепитування", () => {
       ai.fauxAssistantMessage([], { stopReason: "error", errorMessage: "429 rate limit" }),
       ai.fauxAssistantMessage([], { stopReason: "error", errorMessage: "429 rate limit" }),
     ]);
-    const { LimitError } = await import("../src/contexts/assistant/domain/limit");
+    const { LimitError } = await import("../src/contexts/assistant/domain/limits/limit.error");
 
     await expect(
       engine(pi, { ...patient, maxRetries: 1 }).run(PROFILE, spec()),
@@ -428,7 +444,7 @@ describe("глухий простій", () => {
   const CONTEXT = { messages: [{ role: "user", content: [{ type: "text", text: "питання" }] }] };
 
   /** Один хід агента: покликати обгортку й дочекатись підсумкової відповіді. */
-  const run = async (stream: ReturnType<typeof retrying>, pi: Pi) => {
+  const run = async (stream: ReturnType<typeof PiRetryingStream.wrap>, pi: Pi) => {
     const model = pi.models.getModel("openrouter", "faux-free");
     const out = stream(model as never, CONTEXT as never, {} as never);
     for await (const _ of out as never) { /* дочитуємо потік */ }
@@ -450,7 +466,7 @@ describe("глухий простій", () => {
 
     const waits: number[] = [];
     const message = await run(
-      retrying(pi, policy, undefined, (_a, _m, delayMs) => waits.push(delayMs)),
+      PiRetryingStream.wrap(pi, policy, undefined, (_a, _m, delayMs) => waits.push(delayMs)),
       pi,
     );
 
@@ -472,7 +488,7 @@ describe("глухий простій", () => {
     ] as never[]);
 
     const waits: number[] = [];
-    const stream = retrying(pi, policy, undefined, (_a, _m, delayMs) => waits.push(delayMs));
+    const stream = PiRetryingStream.wrap(pi, policy, undefined, (_a, _m, delayMs) => waits.push(delayMs));
 
     const first = await run(stream, pi);
     const second = await run(stream, pi);
@@ -502,10 +518,10 @@ describe("лічильник виходу", () => {
       40,
     );
 
-    const live: LiveSnapshot[] = [];
-    const res = await new PiEngine(async () => pi, () => NO_RETRY).run(
+    const live: ModelProgress[] = [];
+    const res = await piEngine(pi, NO_RETRY).run(
       PROFILE,
-      spec({ onLive: (snapshot) => live.push(snapshot) }),
+      spec({ onProgress: (snapshot) => live.push(snapshot) }),
     );
 
     // Лічильник іде тільки вгору — оцінка не стрибає назад між знімками.

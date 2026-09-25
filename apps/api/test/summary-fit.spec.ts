@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NewsBoard, StoryDigest } from "@ycb/contracts";
 import { FROZEN } from "./frozen";
+import { ClaudeCodeCli } from "../src/contexts/assistant/infrastructure/claude-code/claude-code.cli";
 import { startApi, type Api } from "./harness";
 
 /**
@@ -14,11 +15,8 @@ import { startApi, type Api } from "./harness";
  * не запускається ні разу.
  */
 
-const claude = vi.hoisted(() => ({ runClaude: vi.fn() }));
-vi.mock("../src/contexts/assistant/infrastructure/cli/claude-cli", async (original) => ({
-  ...(await original<object>()),
-  runClaude: claude.runClaude,
-}));
+const claude = { run: vi.fn() };
+const fakeClaude = { provide: ClaudeCodeCli, useValue: { run: claude.run, isBusy: () => false } };
 
 vi.mock("node:dns/promises", () => ({
   lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]),
@@ -59,12 +57,12 @@ const answer = (result: string) => ({
 
 /** Модель: на статтю — оцінка й зміст, на готовий зміст — лише оцінка. */
 function model(full: string, rate: string) {
-  claude.runClaude.mockImplementation(async (opts: { prompt: string }) =>
+  claude.run.mockImplementation(async (opts: { prompt: string }) =>
     answer(opts.prompt.includes("<story>") ? rate : full),
   );
 }
 
-const promptOf = (call = 0) => (claude.runClaude.mock.calls[call]![0] as { prompt: string }).prompt;
+const promptOf = (call = 0) => (claude.run.mock.calls[call]![0] as { prompt: string }).prompt;
 
 const summarize = async (id: string, owner: string, body: object = {}) => {
   const res = await api.send("POST", `/api/news/stories/${encodeURIComponent(id)}/summary`, { owner, ...body });
@@ -102,14 +100,14 @@ beforeAll(async () => {
     );
     story.run("hn:1", "Local model runs on a laptop CPU", "https://blog.example/llm", at(2 * HOUR), at(2 * HOUR), at(HOUR));
     story.run("hn:2", "Another local model", "https://blog.example/other", at(3 * HOUR), at(3 * HOUR), at(HOUR));
-  });
+  }, [fakeClaude]);
   await api.ask("/api/news/summary-model");
 }, 60_000);
 
 beforeEach(() => {
   sites();
   pageHits = 0;
-  claude.runClaude.mockReset();
+  claude.run.mockReset();
   model(
     "FIT: 9 | нова локальна модель — рівно тема каналу\nПро нову локальну модель для ноутбука.\n- працює без відеокарти",
     "FIT: 1 | про ШІ, а канал — про кулінарію",
@@ -132,7 +130,7 @@ describe("оцінка під канал", () => {
     expect(digest.fitNote).toBeNull();
     expect(digest.summary.gist).toBe("Про нову локальну модель для ноутбука.");
 
-    expect(claude.runClaude).toHaveBeenCalledTimes(1);
+    expect(claude.run).toHaveBeenCalledTimes(1);
     const prompt = promptOf();
     expect(prompt).toContain("Channel: DevLogic");
     expect(prompt).toContain("Its topic, in the owner's words: локальні ШІ-моделі");
@@ -155,7 +153,7 @@ describe("оцінка під канал", () => {
     expect(digest.summary.gist).toBe("Про нову локальну модель для ноутбука.");
 
     expect(pageHits).toBe(0);
-    expect(claude.runClaude).toHaveBeenCalledTimes(1);
+    expect(claude.run).toHaveBeenCalledTimes(1);
     const prompt = promptOf();
     expect(prompt).toContain("<story>");
     expect(prompt).not.toContain("<page>");
@@ -170,7 +168,7 @@ describe("оцінка під канал", () => {
   it("готові зміст і оцінка — без жодного виклику", async () => {
     const { digest } = await summarize("hn:1", FOOD);
     expect(digest.fit?.score).toBe(1);
-    expect(claude.runClaude).not.toHaveBeenCalled();
+    expect(claude.run).not.toHaveBeenCalled();
   });
 
   it("переписали нішу — стара оцінка зникає зі стрічки, а наступне відкриття переоцінює", async () => {

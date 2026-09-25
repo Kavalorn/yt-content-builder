@@ -42,7 +42,7 @@ import {
   type ThumbMode,
 } from "../../infrastructure/persistence/jobs.repository";
 import { publishStateChange, subscribe } from "../../application/journal";
-import { callLog, getLive } from "../../../assistant/public-api";
+import { ModelCallHistory } from "../../../assistant/public-api";
 import { knownTracks, musicPool } from "../../../library/public-api";
 import { writeFile } from "../../../../platform/files";
 import { cancel, enqueue, isRunning } from "../../application/queue";
@@ -66,6 +66,7 @@ import { qs, upload } from "../../../../platform/http/request";
  */
 @Controller("api")
 export class JobsController {
+  constructor(private readonly modelCalls: ModelCallHistory) {}
 
   /*
    * Перед відповіддю догоняємо канал: відкладені відео стають публічними без
@@ -267,7 +268,7 @@ export class JobsController {
     if (!getJob(id)) throw bad("немає такої задачі", 404);
     // Через `@Res`, бо Nest на `null` відповів би порожнім тілом, а вкладка
     // читає саме `null` — «зараз нічого не рахується».
-    res.json(getLive(id));
+    res.json(this.modelCalls.live(id));
   }
 
   @Get("jobs/:id/profiles")
@@ -320,7 +321,7 @@ export class JobsController {
   @All("jobs/:id/calls")
   calls(@Param("id") id: string) {
     if (!getJob(id)) throw bad("немає такої задачі", 404);
-    return callLog.list(id);
+    return this.modelCalls.calls(id);
   }
 
   /**

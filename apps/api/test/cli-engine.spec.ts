@@ -1,6 +1,8 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Profile } from "@ycb/contracts";
-import type { CallSpec } from "../src/contexts/assistant/domain/ports/model-engine.port";
+import type { CallSpec } from "../src/contexts/assistant/domain/engine/model-engine";
+import type { ClaudeCodeCli, ClaudeRunRequest } from "../src/contexts/assistant/infrastructure/claude-code/claude-code.cli";
+import { ClaudeCodeEngine } from "../src/contexts/assistant/infrastructure/claude-code/claude-code.engine";
 
 /**
  * Переклад виклику в прапорці `claude`.
@@ -11,11 +13,8 @@ import type { CallSpec } from "../src/contexts/assistant/domain/ports/model-engi
  * Тому тут перевіряється не поведінка Claude, а рівно наш переклад.
  */
 
-const claude = vi.hoisted(() => ({ runClaude: vi.fn() }));
-vi.mock("../src/contexts/assistant/infrastructure/cli/claude-cli", () => claude);
-
-type Engine = typeof import("../src/contexts/assistant/infrastructure/cli/cli.engine");
-let CliEngine: Engine["CliEngine"];
+const cli = { run: vi.fn(), isBusy: () => false };
+const engine = new ClaudeCodeEngine(cli as unknown as ClaudeCodeCli);
 
 const PROFILE: Profile = {
   provider: "anthropic",
@@ -32,9 +31,9 @@ const spec = (patch: Partial<CallSpec> = {}): CallSpec => ({
 });
 
 /** Що саме поїхало в CLI на останньому виклику. */
-async function optionsOf(patch: Partial<CallSpec> = {}) {
-  claude.runClaude.mockClear();
-  claude.runClaude.mockResolvedValue({
+async function optionsOf(patch: Partial<CallSpec> = {}): Promise<ClaudeRunRequest> {
+  cli.run.mockClear();
+  cli.run.mockResolvedValue({
     result: "",
     costUsd: 0,
     durationMs: 0,
@@ -43,21 +42,9 @@ async function optionsOf(patch: Partial<CallSpec> = {}) {
     usage: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 },
     model: null,
   });
-  await new CliEngine().run(PROFILE, spec(patch));
-  return claude.runClaude.mock.calls[0]![0] as {
-    tools?: string[];
-    settings?: Record<string, unknown>;
-    allowedTools?: string[];
-    disallowedTools: string[];
-    model: string;
-    effort?: string;
-    strictMcpConfig: boolean;
-  };
+  await engine.run(PROFILE, spec(patch));
+  return cli.run.mock.calls[0]![0] as ClaudeRunRequest;
 }
-
-beforeAll(async () => {
-  ({ CliEngine } = await import("../src/contexts/assistant/infrastructure/cli/cli.engine"));
-});
 
 describe("рушій CLI", () => {
   it("модель і глибина беруться з профілю", async () => {

@@ -1,41 +1,23 @@
+import { Inject, Injectable } from "@nestjs/common";
 import { eq, sql } from "drizzle-orm";
-import { db } from "../../../../platform/database/connection";
+import { DATABASE, type Database } from "../../../../platform/database/database.module";
+import type { CallLogRepository, CallLogRow, CallRecord } from "../../domain/ports/call-log.port";
 import { claudeCalls } from "./schema";
-import type { CallLog, CallRecord, CallRow } from "../../domain/ports/call-log.port";
 
-/**
- * Книга викликів у таблиці `claude_calls`.
- *
- * Назви полів назовні — такі, як у базі (`job_id`, `cost_usd`), бо цей рядок
- * їде в інтерфейс без перекладу: панель «куди пішли токени» читає саме ці
- * імена. Перейменувати їх — окрема робота, і робити її мимохідь, разом із
- * переїздом у контекст, не варто.
- */
-export class DrizzleCallLogRepository implements CallLog {
+@Injectable()
+export class DrizzleCallLogRepository implements CallLogRepository {
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
+
   record(call: CallRecord): void {
-    db.insert(claudeCalls)
-      .values({
-        jobId: call.jobId,
-        stepKey: call.stepKey,
-        label: call.label,
-        sessionId: call.sessionId,
-        provider: call.provider,
-        model: call.model,
-        ts: Date.now(),
-        durationMs: call.durationMs,
-        costUsd: call.costUsd,
-        numTurns: call.numTurns,
-        inTokens: call.inTokens,
-        outTokens: call.outTokens,
-        cacheWrite: call.cacheWrite,
-        cacheRead: call.cacheRead,
-      })
+    this.db
+      .insert(claudeCalls)
+      .values({ ...call, ts: Date.now() })
       .run();
   }
 
-  list(jobId: string): CallRow[] {
-    // Порядок полів — як у таблиці: цей об'єкт лягає у відповідь як є.
-    return db
+  /** Імена полів — як у таблиці: рядок їде в інтерфейс без перекладу. */
+  listByJob(jobId: string): CallLogRow[] {
+    return this.db
       .select({
         id: claudeCalls.id,
         job_id: claudeCalls.jobId,
@@ -57,11 +39,11 @@ export class DrizzleCallLogRepository implements CallLog {
       .from(claudeCalls)
       .where(eq(claudeCalls.jobId, jobId))
       .orderBy(claudeCalls.id)
-      .all() as unknown as CallRow[];
+      .all() as CallLogRow[];
   }
 
-  knowsSession(sessionId: string): boolean {
-    const row = db
+  hasSession(sessionId: string): boolean {
+    const row = this.db
       .select({ n: sql<number>`count(*)` })
       .from(claudeCalls)
       .where(eq(claudeCalls.sessionId, sessionId))

@@ -1,5 +1,5 @@
 import type { ModelInfo, ProviderId } from "@ycb/contracts";
-import { catalog } from "../../assistant/public-api";
+import { AssistantBridge } from "../../assistant/public-api";
 
 /**
  * Модель для коротких текстових кнопок розвідки: змісту новини й назв відео.
@@ -10,8 +10,7 @@ import { catalog } from "../../assistant/public-api";
 
 export type TextChoice = { provider: ProviderId; model: string };
 
-export const findModel = async (choice: TextChoice): Promise<ModelInfo | null> =>
-  (await catalog()).find((m) => m.provider === choice.provider && m.id === choice.model) ?? null;
+export const findModel = (choice: TextChoice): Promise<ModelInfo | null> => AssistantBridge.catalog.find(choice);
 
 /** Питання перед платною моделлю — з ціною або з правдою про usage credits. */
 export const paidQuestion = (known: ModelInfo): string =>

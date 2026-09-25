@@ -15,7 +15,7 @@ import {
   type SceneFacts,
 } from "../../prompts/scenes";
 import { LimitError } from "../../../../assistant/public-api";
-import { callModel, dialectFor } from "../../../../assistant/public-api";
+import { AssistantBridge } from "../../../../assistant/public-api";
 import { assetsDir, videoDirName } from "../../../domain/naming";
 import { appKit } from "../../video-apps";
 import type { Step, StepContext } from "../types";
@@ -279,7 +279,7 @@ export const scenesStep: Step = {
 
     // Імена інструментів і поле зі шляхом у двох рушіїв різні: Claude Code каже
     // `Write`/`file_path`, pi — `write`/`path`. Слід потрібен обом однаково.
-    const dialect = dialectFor(ctx.job.id, "scenes");
+    const dialect = AssistantBridge.calls.dialectFor(ctx.job.id, "scenes");
 
     const trace = (name: string, input: unknown) => {
       const f = input as { file_path?: string; path?: string } | undefined;
@@ -378,7 +378,7 @@ export const scenesStep: Step = {
     if (!built) {
       ctx.progress({ done: 0, total, message: "будую композицію" });
       limitAfterWork = await tolerate("композиція", "files", () =>
-        callModel(ctx, "scenes", "scenes", {
+        AssistantBridge.calls.call(ctx, "scenes", "scenes", {
           prompt: scenesPrompt(b, acts, known, dialect),
           profile: "scenes",
           needs: "agent",
@@ -466,7 +466,7 @@ export const scenesStep: Step = {
       }, dialect);
 
       limitAfterWork = await tolerate("правка", "mark", () =>
-        callModel(ctx, "scenes-fix", "scenes", {
+        AssistantBridge.calls.call(ctx, "scenes-fix", "scenes", {
           prompt,
           profile: "scenes",
           needs: "agent",
@@ -552,7 +552,7 @@ export const scenesStep: Step = {
 
       try {
         limitAfterWork = await tolerate("лагодження", "mark", () =>
-          callModel(ctx, "scenes-repair", "scenes", {
+          AssistantBridge.calls.call(ctx, "scenes-repair", "scenes", {
             prompt: scenesRepairPrompt(b, tail, known, dialect),
             profile: "scenes",
             needs: "agent",

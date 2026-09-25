@@ -17,10 +17,10 @@ import type { StepContext } from "../src/contexts/production/application/pipelin
  */
 
 const model = vi.hoisted(() => ({
-  callModel: vi.fn(),
+  call: vi.fn(),
   dialectFor: vi.fn(() => ({ read: "Read", write: "Write", edit: "Edit", bash: "Bash", web: "WebFetch" })),
 }));
-vi.mock("../src/contexts/assistant/public-api", () => model);
+vi.mock("../src/contexts/assistant/public-api", () => ({ AssistantBridge: { calls: model } }));
 
 const research = vi.hoisted(() => ({ readSource: vi.fn() }));
 vi.mock("../src/contexts/research/public-api", () => research);
@@ -70,7 +70,7 @@ function context(): StepContext {
   };
 }
 
-const promptOf = () => (model.callModel.mock.calls[0]![3] as { prompt: string }).prompt;
+const promptOf = () => (model.call.mock.calls[0]![3] as { prompt: string }).prompt;
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "ycb-script-"));
@@ -96,8 +96,8 @@ beforeEach(async () => {
   });
 
   // Модель: пише сценарій, відкриває перший файл і сама йде по закрите джерело.
-  model.callModel.mockReset();
-  model.callModel.mockImplementation(
+  model.call.mockReset();
+  model.call.mockImplementation(
     async (
       _ctx: unknown,
       _label: string,

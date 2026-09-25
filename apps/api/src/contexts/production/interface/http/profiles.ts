@@ -1,5 +1,5 @@
 import type { ModelInfo, Profile, ProfilesPayload, ProviderId } from "@ycb/contracts";
-import { PROVIDER_IDS } from "@ycb/contracts";
+import { modelFits, PROVIDER_IDS } from "@ycb/contracts";
 import {
   EFFORT_LEVELS,
   PROFILE_ABILITIES,
@@ -7,7 +7,7 @@ import {
   PROFILE_TITLES,
   type ProfileKey,
 } from "../../../../platform/config";
-import { catalog, claudePricedAt, providers, unfit } from "../../../assistant/public-api";
+import { AssistantBridge } from "../../../assistant/public-api";
 import type { ProfileOverrides } from "../../infrastructure/persistence/jobs.repository";
 import { listPresets } from "../../application/presets";
 
@@ -33,9 +33,9 @@ export async function profilesPayload(
     titles: PROFILE_TITLES,
     abilities: PROFILE_ABILITIES,
     efforts: [...EFFORT_LEVELS],
-    models: await catalog(),
-    providers: providers(),
-    pricedAt: claudePricedAt(),
+    models: await AssistantBridge.catalog.list(),
+    providers: AssistantBridge.catalog.providers(),
+    pricedAt: AssistantBridge.catalog.pricedAt(),
   };
 }
 
@@ -79,7 +79,7 @@ function checkOne(
     };
   }
 
-  const why = unfit(model, PROFILE_ABILITIES[key]);
+  const why = modelFits(model, PROFILE_ABILITIES[key]);
   if (why) {
     return { error: `${model.title} не годиться для «${PROFILE_TITLES[key]}»: ${why}`, status: 400 };
   }
@@ -105,7 +105,7 @@ export async function sanitizeProfiles(
   if (raw === undefined || raw === null) return { ok: true, value: {} };
   if (typeof raw !== "object") return { ok: false, error: "профілі мають бути обʼєктом", status: 400 };
 
-  const models = await catalog();
+  const models = await AssistantBridge.catalog.list();
   const out: ProfileOverrides = {};
 
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {

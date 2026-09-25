@@ -1,5 +1,5 @@
 import { addEvent, type JobEvent, type LogLevel } from "../infrastructure/persistence/jobs.repository";
-import type { LiveCall } from "../../assistant/public-api";
+import type { LiveCall } from "@ycb/contracts";
 import { singleton } from "../../../platform/singleton";
 
 /**

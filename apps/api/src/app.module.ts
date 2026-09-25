@@ -3,8 +3,10 @@ import { APP_FILTER } from "@nestjs/core";
 import { ApiExceptionFilter } from "./platform/http/errors";
 import { assertProjects } from "./platform/config";
 import { logger } from "./platform/logging";
+import { DatabaseModule } from "./platform/database/database.module";
+import { WORKERS_ON } from "./platform/workers";
 import { AnalyticsModule } from "./contexts/analytics/analytics.module";
-import { AssistantModule } from "./contexts/assistant/assistant.module";
+import { AssistantModule } from "./contexts/assistant/public-api";
 import { LibraryModule } from "./contexts/library/library.module";
 import { MediaModule } from "./contexts/media/media.module";
 import { ProductionModule } from "./contexts/production/production.module";
@@ -12,7 +14,6 @@ import { PublishingModule } from "./contexts/publishing/publishing.module";
 import { ResearchModule } from "./contexts/research/research.module";
 import { SettingsModule } from "./contexts/settings/settings.module";
 import { watchChannel } from "./contexts/analytics/public-api";
-import { watchClaudeModels, watchLimits } from "./contexts/assistant/public-api";
 import { stopAllServices, stopStudio } from "./contexts/media/public-api";
 import { seedSpentToday, watchAbTests } from "./contexts/publishing/public-api";
 import {
@@ -24,9 +25,6 @@ import {
 } from "./contexts/research/public-api";
 import { backfillSteps, resumeInterrupted } from "./contexts/production/public-api";
 
-/** Фон не вмикається, коли сервер підняли заради знімків договору чи тестів. */
-export const WORKERS_ON = process.env.YCB_NO_WORKERS !== "1";
-
 /**
  * Застосунок — це список контекстів.
  *
@@ -35,6 +33,7 @@ export const WORKERS_ON = process.env.YCB_NO_WORKERS !== "1";
  */
 @Module({
   imports: [
+    DatabaseModule,
     ProductionModule,
     MediaModule,
     AssistantModule,
@@ -50,9 +49,9 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
   /**
    * Те, що раніше стояло в кінці `server.ts`.
    *
-   * Порядок збережено: спершу підняти перервані задачі, потім сторожі лімітів,
-   * трендів і новин. Кожен із них — інтервал із `unref`, тож процес вони не
-   * тримають.
+   * Порядок збережено: спершу підняти перервані задачі, потім сторожі трендів
+   * і новин. Кожен із них — інтервал із `unref`, тож процес вони не тримають.
+   * Сторожі помічника запускаються в хуках власного модуля.
    */
   onApplicationBootstrap(): void {
     // Догін кроків — до всього іншого: черга бере рядок кроку як обов'язковий.
@@ -72,9 +71,6 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     }
 
     resumeInterrupted();
-    watchLimits();
-    // Моделі підписки — звірити з Claude Code і, якщо він відстав, оновити.
-    watchClaudeModels();
     closeInterruptedSweeps();
     watchTrends();
     seedSources();

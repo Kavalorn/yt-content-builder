@@ -2,8 +2,8 @@ import "reflect-metadata";
 import type { AddressInfo } from "node:net";
 import type { Database as Sqlite } from "better-sqlite3";
 import express from "express";
-import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import { Test } from "@nestjs/testing";
 
 /**
  * Застосунок у тесті: справжній Nest, справжній HTTP, порожня база.
@@ -80,14 +80,17 @@ export async function prepareDb(seed?: Seed): Promise<Sqlite> {
   return sqlite;
 }
 
-export async function startApi(seed?: Seed): Promise<Api> {
+/** Підміна провайдера Nest: так тест ставить підставну модель замість справжнього `claude`. */
+export type ProviderOverride = { provide: unknown; useValue: unknown };
+
+export async function startApi(seed?: Seed, overrides: ProviderOverride[] = []): Promise<Api> {
   const sqlite = await prepareDb(seed);
 
   const { AppModule } = await import("../src/app.module");
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    bodyParser: false,
-    logger: false,
-  });
+  const builder = Test.createTestingModule({ imports: [AppModule] });
+  for (const { provide, useValue } of overrides) builder.overrideProvider(provide).useValue(useValue);
+  const moduleRef = await builder.compile();
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false, logger: false });
 
   app.use(
     express.json({
