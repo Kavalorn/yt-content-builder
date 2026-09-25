@@ -22,3 +22,4 @@ export {
   watchChannel,
   type SweepResult,
 } from "./application/sweep";
+export { recentTitles } from "./application/titles";

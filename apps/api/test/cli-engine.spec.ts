@@ -45,6 +45,8 @@ async function optionsOf(patch: Partial<CallSpec> = {}) {
   });
   await new CliEngine().run(PROFILE, spec(patch));
   return claude.runClaude.mock.calls[0]![0] as {
+    tools?: string[];
+    settings?: Record<string, unknown>;
     allowedTools?: string[];
     disallowedTools: string[];
     model: string;
@@ -66,6 +68,29 @@ describe("рушій CLI", () => {
 
   it("без інструментів — порожній дозвіл, а не «усі»", async () => {
     expect((await optionsOf({ tools: "none" })).allowedTools).toEqual([]);
+  });
+
+  /*
+   * Порожній дозвіл інструментів не вимикає: у режимі `bypassPermissions`
+   * дозволяти нема чого, і модель бачила б оболонку й запис на диск. Для
+   * виклику з чужим текстом у промпті (стаття для короткого змісту) це різниця
+   * між «вказівка на сторінці лишилась словами» і «виконалась на машині».
+   */
+  it("без інструментів — жодного інструмента в сесії взагалі", async () => {
+    expect((await optionsOf({ tools: "none" })).tools).toEqual([]);
+    expect((await optionsOf({ tools: "read-only" })).tools).toBeUndefined();
+    expect((await optionsOf({ tools: "coding" })).tools).toBeUndefined();
+  });
+
+  /*
+   * Окремого прапорця на міркування в CLI немає — лише налаштування. Заміряно
+   * на Haiku: переказ статті з міркуваннями — сім тисяч токенів і хвилина,
+   * без них — секунди.
+   */
+  it("без міркувань — налаштуванням на один виклик; інакше нічого не міняється", async () => {
+    expect((await optionsOf({ thinking: false })).settings).toEqual({ alwaysThinkingEnabled: false });
+    expect((await optionsOf()).settings).toBeUndefined();
+    expect((await optionsOf({ thinking: true })).settings).toBeUndefined();
   });
 
   it("тільки читання — рівно `Read`", async () => {

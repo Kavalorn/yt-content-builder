@@ -5,6 +5,7 @@ import { useDefaults, useSaveSettings, useSettings } from "@/entities/settings";
 import { ChannelManager } from "@/features/manage-channels";
 import { ProviderKeys } from "@/features/provider-keys";
 import { DefaultModels } from "@/features/default-models";
+import { SummaryModelRow } from "@/features/story-summary";
 
 /**
  * Налаштування.
@@ -18,7 +19,8 @@ import { DefaultModels } from "@/features/default-models";
  * «продовжу, коли ліміт відпустить» нічим не перевіряється, поки не видно, ХТО
  * саме чекає і ДО ЯКОЇ години.
  *
- * Друга — моделі: ключі провайдерів і вибір, з яким створюються нові задачі.
+ * Друга — моделі: ключі провайдерів, вибір, з яким створюються нові задачі, і
+ * модель короткого змісту новин (той самий вибір — і в картці змісту біля новини).
  * І те, і те раніше жило у файлах — ключ у `.secrets/`, модель у `config.json`,
  * — і мінялося редактором. Але це рішення, які приймають, дивлячись на рахунок
  * і на те, що вийшло, а не при встановленні.
@@ -68,6 +70,8 @@ export function SettingsPage() {
       )}
 
       {defaults && <DefaultModels />}
+
+      <SummaryModelRow />
 
       {limited.length > 0 && (
         <div className="grid gap-1.5">

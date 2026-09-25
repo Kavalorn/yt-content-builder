@@ -1,4 +1,4 @@
-import type { NewsSweepRow as WireNewsSweep } from "@ycb/contracts";
+import type { StoryFit, StorySummary, NewsSweepRow as WireNewsSweep } from "@ycb/contracts";
 import { median } from "../../domain/trends/score";
 import { freshVideos, listFollowed } from "../../infrastructure/trends/store";
 import { probeFeed } from "../../infrastructure/news/feeds";
@@ -19,6 +19,7 @@ import {
   type NewsSweepRow,
 } from "../../infrastructure/news/store";
 import { newsProgress, nextNewsSweepAt, windowDays } from "./sweep";
+import { fitsOf, summariesOf } from "./summary";
 import { clampOffset } from "../paging";
 
 /**
@@ -50,6 +51,10 @@ export type NewsStory = ScoredStory & {
   matched: string[];
   /** За скільки днів новина випередила перше відео. */
   leadDays: number | null;
+  /** Короткий зміст, якщо його вже складали. */
+  summary: StorySummary | null;
+  /** Наскільки пасує тематиці цього каналу — з нинішньою його нішею. */
+  fit: StoryFit | null;
 };
 
 export type NewsSource = {
@@ -154,7 +159,8 @@ export function newsBoard(owner: string, filters: NewsFilters = {}): NewsBoard {
   // Інакше «claude» у ніші про ШІ виглядало б промовистим, хоч воно там усюди.
   const lex = lexicon([...rows.map((r) => r.title), ...videos.map((v) => v.title)]);
 
-  const scored: NewsStory[] = [];
+  // Зміст і оцінка дочитуються лише для сторінки, що піде у відповідь, — нижче.
+  const scored: Omit<NewsStory, "summary" | "fit">[] = [];
 
   for (const row of rows) {
     const source = sources.get(row.sourceId);
@@ -201,9 +207,12 @@ export function newsBoard(owner: string, filters: NewsFilters = {}): NewsBoard {
   const ranked = sortStories(shown, filters.sort ?? "heat", filters.dir);
   const limit = Math.max(0, filters.limit ?? PAGE_SIZE);
   const offset = clampOffset(filters.offset ?? 0, limit, ranked.length);
+  const page = limit === 0 ? [] : ranked.slice(offset, offset + limit);
+  const summaries = summariesOf(page.map((s) => s.id));
+  const fits = fitsOf(owner, page.map((s) => s.id));
 
   return {
-    stories: limit === 0 ? [] : ranked.slice(offset, offset + limit),
+    stories: page.map((s) => ({ ...s, summary: summaries.get(s.id) ?? null, fit: fits.get(s.id) ?? null })),
     sources: [...sources.values()].map((s) => toNewsSource(s, perSource.get(s.id) ?? 0)),
     sweep: {
       ...newsProgress(owner),

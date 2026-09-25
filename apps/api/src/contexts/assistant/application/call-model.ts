@@ -49,6 +49,8 @@ export type CallOptions = {
   tools?: ToolKit;
   /** Чи потрібен доступ до сторінок. */
   web?: boolean;
+  /** `false` — без розширених міркувань: для коротких простих відповідей. */
+  thinking?: boolean;
   addDirs?: string[];
   appendSystemPrompt?: string;
   timeoutMs?: number;

@@ -76,6 +76,23 @@ export type ClaudeOptions = {
   appendSystemPrompt?: string;
   /** Рівень міркування: low | medium | high | xhigh | max. */
   effort?: string;
+  /**
+   * Які вбудовані інструменти взагалі є в сесії; порожній список — жодного.
+   *
+   * Не те саме, що `allowedTools`: той лише знімає питання дозволу, а в режимі
+   * `bypassPermissions` питань і так немає — без цього прапорця модель мала б
+   * і оболонку, і запис на диск, скільки б їй не «дозволили» лише читати.
+   * Вимкнути все треба там, де в промпті чужий текст: вказівка, вписана в
+   * сторінку, має лишитись словами, а не стати командою на цій машині.
+   */
+  tools?: string[];
+  /**
+   * Налаштування поверх файлів користувача — одним JSON у `--settings`.
+   *
+   * Так вимикаються розширені міркування: окремого прапорця в CLI немає, а
+   * `{"alwaysThinkingEnabled": false}` діє на один цей виклик і більше ні на що.
+   */
+  settings?: Record<string, unknown>;
   allowedTools?: string[];
   /**
    * Інструменти, яких у виклику не буде взагалі.
@@ -123,7 +140,7 @@ export type ClaudeResult<T = string> = {
 /** Одне екранування на обидві платформи. */
 const quote = (value: string) => `"${value.replaceAll('"', '\\"')}"`;
 
-function buildCommand(opts: ClaudeOptions): string {
+export function buildCommand(opts: ClaudeOptions): string {
   const parts = [
     quote(config.claude.bin),
     "-p",
@@ -133,6 +150,8 @@ function buildCommand(opts: ClaudeOptions): string {
   ];
 
   parts.push(`--permission-mode ${config.claude.permissionMode}`);
+  // `--tools ""` — рівно так CLI просить сказати «без інструментів».
+  if (opts.tools) parts.push(`--tools ${quote(opts.tools.join(","))}`);
   if (opts.allowedTools?.length) {
     parts.push(`--allowedTools ${quote(opts.allowedTools.join(" "))}`);
   }
@@ -147,6 +166,7 @@ function buildCommand(opts: ClaudeOptions): string {
   if (opts.appendSystemPrompt) {
     parts.push(`--append-system-prompt ${quote(opts.appendSystemPrompt)}`);
   }
+  if (opts.settings) parts.push(`--settings ${quote(JSON.stringify(opts.settings))}`);
   if (opts.maxBudgetUsd) parts.push(`--max-budget-usd ${opts.maxBudgetUsd}`);
   for (const dir of opts.addDirs ?? []) parts.push(`--add-dir ${quote(dir)}`);
 

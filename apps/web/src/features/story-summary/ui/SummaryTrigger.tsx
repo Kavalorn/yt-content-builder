@@ -1,0 +1,56 @@
+import { LoaderIcon, ScrollTextIcon } from "lucide-react";
+import { Button, PopoverTrigger } from "@/shared/ui";
+import { cn } from "@/shared/lib";
+import { FIT_CHIP, FIT_LABEL, FIT_MAX, fitLevel } from "../model/fit";
+import type { StorySummaryState } from "../model/use-story-summary";
+
+/**
+ * Кнопка змісту в рядку новини — і водночас оцінка під канал.
+ *
+ * Оцінена новина показує число просто на кнопці: відкривати картку, щоб
+ * дізнатись «пасує чи ні», не треба. Тло кнопки — рівень оцінки, а число —
+ * звичайним чорнилом: колір тут підказка, а не зміст.
+ *
+ * Без підпису — у щільних місцях, де поруч лише значки.
+ */
+export function SummaryTrigger({
+  state,
+  label = true,
+  className,
+}: {
+  state: StorySummaryState;
+  label?: boolean;
+  className?: string;
+}) {
+  const { fit, summary, busy } = state;
+  const level = fit ? fitLevel(fit.score) : null;
+
+  const hint = busy
+    ? "складаю зміст…"
+    : fit && level
+      ? `під канал: ${fit.score} з ${FIT_MAX} — ${FIT_LABEL[level]}. Відкрити зміст`
+      : summary
+        ? "відкрити короткий зміст"
+        : "короткий зміст і оцінка під канал — модель прочитає статтю";
+
+  return (
+    <PopoverTrigger asChild>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cn(
+          "gap-1 border border-transparent",
+          level && FIT_CHIP[level],
+          !fit && summary && "text-primary",
+          className,
+        )}
+        aria-label={hint}
+        title={hint}
+      >
+        {busy ? <LoaderIcon className="animate-spin" /> : <ScrollTextIcon />}
+        {fit && <span className="font-mono text-xs tabular-nums">{fit.score}</span>}
+        {label && <span>коротко</span>}
+      </Button>
+    </PopoverTrigger>
+  );
+}

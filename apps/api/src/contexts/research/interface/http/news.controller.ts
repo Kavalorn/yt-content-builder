@@ -8,6 +8,10 @@ import {
   hideStory,
   isStorySort,
   newsBoard,
+  setSummaryModel,
+  summarizeStory,
+  summaryModel,
+  SummaryError,
   sweepNews,
   toggleSource,
 } from "../../public-api";
@@ -138,5 +142,40 @@ export class NewsController {
     if (typeof body?.hidden !== "boolean") throw bad("потрібне поле hidden");
     hideStory(ownerOf(body.owner), decodeURIComponent(id), body.hidden);
     return { ok: true };
+  }
+
+  /**
+   * Короткий зміст новини й оцінка під канал `owner`: готове — одразу, ні — скласти.
+   *
+   * Складання — це сторінка статті й виклик моделі, тобто секунди, а на
+   * зайнятій безкоштовній моделі й хвилини. Відповідь приходить, коли все
+   * готове; `force` — скласти заново, навіть якщо готове вже є.
+   */
+  @Post("stories/:id/summary")
+  @HttpCode(200)
+  async summarize(@Param("id") id: string, @Body() body: { force?: unknown; owner?: unknown } | undefined) {
+    try {
+      return await summarizeStory(decodeURIComponent(id), {
+        owner: ownerOf(body?.owner),
+        force: body?.force === true,
+      });
+    } catch (error) {
+      throw bad(message(error), error instanceof SummaryError ? error.status : 500);
+    }
+  }
+
+  /** Модель, якою складається короткий зміст, — одна на всі канали. */
+  @Get("summary-model")
+  summaryModel() {
+    return summaryModel();
+  }
+
+  @Patch("summary-model")
+  async setSummaryModel(@Body() body: { provider?: unknown; model?: unknown; confirmPaid?: unknown }) {
+    try {
+      return await setSummaryModel(body ?? {});
+    } catch (error) {
+      throw bad(message(error), error instanceof SummaryError ? error.status : 500);
+    }
   }
 }

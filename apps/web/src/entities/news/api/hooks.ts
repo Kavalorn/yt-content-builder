@@ -6,8 +6,11 @@ import type {
   NewsBoard,
   NewsSource,
   NewsSweepResult,
+  ProviderId,
   SortDir,
+  StoryDigest,
   StorySort,
+  SummaryModel,
 } from "@/shared/api";
 
 /**
@@ -152,5 +155,45 @@ export function useCopyNews() {
   return useMutation({
     mutationFn: (from: string) => http.post<{ added: number }>("/api/news/copy", { from, owner }),
     onSuccess: invalidate,
+  });
+}
+
+/**
+ * Короткий зміст новини й оцінка під обраний канал.
+ *
+ * Запит висить, поки все складається: сторінка статті й виклик моделі — це
+ * секунди, а на зайнятій безкоштовній моделі й хвилини. Готове лягає в базу
+ * й приїжджає разом зі стрічкою, тож після нього стрічку перепитуємо.
+ */
+export function useSummarizeStory() {
+  const client = useQueryClient();
+  const owner = useOwner();
+  return useMutation({
+    mutationFn: ({ id, force }: { id: string; force?: boolean }) =>
+      http.post<StoryDigest>(`/api/news/stories/${encodeURIComponent(id)}/summary`, { force, owner }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["news"] }),
+  });
+}
+
+/** Модель, якою складається короткий зміст, — одна на всі канали. */
+export const useSummaryModel = () =>
+  useQuery({
+    queryKey: qk.summaryModel,
+    queryFn: () => http.get<SummaryModel>("/api/news/summary-model"),
+    staleTime: 60_000,
+  });
+
+/**
+ * Вибрати модель короткого змісту.
+ *
+ * Платна їде лише з `confirmPaid`: питання ставить панель, але застава стоїть
+ * на сервері.
+ */
+export function useSaveSummaryModel() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { provider: ProviderId; model: string; confirmPaid?: boolean }) =>
+      http.patch<SummaryModel>("/api/news/summary-model", input),
+    onSuccess: (next) => client.setQueryData(qk.summaryModel, next),
   });
 }

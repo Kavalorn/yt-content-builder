@@ -72,6 +72,11 @@ export class CliEngine implements ModelEngine {
       addDirs: spec.addDirs,
       sessionId: spec.sessionId,
       appendSystemPrompt: spec.appendSystemPrompt,
+      // «Без інструментів» — буквально: порожній дозвіл їх не вимикає, а в
+      // промпті такого виклику буває чужий текст (стаття для короткого змісту).
+      tools: spec.tools === "none" ? [] : undefined,
+      // Окремого прапорця на міркування в CLI немає — лише налаштування.
+      settings: spec.thinking === false ? { alwaysThinkingEnabled: false } : undefined,
       allowedTools,
       disallowedTools: web ? NOISE : [...NOISE, ...WEB],
       strictMcpConfig: true,

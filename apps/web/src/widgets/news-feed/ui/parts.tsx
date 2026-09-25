@@ -5,6 +5,7 @@ import type { NewsSource, NewsStory } from "@/shared/api";
 import { unitsOf, useHideStory } from "@/entities/news";
 import { Flame, isFiery, TONE_CLASS, toneOf } from "@/entities/trend";
 import { PlanButton } from "@/features/plan-video";
+import { SummaryTrigger, type StorySummaryState } from "@/features/story-summary";
 
 /**
  * Спільне для двох видів стрічки: списку й щільного списку.
@@ -72,15 +73,16 @@ export function HideButton({ story }: { story: NewsStory }) {
 }
 
 /**
- * Дії рядка таблиці — тільки значки: у чернетку, обговорення, прибрати.
+ * Дії рядка таблиці — тільки значки: у чернетку, коротко, обговорення, прибрати.
  *
  * На вузькій таблиці обговорення ховається: воно є у звичайному списку, а тут
  * кожен значок забирав би місце в заголовка.
  */
-export function StoryActions({ story }: { story: NewsStory }) {
+export function StoryActions({ story, summary }: { story: NewsStory; summary: StorySummaryState }) {
   return (
     <div className="flex shrink-0 items-center gap-0.5">
       <PlanButton title={story.title} source={story.url} variant="ghost" label="" className="px-1.5" />
+      <SummaryTrigger state={summary} label={false} className="px-1.5" />
       {story.discussion && (
         <Button variant="ghost" size="sm" className="px-1.5 @max-lg:hidden" asChild>
           <a

@@ -1,0 +1,228 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ArticleError,
+  isPrivateAddress,
+  markdownText,
+  readArticle,
+  readable,
+  techmemeLinks,
+} from "./article";
+
+/**
+ * Читання статті для короткого змісту.
+ *
+ * Мережа й DNS підмінені: перевіряється не чужий сайт, а те, що ми з нього
+ * беремо, куди відмовляємось іти і як переживаємо відмову. Приклади розмітки —
+ * з живих сторінок (Techmeme, типові блоги), скорочені до суті.
+ */
+
+const dns = vi.hoisted(() => ({
+  lookup: vi.fn(async (host: string) =>
+    host === "sneaky.example"
+      ? [{ address: "10.0.0.5", family: 4 }]
+      : [{ address: "93.184.216.34", family: 4 }],
+  ),
+}));
+vi.mock("node:dns/promises", () => dns);
+
+type Reply = { status?: number; body?: string | Uint8Array; type?: string; headers?: Record<string, string> };
+
+/** Сайти відповідають тим, що дали; повертає, куди ходили. */
+function web(pages: Record<string, Reply>): string[] {
+  const asked: string[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input: string | URL | Request) => {
+    const url = String(input);
+    asked.push(url);
+    const reply = pages[url];
+    if (!reply) return new Response("нема", { status: 404 });
+    return new Response(reply.body ?? null, {
+      status: reply.status ?? 200,
+      headers: { "content-type": reply.type ?? "text/html; charset=utf-8", ...reply.headers },
+    });
+  });
+  return asked;
+}
+
+const PARAGRAPH =
+  "Нова відеокарта вдвічі швидша за попередню в іграх і на третину дешевша, а живлення їй треба менше. ";
+
+const articlePage = (body: string) => `<!doctype html><html><head><title>Стаття</title>
+<script>var tracking = "nothing to see";</script><style>body{color:red}</style></head>
+<body><nav>Головна · Новини · Про нас</nav><header>Логотип сайту</header>
+${body}
+<footer>© 2026 Видання. Усі права захищено.</footer></body></html>`;
+
+beforeEach(() => {
+  dns.lookup.mockClear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("сторінка в текст", () => {
+  it("береться найдовша стаття, без меню, скриптів і підвалу", () => {
+    const html = articlePage(`
+      <article><h2>Читайте також</h2><p>Коротка картка.</p></article>
+      <article><h1>Нова відеокарта</h1><p>${PARAGRAPH.repeat(8)}</p><ul><li>швидша</li><li>дешевша</li></ul></article>`);
+    const text = readable(html);
+
+    expect(text).toContain("## Нова відеокарта");
+    expect(text).toContain("- швидша");
+    expect(text).not.toMatch(/Читайте також|Головна|Логотип|tracking|color:red|Усі права/);
+  });
+
+  it("сутності розшифровуються — іменовані й числові", () => {
+    const html = articlePage(`<main><p>${PARAGRAPH.repeat(8)}Ціна &mdash; &#8364;499 &amp; &#x201C;так&#x201D;</p></main>`);
+    expect(readable(html)).toContain("Ціна — €499 & “так”");
+  });
+
+  it("сторінку малює JavaScript — лишається опис із meta", () => {
+    const html = `<html><head><meta content="Про нову відеокарту — коротко." property="og:description"></head>
+      <body><div id="root"></div></body></html>`;
+    expect(readable(html)).toBe("Про нову відеокарту — коротко.");
+  });
+});
+
+describe("README у текст", () => {
+  it("без значків, картинок і службових посилань, але з текстом посилань", () => {
+    const md = [
+      "# omnibin",
+      "[![CI](https://ci/badge.svg)](https://ci)",
+      "![схема](docs/diagram.png)",
+      "Кожен [пакет nixpkgs](https://nixos.org) у PATH.",
+      "<img src=logo.png>",
+      "[ref]: https://example.com",
+    ].join("\n");
+    expect(markdownText(md)).toBe("# omnibin\n\nКожен пакет nixpkgs у PATH.");
+  });
+});
+
+describe("Techmeme", () => {
+  const river = `
+    <A NAME="a260925p0"></A><DIV CLASS="item"><A CLASS="ourh" HREF="https://other.example/old">Сусідня новина</A></DIV>
+    <A NAME="a260925p1"></A>
+    <DIV CLASS="item"><CITE><A HREF="http://www.reuters.com/">Reuters</A>:</CITE>
+    <A HREF="https://www.reuters.com/ai-video"><IMG SRC="/i1.jpg"></A>
+    <STRONG><A CLASS="ourh" HREF="https://www.reuters.com/ai-video">Китай субсидує ШІ-кіно</A></STRONG>
+    <SPAN CLASS="bls"><A HREF="https://finimize.com/ai-films">Finimize</A></SPAN>
+    <A HREF="https://www.techmeme.com/260925/p1">permalink</A></DIV>
+    <A NAME="a260925p2"></A><DIV CLASS="item"><A CLASS="ourh" HREF="https://next.example/story">Наступна</A></DIV>`;
+
+  it("посилання кластера — стаття першою, без головних сторінок і самого Techmeme", () => {
+    expect(techmemeLinks(river, "a260925p1")).toEqual([
+      "https://www.reuters.com/ai-video",
+      "https://finimize.com/ai-films",
+    ]);
+  });
+
+  it("запасні видання — за збігом із заголовком, а не за порядком Techmeme", () => {
+    // Живий випадок: у «More:» Techmeme першим стояв суміжний матеріал New Yorker.
+    const cluster = `<A NAME="a260925p1"></A>
+      <STRONG><A CLASS="ourh" HREF="https://www.reuters.com/china-ai-video">Chinese local governments are offering
+      subsidies to lure AI filmmakers as part of China's AI push</A></STRONG>
+      More: <A HREF="https://www.newyorker.com/news/the-lede/what-chinas-vibe-coding-capital-can-tell-us-about-the-ai-boom">New Yorker</A>
+      and <A HREF="https://finimize.com/content/chinas-cities-are-chasing-ai-filmmakers-to-build-a-new-industry">Finimize</A>`;
+    expect(techmemeLinks(cluster, "a260925p1")).toEqual([
+      "https://www.reuters.com/china-ai-video",
+      "https://finimize.com/content/chinas-cities-are-chasing-ai-filmmakers-to-build-a-new-industry",
+      "https://www.newyorker.com/news/the-lede/what-chinas-vibe-coding-capital-can-tell-us-about-the-ai-boom",
+    ]);
+  });
+
+  it("стаття не віддалась ботам — береться те саме в іншому виданні", async () => {
+    web({
+      "https://www.techmeme.com/260925/p1": { body: river },
+      "https://www.reuters.com/ai-video": { status: 401, body: "" },
+      "https://finimize.com/ai-films": { body: articlePage(`<article><p>${PARAGRAPH.repeat(6)}</p></article>`) },
+    });
+
+    const article = await readArticle("https://www.techmeme.com/260925/p1#a260925p1");
+    expect(article.kind).toBe("page");
+    expect(article.url).toBe("https://finimize.com/ai-films");
+    expect(article.text).toContain("Нова відеокарта");
+  });
+});
+
+describe("окремі джерела", () => {
+  it("репозиторій GitHub — README через API, а не сторінка з деревом файлів", async () => {
+    const asked = web({
+      "https://api.github.com/repos/fzakaria/omnibin/readme": {
+        type: "text/plain; charset=utf-8",
+        body: `# omnibin\n\n${"Кожен бінарник nixpkgs у PATH. ".repeat(5)}`,
+      },
+    });
+
+    const article = await readArticle("https://github.com/fzakaria/omnibin");
+    expect(article.kind).toBe("readme");
+    expect(article.text).toMatch(/^# omnibin/);
+    expect(asked).toEqual(["https://api.github.com/repos/fzakaria/omnibin/readme"]);
+  });
+
+  it("Hacker News — пост і верхні коментарі, мертві пропускаються", async () => {
+    const base = "https://hacker-news.firebaseio.com/v0/item";
+    const json = (value: unknown): Reply => ({ type: "application/json", body: JSON.stringify(value) });
+    web({
+      [`${base}/100.json`]: json({ title: "Ask HN: чим ви пишете сценарії?", text: "<p>Питаю для відео</p>", kids: [1, 2, 3] }),
+      [`${base}/1.json`]: json({ text: "Пишу <i>руками</i>" }),
+      [`${base}/2.json`]: json({ text: "спам", dead: true }),
+      [`${base}/3.json`]: json({ text: "Моделлю, потім правлю" }),
+    });
+
+    const article = await readArticle("https://news.ycombinator.com/item?id=100");
+    expect(article.kind).toBe("thread");
+    expect(article.text).toBe(
+      "Ask HN: чим ви пишете сценарії?\n\nПитаю для відео\n\nComments:\n- Пишу руками\n- Моделлю, потім правлю",
+    );
+  });
+
+  it("сторінка у windows-1251 читається за її кодуванням", async () => {
+    const text = `Привіт, це стаття про відеокарти. `.repeat(12);
+    const bytes = Uint8Array.from([...text].map((ch) => {
+      const code = ch.charCodeAt(0);
+      if (code >= 0x410 && code <= 0x44f) return 0xc0 + code - 0x410;
+      if (ch === "і") return 0xb3;
+      return code;
+    }));
+    web({ "https://old.example/news": { type: "text/html; charset=windows-1251", body: bytes } });
+
+    const article = await readArticle("https://old.example/news");
+    expect(article.text).toContain("Привіт, це стаття про відеокарти.");
+  });
+
+  it("PDF не читається — з поясненням", async () => {
+    web({ "https://paper.example/x.pdf": { type: "application/pdf", body: "%PDF-1.7" } });
+    await expect(readArticle("https://paper.example/x.pdf")).rejects.toThrow(/PDF/);
+  });
+});
+
+describe("куди сервер не ходить", () => {
+  it("приватні адреси розпізнаються", () => {
+    for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.1.1", "::1", "fd00::1", "::ffff:127.0.0.1"]) {
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    }
+    for (const ip of ["8.8.8.8", "93.184.216.34", "2606:4700::1111"]) {
+      expect(isPrivateAddress(ip), ip).toBe(false);
+    }
+  });
+
+  it("адреса самої машини чи локальної мережі — відмова без жодного запиту", async () => {
+    const asked = web({});
+    await expect(readArticle("http://127.0.0.1:4320/api/settings")).rejects.toBeInstanceOf(ArticleError);
+    await expect(readArticle("http://localhost/admin")).rejects.toBeInstanceOf(ArticleError);
+    await expect(readArticle("https://sneaky.example/")).rejects.toThrow(/локальну мережу/);
+    expect(asked).toEqual([]);
+  });
+
+  it("переадресація в локальну мережу — теж відмова", async () => {
+    const asked = web({
+      "https://public.example/story": { status: 302, headers: { location: "http://192.168.0.1/router" } },
+    });
+    await expect(readArticle("https://public.example/story")).rejects.toThrow(/локальну мережу/);
+    expect(asked).toEqual(["https://public.example/story"]);
+  });
+
+  it("не веб-адреса — відмова", async () => {
+    await expect(readArticle("file:///C:/Windows/win.ini")).rejects.toBeInstanceOf(ArticleError);
+  });
+});

@@ -107,7 +107,10 @@ export class PiEngine implements ModelEngine {
       initialState: {
         systemPrompt: spec.appendSystemPrompt ?? "",
         model,
-        thinkingLevel: ai.clampThinkingLevel(model, (profile.effort ?? "off") as never),
+        thinkingLevel: ai.clampThinkingLevel(
+          model,
+          (spec.thinking === false ? "off" : (profile.effort ?? "off")) as never,
+        ),
         tools: tools as never[],
       },
       // Чужий провайдер відмовляє частіше, ніж ламається: заминку перечікуємо,

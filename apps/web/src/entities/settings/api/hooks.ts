@@ -24,11 +24,13 @@ export type Defaults = ProfilesPayload & {
  * перезавантаження сторінки було б неввічливо. Хвилина — компроміс між цим і
  * тим, що каталог важить чотири сотні моделей.
  */
-export const useDefaults = () =>
+export const useDefaults = ({ enabled = true }: { enabled?: boolean } = {}) =>
   useQuery({
     queryKey: qk.defaults,
     queryFn: () => http.get<Defaults>("/api/defaults"),
     staleTime: 60_000,
+    // Там, де каталог потрібен лише в розгорнутому виборі, його не тягнуть заздалегідь.
+    enabled,
   });
 
 /** Задача, що стоїть через вичерпаний ліміт моделі. */

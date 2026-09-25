@@ -196,6 +196,9 @@ export function upsertStories(stories: Story[], at: number = Date.now()): number
   return stories.reduce((n, s) => n + (known.has(s.id) ? 0 : 1), 0);
 }
 
+export const getStory = (id: string): StoryRow | null =>
+  db.select().from(newsStories).where(eq(newsStories.id, id)).get() ?? null;
+
 export const sourceStories = (sourceId: string): StoryRow[] =>
   db
     .select()

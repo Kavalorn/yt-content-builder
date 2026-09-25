@@ -37,6 +37,13 @@ export {
 } from "./application/trends/board";
 
 export {
+  setSummaryModel,
+  summarizeStory,
+  summaryModel,
+  SummaryError,
+} from "./application/news/summary";
+
+export {
   addDefaultSources,
   addFeed,
   closeInterruptedNewsSweeps,

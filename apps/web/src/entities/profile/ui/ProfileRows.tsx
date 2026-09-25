@@ -28,6 +28,7 @@ export function ProfileRows({
   value,
   disabled,
   info,
+  withEffort,
   onChange,
   onPreset,
 }: {
@@ -36,6 +37,8 @@ export function ProfileRows({
   disabled?: boolean;
   /** Пояснення за ⓘ біля підпису «Модель» — у різних місцях воно різне. */
   info?: ReactNode;
+  /** Показувати глибину міркування (див. `ModelPicker`). */
+  withEffort?: boolean;
   onChange: (key: string, choice: ProfileChoice, confirmedPaid: boolean) => void;
   /**
    * Застосувати готовий набір — увесь вибір одним рухом.
@@ -131,6 +134,7 @@ export function ProfileRows({
         value={value}
         disabled={disabled}
         info={info}
+        withEffort={withEffort}
         onPick={(key, choice) => apply(key, choice, false)}
       />
 

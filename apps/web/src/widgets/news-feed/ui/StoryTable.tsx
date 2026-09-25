@@ -19,6 +19,7 @@ import {
   STORY_SORTS,
   unitsOf,
 } from "@/entities/news";
+import { SummaryPreview, useStorySummary } from "@/features/story-summary";
 import { bySource, SourceButton, SourceGroupTitle, StoryActions, StoryMultiplier } from "./parts";
 
 const STATUS_DOT: Record<NewsStory["status"], string> = {
@@ -168,102 +169,105 @@ function Row({ story, onSource }: { story: NewsStory; onSource: (sourceId: strin
   // лежать у звичайному списку; тут на них місця немає.
   const covered = story.covered.map((v) => `${v.title} — ${v.channelTitle}`).join("\n");
   const status = covered ? `${STATUS_LABEL[story.status]}:\n${covered}` : STATUS_LABEL[story.status];
+  const summary = useStorySummary(story);
 
   return (
-    <TableRow className={cn(story.hidden && "opacity-50")}>
-      {/* На вузькій стрічці статус — крапкою того ж кольору: слово забрало б
-          у заголовка ті кілька літер, які там ще лишаються. */}
-      <TableCell className="py-1.5 @max-xl:px-1">
-        <Badge
-          variant="outline"
-          className={cn("px-1.5 py-0 @max-xl:hidden", STATUS_CLASS[story.status])}
-          title={status}
-        >
-          {STATUS_SHORT[story.status]}
-        </Badge>
-        <span
-          className={cn("hidden size-2.5 rounded-full @max-xl:block", STATUS_DOT[story.status])}
-          title={status}
-          role="img"
-          aria-label={STATUS_SHORT[story.status]}
-        />
-      </TableCell>
-
-      {/* `max-w-0` при `w-full` — єдиний спосіб дати клітинці таблиці обрізати
-          текст, а не розпирати собою всю таблицю. На вузькій стрічці заголовку
-          лишається кілька слів у рядок, тож там він займає два. */}
-      <TableCell className="w-full max-w-0 py-1.5">
-        <a
-          href={story.url}
-          target="_blank"
-          rel="noreferrer"
-          className="block truncate text-sm font-medium hover:underline @max-xl:line-clamp-2 @max-xl:whitespace-normal"
-          title={story.title}
-        >
-          {story.title}
-        </a>
-        <div className="text-muted-foreground truncate text-xs @3xl:hidden">
-          <span className="@2xl:hidden">
-            <SourceButton story={story} onSource={onSource} />
-            {" · "}
-          </span>
-          {fmt.age(story.ageHours)}
-          {story.score !== null && ` · ${story.score} ${unitsOf(story.sourceKind).score}`}
-        </div>
-      </TableCell>
-
-      {/* Обмеження ширини — на обгортці: на саму клітинку таблиці браузери
-          `max-width` не застосовують. */}
-      <TableCell className="text-muted-foreground hidden text-xs @2xl:table-cell">
-        <div className="max-w-36 truncate">
-          <SourceButton story={story} onSource={onSource} />
-        </div>
-      </TableCell>
-
-      <TableCell className="text-right">
-        {story.outlier === null ? (
-          <span className="text-muted-foreground text-xs">—</span>
-        ) : (
-          <StoryMultiplier story={story} />
-        )}
-      </TableCell>
-
-      <TableCell className="hidden text-right text-xs tabular-nums @lg:table-cell">
-        {story.growth === null ? (
-          <span className="text-muted-foreground">—</span>
-        ) : (
-          <span
-            className={cn("inline-flex items-center gap-0.5", isHot(story) && "text-primary")}
-            title={
-              isHot(story)
-                ? "розганяється: між двома останніми обходами набирало швидше, ніж у середньому"
-                : "балів за годину між двома останніми обходами"
-            }
+    <SummaryPreview state={summary} side="right">
+      <TableRow className={cn(story.hidden && "opacity-50", summary.open && "bg-accent/40")}>
+        {/* На вузькій стрічці статус — крапкою того ж кольору: слово забрало б
+            у заголовка ті кілька літер, які там ще лишаються. */}
+        <TableCell className="py-1.5 @max-xl:px-1">
+          <Badge
+            variant="outline"
+            className={cn("px-1.5 py-0 @max-xl:hidden", STATUS_CLASS[story.status])}
+            title={status}
           >
-            {isHot(story) && <TrendingUpIcon className="size-3" />}
-            {Math.round(story.growth)}
-          </span>
-        )}
-      </TableCell>
+            {STATUS_SHORT[story.status]}
+          </Badge>
+          <span
+            className={cn("hidden size-2.5 rounded-full @max-xl:block", STATUS_DOT[story.status])}
+            title={status}
+            role="img"
+            aria-label={STATUS_SHORT[story.status]}
+          />
+        </TableCell>
 
-      <TableCell className="hidden text-right text-xs tabular-nums @3xl:table-cell">
-        {story.score ?? <span className="text-muted-foreground">—</span>}
-      </TableCell>
+        {/* `max-w-0` при `w-full` — єдиний спосіб дати клітинці таблиці обрізати
+            текст, а не розпирати собою всю таблицю. На вузькій стрічці заголовку
+            лишається кілька слів у рядок, тож там він займає два. */}
+        <TableCell className="w-full max-w-0 py-1.5">
+          <a
+            href={story.url}
+            target="_blank"
+            rel="noreferrer"
+            className="block truncate text-sm font-medium hover:underline @max-xl:line-clamp-2 @max-xl:whitespace-normal"
+            title={story.title}
+          >
+            {story.title}
+          </a>
+          <div className="text-muted-foreground truncate text-xs @3xl:hidden">
+            <span className="@2xl:hidden">
+              <SourceButton story={story} onSource={onSource} />
+              {" · "}
+            </span>
+            {fmt.age(story.ageHours)}
+            {story.score !== null && ` · ${story.score} ${unitsOf(story.sourceKind).score}`}
+          </div>
+        </TableCell>
 
-      <TableCell className="hidden text-right text-xs tabular-nums @3xl:table-cell">
-        {story.comments ?? <span className="text-muted-foreground">—</span>}
-      </TableCell>
+        {/* Обмеження ширини — на обгортці: на саму клітинку таблиці браузери
+            `max-width` не застосовують. */}
+        <TableCell className="text-muted-foreground hidden text-xs @2xl:table-cell">
+          <div className="max-w-36 truncate">
+            <SourceButton story={story} onSource={onSource} />
+          </div>
+        </TableCell>
 
-      <TableCell
-        className="text-muted-foreground hidden text-right text-xs @3xl:table-cell"
-        title={fmt.stamp(story.publishedAt)}
-      >
-        {fmt.age(story.ageHours)}
-      </TableCell>
+        <TableCell className="text-right">
+          {story.outlier === null ? (
+            <span className="text-muted-foreground text-xs">—</span>
+          ) : (
+            <StoryMultiplier story={story} />
+          )}
+        </TableCell>
 
-      <TableCell className="py-1 pr-0">
-        <StoryActions story={story} />
-      </TableCell>
-    </TableRow>
+        <TableCell className="hidden text-right text-xs tabular-nums @lg:table-cell">
+          {story.growth === null ? (
+            <span className="text-muted-foreground">—</span>
+          ) : (
+            <span
+              className={cn("inline-flex items-center gap-0.5", isHot(story) && "text-primary")}
+              title={
+                isHot(story)
+                  ? "розганяється: між двома останніми обходами набирало швидше, ніж у середньому"
+                  : "балів за годину між двома останніми обходами"
+              }
+            >
+              {isHot(story) && <TrendingUpIcon className="size-3" />}
+              {Math.round(story.growth)}
+            </span>
+          )}
+        </TableCell>
+
+        <TableCell className="hidden text-right text-xs tabular-nums @3xl:table-cell">
+          {story.score ?? <span className="text-muted-foreground">—</span>}
+        </TableCell>
+
+        <TableCell className="hidden text-right text-xs tabular-nums @3xl:table-cell">
+          {story.comments ?? <span className="text-muted-foreground">—</span>}
+        </TableCell>
+
+        <TableCell
+          className="text-muted-foreground hidden text-right text-xs @3xl:table-cell"
+          title={fmt.stamp(story.publishedAt)}
+        >
+          {fmt.age(story.ageHours)}
+        </TableCell>
+
+        <TableCell className="py-1 pr-0">
+          <StoryActions story={story} summary={summary} />
+        </TableCell>
+      </TableRow>
+    </SummaryPreview>
   );
 }

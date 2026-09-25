@@ -38,6 +38,7 @@ export function ModelPicker({
   pricedAt,
   disabled,
   info,
+  withEffort = true,
   onChange,
 }: {
   value: { provider: ProviderId; model: string; effort: string | null };
@@ -50,6 +51,11 @@ export function ModelPicker({
   disabled?: boolean;
   /** Пояснення за ⓘ біля підпису — що саме цей вибір зачепить. */
   info?: ReactNode;
+  /**
+   * Чи показувати глибину міркування. Ні — там, де виклик іде без міркувань
+   * узагалі (короткий зміст новин): ряд перемикачів обіцяв би вибір, якого немає.
+   */
+  withEffort?: boolean;
   onChange: (next: { provider: ProviderId; model: string; effort: string | null }) => void;
 }) {
   const [provider, setProvider] = useState<ProviderId>(value.provider);
@@ -234,7 +240,7 @@ export function ModelPicker({
 
       {/* Глибини — ті, що модель приймає, якщо вона про них каже. Haiku не приймає
           жодної, і ряд перемикачів біля неї обіцяв би вибір, якого немає. */}
-      {chosen?.efforts && chosen.efforts.length === 0 ? (
+      {!withEffort ? null : chosen?.efforts && chosen.efforts.length === 0 ? (
         <Note className="text-xs">{chosen.title} — без глибини міркування</Note>
       ) : (
         <EffortPicker

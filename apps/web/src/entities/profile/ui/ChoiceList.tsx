@@ -22,6 +22,7 @@ export function ChoiceList({
   value,
   disabled,
   info,
+  withEffort,
   onPick,
 }: {
   payload: ProfilesPayload;
@@ -29,6 +30,8 @@ export function ChoiceList({
   disabled?: boolean;
   /** Пояснення за ⓘ біля підпису «Модель» — у різних місцях воно різне. */
   info?: ReactNode;
+  /** Показувати глибину міркування (див. `ModelPicker`). */
+  withEffort?: boolean;
   onPick: (key: string, choice: ProfileChoice) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -99,6 +102,7 @@ export function ChoiceList({
                   pricedAt={payload.pricedAt}
                   disabled={disabled}
                   info={info}
+                  withEffort={withEffort}
                   onChange={(next) => onPick(key, next)}
                 />
               </div>

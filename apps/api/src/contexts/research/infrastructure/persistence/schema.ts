@@ -11,7 +11,7 @@
  * порожній рядок — список, складений, коли каналу ще не було: його забирає
  * перший підключений.
  */
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const trendChannels = sqliteTable("trend_channels", {
 	id: text().primaryKey(),
@@ -129,6 +129,47 @@ export const newsHidden = sqliteTable("news_hidden", {
 },
 (table) => [
 	primaryKey({ columns: [table.owner, table.storyId], name: "news_hidden_owner_story_id_pk"})
+]);
+
+/**
+ * Короткий зміст новини — складений моделлю на прохання.
+ *
+ * Спільний для всіх наших каналів, як і сама новина: стаття одна й та сама,
+ * хоч би в чиїй стрічці її показали. Іде разом із новиною, коли ту прибирають.
+ */
+export const newsSummaries = sqliteTable("news_summaries", {
+	storyId: text("story_id").primaryKey().references(() => newsStories.id, { onDelete: "cascade" } ),
+	/** Відповідь моделі як є: суть і пункти з неї розбираються при читанні. */
+	text: text().notNull(),
+	basis: text().notNull(),
+	sourceUrl: text("source_url").notNull(),
+	provider: text().notNull(),
+	model: text().notNull(),
+	modelTitle: text("model_title").notNull(),
+	costUsd: real("cost_usd").default(0).notNull(),
+	createdAt: integer("created_at").notNull(),
+});
+
+/**
+ * Наскільки новина пасує тематиці нашого каналу — 0–10, з причиною.
+ *
+ * На відміну від змісту, своя в кожного каналу: та сама стаття може бути
+ * готовою темою для одного й чужою для другого. `profile` — назва й ніша
+ * каналу, з якими її оцінено: коли власник нішу переписав, стара оцінка вже
+ * про інше, і стрічка її не показує, доки її не перерахують.
+ */
+export const newsFits = sqliteTable("news_fits", {
+	owner: text().notNull(),
+	storyId: text("story_id").notNull().references(() => newsStories.id, { onDelete: "cascade" } ),
+	score: integer().notNull(),
+	why: text().notNull(),
+	profile: text().notNull(),
+	model: text().notNull(),
+	modelTitle: text("model_title").notNull(),
+	createdAt: integer("created_at").notNull(),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.storyId], name: "news_fits_owner_story_id_pk"})
 ]);
 
 export const newsSweeps = sqliteTable("news_sweeps", {
