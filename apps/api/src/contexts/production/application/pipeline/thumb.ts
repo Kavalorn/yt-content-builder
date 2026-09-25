@@ -4,7 +4,7 @@ import path from "node:path";
 import { exists } from "../../../../platform/files";
 import type { JobState } from "../../infrastructure/persistence/jobs.repository";
 import { config, thumbRefsDir } from "../../../../platform/config";
-import { listThumbRefs } from "../../../library/public-api";
+import { LibraryBridge } from "../../../library/public-api";
 import {
   thumbComposePrompt,
   thumbJudgePrompt,
@@ -55,7 +55,7 @@ type ThumbCallCtx = CallContext & ThumbRunCtx & { app: { root: string } };
  * ніж із прикладами, але це не привід валити крок, який усе одно намалює кадр.
  */
 export async function styleRefs(): Promise<string[]> {
-  const refs = await listThumbRefs();
+  const refs = await LibraryBridge.thumbRefs.list();
   return refs.filter((r) => r.used).map((r) => r.path);
 }
 

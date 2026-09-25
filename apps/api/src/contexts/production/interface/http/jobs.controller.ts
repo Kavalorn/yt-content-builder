@@ -43,7 +43,7 @@ import {
 } from "../../infrastructure/persistence/jobs.repository";
 import { publishStateChange, subscribe } from "../../application/journal";
 import { ModelCallHistory } from "../../../assistant/public-api";
-import { knownTracks, musicPool } from "../../../library/public-api";
+import { MusicPoolService } from "../../../library/public-api";
 import { writeFile } from "../../../../platform/files";
 import { cancel, enqueue, isRunning } from "../../application/queue";
 import { planPurge, purgeJob } from "../../application/purge";
@@ -69,6 +69,7 @@ export class JobsController {
   constructor(
     private readonly modelCalls: ModelCallHistory,
     private readonly remotionStudio: RemotionStudio,
+    private readonly musicPool: MusicPoolService,
   ) {}
 
   /*
@@ -176,8 +177,8 @@ export class JobsController {
     // Пул звіряється з каталогом: у базу має лягти лише те, що справді лежить
     // на диску, — далі цей шлях піде просто в ffmpeg.
     const pool = body.musicTracks
-      ? await knownTracks(body.musicTracks)
-      : await knownTracks(musicPool());
+      ? await this.musicPool.known(body.musicTracks)
+      : await this.musicPool.known(this.musicPool.pool());
 
     const job = createJob({
       id: crypto.randomUUID(),

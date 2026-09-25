@@ -7,7 +7,7 @@ import { DatabaseModule } from "./platform/database/database.module";
 import { WORKERS_ON } from "./platform/workers";
 import { AnalyticsModule } from "./contexts/analytics/analytics.module";
 import { AssistantModule } from "./contexts/assistant/public-api";
-import { LibraryModule } from "./contexts/library/library.module";
+import { LibraryModule } from "./contexts/library/public-api";
 import { MediaModule } from "./contexts/media/public-api";
 import { ProductionModule } from "./contexts/production/production.module";
 import { PublishingModule } from "./contexts/publishing/publishing.module";

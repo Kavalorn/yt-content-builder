@@ -1,11 +1,6 @@
 import { config } from "../../../../../platform/config";
 import { patchJob } from "../../../infrastructure/persistence/jobs.repository";
-import {
-  listTracks,
-  markFitting,
-  pickFromPool,
-  pickRandomFitting,
-} from "../../../../library/public-api";
+import { LibraryBridge, TrackSelection } from "../../../../library/public-api";
 import { MediaBridge } from "../../../../media/public-api";
 import { channelSetup } from "../../../../publishing/public-api";
 import { videoDirName } from "../../../domain/naming";
@@ -60,8 +55,8 @@ export const musicStep: Step = {
     if (ctx.job.music_mode === "pick") {
       if (!ctx.job.music_track) {
         const pool = musicPool(ctx.job.music_pool_json);
-        const tracks = await listTracks();
-        const preselected = pickFromPool(tracks, pool, neededSec);
+        const tracks = await LibraryBridge.tracks.list();
+        const preselected = TrackSelection.pickFromPool(tracks, pool, neededSec);
 
         if (preselected) {
           patchJob(ctx.jobId, { music_track: preselected.path });
@@ -87,7 +82,7 @@ export const musicStep: Step = {
           );
         }
 
-        ctx.setArtifacts({ mode: "pick", neededSec, tracks: markFitting(tracks, neededSec), pool });
+        ctx.setArtifacts({ mode: "pick", neededSec, tracks: TrackSelection.markFitting(tracks, neededSec), pool });
         throw new NeedsInput("оберіть трек у списку");
       }
       const chosen = ctx.job.music_track;
@@ -101,8 +96,8 @@ export const musicStep: Step = {
     }
 
     if (ctx.job.music_mode === "random") {
-      const tracks = await listTracks();
-      const chosen = pickRandomFitting(tracks, neededSec);
+      const tracks = await LibraryBridge.tracks.list();
+      const chosen = TrackSelection.pickRandomFitting(tracks, neededSec);
       if (!chosen) {
         throw new Error(
           `у каталозі немає треку довшого за ${Math.round(neededSec)} с — ` +
