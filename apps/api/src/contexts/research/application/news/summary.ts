@@ -1,16 +1,12 @@
 import os from "node:os";
 import type { ModelInfo, StoryDigest, StoryFit, StorySummary, SummaryModel } from "@ycb/contracts";
 import { PROVIDER_IDS, PROVIDER_TITLES } from "@ycb/contracts";
-import { callModel, catalog, isLimit, providerReady, unfit } from "../../../assistant/public-api";
-import { recentTitles } from "../../../analytics/public-api";
-import { findChannel } from "../../../publishing/public-api";
+import { callModel, isLimit, providerReady, unfit } from "../../../assistant/public-api";
 import {
   fitPrompt,
-  OWN_ENOUGH,
   parseFit,
   parseSummary,
   profileKey,
-  profileUsable,
   summaryPrompt,
   withoutFit,
   type ChannelProfile,
@@ -30,7 +26,8 @@ import {
   type FitRow,
   type SummaryRow,
 } from "../../infrastructure/news/summaries";
-import { freshVideos } from "../../infrastructure/trends/store";
+import { channelProfile } from "../channel-profile";
+import { findModel, paidQuestion } from "../model-gate";
 
 /**
  * Короткий зміст новини й те, наскільки вона пасує каналу, — з кнопки біля неї.
@@ -66,12 +63,6 @@ const MODEL_TIMEOUT_MS = 180_000;
 
 /** Менше тексту — переказувати нема чого. */
 const MIN_TEXT = 120;
-
-/** Скільки назв ніші брати, коли власних відео замало. */
-const AROUND = 12;
-
-/** За який час відео ніші ще кажуть, про що вона зараз. */
-const AROUND_DAYS = 30;
 
 /**
  * Скільки викликів іде одночасно.
@@ -132,34 +123,6 @@ export function summariesOf(storyIds: string[]): Map<string, StorySummary> {
 
 // ── канал ───────────────────────────────────────────────────────────────────
 
-/**
- * Чим є канал — для оцінки. `null` разом із причиною — оцінювати нема з чим.
- *
- * Власні назви відео — головне мірило. У нового каналу їх ще немає, і тоді
- * тематику підказують свіжі відео ніші: найпомітніші з каналів, за якими він
- * стежить.
- */
-function channelProfile(owner: string): { profile: ChannelProfile | null; note: string | null } {
-  if (!owner) return { profile: null, note: "каналу немає — оцінювати нема під що" };
-  const channel = findChannel(owner);
-  if (!channel) return { profile: null, note: "каналу немає — оцінювати нема під що" };
-
-  const own = recentTitles(owner);
-  const around =
-    own.length >= OWN_ENOUGH
-      ? []
-      : freshVideos(owner, Date.now() - AROUND_DAYS * 86_400_000)
-          .filter((v) => !v.hidden)
-          .sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
-          .slice(0, AROUND)
-          .map((v) => v.title);
-
-  const profile: ChannelProfile = { title: channel.title, niche: channel.settings.niche, own, around };
-  return profileUsable(profile)
-    ? { profile, note: null }
-    : { profile: null, note: "ніша каналу не задана, а відео в нього ще немає — нема з чим звіряти" };
-}
-
 /** Оцінки сторінки стрічки — лише ті, що зроблені з нинішньою нішею каналу. */
 export function fitsOf(owner: string, storyIds: string[]): Map<string, StoryFit> {
   const { profile } = channelProfile(owner);
@@ -168,9 +131,6 @@ export function fitsOf(owner: string, storyIds: string[]): Map<string, StoryFit>
 }
 
 // ── модель ──────────────────────────────────────────────────────────────────
-
-const findModel = async (choice: SummaryChoice): Promise<ModelInfo | null> =>
-  (await catalog()).find((m) => m.provider === choice.provider && m.id === choice.model) ?? null;
 
 /** Модель, якою складаються змісти, — з назвою для людини. */
 export async function summaryModel(): Promise<SummaryModel> {
@@ -204,16 +164,7 @@ export async function setSummaryModel(input: {
   const why = unfit(known, "text");
   if (why) throw new SummaryError(`${known.title} не годиться для короткого змісту: ${why}`, 400);
 
-  if (known.confirm && input.confirmPaid !== true) {
-    throw new SummaryError(
-      known.credits
-        ? `${known.title} не входить у підписку: виклики списуються з usage credits — ` +
-            `окремих грошей понад місячну плату. Підтвердьте вибір.`
-        : `${known.title} — платна модель: $${known.price.input} за мільйон вхідних токенів ` +
-            `і $${known.price.output} за вихідні. Підтвердьте вибір.`,
-      409,
-    );
-  }
+  if (known.confirm && input.confirmPaid !== true) throw new SummaryError(paidQuestion(known), 409);
 
   saveSummaryModel({ provider, model });
   return { provider, model, title: known.title };

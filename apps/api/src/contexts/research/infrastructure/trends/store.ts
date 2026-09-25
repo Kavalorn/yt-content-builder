@@ -206,6 +206,17 @@ export function upsertVideos(facts: VideoFacts[], at: number = Date.now()): numb
   return facts.reduce((n, v) => n + (known.has(v.id) ? 0 : 1), 0);
 }
 
+/** Одне відео з каталогу — разом із каналом. `null` — такого ми не бачили. */
+export function videoWithChannel(id: string): { video: VideoRow; channel: ChannelRow } | null {
+  const row = db
+    .select({ video: trendVideos, channel: trendChannels })
+    .from(trendVideos)
+    .innerJoin(trendChannels, eq(trendChannels.id, trendVideos.channelId))
+    .where(eq(trendVideos.id, id))
+    .get();
+  return row ?? null;
+}
+
 /** Усі відео каналу — з них рахується його медіана. */
 export const channelVideos = (channelId: string): VideoRow[] =>
   db

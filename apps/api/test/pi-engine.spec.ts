@@ -1,5 +1,5 @@
 import path from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Profile } from "@ycb/contracts";
 import type { CallSpec, LiveSnapshot } from "../src/contexts/assistant/domain/ports/model-engine.port";
 import { retrying } from "../src/contexts/assistant/infrastructure/pi/retry";
@@ -16,6 +16,10 @@ import { retrying } from "../src/contexts/assistant/infrastructure/pi/retry";
  * грошей. Перевірити переклад подій інакше можна було б лише за гроші — і лише
  * після того, як щось уже зламалось.
  */
+
+// Браузер для сторінок з JavaScript підмінений: сам він — у `platform/browser.spec.ts`.
+const browser = vi.hoisted(() => ({ renderPage: vi.fn() }));
+vi.mock("../src/platform/browser", () => ({ renderPage: browser.renderPage }));
 
 type Engine = typeof import("../src/contexts/assistant/infrastructure/pi/pi.engine");
 type Pi = import("../src/contexts/assistant/infrastructure/pi/runtime").Pi;
@@ -136,6 +140,75 @@ describe("рушій pi", () => {
     expect(live.at(-1)?.turns).toBe(2);
     expect(res.numTurns).toBe(2);
     // Перший імпорт справжніх інструментів pi поволі: пакет великий.
+  }, 60_000);
+
+  /*
+   * Прочитаним джерело рахується за результатом, а не за викликом. Сторінка
+   * MiMo (mimo.xiaomi.com) відповідала 200 і віддавала оболонку, яку малює
+   * JavaScript: інструмент повертав моделі лише «MiMo-V2.6 | Xiaomi» як успіх,
+   * а крок ставив джерелу «прочитано».
+   */
+  it("WebFetch: оболонку JavaScript читає браузер; не допоміг — відмова з причиною; 404 — відмова", async () => {
+    const shell = `<!doctype html><html><head><title>MiMo-V2.6 | Xiaomi</title>
+      <meta name="description" content="Frontier intelligence, all the modalities."></head>
+      <body><div id="root"></div><script src="/static/app.js"></script></body></html>`;
+    const article = `<html><body><article><p>${"MiMo V2.6 Flash has 311B parameters with 15B active. ".repeat(8)}</p></article></body></html>`;
+    const pages: Record<string, Response> = {
+      "https://mimo.example/v2-6": new Response(shell, { headers: { "content-type": "text/html" } }),
+      "https://empty.example/app": new Response(shell, { headers: { "content-type": "text/html" } }),
+      "https://blog.example/mimo": new Response(article, { headers: { "content-type": "text/html; charset=utf-8" } }),
+    };
+    browser.renderPage.mockReset();
+    browser.renderPage.mockImplementation(async (url: string) => {
+      if (url !== "https://mimo.example/v2-6") throw new Error("браузер тут вимкнено");
+      return { url, title: "MiMo-V2.6 | Xiaomi", text: "Introducing MiMo-V2.6 series. ".repeat(20), html: "" };
+    });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input: string | URL | Request) =>
+        pages[String(input)] ?? new Response("нема", { status: 404 }),
+      );
+
+    const { pi } = await fake([
+      ai.fauxAssistantMessage(
+        [
+          ai.fauxToolCall("WebFetch", { url: "https://mimo.example/v2-6" }),
+          ai.fauxToolCall("WebFetch", { url: "https://empty.example/app" }),
+          ai.fauxToolCall("WebFetch", { url: "https://blog.example/mimo" }),
+          ai.fauxToolCall("WebFetch", { url: "https://mimo.example/gone" }),
+        ],
+        { stopReason: "toolUse" },
+      ),
+      ai.fauxAssistantMessage([ai.fauxText("Готово.")]),
+    ]);
+
+    const results: { url: string; ok: boolean; text: string }[] = [];
+    try {
+      await new PiEngine(async () => pi).run(
+        PROFILE,
+        spec({
+          web: true,
+          onToolResult: (name, input, result) =>
+            name === "WebFetch" && results.push({ url: (input as { url: string }).url, ...result }),
+        }),
+      );
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
+    const by = (url: string) => results.find((r) => r.url === url);
+    // Оболонку відкрив браузер — модель отримала текст, а не заголовок вкладки.
+    expect(by("https://mimo.example/v2-6")).toMatchObject({ ok: true });
+    expect(by("https://mimo.example/v2-6")!.text).toContain("Introducing MiMo-V2.6 series");
+    // Браузер не допоміг — відмова, і те мало, що на сторінці є: заголовок і метаопис.
+    expect(by("https://empty.example/app")).toMatchObject({ ok: false });
+    expect(by("https://empty.example/app")!.text).toMatch(/малює JavaScript; відкрити в браузері не вийшло/);
+    expect(by("https://empty.example/app")!.text).toContain("MiMo-V2.6 | Xiaomi");
+    expect(by("https://empty.example/app")!.text).toContain("Frontier intelligence");
+    expect(by("https://blog.example/mimo")).toMatchObject({ ok: true });
+    expect(by("https://blog.example/mimo")!.text).toContain("311B parameters");
+    expect(by("https://mimo.example/gone")).toMatchObject({ ok: false });
+    expect(by("https://mimo.example/gone")!.text).toMatch(/404/);
   }, 60_000);
 
   it("вичерпаний ліміт — окремий тип помилки, а не поламаний код", async () => {

@@ -14,6 +14,12 @@ import type { Profile } from "@ycb/contracts";
 
 export type EngineId = "cli" | "pi";
 
+/** Результат інструмента: вдався чи ні — і що він повернув моделі (обрізано). */
+export type ToolOutcome = { ok: boolean; text: string };
+
+/** Скільки тексту результату передавати нагору: для причини відмови досить. */
+export const OUTCOME_CHARS = 600;
+
 /** Набір інструментів, який отримує модель. Вибирає його місце виклику. */
 export type ToolKit =
   /** Нічого: усе потрібне вже в промпті. */
@@ -78,6 +84,14 @@ export type CallSpec = {
   onText?: (text: string) => void;
   /** Виклики інструментів: видно, чим саме вона зараз зайнята. */
   onTool?: (name: string, input: unknown) => void;
+  /**
+   * Чим виклик інструмента закінчився.
+   *
+   * Сам виклик ще не каже, що сторінку прочитано: вона могла відповісти 404
+   * або віддати порожню оболонку, яку малює JavaScript. Хто рахує прочитане,
+   * мусить дивитись сюди, а не на `onTool`.
+   */
+  onToolResult?: (name: string, input: unknown, result: ToolOutcome) => void;
   onLive?: (live: LiveSnapshot) => void;
   /**
    * Провайдер відмовив, чекаємо й пробуємо ще.

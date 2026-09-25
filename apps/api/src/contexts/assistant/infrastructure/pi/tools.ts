@@ -1,6 +1,7 @@
 import type { ToolKit } from "../../domain/ports/model-engine.port";
 import type { Pi } from "./runtime";
 import { importEsm } from "../../../../platform/esm";
+import { renderPage } from "../../../../platform/browser";
 
 /**
  * Інструменти, які отримує модель під pi.
@@ -21,6 +22,29 @@ type Tool = unknown;
 /** Скільки тексту сторінки віддавати моделі: далі йде вже не стаття. */
 const PAGE_LIMIT = 400_000;
 const FETCH_TIMEOUT_MS = 45_000;
+
+/**
+ * Менше тексту на HTML-сторінці — її малює JavaScript.
+ *
+ * Такий сайт відповідає 200 і віддає оболонку: заголовок вкладки й порожній
+ * `<div id="root">`. Так було з mimo.xiaomi.com: модель тричі отримала
+ * «MiMo-V2.6 | Xiaomi» як успіх і написала в звіті «404». Тепер таку сторінку
+ * відкриває браузер (`platform/browser`), а якщо й він не дав тексту —
+ * інструмент відповідає помилкою, щоб модель не вигадувала, а крок не рахував
+ * джерело прочитаним.
+ */
+const MIN_PAGE_TEXT = 200;
+
+/** Опис сторінки з метатегу — те єдине, що лишається від оболонки JavaScript. */
+function metaDescription(html: string): string | null {
+  for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+    if (!/\b(?:name|property)\s*=\s*["']?(?:og:)?description["'\s>]/i.test(tag)) continue;
+    const content = /\bcontent\s*=\s*"([^"]*)"|\bcontent\s*=\s*'([^']*)'/i.exec(tag);
+    const value = (content?.[1] ?? content?.[2] ?? "").trim();
+    if (value) return value;
+  }
+  return null;
+}
 
 /** Сторінка без розмітки: моделі потрібні слова, а не верстка. */
 export function pageText(html: string): string {
@@ -66,7 +90,40 @@ async function webFetchTool(pi: Pi): Promise<Tool> {
 
       const body = await res.text();
       const type = res.headers.get("content-type") ?? "";
-      const text = type.includes("html") ? pageText(body) : body;
+      const html = type.includes("html");
+      const text = html ? pageText(body) : body;
+      if (html && text.length < MIN_PAGE_TEXT) {
+        // Оболонка, яку малює JavaScript: той самий вміст — очима браузера.
+        let why: string;
+        try {
+          const shown = await renderPage(res.url || url, { signal });
+          const got = shown.text.trim();
+          if (got.length >= MIN_PAGE_TEXT) {
+            const full = [shown.title, got].filter(Boolean).join("\n\n");
+            const cut = full.slice(0, PAGE_LIMIT);
+            return {
+              content: [{ type: "text", text: cut }],
+              details: { url, rendered: true, truncated: cut.length < full.length },
+            };
+          }
+          why = "і в браузері на ній майже немає тексту";
+        } catch (error) {
+          if (signal.aborted) throw error;
+          why = `відкрити в браузері не вийшло: ${error instanceof Error ? error.message : String(error)}`;
+        }
+        // Помилка, а не порожній успіх: модель має знати, що сторінку не
+        // прочитано, а крок — не рахувати її серед прочитаних.
+        const about = metaDescription(body);
+        throw new Error(
+          [
+            `сторінку не прочитано: на ній майже немає тексту (${text.length} знаків) — її малює JavaScript; ${why}: ${url}`,
+            text ? `Усе, що є на сторінці: ${text}` : "",
+            about ? `Опис у метатегу: ${about}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        );
+      }
       const cut = text.slice(0, PAGE_LIMIT);
       return {
         content: [{ type: "text", text: cut || "(порожня сторінка)" }],

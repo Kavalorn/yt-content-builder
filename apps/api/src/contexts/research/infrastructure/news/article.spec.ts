@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ArticleError,
+  headline,
   isPrivateAddress,
   markdownText,
   readArticle,
   readable,
+  readVideo,
   techmemeLinks,
+  youtubeId,
 } from "./article";
 
 /**
@@ -24,6 +27,11 @@ const dns = vi.hoisted(() => ({
   ),
 }));
 vi.mock("node:dns/promises", () => dns);
+
+// Браузер підмінений: тут перевіряється, коли його кличуть і що беруть з
+// відповіді. Сам браузер — у `platform/browser.spec.ts`.
+const browser = vi.hoisted(() => ({ renderPage: vi.fn() }));
+vi.mock("../../../../platform/browser", () => ({ renderPage: browser.renderPage }));
 
 type Reply = { status?: number; body?: string | Uint8Array; type?: string; headers?: Record<string, string> };
 
@@ -81,6 +89,97 @@ describe("сторінка в текст", () => {
     const html = `<html><head><meta content="Про нову відеокарту — коротко." property="og:description"></head>
       <body><div id="root"></div></body></html>`;
     expect(readable(html)).toBe("Про нову відеокарту — коротко.");
+  });
+});
+
+describe("сторінка, яку малює JavaScript", () => {
+  const SHELL = `<!doctype html><html><head><title>MiMo-V2.6 | Xiaomi</title></head>
+    <body><div id="root"></div><script src="/app.js"></script></body></html>`;
+
+  beforeEach(() => browser.renderPage.mockReset());
+
+  it("порожня оболонка — відкриваємо в браузері й беремо основну частину", async () => {
+    web({ "https://mimo.example/v2-6": { body: SHELL } });
+    browser.renderPage.mockResolvedValue({
+      url: "https://mimo.example/v2-6",
+      title: "MiMo-V2.6 | Xiaomi",
+      text: `Back to Home\n${PARAGRAPH.repeat(6)}`,
+      html: articlePage(`<article><h1>Introducing MiMo-V2.6</h1><p>${PARAGRAPH.repeat(6)}</p></article>`),
+    });
+
+    const got = await readArticle("https://mimo.example/v2-6");
+    expect(browser.renderPage).toHaveBeenCalledWith("https://mimo.example/v2-6", expect.anything());
+    expect(got.rendered).toBe(true);
+    expect(got.text).toContain("## Introducing MiMo-V2.6");
+    expect(got.text).not.toContain("Головна");
+  });
+
+  it("стаття, що прийшла текстом, браузера не кличе", async () => {
+    web({ "https://blog.example/gpu": { body: articlePage(`<article><p>${PARAGRAPH.repeat(8)}</p></article>`) } });
+    const got = await readArticle("https://blog.example/gpu");
+    expect(got.rendered).toBeUndefined();
+    expect(browser.renderPage).not.toHaveBeenCalled();
+  });
+
+  it("браузер не допоміг — відмова каже і про оболонку, і про браузер", async () => {
+    web({ "https://mimo.example/v2-6": { body: SHELL } });
+    browser.renderPage.mockRejectedValue(new Error("браузер тут вимкнено"));
+    await expect(readArticle("https://mimo.example/v2-6")).rejects.toThrow(
+      /малює JavaScript.*відкрити в браузері не вийшло: браузер тут вимкнено/,
+    );
+
+    browser.renderPage.mockResolvedValue({ url: "https://mimo.example/v2-6", title: "", text: "", html: SHELL });
+    await expect(readArticle("https://mimo.example/v2-6")).rejects.toThrow(/і в браузері на ній майже немає тексту/);
+  });
+});
+
+describe("заголовок сторінки", () => {
+  it("og:title важливіший за <title>; без обох — нічого", () => {
+    expect(headline('<head><title>Сайт | Стаття</title><meta property="og:title" content="Стаття &amp; все"></head>')).toBe(
+      "Стаття & все",
+    );
+    expect(headline("<head><title lang=uk>\n  Стаття  про\n GPU </title></head>")).toBe("Стаття про GPU");
+    expect(headline("<head><titlex>не те</titlex></head>")).toBeNull();
+    expect(headline("<body>без голови</body>")).toBeNull();
+  });
+
+  it("сторінка приносить свій заголовок разом із текстом", async () => {
+    web({ "https://blog.example/gpu": { body: articlePage(`<article><p>${PARAGRAPH.repeat(8)}</p></article>`) } });
+    expect((await readArticle("https://blog.example/gpu")).title).toBe("Стаття");
+  });
+});
+
+describe("відео YouTube", () => {
+  it("номер — із будь-якого вигляду посилання; решта — не відео", () => {
+    expect(youtubeId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42")).toBe("dQw4w9WgXcQ");
+    expect(youtubeId("https://m.youtube.com/watch?feature=share&v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(youtubeId("https://youtu.be/dQw4w9WgXcQ?si=x")).toBe("dQw4w9WgXcQ");
+    expect(youtubeId("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(youtubeId("https://www.youtube.com/@DevLogic")).toBeNull();
+    expect(youtubeId("https://blog.example/watch?v=dQw4w9WgXcQ")).toBeNull();
+  });
+
+  const OEMBED =
+    "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ";
+
+  it("назва й автор — з oEmbed, опис — з мета-тегу сторінки", async () => {
+    const asked = web({
+      [OEMBED]: { type: "application/json", body: JSON.stringify({ title: "I tried every TTS", author_name: "Rival" }) },
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ": {
+        body: '<html><head><meta property="og:description" content="Five models, one GPU."></head><body></body></html>',
+      },
+    });
+    expect(await readVideo("dQw4w9WgXcQ")).toEqual({ title: "I tried every TTS", author: "Rival", about: "Five models, one GPU." });
+    expect(asked).toHaveLength(2);
+  });
+
+  it("сторінка не віддалась — лишаються назва й автор; oEmbed не знає відео — відмова словами", async () => {
+    web({ [OEMBED]: { type: "application/json", body: JSON.stringify({ title: "Назва", author_name: "Автор" }) } });
+    expect(await readVideo("dQw4w9WgXcQ")).toEqual({ title: "Назва", author: "Автор", about: null });
+
+    vi.restoreAllMocks();
+    web({});
+    await expect(readVideo("dQw4w9WgXcQ")).rejects.toThrow(/приватне, видалене/);
   });
 });
 

@@ -1,11 +1,12 @@
 import type { Profile } from "@ycb/contracts";
 import { retryPolicy } from "../../../../platform/config";
-import type {
-  CallSpec,
-  LiveSnapshot,
-  ModelEngine,
-  ModelResult,
-  ModelUsage,
+import {
+  OUTCOME_CHARS,
+  type CallSpec,
+  type LiveSnapshot,
+  type ModelEngine,
+  type ModelResult,
+  type ModelUsage,
 } from "../../domain/ports/model-engine.port";
 import { estimateTokens } from "../../domain/live-call";
 import { isLimit, LimitError } from "../../domain/limit";
@@ -37,6 +38,18 @@ import { writeTranscript } from "./transcript";
  * тим паче безкоштовна. Межа велика, але кінцева.
  */
 const MAX_TURNS = 300;
+
+/** Текст результату інструмента pi: рядок або список частин `{type: "text"}`. */
+export function resultText(result: unknown): string {
+  if (typeof result === "string") return result;
+  const content = (result as { content?: unknown } | null)?.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => (part && typeof part === "object" && (part as { type?: unknown }).type === "text" ? String((part as { text?: unknown }).text ?? "") : ""))
+    .join("\n")
+    .trim();
+}
 
 const EMPTY = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, thinking: 0 };
 
@@ -122,6 +135,9 @@ export class PiEngine implements ModelEngine {
       finishTurn: () => (live.turns >= MAX_TURNS ? { action: "end" as const } : undefined),
     });
 
+    // Аргументи викликів, що ще йдуть: подія кінця каже лише номер виклику.
+    const calls = new Map<string, unknown>();
+
     agent.subscribe((event) => {
       // Будь-яка подія від агента — доказ, що там усередині щось відбувається.
       live.movedAt = Date.now();
@@ -137,8 +153,19 @@ export class PiEngine implements ModelEngine {
       if (event.type === "tool_execution_start") {
         live.phase = "tool";
         live.tool = event.toolName;
+        calls.set(event.toolCallId, event.args);
         spec.onTool?.(event.toolName, event.args);
         pushLive(true);
+        return;
+      }
+
+      if (event.type === "tool_execution_end") {
+        const args = calls.get(event.toolCallId);
+        calls.delete(event.toolCallId);
+        spec.onToolResult?.(event.toolName, args, {
+          ok: !event.isError,
+          text: resultText(event.result).slice(0, OUTCOME_CHARS),
+        });
         return;
       }
 

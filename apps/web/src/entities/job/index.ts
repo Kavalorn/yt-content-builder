@@ -20,6 +20,7 @@ export {
   useHealth,
   useJob,
   useJobs,
+  useEditScript,
   usePublish,
   usePurgePlan,
   useResumeJob,

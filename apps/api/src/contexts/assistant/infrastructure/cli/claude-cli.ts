@@ -122,6 +122,8 @@ export type ClaudeOptions = {
   onText?: (text: string) => void;
   /** Виклики інструментів — щоб було видно, що саме зараз робиться. */
   onTool?: (name: string, input: unknown) => void;
+  /** Чим виклик інструмента закінчився: `is_error` і текст результату (обрізаний). */
+  onToolResult?: (name: string, input: unknown, result: { ok: boolean; text: string }) => void;
   onEvent?: (e: ClaudeEvent) => void;
   /** Знімок виклику, що триває. Приходить не частіше ніж раз на пів секунди. */
   onLive?: (live: ClaudeLive) => void;
@@ -183,6 +185,15 @@ function textOf(content: unknown): string {
     .join("");
 }
 
+/** Скільки тексту результату інструмента віддавати нагору: для причини відмови досить. */
+const RESULT_CHARS = 600;
+
+/** Текст `tool_result`: рядок або список частин `{type: "text"}`. */
+export function toolResultText(content: unknown): string {
+  if (typeof content === "string") return content.trim();
+  return textOf(content).trim();
+}
+
 function usageOf(event: ClaudeEvent): ClaudeUsage {
   const u = (event.usage ?? {}) as Record<string, unknown>;
   const n = (key: string) => Number(u[key] ?? 0) || 0;
@@ -216,6 +227,8 @@ export const cliBusy = (): boolean => running > 0;
 export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<string>> {
   let final: ClaudeEvent | null = null;
   let model: string | null = null;
+  // Виклики інструментів, чий результат ще не прийшов: `tool_result` каже лише id.
+  const calls = new Map<string, { name: string; input: unknown }>();
 
   const live: ClaudeLive = {
     model: null,
@@ -328,8 +341,27 @@ export async function runClaude(opts: ClaudeOptions): Promise<ClaudeResult<strin
       if (text) opts.onText?.(text);
 
       if (Array.isArray(message?.content)) {
-        for (const block of message.content as { type?: string; name?: string; input?: unknown }[]) {
-          if (block.type === "tool_use" && block.name) opts.onTool?.(block.name, block.input);
+        for (const block of message.content as { type?: string; id?: string; name?: string; input?: unknown }[]) {
+          if (block.type !== "tool_use" || !block.name) continue;
+          if (block.id) calls.set(block.id, { name: block.name, input: block.input });
+          opts.onTool?.(block.name, block.input);
+        }
+      }
+    }
+
+    // Результати інструментів CLI повертає моделі репліками «користувача».
+    if (e.type === "user") {
+      const content = (e.message as { content?: unknown } | undefined)?.content;
+      if (Array.isArray(content)) {
+        for (const block of content as { type?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }[]) {
+          if (block.type !== "tool_result" || !block.tool_use_id) continue;
+          const call = calls.get(block.tool_use_id);
+          if (!call) continue;
+          calls.delete(block.tool_use_id);
+          opts.onToolResult?.(call.name, call.input, {
+            ok: block.is_error !== true,
+            text: toolResultText(block.content).slice(0, RESULT_CHARS),
+          });
         }
       }
     }

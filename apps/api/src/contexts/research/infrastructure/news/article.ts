@@ -1,6 +1,6 @@
-import { lookup } from "node:dns/promises";
-import net from "node:net";
 import type { TextKind } from "../../domain/news/summary";
+import { isPrivateAddress, publicUrlProblem } from "../../../../platform/net-guard";
+import { renderPage } from "../../../../platform/browser";
 
 /**
  * Текст новини — щоб модель могла сказати, про що вона.
@@ -30,6 +30,10 @@ export type Article = {
   /** Звідки текст насправді: у Techmeme це стаття, а не сторінка агрегатора. */
   url: string;
   text: string;
+  /** Заголовок сторінки — коли його видно в розмітці. */
+  title?: string | null;
+  /** Текст узято з браузера: без JavaScript сторінка була порожньою оболонкою. */
+  rendered?: boolean;
 };
 
 /** Статтю не прочитано: пояснення для людини, а не трасування. */
@@ -65,70 +69,16 @@ const THREAD_COMMENTS = 12;
 // ── адреса ──────────────────────────────────────────────────────────────────
 
 /**
- * Приватна адреса — локальна мережа, сама машина, службові діапазони.
- *
- * Посилання в стрічці пише хтось чужий. Без цієї перевірки новина з адресою
- * `http://127.0.0.1:4320/api/...` чи роутера в локальній мережі змусила б
- * сервер прочитати те, що бачить лише він, — і віддати це моделі в чужу хмару.
+ * Приватна адреса — локальна мережа, сама машина, службові діапазони. Правило
+ * спільне з браузером, який відкриває сторінки з JavaScript, і живе в платформі.
  */
-export function isPrivateAddress(ip: string): boolean {
-  if (net.isIPv4(ip)) {
-    const [a = 0, b = 0] = ip.split(".").map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19)) ||
-      a >= 224
-    );
-  }
-  const v6 = ip.toLowerCase();
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v6)?.[1];
-  if (mapped) return isPrivateAddress(mapped);
-  return (
-    v6 === "::" ||
-    v6 === "::1" ||
-    v6.startsWith("fc") ||
-    v6.startsWith("fd") ||
-    /^fe[89ab]/.test(v6) ||
-    v6.startsWith("ff")
-  );
-}
+export { isPrivateAddress };
 
 /** Адреса, яку можна читати: http(s) і назовні, а не в себе вдома. */
 async function assertPublic(raw: string): Promise<URL> {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new ArticleError(`це не адреса: ${raw}`);
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new ArticleError(`${url.protocol} — не веб-адреса`);
-  }
-
-  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (host === "localhost" || /\.(localhost|local|internal|lan|home)$/.test(host)) {
-    throw new ArticleError("адреса веде в локальну мережу — такого не читаю");
-  }
-
-  let addresses: string[];
-  if (net.isIP(host)) addresses = [host];
-  else {
-    try {
-      addresses = (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
-    } catch {
-      throw new ArticleError(`${host} не знаходиться`);
-    }
-  }
-  if (addresses.some(isPrivateAddress)) {
-    throw new ArticleError("адреса веде в локальну мережу — такого не читаю");
-  }
-  return url;
+  const problem = await publicUrlProblem(raw);
+  if (problem) throw new ArticleError(problem);
+  return new URL(raw);
 }
 
 // ── завантаження ────────────────────────────────────────────────────────────
@@ -582,6 +532,7 @@ async function readme(owner: string, repo: string, signal: AbortSignal | undefin
     kind: "readme",
     url: `https://github.com/${owner}/${repo}`,
     text: markdownText(decode(page.bytes, page.type)),
+    title: `${owner}/${repo}`,
   };
 }
 
@@ -601,10 +552,39 @@ async function page(url: string, signal: AbortSignal | undefined): Promise<Artic
   }
 
   const text = html ? readable(raw) : raw.trim();
-  if (text.length < MIN_TEXT) {
-    throw new ArticleError(`${host}: на сторінці майже немає тексту — мабуть, її малює JavaScript або пейвол`);
+  if (text.length >= MIN_TEXT) return { kind: "page", url: got.url, text, title: html ? headline(raw) : null };
+  if (!html) throw new ArticleError(`${host}: на сторінці майже немає тексту`);
+
+  // Оболонка, яку малює JavaScript: той самий вміст — очима браузера.
+  let why: string;
+  try {
+    const shown = await renderPage(got.url, { signal });
+    const main = readable(shown.html);
+    const best = main.length >= MIN_TEXT ? main : shown.text.trim();
+    if (best.length >= MIN_TEXT) {
+      return {
+        kind: "page",
+        url: shown.url,
+        text: best,
+        title: headline(shown.html) ?? (shown.title || null),
+        rendered: true,
+      };
+    }
+    why = "і в браузері на ній майже немає тексту";
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    why = `відкрити в браузері не вийшло: ${error instanceof Error ? error.message : String(error)}`;
   }
-  return { kind: "page", url: got.url, text };
+  throw new ArticleError(`${host}: на сторінці майже немає тексту — її малює JavaScript або пейвол; ${why}`);
+}
+
+/** Заголовок сторінки: `og:title`, а без нього — `<title>`. */
+export function headline(html: string): string | null {
+  const og = meta(html, "og:title");
+  if (og) return og;
+  const tag = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1];
+  const text = tag ? decodeEntities(tag).replace(/\s+/g, " ").trim() : "";
+  return text || null;
 }
 
 /** Стаття, на яку посилається Techmeme, — або та сама новина в іншому виданні. */
@@ -660,4 +640,60 @@ export async function readThread(url: string, signal?: AbortSignal): Promise<Art
   const lob = LOBSTERS_STORY.exec(url)?.[1];
   if (lob) return lobsters(lob, signal);
   return null;
+}
+
+// ── відео YouTube ───────────────────────────────────────────────────────────
+
+const YOUTUBE_ID = [
+  /^https?:\/\/(?:www\.|m\.|music\.)?youtube\.com\/watch\?(?:[^#]*&)?v=([\w-]{11})/i,
+  /^https?:\/\/youtu\.be\/([\w-]{11})/i,
+  /^https?:\/\/(?:www\.|m\.)?youtube\.com\/(?:shorts|live|embed)\/([\w-]{11})/i,
+];
+
+/** Номер відео з посилання на YouTube. `null` — це не відео YouTube. */
+export function youtubeId(url: string): string | null {
+  for (const re of YOUTUBE_ID) {
+    const id = re.exec(url)?.[1];
+    if (id) return id;
+  }
+  return null;
+}
+
+export type VideoPage = { title: string; author: string | null; about: string | null };
+
+/**
+ * Назва, автор і опис чужого відео.
+ *
+ * Сторінку YouTube малює JavaScript, і текст із неї — це підвал і меню. Тому
+ * назва й автор — з oEmbed (відкритий, без ключа й без квоти Data API), а опис
+ * — з мета-тегу сторінки, якщо вона його віддала. Опис — приємність: без нього
+ * назва й канал усе одно кажуть, про що відео.
+ */
+export async function readVideo(id: string, signal?: AbortSignal): Promise<VideoPage> {
+  const watch = `https://www.youtube.com/watch?v=${id}`;
+  const card = await json<{ title?: string; author_name?: string }>(
+    `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`,
+    signal,
+  ).catch((error: unknown) => {
+    if (error instanceof ArticleError && /404|401|403/.test(error.message)) {
+      throw new ArticleError("YouTube не показує це відео — приватне, видалене чи з обмеженнями");
+    }
+    throw error;
+  });
+  const title = card.title?.trim();
+  if (!title) throw new ArticleError("YouTube не віддав назву відео");
+
+  let about: string | null = null;
+  try {
+    const got = await get(watch, signal);
+    // Згода на кукі в ЄС віддає свою сторінку — опису там немає.
+    if (got.status === 200 && new URL(got.url).hostname.endsWith("youtube.com")) {
+      const html = decode(got.bytes, got.type);
+      about = meta(html, "og:description") ?? meta(html, "description");
+    }
+  } catch (error) {
+    if (signal?.aborted) throw error;
+  }
+
+  return { title, author: card.author_name?.trim() || null, about };
 }

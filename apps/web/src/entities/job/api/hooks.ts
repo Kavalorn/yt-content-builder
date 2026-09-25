@@ -170,6 +170,23 @@ export function useRetryStep(jobId: string) {
 }
 
 /**
+ * Зберегти сценарій, виправлений у картці кроку.
+ *
+ * Файл сценарію кешується назавжди (`useFileText`), тож новий текст кладемо в
+ * кеш одразу: інакше після збереження картка показувала б старий.
+ */
+export function useEditScript(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ text }: { text: string; path: string }) => jobApi.editScript(jobId, text),
+    onSuccess: (detail, { text, path }) => {
+      client.setQueryData(["file", path], `${text.replace(/\r\n?/g, "\n").trim()}\n`);
+      return absorb(client, detail);
+    },
+  });
+}
+
+/**
  * Обірвати крок, що працює.
  *
  * Відповідь ще застає крок у `running` — вбити дерево процесів миттєво не

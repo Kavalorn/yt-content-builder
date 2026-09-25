@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Res,
   UploadedFile,
   UploadedFiles,
@@ -47,6 +48,7 @@ import { exists, writeFile } from "../../../../platform/files";
 import { cancel, enqueue, inFlight, isRunning, stopStep } from "../../application/queue";
 import { STOPPED_BY_HAND } from "../../application/pipeline/run";
 import { ensureSlug } from "../../application/naming";
+import { editScript, ScriptEditError } from "../../application/script-edit";
 import { appOfJob } from "../../application/video-apps";
 import {
   installCustomThumb,
@@ -162,6 +164,23 @@ export class StepsController {
     resetFrom(jobId, from);
     enqueue(jobId);
     publishStateChange(jobId);
+    return jobPayload(jobId);
+  }
+
+  /**
+   * Сценарій, виправлений руками в картці кроку, — у файл і на замір.
+   *
+   * Лише поки крок чекає «далі»: коли озвучка вже пішла, новий текст розійшовся
+   * б із начитаним. Модель не кличеться — переписує вона тільки за «Переписати».
+   */
+  @Put("jobs/:id/script")
+  @HttpCode(200)
+  async editScript(@Param("id") jobId: string, @Body() body: { text?: unknown } | undefined) {
+    try {
+      await editScript(jobId, body?.text);
+    } catch (error) {
+      throw bad(message(error), error instanceof ScriptEditError ? error.status : 500);
+    }
     return jobPayload(jobId);
   }
 

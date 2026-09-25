@@ -164,6 +164,8 @@ export const jobApi = {
     http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
   ab: (id: string, action: AbAction) => http.post<JobDetail>(`/api/jobs/${id}/ab`, { action }),
   retry: (id: string, step: StepKey) => http.post<JobDetail>(`/api/jobs/${id}/retry`, { step }),
+  /** Сценарій, виправлений у картці, — у файл і на замір чанкером. */
+  editScript: (id: string, text: string) => http.put<JobDetail>(`/api/jobs/${id}/script`, { text }),
   /** Замітка: сам текст або текст із картинками. */
   addNote: (id: string, input: NoteInput) => {
     if (!input.shots?.length) {

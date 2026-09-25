@@ -27,6 +27,8 @@ import { defaultChoice, useDefaults } from "@/entities/settings";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
 import { useDeleteDraft, useSaveDraft } from "../api/drafts";
 import { draftFilled, draftTargetSec, useDraft } from "../model/draft-store";
+import { useAngleInDescription } from "../model/use-title-ideas";
+import { TitleField } from "./TitleField";
 
 const MUSIC_OPTIONS: { value: MusicMode; label: string }[] = [
   { value: "pick", label: "готовий трек із каталогу" },
@@ -94,6 +96,8 @@ export function CreateJobForm() {
 
   // Ручний текст робить опис і джерела зайвими: писати нема чого й нема кому.
   const manual = draft.scriptMode === "manual";
+  // Опис узявся з кута вибраної назви — поле так і каже.
+  const angled = useAngleInDescription();
   // Мініатюра своєю картинкою: тут обіцяти нічого не треба — файл приносять уже
   // на кроці, коли видно, з чого його робити.
   const handThumb = draft.thumbMode === "manual";
@@ -153,13 +157,7 @@ export function CreateJobForm() {
 
   return (
     <div className="grid gap-5">
-      <Field label="Назва">
-        <Input
-          value={draft.title}
-          onChange={(e) => draft.patch({ title: e.target.value })}
-          placeholder="Best local TTS for storytelling"
-        />
-      </Field>
+      <TitleField />
 
       {manual && (
         <Field
@@ -194,8 +192,8 @@ export function CreateJobForm() {
       <Field
         label="Опис"
         className={cn(manual && "opacity-50")}
-        info="Про що відео і який кут — з цього модель пише сценарій."
-        meta={manual && "не потрібен"}
+        info="Про що відео і який кут — з цього модель пише сценарій. Вибрали назву з пропозицій — тут її кут; правте як завгодно."
+        meta={manual ? "не потрібен" : angled && "кут до назви"}
       >
         <Textarea
           value={manual ? "" : draft.description}

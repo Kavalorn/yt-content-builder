@@ -26,6 +26,7 @@ import {
   setFollowEnabled,
   setHidden,
   unfollow as unfollowChannel,
+  videoWithChannel,
   type FollowedRow,
   type SweepRow,
 } from "../../infrastructure/trends/store";
@@ -197,6 +198,44 @@ export function board(owner: string, filters: BoardFilters = {}): TrendBoard {
     // сторінку: сторінка це спосіб дивитись, а не властивість вибірки.
     counts: { shown: ranked.length, hidden, noBase },
     page: { offset, limit, total: ranked.length },
+  };
+}
+
+/**
+ * Що нещодавно вистрілило в ніші каналу: у скільки разів більше за звичне для
+ * свого каналу, найбільші спершу. Шортси окремо не цікаві — там інша механіка
+ * назв; прибране з дошки теж ні — людина вже сказала, що це не її.
+ */
+export function nicheHits(
+  owner: string,
+  opts: { days?: number; min?: number; limit?: number } = {},
+): { title: string; channel: string; outlier: number }[] {
+  const now = Date.now();
+  const channels = new Map(listFollowed(owner).map((c) => [c.id, c]));
+  const since = now - (opts.days ?? 45) * 86_400_000;
+
+  return freshVideos(owner, since)
+    .flatMap((row) => {
+      const channel = channels.get(row.channelId);
+      if (!channel || row.hidden) return [];
+      const v = scoreVideo(row, channel, { now, shortMaxSec: shortMaxSec() });
+      return !v.isShort && v.outlier !== null && v.outlier >= (opts.min ?? 2)
+        ? [{ title: v.title, channel: v.channelTitle, outlier: v.outlier }]
+        : [];
+    })
+    .sort((a, b) => b.outlier - a.outlier)
+    .slice(0, opts.limit ?? 12);
+}
+
+/** Чуже відео з каталогу — із тим, як воно зайшло. `null` — ми його не бачили. */
+export function knownVideo(id: string): { title: string; channel: string; outlier: number | null } | null {
+  const found = videoWithChannel(id);
+  if (!found) return null;
+  const { video, channel } = found;
+  return {
+    title: video.title,
+    channel: channel.title,
+    outlier: channel.median ? video.views / channel.median : null,
   };
 }
 

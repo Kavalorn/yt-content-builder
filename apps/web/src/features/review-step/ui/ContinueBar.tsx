@@ -15,6 +15,7 @@ export function ContinueBar({
   note,
   info,
   label = "Продовжити",
+  blocked,
   children,
 }: {
   jobId: string;
@@ -24,6 +25,8 @@ export function ContinueBar({
   /** Пояснення — за ⓘ біля кнопки. */
   info?: ReactNode;
   label?: string;
+  /** Чому «далі» зараз не можна — наприклад, правка ще не збережена. */
+  blocked?: string;
   children?: ReactNode;
 }) {
   const approve = useApproveStep(jobId);
@@ -34,7 +37,11 @@ export function ContinueBar({
       {note && <Note>{note}</Note>}
       <div className="flex flex-wrap items-center gap-3">
         <span className="flex items-center gap-1">
-          <Button disabled={approve.isPending} onClick={() => approve.mutate({ step: step.key })}>
+          <Button
+            disabled={approve.isPending || Boolean(blocked)}
+            title={blocked}
+            onClick={() => approve.mutate({ step: step.key })}
+          >
             {label}
           </Button>
           {info && <InfoTip>{info}</InfoTip>}

@@ -5,7 +5,7 @@ import { config, defaultVideoApp, type ProfileKey, type StepKey } from "../../..
 import { callLog, journal, profiles as profileStore } from "../deps";
 import { engineOf, unfit } from "../domain/model-choice";
 import { explainProviderError } from "../domain/provider-error";
-import type { CallSpec, ModelResult, ToolKit } from "../domain/ports/model-engine.port";
+import type { CallSpec, ModelResult, ToolKit, ToolOutcome } from "../domain/ports/model-engine.port";
 import type { SessionPhase } from "../domain/ports/host.port";
 import type { LiveCall } from "../domain/live-call";
 import { talkLine } from "../domain/talk";
@@ -56,6 +56,8 @@ export type CallOptions = {
   timeoutMs?: number;
   onText?: (text: string) => void;
   onTool?: (name: string, input: unknown) => void;
+  /** Чим виклик інструмента закінчився — див. `CallSpec.onToolResult`. */
+  onToolResult?: (name: string, input: unknown, result: ToolOutcome) => void;
   /**
    * Чим перекрити профіль на цьому одному виклику.
    *

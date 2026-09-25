@@ -905,6 +905,41 @@ export type SummaryModel = {
   title: string;
 };
 
+/**
+ * З чого складено назви: з референсів, з готового тексту озвучки чи — коли
+ * нічого з того немає — з самої робочої назви.
+ */
+export type TitleIdeasBasis = "refs" | "script" | "title";
+
+/** Референс, як його побачив сервер: прочитано чи ні, і чому. */
+export type TitleIdeasRef = {
+  url: string;
+  read: boolean;
+  /** Заголовок сторінки чи назва відео. */
+  headline: string | null;
+  /** Чому не прочитано, словами. */
+  why: string | null;
+};
+
+/**
+ * Назва — і кут до неї: бриф, з якого пишеться сценарій, щоб відео дало саме
+ * те, що назва обіцяє. Лягає в «Опис» разом із назвою. Порожній — коли
+ * сценарій уже написаний і писати з кута нічого.
+ */
+export type TitleIdea = { title: string; angle: string };
+
+/** Назви для нового відео — з кнопки біля поля «Назва». */
+export type TitleIdeas = {
+  ideas: TitleIdea[];
+  basis: TitleIdeasBasis;
+  /** Лише рядки з посиланнями; рядки-примітки тут не показуються. */
+  refs: TitleIdeasRef[];
+  provider: ProviderId;
+  model: string;
+  modelTitle: string;
+  durationMs: number;
+};
+
 export type NewsSource = {
   id: string;
   kind: string;

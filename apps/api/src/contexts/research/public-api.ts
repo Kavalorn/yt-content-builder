@@ -43,6 +43,16 @@ export {
   SummaryError,
 } from "./application/news/summary";
 
+/**
+ * Текст джерела цілком — для сценарію. Сервер читає посилання сам, а сторінку,
+ * яку малює JavaScript, відкриває браузер: вбудований WebFetch моделі її б не
+ * прочитав.
+ */
+export { readSource, type SourceText } from "./application/sources";
+
+/** Назви для нового відео — з кнопки у формі. */
+export { titleIdeas, TitleIdeasError, type TitleIdeasInput } from "./application/titles/ideas";
+
 export {
   addDefaultSources,
   addFeed,

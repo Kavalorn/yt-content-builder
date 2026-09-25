@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Step } from "@/shared/api";
 import { useFileText } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
@@ -5,6 +6,7 @@ import { Badge, Button, InfoTip, Label, Stat, Stats } from "@/shared/ui";
 import { useRetryStep } from "@/entities/job";
 import { artifactsOf, type ScriptArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
+import { ScriptEditor } from "./ScriptEditor";
 
 /**
  * Сценарій перед озвучкою.
@@ -13,14 +15,18 @@ import { ContinueBar } from "./ContinueBar";
  * переписувати: озвучка двадцятихвилинного тексту — вісімдесят хвилин на
  * відеокарті, і дізнатись про перебір після неї дорого.
  *
- * Для свого тексту переписувати нема кому, тож замість «Переписати» тут
- * пропонується єдина дія, яка щось означає: поправити файл на диску й
- * переміряти його.
+ * Текст правиться просто тут, поки крок чекає «далі»: збережене лягає у файл і
+ * міряється тим самим чанкером. Для свого тексту переписувати нема кому, тож
+ * замість «Переписати» — «Переміряти»: перечитати файл із диска.
  */
 export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
   const a = artifactsOf<ScriptArtifacts>(step);
   const { data: text } = useFileText(a.scriptPath);
   const retry = useRetryStep(jobId);
+  /** Текст, який зараз правлять. `null` — не правлять. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const editable = step.status === "waiting" && Boolean(a.scriptPath);
+  const dirty = draft !== null && editable;
 
   const drift =
     a.estimatedSec && a.targetSec
@@ -46,11 +52,12 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
           </Label>
           {a.refs.map((ref) => {
             const read = a.refsRead?.some((u) => u.startsWith(ref.url)) ?? false;
+            const failed = read ? null : (a.refsFailed?.find((f) => f.url === ref.url) ?? null);
             return (
               <div
                 className={cn(
                   "bg-sunken flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border-l-2 p-2 text-xs",
-                  read ? "border-l-primary" : "border-l-warning",
+                  read ? "border-l-primary" : failed ? "border-l-destructive" : "border-l-warning",
                 )}
                 key={ref.url}
               >
@@ -64,11 +71,16 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
                   {ref.url}
                 </a>
                 {ref.note && <i className="text-muted-foreground">{ref.note}</i>}
-                {/* Прочитане й непрочитане розрізняються за слідом виклику
-                    WebFetch у журналі, а не за обіцянкою в промпті. */}
-                <Badge variant={read ? "default" : "warning"} className="ml-auto">
-                  {read ? "прочитано" : "не відкрито"}
+                {/* Прочитане — за результатом WebFetch, а не за самим викликом:
+                    404 чи порожня оболонка JavaScript — теж виклик. */}
+                <Badge
+                  variant={read ? "default" : failed ? "destructive" : "warning"}
+                  className="ml-auto"
+                  title={failed?.why}
+                >
+                  {read ? "прочитано" : failed ? "не прочиталось" : "не відкрито"}
                 </Badge>
+                {failed && <span className="text-muted-foreground basis-full">{failed.why}</span>}
               </div>
             );
           })}
@@ -106,21 +118,35 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
         </div>
       )}
 
-      {text && (
-        <pre className="bg-sunken max-h-96 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">
-          {text}
-        </pre>
+      {text !== undefined && a.scriptPath && (
+        <ScriptEditor
+          jobId={jobId}
+          path={a.scriptPath}
+          text={text}
+          editable={editable}
+          draft={editable ? draft : null}
+          onDraft={setDraft}
+        />
       )}
 
-      <ContinueBar jobId={jobId} step={step} label="Годиться, далі">
+      <ContinueBar
+        jobId={jobId}
+        step={step}
+        label="Годиться, далі"
+        blocked={dirty ? "спершу збережіть або скасуйте правку тексту" : undefined}
+      >
         <span className="flex items-center gap-1">
-          <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate("script")}>
+          <Button
+            variant="outline"
+            disabled={retry.isPending || dirty}
+            onClick={() => retry.mutate("script")}
+          >
             {a.manual ? "Переміряти" : "Переписати"}
           </Button>
           <InfoTip>
             {a.manual
-              ? "Ваш текст. Правте файл руками — «Переміряти» перечитає його з диска й перерахує довжину."
-              : "Файл можна правити руками — далі береться те, що на диску."}
+              ? "Ваш текст. «Переміряти» перечитає файл із диска й перерахує довжину."
+              : "«Переписати» — модель напише текст заново, і правки пропадуть. Дрібне краще виправити кнопкою «Правити»."}
           </InfoTip>
         </span>
       </ContinueBar>

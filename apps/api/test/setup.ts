@@ -28,6 +28,10 @@ process.env.YCB_SECRETS_DIR = path.join(dir, "secrets");
 // з підпискою Claude: список моделей не питається в Claude Code, а сам
 // Claude Code не оновлюється — у тестах діє вбудований список.
 process.env.YCB_NO_LIVE_CATALOG = "1";
+// Браузер для сторінок, які малює JavaScript, — лише там, де тест просить його
+// сам (`platform/browser.spec.ts`): інакше будь-яка вигадана порожня сторінка
+// в тестах піднімала б справжній Chrome.
+process.env.YCB_NO_BROWSER = "1";
 
 vi.useFakeTimers({ toFake: ["Date"], now: FROZEN });
 

@@ -84,6 +84,7 @@ export class CliEngine implements ModelEngine {
       signal: spec.signal,
       onText: spec.onText,
       onTool: spec.onTool,
+      onToolResult: spec.onToolResult,
       onLive: spec.onLive,
     });
   }
