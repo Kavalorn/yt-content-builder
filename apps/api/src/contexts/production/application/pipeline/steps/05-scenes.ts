@@ -5,7 +5,7 @@ import { parseTimelineCsv, type Act } from "../../../domain/parse/timings";
 import { parseToon } from "../../../domain/parse/toon";
 import { sharedApi } from "../../../infrastructure/shared-api.reader";
 import { run } from "../../../../../platform/process";
-import { remotionEnv } from "../../../../media/public-api";
+import { RemotionTemp } from "../../../../media/public-api";
 import {
   DONE_MARK,
   scenesFixPrompt,
@@ -620,7 +620,7 @@ export const scenesStep: Step = {
         ["remotion", "still", b.compositionId, file, "--frame", String(Math.round(shot.at * 30))],
         {
           cwd: ctx.app.root,
-          env: remotionEnv(ctx.app),
+          env: RemotionTemp.env(ctx.app),
           shell: true,
           signal: ctx.signal,
           timeoutMs: 600_000,

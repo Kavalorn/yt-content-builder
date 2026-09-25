@@ -1,6 +1,6 @@
 import path from "node:path";
 import { config, ttsProject } from "../../../../../platform/config";
-import { callService } from "../../../../media/public-api";
+import { MediaBridge } from "../../../../media/public-api";
 import { videoDirName } from "../../../domain/naming";
 import type { Step } from "../types";
 import { exists } from "../../../../../platform/files";
@@ -53,7 +53,7 @@ export const voiceStep: Step = {
     const project = videoDirName(videoNo);
     ctx.log(`озвучую ${project} голосом «${ctx.job.voice}»`);
 
-    const result = await callService<VoiceResult>(
+    const result = await MediaBridge.services.call<VoiceResult>(
       "tts",
       "synthesize",
       { project, script: scriptPath, voice: ctx.job.voice, retries: config.tts.retries },

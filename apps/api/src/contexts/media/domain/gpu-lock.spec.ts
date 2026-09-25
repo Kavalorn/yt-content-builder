@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGpuLock } from "./gpu-lock";
+import { GpuLock } from "./gpu-lock";
 
 /**
  * Черга до відеокарти — місце, де помилка не падає, а псує ніч: двоє
@@ -11,7 +11,7 @@ import { createGpuLock } from "./gpu-lock";
  */
 describe("черга до відеокарти", () => {
   it("вільна карта віддається одразу", async () => {
-    const gpu = createGpuLock();
+    const gpu = new GpuLock();
     expect(gpu.holder()).toBeNull();
 
     const release = await gpu.acquire("thumbs/draw");
@@ -23,7 +23,7 @@ describe("черга до відеокарти", () => {
   });
 
   it("другий чекає, поки перший не відпустить", async () => {
-    const gpu = createGpuLock();
+    const gpu = new GpuLock();
     const first = await gpu.acquire("tts/say");
 
     let second = false;
@@ -45,7 +45,7 @@ describe("черга до відеокарти", () => {
   });
 
   it("порядок чесний: хто став раніше, той і піде перший", async () => {
-    const gpu = createGpuLock();
+    const gpu = new GpuLock();
     const order: string[] = [];
 
     const first = await gpu.acquire("перший");
@@ -63,7 +63,7 @@ describe("черга до відеокарти", () => {
   });
 
   it("задача впала — карта все одно звільняється", async () => {
-    const gpu = createGpuLock();
+    const gpu = new GpuLock();
 
     const work = async () => {
       const release = await gpu.acquire("thumbs/draw");
@@ -84,7 +84,7 @@ describe("черга до відеокарти", () => {
   });
 
   it("повторне відпускання нікого не пускає двічі", async () => {
-    const gpu = createGpuLock();
+    const gpu = new GpuLock();
     const release = await gpu.acquire("tts/say");
 
     release();

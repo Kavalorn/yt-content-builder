@@ -1,4 +1,4 @@
-import { Module, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
+import { Module, type OnApplicationBootstrap } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { ApiExceptionFilter } from "./platform/http/errors";
 import { assertProjects } from "./platform/config";
@@ -8,13 +8,12 @@ import { WORKERS_ON } from "./platform/workers";
 import { AnalyticsModule } from "./contexts/analytics/analytics.module";
 import { AssistantModule } from "./contexts/assistant/public-api";
 import { LibraryModule } from "./contexts/library/library.module";
-import { MediaModule } from "./contexts/media/media.module";
+import { MediaModule } from "./contexts/media/public-api";
 import { ProductionModule } from "./contexts/production/production.module";
 import { PublishingModule } from "./contexts/publishing/publishing.module";
 import { ResearchModule } from "./contexts/research/research.module";
 import { SettingsModule } from "./contexts/settings/settings.module";
 import { watchChannel } from "./contexts/analytics/public-api";
-import { stopAllServices, stopStudio } from "./contexts/media/public-api";
 import { seedSpentToday, watchAbTests } from "./contexts/publishing/public-api";
 import {
   closeInterruptedNewsSweeps,
@@ -45,7 +44,7 @@ import { backfillSteps, resumeInterrupted } from "./contexts/production/public-a
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
-export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown {
+export class AppModule implements OnApplicationBootstrap {
   /**
    * Те, що раніше стояло в кінці `server.ts`.
    *
@@ -79,17 +78,5 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     watchChannel();
     // Підсумки A/B-тестів, чиї два тижні минули: що лишилось на відео.
     watchAbTests();
-  }
-
-  /**
-   * Сервіси моделей і Studio — діти цього процесу.
-   *
-   * Пережити його вони не мають: інакше наступний старт знайде порт зайнятим
-   * процесом, про який уже ніхто не знає, а відеокарту тримала б модель,
-   * завантажена для задачі, якої більше немає.
-   */
-  onApplicationShutdown(): void {
-    stopAllServices();
-    stopStudio();
   }
 }

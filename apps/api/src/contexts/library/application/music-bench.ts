@@ -1,6 +1,6 @@
 import path from "node:path";
 import { config, musicProject } from "../../../platform/config";
-import { callService } from "../../media/public-api";
+import { MediaBridge } from "../../media/public-api";
 import { channelSetup } from "../../publishing/public-api";
 import { singleton } from "../../../platform/singleton";
 import { freeTrackName, insideOutputs, noteParent, trackAt, validTrackName } from "./tracks";
@@ -259,7 +259,7 @@ function begin(what: {
 /** Генерація й добудова — той самий скрипт, різниця лише в прапорцях. */
 async function run(body: Record<string, unknown>) {
   try {
-    const result = await callService<{ path: string; duration: number }>(
+    const result = await MediaBridge.services.call<{ path: string; duration: number }>(
       "music",
       "generate",
       body,

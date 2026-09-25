@@ -3,7 +3,7 @@ import path from "node:path";
 import { splitSources, SOURCES_MARK } from "../../../domain/parse/sources";
 import { BLOCK_MARK, BLOCK_SPLIT } from "../../../domain/parse/timings";
 import { refsOf, refsOutcome, type Reference, type RefReading } from "../../../domain/refs";
-import { callService } from "../../../../media/public-api";
+import { MediaBridge } from "../../../../media/public-api";
 import { AssistantBridge } from "../../../../assistant/public-api";
 import { readSource } from "../../../../research/public-api";
 import { scriptPrompt, type ScriptBrief, type SourceFile } from "../../prompts/script";
@@ -31,7 +31,7 @@ export type PlanCheck = { chunks: number; chars: number; estimatedSec: number };
 
 /** Замір чанкером озвучки. Той самий і для кроку, і для ручної правки тексту. */
 export async function planCheck(project: string, scriptPath: string, signal: AbortSignal): Promise<PlanCheck> {
-  const res = await callService<{
+  const res = await MediaBridge.services.call<{
     chunks: { id: number; chars: number }[];
     estimate: { chars: number; total: number };
   }>(

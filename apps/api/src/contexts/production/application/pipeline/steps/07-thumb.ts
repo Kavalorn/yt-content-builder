@@ -13,7 +13,7 @@ import {
   thumbPaths,
   type ThumbComposition,
 } from "../thumb";
-import { generateThumbs, randomSeeds } from "../../../../media/public-api";
+import { MediaBridge, ThumbGeometry } from "../../../../media/public-api";
 import { NeedsInput, type Step, type StepContext } from "../types";
 import { exists, readText } from "../../../../../platform/files";
 
@@ -284,10 +284,10 @@ async function hunt(
   let verdict = "";
 
   for (let round = 1; round <= rounds; round++) {
-    const { paths: fresh } = await generateThumbs(ctx, {
+    const { paths: fresh } = await MediaBridge.thumbs.generate(ctx, {
       outDir: paths.outDir,
       prompt,
-      seeds: randomSeeds(batch),
+      seeds: ThumbGeometry.randomSeeds(batch),
     });
 
     series.known = [...series.known, ...fresh];
@@ -413,10 +413,10 @@ export const thumbStep: Step = {
 
     const count = Math.min(Math.max(ctx.state.thumbCount ?? config.thumb.count, 1), 24);
 
-    const { paths: fresh } = await generateThumbs(ctx, {
+    const { paths: fresh } = await MediaBridge.thumbs.generate(ctx, {
       outDir: paths.outDir,
       prompt,
-      seeds: randomSeeds(count),
+      seeds: ThumbGeometry.randomSeeds(count),
     });
 
     // Кадри минулих прогонів лишаються на вибір: серія — це весь набір, а не

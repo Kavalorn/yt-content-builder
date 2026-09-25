@@ -48,7 +48,7 @@ import { writeFile } from "../../../../platform/files";
 import { cancel, enqueue, isRunning } from "../../application/queue";
 import { planPurge, purgeJob } from "../../application/purge";
 import { appOfJob, appProblem } from "../../application/video-apps";
-import { startStudio } from "../../../media/public-api";
+import { RemotionStudio } from "../../../media/public-api";
 import { parseRefs } from "../../domain/refs";
 import { findChannel, syncPublishedQuietly, youtubeStatus } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
@@ -66,7 +66,10 @@ import { qs, upload } from "../../../../platform/http/request";
  */
 @Controller("api")
 export class JobsController {
-  constructor(private readonly modelCalls: ModelCallHistory) {}
+  constructor(
+    private readonly modelCalls: ModelCallHistory,
+    private readonly remotionStudio: RemotionStudio,
+  ) {}
 
   /*
    * Перед відповіддю догоняємо канал: відкладені відео стають публічними без
@@ -215,7 +218,7 @@ export class JobsController {
     const job = getJob(id);
     if (!job) throw bad("немає такої задачі", 404);
     try {
-      return { running: true, url: await startStudio(appOfJob(job), job.slug ?? undefined) };
+      return { running: true, url: await this.remotionStudio.start(appOfJob(job), job.slug ?? undefined) };
     } catch (error) {
       throw bad(message(error), 409);
     }

@@ -12,13 +12,7 @@ import {
   type ThumbBrief,
 } from "../prompts/thumb";
 import { toJpeg, toThumbPng } from "../../../../platform/ffmpeg";
-import {
-  generateThumbs,
-  imageTokens,
-  randomSeeds,
-  snapTo16,
-  type ThumbRunCtx,
-} from "../../../media/public-api";
+import type { ThumbRunCtx } from "../../../media/public-api";
 import { AssistantBridge, type CallContext } from "../../../assistant/public-api";
 import type { Progress, StepContext } from "./types";
 

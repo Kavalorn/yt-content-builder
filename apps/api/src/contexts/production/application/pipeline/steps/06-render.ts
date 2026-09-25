@@ -2,8 +2,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { config } from "../../../../../platform/config";
 import { run } from "../../../../../platform/process";
-import { stopStudio } from "../../../../media/public-api";
-import { remotionEnv, remotionTemp, sweepRemotionTemp } from "../../../../media/public-api";
+import { MediaBridge, RemotionTemp } from "../../../../media/public-api";
 import type { Step } from "../types";
 import { exists, fileSize } from "../../../../../platform/files";
 
@@ -35,9 +34,9 @@ export const renderStep: Step = {
 
     // Studio перегляду тримає власний бандлер і браузер; лишити його поруч із
     // рендером означає ділити ті самі шістнадцять ядер надвоє.
-    stopStudio();
+    MediaBridge.studio.stop();
 
-    const dropped = sweepRemotionTemp(ctx.app);
+    const dropped = RemotionTemp.sweep(ctx.app);
     if (dropped.length > 0) ctx.log(`прибрано ${dropped.length} тек від перерваних прогонів`);
 
     await mkdir(ctx.app.out, { recursive: true });
@@ -45,7 +44,7 @@ export const renderStep: Step = {
 
     ctx.log(`рендерю ${compositionId} → ${outFile}`);
     // Видно в логу кроку — щоб не гадати після падіння, чи підміна TEMP жива.
-    ctx.log(`тимчасова тека: ${remotionTemp(ctx.app)}`, "debug");
+    ctx.log(`тимчасова тека: ${RemotionTemp.dir(ctx.app)}`, "debug");
     const started = Date.now();
     let lastFrame = 0;
     let totalFrames = 0;
@@ -62,7 +61,7 @@ export const renderStep: Step = {
       ],
       {
         cwd: ctx.app.root,
-        env: remotionEnv(ctx.app),
+        env: RemotionTemp.env(ctx.app),
         shell: true,
         signal: ctx.signal,
         onStdout: (line) => {

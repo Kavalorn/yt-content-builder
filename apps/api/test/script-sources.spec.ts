@@ -26,7 +26,7 @@ const research = vi.hoisted(() => ({ readSource: vi.fn() }));
 vi.mock("../src/contexts/research/public-api", () => research);
 
 const media = vi.hoisted(() => ({ callService: vi.fn() }));
-vi.mock("../src/contexts/media/public-api", () => media);
+vi.mock("../src/contexts/media/public-api", () => ({ MediaBridge: { services: { call: media.callService } } }));
 
 const { scriptStep } = await import("../src/contexts/production/application/pipeline/steps/01-script");
 

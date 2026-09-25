@@ -6,7 +6,7 @@ import {
   pickFromPool,
   pickRandomFitting,
 } from "../../../../library/public-api";
-import { callService } from "../../../../media/public-api";
+import { MediaBridge } from "../../../../media/public-api";
 import { channelSetup } from "../../../../publishing/public-api";
 import { videoDirName } from "../../../domain/naming";
 import { NeedsInput, type Step } from "../types";
@@ -125,7 +125,7 @@ export const musicStep: Step = {
     const outName = `${videoDirName(ctx.state.videoNo!)}-bed`;
     ctx.progress({ done: 0, total: 1, message: `генерую ${Math.round(targetSec)} с` });
 
-    const result = await callService<{
+    const result = await MediaBridge.services.call<{
       path: string;
       duration: number;
       extended: boolean;

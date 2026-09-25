@@ -1,67 +1,42 @@
 /**
- * Черга до відеокарти.
- *
- * Відеокарта одна на всіх, і бажаючих троє: озвучка, музика й мініатюри. Двоє
- * одночасно не працюють удвічі швидше — вони обидва падають, бо ваги не
- * влазять у вісім гігабайтів разом. Тому доступ по черзі, і черга саме
- * чесна: хто став раніше, той і піде перший.
- *
- * Тут лише примітив — жодного вивантаження моделей, жодних запитів до
- * сервісів. Хто взяв карту й що з нею робить, вирішує той, хто кличе; сюди це
- * не потрапляє навмисно, інакше черга знову стала б неперевірюваною частиною
- * файлу на чотириста рядків.
- *
- * Влаштовано ланцюжком обіцянок: кожен наступний чекає на попереднього. Черги
- * як масиву немає й не треба — порядок тримає сам ланцюжок, і загубити місце в
- * ньому неможливо.
+ * Черга до відеокарти: двоє одночасно не працюють удвічі швидше — вони обидва
+ * падають, бо ваги не влазять у пам'ять разом. Хто став раніше, той і піде першим.
+ * Порядок тримає ланцюжок обіцянок: кожен наступний чекає на попереднього.
  */
+export class GpuLock {
+  private tail: Promise<void> = Promise.resolve();
+  private current: string | null = null;
+  private queued = 0;
 
-export type GpuLock = {
-  /** Хто зараз на карті. `null` — вільна. */
-  holder(): string | null;
-  /** Скільки чекають своєї черги, не рахуючи того, хто працює. */
-  waiting(): number;
-  /**
-   * Стати в чергу. Обіцянка справджується, коли карта звільнилась; повертає
-   * функцію, якою її треба відпустити.
-   *
-   * Відпускати обов'язково — і краще в `finally`: задача могла й упасти, а
-   * карта від цього вільнішою не стає.
-   */
-  acquire(who: string): Promise<() => void>;
-};
+  /** `null` — карта вільна. */
+  holder(): string | null {
+    return this.current;
+  }
 
-export function createGpuLock(): GpuLock {
-  let tail: Promise<void> = Promise.resolve();
-  let holder: string | null = null;
-  let queued = 0;
+  /** Скільки чекають, не рахуючи того, хто працює. */
+  waiting(): number {
+    return this.queued;
+  }
 
-  return {
-    holder: () => holder,
-    waiting: () => queued,
+  /** Повертає функцію звільнення — кликати її треба у `finally`. */
+  async acquire(who: string): Promise<() => void> {
+    const previous = this.tail;
+    let release!: () => void;
+    this.tail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
 
-    async acquire(who: string): Promise<() => void> {
-      const previous = tail;
+    this.queued += 1;
+    await previous;
+    this.queued -= 1;
+    this.current = who;
 
-      let release!: () => void;
-      tail = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-
-      queued += 1;
-      await previous;
-      queued -= 1;
-      holder = who;
-
-      let freed = false;
-      return () => {
-        // Повторне відпускання — не помилка, але й не привід пускати двох:
-        // ланцюжок рушає рівно один раз.
-        if (freed) return;
-        freed = true;
-        holder = null;
-        release();
-      };
-    },
-  };
+    let freed = false;
+    return () => {
+      if (freed) return;
+      freed = true;
+      this.current = null;
+      release();
+    };
+  }
 }

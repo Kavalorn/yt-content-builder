@@ -5,7 +5,7 @@ import { defaultProfiles, type MusicMode } from "../../infrastructure/persistenc
 import { settingsService } from "../../../settings/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { currentJob, queued } from "../../application/queue";
-import { servicesStatus } from "../../../media/public-api";
+import { PythonServiceClient } from "../../../media/public-api";
 import { estimate } from "../../application/estimate";
 import { pulse } from "./shared";
 import { profilesPayload, sanitizeProfiles, spreadProfiles } from "./profiles";
@@ -15,6 +15,8 @@ import { qs } from "../../../../platform/http/request";
 
 @Controller("api")
 export class MetaController {
+  constructor(private readonly services: PythonServiceClient) {}
+
   @All("health")
   async health() {
     // Аппи каналів — теж оточення: канал, чия аппа зникла чи не збирається,
@@ -31,7 +33,7 @@ export class MetaController {
       running: currentJob(),
       queued: queued(),
       // Python-сервіси моделей: живі чи ні, чи тримають модель, чим зайняті.
-      services: await servicesStatus(),
+      services: await this.services.status(),
     };
   }
 

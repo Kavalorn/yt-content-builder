@@ -3,13 +3,7 @@ import path from "node:path";
 import { Bench, type BenchCore } from "../domain/bench";
 import { singleton } from "../../../platform/singleton";
 import { config, defaultVideoApp } from "../../../platform/config";
-import {
-  generateThumbs,
-  imageTokens,
-  randomSeeds,
-  snapTo16,
-  type ThumbRunCtx,
-} from "../../media/public-api";
+import { MediaBridge, ThumbGeometry, type ThumbRunCtx } from "../../media/public-api";
 import {
   cancelChore,
   choreInFlight,
@@ -94,7 +88,7 @@ export function thumbBenchStatus(): ThumbBenchStatus {
     ...meta,
     log: waiting ? [] : core.log,
     error: waiting ? null : core.error,
-    tokens: imageTokens(meta.width, meta.height),
+    tokens: ThumbGeometry.tokens(meta.width, meta.height),
     place,
   };
 }
@@ -152,8 +146,8 @@ export function startThumbTest(input: ThumbTestInput): ThumbBenchStatus {
   const count = Math.min(Math.max(Math.round(input.count ?? config.thumb.count), 1), 24);
   // Сторона кратна шістнадцяти не з примхи: інакше пайплайн округлить її сам і
   // намалює не той розмір, який показано на сторінці.
-  const width = snapTo16(Math.min(Math.max(input.width ?? config.thumb.width, 256), 2048));
-  const height = snapTo16(Math.min(Math.max(input.height ?? config.thumb.height, 256), 2048));
+  const width = ThumbGeometry.snap(Math.min(Math.max(input.width ?? config.thumb.width, 256), 2048));
+  const height = ThumbGeometry.snap(Math.min(Math.max(input.height ?? config.thumb.height, 256), 2048));
 
   // Не заміна об'єкта, а правка на місці: посилання на нього роздане.
   Object.assign(meta, { prompt, width, height, count, candidates: [] });
@@ -190,10 +184,10 @@ async function run(input: {
   };
 
   try {
-    const { paths } = await generateThumbs(ctx, {
+    const { paths } = await MediaBridge.thumbs.generate(ctx, {
       outDir: benchOutDir,
       prompt: input.prompt,
-      seeds: randomSeeds(input.count),
+      seeds: ThumbGeometry.randomSeeds(input.count),
       name: NAME,
       width: input.width,
       height: input.height,

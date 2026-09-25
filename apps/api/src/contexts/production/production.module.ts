@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AssistantModule } from "../assistant/public-api";
+import { MediaModule } from "../media/public-api";
 import { FilesController } from "./interface/http/files.controller";
 import { DraftsController } from "./interface/http/drafts.controller";
 import { JobsController } from "./interface/http/jobs.controller";
@@ -16,7 +17,7 @@ import { PresetsController } from "./interface/http/presets.controller";
  * бібліотека), або живуть із його результату (публікація).
  */
 @Module({
-  imports: [AssistantModule],
+  imports: [AssistantModule, MediaModule],
   controllers: [
     JobsController,
     StepsController,
