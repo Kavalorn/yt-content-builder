@@ -132,6 +132,12 @@ import {
   TOTAL_DURATION as TS_TOTAL,
   sec as tsSec,
 } from "./the-40-million-bet-against-conversationa/timeline";
+import { Main as TrickMain } from "./the-trick-that-let-ai-agents-bypass-a-re/Main";
+import {
+  FPS as TR_FPS,
+  TOTAL_DURATION as TR_TOTAL,
+  sec as trSec,
+} from "./the-trick-that-let-ai-agents-bypass-a-re/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -405,6 +411,14 @@ export const RemotionRoot: React.FC = () => {
         component={TypeSafeMain}
         durationInFrames={tsSec(TS_TOTAL)}
         fps={TS_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TheTrickThatLetAiAgentsBypassARe"
+        component={TrickMain}
+        durationInFrames={trSec(TR_TOTAL)}
+        fps={TR_FPS}
         width={1920}
         height={1080}
       />
