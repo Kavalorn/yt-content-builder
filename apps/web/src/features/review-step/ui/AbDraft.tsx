@@ -1,3 +1,4 @@
+import { ArrowLeftRightIcon } from "lucide-react";
 import { letterOf } from "@/entities/ab-test";
 import { fileUrl } from "@/shared/api";
 import { Badge, Button, InfoTip, Input } from "@/shared/ui";
@@ -24,6 +25,7 @@ export function AbDraft({
   disabled,
   onChange,
   onPromote,
+  onSwap,
 }: {
   /** Мініатюри B і C з кроку мініатюри. */
   thumbs: string[];
@@ -33,6 +35,8 @@ export function AbDraft({
   onChange: (titles: string[]) => void;
   /** Варіант стає головним: 0 — B, 1 — C. */
   onPromote: (variant: number) => void;
+  /** Варіант міняється місцями з попереднім: 1 — C стає B. */
+  onSwap: (variant: number) => void;
 }) {
   if (!thumbs.length) return null;
 
@@ -53,7 +57,7 @@ export function AbDraft({
           </p>
           <p>
             «Зробити A» міняє варіант із головною цілим — і картинку, і назву; колишня A стає на
-            його місце.
+            його місце. Так само B і C міняються місцями між собою.
           </p>
         </InfoTip>
       </span>
@@ -80,16 +84,31 @@ export function AbDraft({
                     onChange={(e) => onChange(slots.map((v, j) => (j === i ? e.target.value : v)))}
                   />
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-fit px-2 text-xs"
-                  disabled={disabled}
-                  title="картинка й назва стануть головними, а теперішні A — на місце цього варіанта"
-                  onClick={() => onPromote(i)}
-                >
-                  зробити A
-                </Button>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-fit px-2 text-xs"
+                    disabled={disabled}
+                    title="картинка й назва стануть головними, а теперішні A — на місце цього варіанта"
+                    onClick={() => onPromote(i)}
+                  >
+                    зробити A
+                  </Button>
+                  {i > 0 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-fit px-2 text-xs"
+                      disabled={disabled}
+                      title={`поміняти місцями з ${letterOf(i)} — картинку разом із назвою`}
+                      onClick={() => onSwap(i)}
+                    >
+                      <ArrowLeftRightIcon className="size-3" />
+                      {letterOf(i)}
+                    </Button>
+                  )}
+                </div>
               </figcaption>
             </figure>
           );

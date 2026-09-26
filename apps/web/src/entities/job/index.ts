@@ -1,5 +1,6 @@
 export type {
   AbAction,
+  AbInput,
   ApproveInput,
   CreateJobInput,
   PublishInput,

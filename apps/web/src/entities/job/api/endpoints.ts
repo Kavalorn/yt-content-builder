@@ -61,9 +61,17 @@ export type ThumbInput = {
 
 /**
  * A/B-тест викладеного відео. Сам тест іде в Studio; тут — позначка
- * «запущено», підсумок просто зараз і скидання того й іншого.
+ * «запущено», підсумок просто зараз, скидання того й іншого і правка набору:
+ * його все одно переносять у Studio руками.
  */
-export type AbAction = "launch" | "settle" | "reset";
+export type AbInput =
+  | { action: "launch" | "settle" | "reset" }
+  /** По одній назві на мініатюру, A перша; порожня у B чи C — «як у A». */
+  | { action: "retitle"; titles: string[] }
+  /** Два варіанти (0 — A) міняються місцями цілими — картинка з назвою. */
+  | { action: "swap"; from: number; to: number };
+
+export type AbAction = AbInput["action"];
 
 /**
  * Правка композиції: одне місце, назване словами, замість переписування з нуля.
@@ -105,8 +113,8 @@ export type PublishInput = {
   /** Канал, на який перевести відео, — для дії `channel`. */
   channel?: string;
   /**
-   * Котрий варіант тесту стає головним — для дії `promote`: 0 — B, 1 — C.
-   * Картинка й назва міняються з A разом: варіант — це один кейс.
+   * Варіант тесту: 0 — B, 1 — C. Для `promote` він стає головним, для `swap` —
+   * міняється місцями з попереднім. Картинка й назва їдуть разом: варіант — це один кейс.
    */
   variant?: number;
   action?:
@@ -117,7 +125,8 @@ export type PublishInput = {
     | "again"
     | "reschedule"
     | "channel"
-    | "promote";
+    | "promote"
+    | "swap";
 };
 
 export const jobApi = {
@@ -162,7 +171,7 @@ export const jobApi = {
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/variant`, file),
   publish: (id: string, input: PublishInput) =>
     http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
-  ab: (id: string, action: AbAction) => http.post<JobDetail>(`/api/jobs/${id}/ab`, { action }),
+  ab: (id: string, input: AbInput) => http.post<JobDetail>(`/api/jobs/${id}/ab`, input),
   retry: (id: string, step: StepKey) => http.post<JobDetail>(`/api/jobs/${id}/retry`, { step }),
   /** Сценарій, виправлений у картці, — у файл і на замір чанкером. */
   editScript: (id: string, text: string) => http.put<JobDetail>(`/api/jobs/${id}/script`, { text }),

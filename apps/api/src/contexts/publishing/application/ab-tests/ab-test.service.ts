@@ -96,6 +96,38 @@ export class AbTestService {
     return this.of(videoId)!;
   }
 
+  /**
+   * Набір правлять і після вивантаження: у Studio його все одно переносять
+   * руками. Підсумок, якщо вже є, лишається за своїм номером варіанта.
+   */
+  retitle(videoId: string, titles: unknown): AbTest {
+    const row = this.known(videoId);
+    if (!Array.isArray(titles) || titles.some((t) => typeof t !== "string")) {
+      throw new AbTestError("назви — список рядків");
+    }
+    const next = AbTestRules.retitled(titles as string[], row.thumbs.length);
+    if (typeof next === "string") throw new AbTestError(next);
+    this.tests.patch(videoId, {
+      titles: next,
+      ...(!AbTestRules.titlesTested(next) && { keptTitle: null }),
+    });
+    return this.of(videoId)!;
+  }
+
+  /** Варіанти міняються місцями цілими; підсумок переїжджає разом із ними. */
+  swap(videoId: string, from: unknown, to: unknown): AbTest {
+    const row = this.known(videoId);
+    const valid = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < row.thumbs.length;
+    if (!valid(from) || !valid(to) || from === to) throw new AbTestError("немає таких двох варіантів у наборі");
+    this.tests.patch(videoId, {
+      thumbs: AbTestRules.swapped(row.thumbs, from, to),
+      titles: AbTestRules.swappedTitles(row.titles, from, to),
+      keptThumb: AbTestRules.swappedIndex(row.keptThumb, from, to),
+      keptTitle: AbTestRules.swappedIndex(row.keptTitle, from, to),
+    });
+    return this.of(videoId)!;
+  }
+
   /** Кнопкою — коли Studio вже показав результат. Кидає: причину людина має побачити. */
   async settleNow(videoId: string, signal?: AbortSignal): Promise<AbTest> {
     const row = this.known(videoId);

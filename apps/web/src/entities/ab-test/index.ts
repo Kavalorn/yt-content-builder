@@ -9,4 +9,4 @@ export {
   titlesTested,
   type AbPhase,
 } from "./model/view";
-export { AbCards } from "./ui/AbVariants";
+export { AbCards, type AbEditing } from "./ui/AbVariants";

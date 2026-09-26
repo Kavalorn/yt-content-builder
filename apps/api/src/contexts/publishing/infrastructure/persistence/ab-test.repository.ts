@@ -21,7 +21,7 @@ export type AbTestRow = {
 };
 
 export type AbTestPatch = Partial<
-  Pick<AbTestRow, "launchedAt" | "checkedAt" | "problem" | "decidedAt" | "keptThumb" | "keptTitle">
+  Pick<AbTestRow, "thumbs" | "titles" | "launchedAt" | "checkedAt" | "problem" | "decidedAt" | "keptThumb" | "keptTitle">
 >;
 
 type Stored = typeof abTests.$inferSelect;
@@ -70,8 +70,14 @@ export class AbTestRepository {
   }
 
   patch(videoId: string, patch: AbTestPatch): void {
-    if (Object.keys(patch).length === 0) return;
-    this.db.update(abTests).set(patch).where(eq(abTests.videoId, videoId)).run();
+    const { thumbs, titles, ...rest } = patch;
+    const values = {
+      ...rest,
+      ...(thumbs && { thumbsJson: JSON.stringify(thumbs) }),
+      ...(titles && { titlesJson: JSON.stringify(titles) }),
+    };
+    if (Object.keys(values).length === 0) return;
+    this.db.update(abTests).set(values).where(eq(abTests.videoId, videoId)).run();
   }
 
   private static rowOf(stored: Stored): AbTestRow {

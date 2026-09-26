@@ -132,3 +132,27 @@ describe("підсумок тесту", () => {
     expect(AbTestRules.verdictOf({ thumb: null, title: 0 }, ["A", "B", "C"])).toEqual({ keptThumb: null, keptTitle: 0 });
   });
 });
+
+describe("правка набору після вивантаження", () => {
+  it("назви переписуються, а назва як у A стає порожньою", () => {
+    expect(AbTestRules.retitled([" Нова  A ", "нова a", "Своя C"], 3)).toEqual(["Нова A", "", "Своя C"]);
+  });
+
+  it("без назви A набір не приймається", () => {
+    expect(AbTestRules.retitled(["", "B", "C"], 3)).toBeTypeOf("string");
+    expect(AbTestRules.retitled(["A", "B"], 3)).toBeTypeOf("string");
+  });
+
+  it("обмін з A не міняє назви незачепленого варіанта «як у A»", () => {
+    expect(AbTestRules.swappedTitles(["Головна", "", "Третя"], 0, 2)).toEqual(["Третя", "Головна", "Головна"]);
+    expect(AbTestRules.swappedTitles(["Головна", "Друга", ""], 0, 1)).toEqual(["Друга", "Головна", "Головна"]);
+    expect(AbTestRules.swappedTitles(["Головна", "", "Третя"], 1, 2)).toEqual(["Головна", "Третя", ""]);
+  });
+
+  it("підсумок їде за своїм варіантом", () => {
+    expect(AbTestRules.swappedIndex(1, 1, 2)).toBe(2);
+    expect(AbTestRules.swappedIndex(2, 1, 2)).toBe(1);
+    expect(AbTestRules.swappedIndex(0, 1, 2)).toBe(0);
+    expect(AbTestRules.swappedIndex(null, 1, 2)).toBeNull();
+  });
+});

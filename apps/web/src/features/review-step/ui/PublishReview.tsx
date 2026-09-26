@@ -169,7 +169,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
   }
 
   const send = (
-    action: "save" | "describe" | "retitle" | "publish" | "channel" | "promote",
+    action: "save" | "describe" | "retitle" | "publish" | "channel" | "promote" | "swap",
     extra?: Partial<VideoCard> & { channel?: string; variant?: number },
   ) =>
     publish.mutate(
@@ -328,6 +328,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         disabled={busy}
         onChange={(titles) => set("titleTest", titles)}
         onPromote={(variant) => send("promote", { variant })}
+        onSwap={(variant) => send("swap", { variant })}
       />
 
       <Field

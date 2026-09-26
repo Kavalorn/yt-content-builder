@@ -4,7 +4,7 @@ import { useActiveChannel } from "@/entities/youtube";
 import type { JobDetail, StepKey, StepMode } from "@/shared/api";
 import {
   jobApi,
-  type AbAction,
+  type AbInput,
   type ApproveInput,
   type CreateJobInput,
   type NoteInput,
@@ -135,7 +135,7 @@ export function usePublish(jobId: string) {
 export function useAbTest(jobId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (action: AbAction) => jobApi.ab(jobId, action),
+    mutationFn: (input: AbInput) => jobApi.ab(jobId, input),
     onSuccess: (detail) => {
       absorb(client, detail);
       void client.invalidateQueries({ queryKey: qk.abTests });

@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Param, Post } from "@nestjs/common";
-import { PublishActionsService, type AbAction, type PublishCardInput } from "../../application/actions/publish-actions.service";
+import { PublishActionsService, type AbTestInput, type PublishCardInput } from "../../application/actions/publish-actions.service";
 import { JobViews } from "../../application/views/job-views.service";
 import { httpFailure } from "./http-failure";
 
@@ -24,9 +24,9 @@ export class PublishController {
 
   @Post("ab")
   @HttpCode(200)
-  async abTest(@Param("id") jobId: string, @Body() body: { action?: AbAction }) {
+  async abTest(@Param("id") jobId: string, @Body() body: AbTestInput | undefined) {
     try {
-      await this.publishing.abTest(jobId, body?.action);
+      await this.publishing.abTest(jobId, body ?? {});
     } catch (error) {
       throw httpFailure(error);
     }

@@ -13,9 +13,10 @@ import { useAbTest } from "@/entities/job";
  * цього не видно, а без цього через два тижні записалось би «лишилась A» про
  * тест, якого не було.
  *
- * Варіант — картинка з назвою під нею, як у стрічці: A, B і C поруч. Після
- * підсумку набір лишається тим самим, лише той варіант, що стоїть на відео,
- * підсвічений, — щоб видно було, з чого вибирали.
+ * Варіант — картинка з назвою під нею, як у стрічці: A, B і C поруч. Назви й
+ * порядок правляться будь-коли: у Studio набір однаково переносять руками.
+ * Після підсумку підсвічений той варіант, що стоїть на відео, — і при обміні
+ * місцями підсвітка їде разом із ним.
  */
 export function AbKit({
   jobId,
@@ -34,7 +35,7 @@ export function AbKit({
   const phase = phaseOf(test);
   const busy = ab.isPending;
   const decided = phase === "decided";
-  const doing = busy ? ab.variables : null;
+  const doing = busy ? ab.variables?.action : null;
 
   return (
     <div className="grid gap-3 rounded-lg border p-3">
@@ -85,6 +86,11 @@ export function AbKit({
         decided={decided}
         download={name}
         copy
+        edit={{
+          disabled: busy,
+          onTitles: (titles) => ab.mutate({ action: "retitle", titles }),
+          onSwap: (from, to) => ab.mutate({ action: "swap", from, to }),
+        }}
       />
 
       {test.problem && !decided && (
@@ -97,7 +103,7 @@ export function AbKit({
             size="sm"
             disabled={busy}
             title="натисніть, коли тест уже йде в Studio"
-            onClick={() => ab.mutate("launch")}
+            onClick={() => ab.mutate({ action: "launch" })}
           >
             Тест запущено
           </Button>
@@ -114,11 +120,11 @@ export function AbKit({
               variant="outline"
               disabled={busy}
               title="Studio вже показав підсумок — подивитись, що лишилось на відео"
-              onClick={() => ab.mutate("settle")}
+              onClick={() => ab.mutate({ action: "settle" })}
             >
               {doing === "settle" ? "дивлюсь…" : "Уже скінчився"}
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => ab.mutate("reset")}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => ab.mutate({ action: "reset" })}>
               Скасувати
             </Button>
           </>
@@ -134,7 +140,7 @@ export function AbKit({
               variant="ghost"
               disabled={busy}
               title="прибрати підсумок і позначку «запущено» — наприклад, щоб тестувати ще раз"
-              onClick={() => ab.mutate("reset")}
+              onClick={() => ab.mutate({ action: "reset" })}
             >
               Скинути
             </Button>

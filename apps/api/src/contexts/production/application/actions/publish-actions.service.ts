@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { YouTubeChannel } from "@ycb/contracts";
 import { appRel } from "../../../../platform/config";
 import {
+  AbTestRules,
   AbTestService,
   CardRules,
   CardSections,
@@ -29,17 +30,26 @@ const AB_SETTLE_TIMEOUT_MS = 60_000;
 /** Поля, за якими панель відрізняє «вже на каналі» від «ще ні». */
 const PUBLISHED_FIELDS = ["videoId", "url", "studioUrl", "publishedAt", "privacyStatus", "scheduledAt", "uploadStatus", "thumbOk"];
 
-export type PublishAction = "save" | "describe" | "retitle" | "publish" | "again" | "reschedule" | "channel" | "promote";
+export type PublishAction = "save" | "describe" | "retitle" | "publish" | "again" | "reschedule" | "channel" | "promote" | "swap";
 
 export type PublishCardInput = CardInput & {
   /** Канал, на який перевести відео, — для `channel`. */
   channel?: string;
-  /** Котрий варіант тесту стає головним — для `promote`: 0 — B, 1 — C. */
+  /** Варіант тесту: 0 — B, 1 — C. Для `promote` він стає головним, для `swap` — міняється з попереднім. */
   variant?: number;
   action?: PublishAction;
 };
 
-export type AbAction = "launch" | "settle" | "reset";
+export type AbAction = "launch" | "settle" | "reset" | "retitle" | "swap";
+
+export type AbTestInput = {
+  action?: AbAction;
+  /** Для `retitle`: по одній на мініатюру, A перша. */
+  titles?: unknown;
+  /** Для `swap`: які два варіанти (0 — A) міняються місцями. */
+  from?: unknown;
+  to?: unknown;
+};
 
 type CardContext = {
   job: Job;
@@ -82,7 +92,7 @@ export class PublishActionsService {
 
     const action = body?.action ?? "save";
     // Канал і обмін варіанта — лише картка й файли; решта не під прогоном.
-    if (action !== "save" && action !== "channel" && action !== "promote" && this.queue.isRunning(jobId)) {
+    if (action !== "save" && action !== "channel" && action !== "promote" && action !== "swap" && this.queue.isRunning(jobId)) {
       throw new JobRequestError("задача працює — дочекайтесь або зупиніть її", 409);
     }
 
@@ -92,6 +102,7 @@ export class PublishActionsService {
     const ctx: CardContext = { job, step, state, card: sane.value, patch: CardService.patch(sane.value) };
 
     if (action === "promote") await this.promote(ctx, body.variant);
+    if (action === "swap") PublishActionsService.swapVariants(ctx, body.variant);
     if (action === "describe" || action === "retitle") await this.suggest(ctx, action);
     if (action === "publish") await this.confirm(ctx);
     if (action === "reschedule") await this.reschedule(ctx);
@@ -100,7 +111,7 @@ export class PublishActionsService {
 
     this.jobs.patchState(jobId, ctx.patch);
     // Обмін переклав файли мініатюри — її крок має показати нову головну.
-    if (action === "promote") this.thumbs.refreshArtifacts(jobId);
+    if (action === "promote" || action === "swap") this.thumbs.refreshArtifacts(jobId);
     this.refreshArtifacts(ctx, action);
 
     if (action === "publish") {
@@ -115,16 +126,43 @@ export class PublishActionsService {
   }
 
   /** Сам тест запускають у Studio: тут «запустив», «уже скінчився» і скинути. */
-  async abTest(jobId: string, action: unknown): Promise<void> {
+  async abTest(jobId: string, body: AbTestInput): Promise<void> {
     this.known(jobId);
-    if (action !== "launch" && action !== "settle" && action !== "reset") throw new JobRequestError("дія: launch, settle або reset");
     const videoId = this.jobs.state(jobId).publishVideoId;
     if (!videoId) throw new JobRequestError("відео ще не на каналі — тестувати нічого", 409);
 
-    if (action === "launch") this.abTests.launch(videoId);
-    else if (action === "settle") await this.abTests.settleNow(videoId, AbortSignal.timeout(AB_SETTLE_TIMEOUT_MS));
-    else this.abTests.reset(videoId);
+    switch (body.action) {
+      case "launch":
+        this.abTests.launch(videoId);
+        break;
+      case "settle":
+        await this.abTests.settleNow(videoId, AbortSignal.timeout(AB_SETTLE_TIMEOUT_MS));
+        break;
+      case "reset":
+        this.abTests.reset(videoId);
+        break;
+      case "retitle":
+        this.abTests.retitle(videoId, body.titles);
+        break;
+      case "swap":
+        this.abTests.swap(videoId, body.from, body.to);
+        break;
+      default:
+        throw new JobRequestError("дія: launch, settle, reset, retitle або swap");
+    }
     this.journal.stateChanged(jobId);
+  }
+
+  /** B і C міняються місцями до вивантаження — картинка разом зі своєю назвою. */
+  private static swapVariants({ state, card, patch }: CardContext, variant: number | undefined): void {
+    if (state.publishVideoId) throw new JobRequestError("відео вже на каналі — набір правиться в блоці A/B-тесту", 409);
+    const test = state.thumbTest ?? [];
+    if (typeof variant !== "number" || !Number.isInteger(variant) || variant < 1 || variant >= test.length) {
+      throw new JobRequestError("немає такого варіанта в тесті");
+    }
+    const titles = test.map((_, i) => card.titleTest[i] ?? "");
+    patch.thumbTest = AbTestRules.swapped(test, variant - 1, variant);
+    patch.publishTitleTest = AbTestRules.swapped(titles, variant - 1, variant);
   }
 
   /**

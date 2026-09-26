@@ -20,6 +20,9 @@ const SAME_PRINT = 0.12;
 
 const PRINT_MARGIN = 0.05;
 
+/** Той самий ліміт, що й у назви відео на YouTube. */
+const TITLE_MAX = 100;
+
 /** Назва для порівняння. */
 const plain = (title: string): string =>
   title
@@ -139,6 +142,37 @@ export class AbTestRules {
   }
 
   /** Що лишилось після тесту. */
+  /** Назви, переписані людиною: у A назва обов'язкова, у B і C порожня — «як у A». */
+  static retitled(titles: string[], count: number): string[] | string {
+    if (titles.length !== count) return `назв має бути ${count} — по одній на мініатюру`;
+    if (!titles[0]?.trim()) return "у варіанта A має бути назва";
+    if (titles.some((t) => t.length > TITLE_MAX)) return `назва довша за ${TITLE_MAX} символів`;
+    return AbTestRules.variantTitles(titles[0], titles.slice(1), count);
+  }
+
+  /**
+   * Два варіанти міняються місцями цілими — картинка разом із назвою. «Як у A»
+   * спершу стає справжньою назвою A: інакше після обміну вона означала б іншу.
+   */
+  static swappedTitles(titles: string[], from: number, to: number): string[] {
+    const full = titles.map((title, i) => (i === 0 ? title : title || titles[0]!));
+    const next = AbTestRules.swapped(full, from, to);
+    return AbTestRules.variantTitles(next[0]!, next.slice(1), next.length);
+  }
+
+  static swapped<T>(items: T[], from: number, to: number): T[] {
+    const next = [...items];
+    [next[from], next[to]] = [next[to]!, next[from]!];
+    return next;
+  }
+
+  /** Куди переїхав номер варіанта після обміну. */
+  static swappedIndex(index: number | null, from: number, to: number): number | null {
+    if (index === from) return to;
+    if (index === to) return from;
+    return index;
+  }
+
   static verdictOf(seen: Seen, titles: string[]): Verdict {
     return {
       keptThumb: seen.thumb,
