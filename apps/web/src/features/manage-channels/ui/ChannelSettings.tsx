@@ -7,6 +7,7 @@ import {
   PRIVACIES,
   YT_CATEGORIES,
   YT_LANGUAGES,
+  WEEKDAY_SHORT,
   type ChannelSettingKey,
   type ChannelSettings as Settings,
   type Privacy,
@@ -25,8 +26,9 @@ import {
   SelectTrigger,
   SelectValue,
   Textarea,
+  TimePicker,
 } from "@/shared/ui";
-import { useChannelSettings } from "@/entities/youtube";
+import { localOf, timesOf, useChannelSettings } from "@/entities/youtube";
 
 /**
  * Своє в каналу: мова, категорія, приватність, стиль підкладки, ніша.
@@ -50,7 +52,12 @@ const TITLES: Record<ChannelSettingKey, string> = {
   musicCaption: "підкладка",
   musicBpm: "темп",
   niche: "ніша",
+  publishTimes: "години виходу",
 };
+
+/** Значення поля як рядок — масив годин порівнюється вмістом, а не посиланням. */
+const text = (value: Settings[ChannelSettingKey]) =>
+  Array.isArray(value) ? value.join(",") : String(value).trim();
 
 /** Значення, якого немає у списку (вписане руками в конфіг), лишається видимим. */
 const withCurrent = (list: { id: string; title: string }[], current: string) =>
@@ -58,8 +65,13 @@ const withCurrent = (list: { id: string; title: string }[], current: string) =>
 
 export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
   const save = useChannelSettings();
-  const [draft, setDraft] = useState<Settings>(channel.settings);
-  const savedKey = JSON.stringify(channel.settings);
+  // Запис каналу, знятий до появи годин виходу, їх не має — тоді типові.
+  const saved = useMemo(
+    () => ({ ...channel.settings, publishTimes: timesOf(channel) }),
+    [channel],
+  );
+  const [draft, setDraft] = useState<Settings>(saved);
+  const savedKey = JSON.stringify(saved);
 
   // Збережене змінилось ззовні — підхопити. За відбитком, а не за об'єктом:
   // кожне перечитування стану дає новий об'єкт, і правка стиралася б на ходу.
@@ -68,9 +80,9 @@ export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
   const changed = useMemo(
     () =>
       (Object.keys(draft) as ChannelSettingKey[]).filter(
-        (key) => String(draft[key]).trim() !== String(channel.settings[key]),
+        (key) => text(draft[key]) !== text(saved[key]),
       ),
-    [draft, channel.settings],
+    [draft, saved],
   );
 
   const set = <K extends ChannelSettingKey>(key: K, value: Settings[K]) =>
@@ -82,7 +94,10 @@ export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
     save.mutate({ id: channel.id, settings: patch });
   };
 
-  const inherited = channel.inherited.filter((key) => !changed.includes(key));
+  // Години виходу, яких канал не задав, — типові, а не з config.json.
+  const inherited = channel.inherited.filter(
+    (key) => !changed.includes(key) && key !== "publishTimes",
+  );
 
   /**
    * Зробити взяте з конфігу своїм, нічого не міняючи.
@@ -92,7 +107,7 @@ export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
    */
   const own = () => {
     const patch: Partial<Settings> = {};
-    for (const key of channel.inherited) Object.assign(patch, { [key]: channel.settings[key] });
+    for (const key of channel.inherited) Object.assign(patch, { [key]: saved[key] });
     save.mutate({ id: channel.id, settings: patch });
   };
 
@@ -205,12 +220,47 @@ export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
         />
       </div>
 
+      <div className="grid gap-1.5">
+        <div className="flex items-center gap-1">
+          <Label className="text-xs">Час виходу, ET</Label>
+          <InfoTip>
+            <p>
+              Година відкладеної публікації на кожен день тижня — за часом сходу США, де аудиторія.
+              Обрали в картці дату — година підставиться сама.
+            </p>
+            <p>
+              Типові: у будні по обіді, за годину-дві до вечірнього піку переглядів; у вихідні —
+              зранку. Поруч — те саме за вашим часом.
+            </p>
+          </InfoTip>
+        </div>
+        <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+          {WEEKDAY_SHORT.map((day, i) => (
+            <div key={day} className="flex items-center gap-2">
+              <span className="w-6 text-sm">{day}</span>
+              <TimePicker
+                value={draft.publishTimes[i] ?? "12:00"}
+                onChange={(time) =>
+                  set(
+                    "publishTimes",
+                    draft.publishTimes.map((t, j) => (j === i ? time : t)),
+                  )
+                }
+              />
+              <span className="text-muted-foreground text-xs tabular-nums">
+                у вас {localOf(i, draft.publishTimes[i] ?? "12:00")}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" disabled={changed.length === 0 || save.isPending} onClick={submit}>
           {save.isPending ? "зберігаю…" : "Зберегти налаштування"}
         </Button>
         {changed.length > 0 && (
-          <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => setDraft(channel.settings)}>
+          <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => setDraft(saved)}>
             Скасувати
           </Button>
         )}

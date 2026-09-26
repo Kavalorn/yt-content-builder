@@ -38,28 +38,29 @@ export function WhenPicker({
   value,
   disabled,
   onChange,
+  timeOf,
 }: {
   /** ISO-час або `null`. */
   value: string | null;
   disabled?: boolean;
   onChange: (iso: string | null) => void;
+  /**
+   * Вихід на обрану дату — ISO. Є — зміна дати підставляє й годину: у кожного
+   * дня тижня своя, і пам'ятати її мусить екран, а не людина.
+   */
+  timeOf?: (date: string) => string | null;
 }) {
   const parsed = value ? new Date(value) : null;
   const at = parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
 
   const date = at ? `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}` : "";
-  const hour = at ? pad(at.getHours()) : "12";
-  const minute = at ? pad(at.getMinutes()) : "00";
+  const time = at ? `${pad(at.getHours())}:${pad(at.getMinutes())}` : "12:00";
 
-  // Збережена година може не лягти в сітку по п'ять — наприклад, її виставили
-  // до того, як тут з'явились списки. Підмінити її мовчки гірше, ніж показати.
-  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort();
-
-  const emit = (d: string, h: string, m: string) => {
+  const emit = (d: string, t: string) => {
     if (!d) return onChange(null);
     // Рядок без зони читається як місцевий час — те саме, що робив
     // `datetime-local`, тільки без його форматів.
-    const next = new Date(`${d}T${h}:${m}:00`);
+    const next = new Date(`${d}T${t}:00`);
     onChange(Number.isNaN(next.getTime()) ? null : next.toISOString());
   };
 
@@ -70,46 +71,63 @@ export function WhenPicker({
         className="w-auto"
         value={date}
         disabled={disabled}
-        onChange={(e) => emit(e.target.value, hour, minute)}
+        onChange={(e) => {
+          const d = e.target.value;
+          if (d && timeOf) onChange(timeOf(d));
+          else emit(d, time);
+        }}
       />
 
-      <div className="flex items-center gap-1">
-        <Select
-          value={hour}
-          disabled={disabled || !date}
-          onValueChange={(next) => emit(date, next, minute)}
-        >
-          <SelectTrigger className="w-20" aria-label="година">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {HOURS.map((h) => (
-              <SelectItem key={h} value={h}>
-                {h}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <TimePicker value={time} disabled={disabled || !date} onChange={(t) => emit(date, t)} />
+    </div>
+  );
+}
 
-        <span className="text-muted-foreground">:</span>
+/** Година без дати — `"HH:MM"`, ті самі два списки. */
+export function TimePicker({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  disabled?: boolean;
+  onChange: (time: string) => void;
+}) {
+  const [hour = "12", minute = "00"] = value.split(":");
 
-        <Select
-          value={minute}
-          disabled={disabled || !date}
-          onValueChange={(next) => emit(date, hour, next)}
-        >
-          <SelectTrigger className="w-20" aria-label="хвилини">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {minutes.map((m) => (
-              <SelectItem key={m} value={m}>
-                {m}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+  // Збережена година може не лягти в сітку по п'ять — наприклад, її виставили
+  // до того, як тут з'явились списки. Підмінити її мовчки гірше, ніж показати.
+  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort();
+
+  return (
+    <div className="flex items-center gap-1">
+      <Select value={hour} disabled={disabled} onValueChange={(next) => onChange(`${next}:${minute}`)}>
+        <SelectTrigger className="w-20" aria-label="година">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {HOURS.map((h) => (
+            <SelectItem key={h} value={h}>
+              {h}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      <span className="text-muted-foreground">:</span>
+
+      <Select value={minute} disabled={disabled} onValueChange={(next) => onChange(`${hour}:${next}`)}>
+        <SelectTrigger className="w-20" aria-label="хвилини">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {minutes.map((m) => (
+            <SelectItem key={m} value={m}>
+              {m}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

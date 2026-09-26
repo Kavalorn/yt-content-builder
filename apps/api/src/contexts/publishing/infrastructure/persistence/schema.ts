@@ -38,6 +38,8 @@ export const youtubeChannels = sqliteTable("youtube_channels", {
 	musicCaption: text("music_caption"),
 	musicBpm: integer("music_bpm"),
 	niche: text(),
+	/** Години виходу пн…нд, JSON-масив `"HH:MM"`. NULL — типові. */
+	publishTimes: text("publish_times"),
 	clientId: text("client_id"),
 });
 

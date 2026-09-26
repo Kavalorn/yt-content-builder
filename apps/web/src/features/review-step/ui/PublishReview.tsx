@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircleIcon, ExternalLinkIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { Job, JobDetail, Privacy, Step, VideoCard, YouTubeChannel } from "@/shared/api";
-import { fileUrl } from "@/shared/api";
+import { fileUrl, WEEKDAY_SHORT } from "@/shared/api";
 import { fmt } from "@/shared/lib";
 import {
   ActionPanel,
@@ -33,7 +33,14 @@ import {
   Textarea,
   WhenPicker,
 } from "@/shared/ui";
-import { ChannelBar, ChannelLabel } from "@/entities/youtube";
+import {
+  audienceWall,
+  ChannelBar,
+  ChannelLabel,
+  slotOn,
+  tomorrowSlot,
+  usePublishTimes,
+} from "@/entities/youtube";
 import { usePublish, useRetryStep } from "@/entities/job";
 import { artifactsOf, type PublishArtifacts } from "../model/artifacts";
 import { AbDraft } from "./AbDraft";
@@ -100,21 +107,53 @@ function ahead(iso: string): boolean {
 }
 
 /**
- * З чого починається відкладена публікація: завтра о дванадцятій.
+ * Де стоїть вихід очима аудиторії — і чи не запам'ятати цю годину для дня.
  *
- * Ставити «зараз» безглуздо — такий час одразу стає минулим і не проходить
- * перевірку; ставити порожнє поле означає змусити людину набирати дату з нуля.
+ * Години виходу по днях тижня правляться в налаштуваннях каналу, але щойно
+ * виставлена тут година — найчастіше саме та, яку й хотіли б надалі. Кнопка
+ * з'являється лише тоді, коли година відрізняється від збереженої.
  */
-function defaultSchedule(): string {
-  const at = new Date(Date.now() + 24 * 3600_000);
-  at.setHours(12, 0, 0, 0);
-  return at.toISOString();
+function SlotHint({
+  at,
+  slots,
+  disabled,
+}: {
+  at: string;
+  slots: ReturnType<typeof usePublishTimes>;
+  disabled?: boolean;
+}) {
+  const wall = audienceWall(at);
+  if (!wall) return null;
+  const day = WEEKDAY_SHORT[wall.weekday];
+  const saved = slots.times[wall.weekday];
+
+  return (
+    <span className="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
+      у США: {day}, {wall.time} ET
+      {saved !== wall.time && slots.canSave && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={disabled || slots.saving}
+          title={`зараз для «${day}» збережено ${saved} ET`}
+          onClick={() => slots.remember(wall.weekday, wall.time)}
+        >
+          {slots.saving ? "запам'ятовую…" : `Запам'ятати для «${day}»`}
+        </Button>
+      )}
+    </span>
+  );
 }
+
+/** Чим пояснити поле «вийде о»: звідки береться година. */
+const SLOT_INFO =
+  "Час ваш, місцевий. Обрали дату — година підставиться та, що збережена для цього дня тижня в налаштуваннях каналу (за часом сходу США, ET).";
 
 export function PublishReview({ job, step }: { job: Job; step: Step }) {
   const a = artifactsOf<PublishArtifacts>(step);
   const publish = usePublish(job.id);
   const retry = useRetryStep(job.id);
+  const slots = usePublishTimes(a.channel);
 
   const [draft, setDraft] = useState<VideoCard | null>(a.card ?? null);
   const [tagsText, setTagsText] = useState((a.card?.tags ?? []).join(", "));
@@ -386,7 +425,9 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
           <Checkbox
             checked={scheduled}
             disabled={busy}
-            onCheckedChange={(next) => set("publishAt", next === true ? defaultSchedule() : null)}
+            onCheckedChange={(next) =>
+              set("publishAt", next === true ? tomorrowSlot(slots.times) : null)
+            }
           />
           Опублікувати пізніше
         </label>
@@ -400,14 +441,18 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         <Field
           as="div"
           label="Вийде о"
-          info="Час ваш, місцевий."
+          info={SLOT_INFO}
           meta={draft.publishAt && when(draft.publishAt)}
         >
-          <WhenPicker
-            value={draft.publishAt}
-            disabled={busy}
-            onChange={(iso) => set("publishAt", iso)}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <WhenPicker
+              value={draft.publishAt}
+              disabled={busy}
+              timeOf={(date) => slotOn(date, slots.times)}
+              onChange={(iso) => set("publishAt", iso)}
+            />
+            {draft.publishAt && <SlotHint at={draft.publishAt} slots={slots} disabled={busy} />}
+          </div>
         </Field>
       )}
 
@@ -764,6 +809,7 @@ function Reschedule({
   channel: YouTubeChannel | null;
 }) {
   const publish = usePublish(jobId);
+  const slots = usePublishTimes(channel);
   const [next, setNext] = useState<string | null>(at);
 
   const busy = publish.isPending;
@@ -801,7 +847,12 @@ function Reschedule({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <WhenPicker value={next} disabled={busy} onChange={setNext} />
+        <WhenPicker
+          value={next}
+          disabled={busy}
+          timeOf={(date) => slotOn(date, slots.times)}
+          onChange={setNext}
+        />
         <Button
           variant="outline"
           disabled={busy || !changed || !future}
@@ -811,6 +862,8 @@ function Reschedule({
         </Button>
         {changed && !future && <span className="text-destructive text-xs">цей час уже минув</span>}
       </div>
+
+      {next && <SlotHint at={next} slots={slots} disabled={busy} />}
 
       <ErrorNote error={publish.error} />
     </div>

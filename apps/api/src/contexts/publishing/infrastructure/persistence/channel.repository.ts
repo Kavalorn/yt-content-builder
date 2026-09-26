@@ -102,6 +102,7 @@ export class ChannelRepository {
         musicCaption: own.musicCaption,
         musicBpm: own.musicBpm,
         niche: "",
+        publishTimes: JSON.stringify(own.publishTimes),
         addedAt: grant.at,
       })
       .run();
@@ -131,7 +132,9 @@ export class ChannelRepository {
 
   writeSettings(id: string, patch: Partial<ChannelSettings>): void {
     if (Object.keys(patch).length === 0) return;
-    this.db.update(youtubeChannels).set(patch).where(eq(youtubeChannels.id, id)).run();
+    const { publishTimes, ...rest } = patch;
+    const values = publishTimes ? { ...rest, publishTimes: JSON.stringify(publishTimes) } : rest;
+    this.db.update(youtubeChannels).set(values).where(eq(youtubeChannels.id, id)).run();
   }
 
   /** Порожній рядок — забрати аппу. */

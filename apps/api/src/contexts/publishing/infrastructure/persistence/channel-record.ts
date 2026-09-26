@@ -1,4 +1,4 @@
-import type { ChannelSettings } from "@ycb/contracts";
+import { DEFAULT_PUBLISH_TIMES, type ChannelSettings } from "@ycb/contracts";
 import { config } from "../../../../platform/config";
 import { ChannelSettingsRules, type StoredSettings } from "../../domain/channel-settings";
 import { ANALYTICS_SCOPE, MANAGE_SCOPE } from "../youtube/youtube.endpoints";
@@ -45,6 +45,7 @@ export class ChannelRecord {
       musicCaption: config.music.caption,
       musicBpm: config.music.bpm,
       niche: config.trends?.niche?.trim() ?? "",
+      publishTimes: [...DEFAULT_PUBLISH_TIMES],
     };
   }
 
@@ -86,6 +87,7 @@ export class ChannelRecord {
       musicCaption: row.musicCaption,
       musicBpm: row.musicBpm,
       niche: row.niche,
+      publishTimes: ChannelSettingsRules.readTimes(row.publishTimes),
     };
   }
 }

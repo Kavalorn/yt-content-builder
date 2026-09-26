@@ -56,10 +56,34 @@ export const BPM_MIN = 40;
 export const BPM_MAX = 200;
 
 /**
+ * Час, у якому живуть години виходу: схід США.
+ *
+ * Годину виходу підбирають під аудиторію, а не під того, хто публікує, — і
+ * тримати її треба в часі аудиторії. У місцевому вона щовесни й щоосені
+ * з'їжджала б на годину: США й Європа переводять годинники в різні тижні.
+ */
+export const PUBLISH_ZONE = "America/New_York";
+
+/** Дні тижня від понеділка — у тому ж порядку лежать і години виходу. */
+export const WEEKDAY_SHORT = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
+
+/**
+ * Години виходу за замовчуванням, `PUBLISH_ZONE`, пн…нд.
+ *
+ * Звична порада для американської аудиторії: у будні — по обіді, за годину-дві
+ * до вечірнього піку переглядів, щоб YouTube встиг роздати відео; у п'ятницю й
+ * четвер пік раніше, у вихідні — зранку, бо дивляться весь день.
+ */
+export const DEFAULT_PUBLISH_TIMES = ["14:00", "14:00", "14:00", "12:00", "12:00", "09:00", "09:00"];
+
+/**
  * Своє в кожного каналу — те, що колись було одним рядком у `config.json`.
  *
  * `niche` — ніша словами для кроку з ідеями на дошці трендів. Порожньо — за
  * нішу править назва каналу.
+ *
+ * `publishTimes` — година виходу на кожен день тижня, пн…нд, `"HH:MM"` у
+ * `PUBLISH_ZONE`. Її підставляє відкладена публікація, щойно обрали день.
  */
 export type ChannelSettings = {
   language: string;
@@ -68,6 +92,7 @@ export type ChannelSettings = {
   musicCaption: string;
   musicBpm: number;
   niche: string;
+  publishTimes: string[];
 };
 
 export type ChannelSettingKey = keyof ChannelSettings;
@@ -79,6 +104,7 @@ export const CHANNEL_SETTING_KEYS: ChannelSettingKey[] = [
   "musicCaption",
   "musicBpm",
   "niche",
+  "publishTimes",
 ];
 
 /**

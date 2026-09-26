@@ -21,6 +21,12 @@ const CAPTION_MAX = 1000;
 
 const NICHE_MAX = 300;
 
+/** Година виходу — `"HH:MM"`, 24 години. */
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const isTimes = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length === 7 && value.every((t) => typeof t === "string" && TIME.test(t));
+
 export type SettingsCheck =
   | { ok: true; value: Partial<ChannelSettings> }
   | { ok: false; error: string };
@@ -38,6 +44,20 @@ export class ChannelSettingsRules {
       if (own !== null) Object.assign(settings, { [key]: own });
     }
     return { settings, inherited };
+  }
+
+  /**
+   * Години виходу з колонки. Зіпсований запис читається як відсутній: краще
+   * типові години, ніж відкладена публікація, що падає на розборі.
+   */
+  static readTimes(raw: string | null): string[] | null {
+    if (raw === null) return null;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return isTimes(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Латка налаштувань, що прийшла ззовні. */
@@ -84,6 +104,13 @@ export class ChannelSettingsRules {
       const value = typeof body.niche === "string" ? body.niche.trim() : "";
       if (value.length > NICHE_MAX) return { ok: false, error: `ніша — до ${NICHE_MAX} символів` };
       out.niche = value;
+    }
+
+    if (body.publishTimes !== undefined) {
+      if (!isTimes(body.publishTimes)) {
+        return { ok: false, error: "години виходу — сім значень «ГГ:ХХ», з понеділка" };
+      }
+      out.publishTimes = [...body.publishTimes];
     }
 
     return { ok: true, value: out };
