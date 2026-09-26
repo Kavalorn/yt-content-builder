@@ -28,6 +28,16 @@ function stop(code: number): void {
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => stop(0));
 
+// Спільний словник обидві сторони читають зібраним, а в git його `dist` немає:
+// без збірки тут нове поле договору не видно ні серверу, ні інтерфейсу.
+const contracts = spawn("bun", ["run", "build"], {
+  cwd: path.join(ROOT, "packages", "contracts"),
+  stdio: "inherit",
+  shell: true,
+});
+const built = await new Promise<number>((resolve) => contracts.on("exit", (c) => resolve(c ?? 1)));
+if (built !== 0) process.exit(built);
+
 for (const app of ["api", "web"] as const) {
   const child = spawn("bun", ["run", "dev"], {
     cwd: path.join(ROOT, "apps", app),

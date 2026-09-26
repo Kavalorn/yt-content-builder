@@ -21,6 +21,7 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const API = path.join(ROOT, "apps", "api");
+const CONTRACTS = path.join(ROOT, "packages", "contracts");
 const WEB = path.join(ROOT, "apps", "web");
 
 const config = (await Bun.file(path.join(ROOT, "config.json")).json()) as {
@@ -82,10 +83,18 @@ function run(name: string, cmd: string, args: string[], cwd: string): void {
 
 // ── збірка ──────────────────────────────────────────────────────────────────
 
-await build("сервер даних", API, path.join(API, "dist", "main.js"), [path.join(API, "src")]);
+// Спільний словник — першим: обидві сторони читають його зібраним (`dist`), а
+// його в git немає. Без цього кроку нове поле договору доходило б до сервера
+// лише після ручного `bun run build` у пакеті — і збірка падала б на ньому.
+// Правка словника перезбирає й обидві сторони: їхні власні теки могли не
+// змінитись, а зібране в них — уже застаріле.
+const SHARED = path.join(CONTRACTS, "src");
+await build("спільний словник", CONTRACTS, path.join(CONTRACTS, "dist", "index.js"), [SHARED]);
+await build("сервер даних", API, path.join(API, "dist", "main.js"), [path.join(API, "src"), SHARED]);
 await build("інтерфейс", WEB, path.join(WEB, ".next", "BUILD_ID"), [
   path.join(WEB, "src"),
   path.join(WEB, "app"),
+  SHARED,
 ]);
 
 // ── запуск ──────────────────────────────────────────────────────────────────
