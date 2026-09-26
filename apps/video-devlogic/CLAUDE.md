@@ -76,6 +76,7 @@
 | `src/shared/LineChart.tsx` | Анімований лінійний графік на кілька серій у палітрі каналу |
 | `src/shared/SourceFrame.tsx` | Рамка для чарта з першоджерела + постійний підпис джерела. `plate={false}` для темних |
 | `src/shared/TileField.tsx` | Поле плиток, де задана частка (`ratio`) перемикається у «провалено» |
+| `src/shared/PixelGrid.tsx` | Дані як самі пікселі, крізь які їх пронесли: бітова сітка, яку лінія-скан «проявляє» рядок за рядком (стеганографія, QR, кадровий буфер). Пропси `bits`/`density`, `scanAt` |
 | `src/shared/Icons.tsx` | Лінійні іконки: lock, shield, cpu, gpu, globe, bolt, mic, users, clock, sliders, sparkle, download, server, dollar, fingerprint, ear, layers, target, check, cross |
 | `src/shared/DriftNeedle.tsx` | Голка, що йде геть від неонової нотки-репера, без жодних цифр |
 | `src/shared/PhotoPlate.tsx` | Фото на весь кадр + скрим + постійний кредит. Пропси `src`, `credit`, `focus`, `scrim`, `tint`, `delay` |
