@@ -281,6 +281,10 @@ export type ImageLabInput = {
   prompt: string;
   count: number;
   params: Record<string, string | number | boolean>;
+  /** Шляхи референсів: еталони чи кадри пісочниці. */
+  refs: string[];
+  /** `provider.options`: постачальник → його власні параметри. */
+  options: Record<string, Record<string, unknown>>;
 };
 
 export function useStartImageLab() {

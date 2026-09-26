@@ -7,7 +7,8 @@ const config = JSON.parse(readFileSync(path.join(ROOT, "config.json"), "utf8")) 
   api?: { port: number };
 };
 
-const API = `http://127.0.0.1:${config.api?.port ?? 4320}`;
+/** `API_PORT` — та сама змінна, що й у сервера: стенд на інших портах не чіпає робочого. */
+const API = `http://127.0.0.1:${process.env.API_PORT ?? config.api?.port ?? 4320}`;
 
 const nextConfig: NextConfig = {
 

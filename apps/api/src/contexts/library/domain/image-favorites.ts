@@ -23,7 +23,9 @@ export class ImageFavorites {
     return JSON.stringify([...new Set(ids)]);
   }
 
+  /** Повторна зірочка місця не міняє: подвійний клік не мусить переставляти список. */
   static toggle(ids: readonly string[], id: string, on: boolean): string[] {
+    if (on && ids.includes(id)) return [...ids];
     const rest = ids.filter((x) => x !== id);
     return on ? [...rest, id] : rest;
   }

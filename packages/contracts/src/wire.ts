@@ -488,6 +488,27 @@ export type ImageParamSpec =
   | { kind: "boolean"; default?: boolean }
   | { kind: "other"; raw: string };
 
+/** Рядок ціни постачальника: що рахують, за яку одиницю й скільки. */
+export type ImagePrice = {
+  /** `output_image`, `input_image`, `input_reference`… */
+  billable: string;
+  /** `image`, `megapixel`, `token`, `request`. */
+  unit: string;
+  usd: number;
+  /** Ярус ціни: `2k`, `4k`, `low_1k`, `high_resolution`. */
+  variant?: string;
+};
+
+/** Постачальник, що обслуговує модель, — з `/images/models/{id}/endpoints`. */
+export type ImageProvider = {
+  /** Ключ для `provider.options`. */
+  slug: string;
+  name: string;
+  prices: ImagePrice[];
+  /** Власні параметри постачальника — ідуть у `provider.options[slug]`. */
+  passthrough: string[];
+};
+
 /** Модель OpenRouter, що вміє віддавати картинки. */
 export type ImageModel = {
   id: string;
@@ -495,12 +516,14 @@ export type ImageModel = {
   description: string;
   /** Unix-секунди появи в каталозі — «нове» зверху серед необраних. */
   created: number | null;
-  /** Ціни як їх віддає каталог: ключ → долари за одиницю (токен чи картинку). */
+  /**
+   * Токенні ціни загального каталогу: ключ → долари за одиницю. Запасні —
+   * справжні ціни кадру лежать у `providers`.
+   */
   pricing: Record<string, number>;
   inputModalities: string[];
   params: Record<string, ImageParamSpec>;
-  /** Приклади робіт моделі, якщо каталог їх віддає, — адреси картинок. */
-  examples: string[];
+  providers: ImageProvider[];
   /** Сторінка моделі на openrouter.ai. */
   link: string;
   favorite: boolean;
@@ -521,9 +544,17 @@ export type ImageShot = {
   model: string;
   prompt: string;
   params: Record<string, string | number | boolean>;
+  /** Параметри постачальника (`provider.options`). */
+  options?: Record<string, unknown>;
+  /** Картинки-референси, з якими малювали. */
+  refs?: string[];
   /** Ціна запиту в доларах, якщо OpenRouter її назвав. */
   cost: number | null;
   createdAt: number;
+  width?: number;
+  height?: number;
+  /** Скільки пікселів віддала модель, коли кадр довелось підрізати до `size`. */
+  native?: { width: number; height: number };
 };
 
 /** Пісочниця OpenRouter: один прогін на сервері, за ним стежать опитуванням. */

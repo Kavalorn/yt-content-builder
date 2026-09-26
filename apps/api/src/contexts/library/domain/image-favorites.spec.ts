@@ -13,7 +13,8 @@ describe("ImageFavorites", () => {
   it("нова зірочка стає в кінець обраних, знята — зникає", () => {
     expect(ImageFavorites.toggle(["a", "b"], "c", true)).toEqual(["a", "b", "c"]);
     expect(ImageFavorites.toggle(["a", "b"], "a", false)).toEqual(["b"]);
-    expect(ImageFavorites.toggle(["a", "b"], "a", true)).toEqual(["b", "a"]);
+    // Повторна зірочка (подвійний клік) місця не міняє.
+    expect(ImageFavorites.toggle(["a", "b"], "a", true)).toEqual(["a", "b"]);
   });
 
   it("обрані нагорі в порядку позначення, решта — новіші вище", () => {

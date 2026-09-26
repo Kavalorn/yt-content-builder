@@ -62,6 +62,72 @@ export async function toThumbPng(
 }
 
 /**
+ * Картинка → рівно `width`×`height`: зменшити, доки кадр не покриє рамку, і
+ * зрізати зайве по центру. Для кадру, що модель віддала трохи не того
+ * розміру, — пропорції там майже ті самі, тож зрізається кілька пікселів.
+ * Формат — за розширенням `dest`.
+ */
+export async function fitCover(
+  src: string,
+  dest: string,
+  width: number,
+  height: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const jpeg = /\.jpe?g$/i.test(dest);
+  await runOrThrow(
+    "ffmpeg",
+    [
+      "-y",
+      "-v",
+      "error",
+      "-i",
+      src,
+      "-vf",
+      `scale=${width}:${height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${width}:${height}`,
+      "-frames:v",
+      "1",
+      ...(jpeg ? ["-q:v", "2"] : []),
+      dest,
+    ],
+    { signal },
+  );
+}
+
+/**
+ * Картинка → JPEG не ширший за `maxSide` по довшій стороні, байтами.
+ *
+ * Для референсів, що їдуть до моделі в тілі запиту: PNG 2560×1440 важить
+ * п'ять мегабайтів і ще третину зверху в base64, а моделі досить і меншого.
+ */
+export async function shrinkToJpeg(src: string, maxSide: number, signal?: AbortSignal): Promise<Buffer> {
+  const out = path.join(os.tmpdir(), `ycb-ref-${randomUUID()}.jpg`);
+  try {
+    await runOrThrow(
+      "ffmpeg",
+      [
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        src,
+        "-vf",
+        `scale='min(${maxSide},iw)':'min(${maxSide},ih)':force_original_aspect_ratio=decrease`,
+        "-frames:v",
+        "1",
+        "-q:v",
+        "3",
+        out,
+      ],
+      { signal },
+    );
+    return await readFile(out);
+  } finally {
+    await rm(out, { force: true });
+  }
+}
+
+/**
  * Картинка → сірі пікселі заданого розміру, по байту на піксель.
  *
  * Потрібно для відбитка мініатюри: зменшена сіра копія тримається за
