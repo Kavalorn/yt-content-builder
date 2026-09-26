@@ -53,8 +53,17 @@ function summarize(models: unknown): unknown {
 /** Корінь репозиторію: vitest працює з `apps/api`. */
 const ROOT = path.resolve(process.cwd(), "..", "..");
 
+/** Тимчасова тека секретів тесту (`setup.ts`) — у роботі це `<репозиторій>/.secrets`. */
+const SECRETS = process.env.YCB_SECRETS_DIR;
+
 function mask(value: unknown): unknown {
-  if (typeof value === "string") return value.split(ROOT).join("<репозиторій>");
+  if (typeof value === "string") {
+    const masked = (SECRETS ? value.split(SECRETS).join("<репозиторій>/.secrets") : value)
+      .split(ROOT)
+      .join("<репозиторій>");
+    // Шлях у знімку — з прямими скісними: той самий знімок і на Windows, і на Linux.
+    return masked.includes("<репозиторій>") ? masked.replace(/\\/g, "/") : masked;
+  }
   if (Array.isArray(value)) return value.map(mask);
   if (value && typeof value === "object") {
     return Object.fromEntries(

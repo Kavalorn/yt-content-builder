@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
-import { config, REPO_ROOT } from "../../../../platform/config";
+import { config, REPO_ROOT, secretsDir } from "../../../../platform/config";
 import { exists, readJson } from "../../../../platform/files";
 import { YouTubeError } from "../youtube/youtube.error";
 import type { Credentials } from "../youtube/youtube.types";
@@ -20,9 +20,16 @@ export class OAuthCredentials {
     return config.youtube?.redirectUri || `http://localhost:${config.port}/api/youtube/callback`;
   }
 
+  /**
+   * `.secrets/…` — це тека секретів, а її тести переносять у тимчасову
+   * (`YCB_SECRETS_DIR`): інакше тест бачив би справжній client_secret машини.
+   * У роботі це той самий файл, що й від кореня репозиторію.
+   */
   path(): string {
     const raw = config.youtube?.credentialsFile || ".secrets/youtube-client.json";
-    return path.isAbsolute(raw) ? raw : path.join(REPO_ROOT, raw);
+    if (path.isAbsolute(raw)) return raw;
+    const [head, ...rest] = raw.split(/[\\/]/);
+    return head === ".secrets" ? path.join(secretsDir(), ...rest) : path.join(REPO_ROOT, raw);
   }
 
   async shared(): Promise<Credentials | null> {
