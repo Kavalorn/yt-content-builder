@@ -5,7 +5,7 @@ import { assertProjects } from "./platform/config";
 import { logger } from "./platform/logging";
 import { DatabaseModule } from "./platform/database/database.module";
 import { WORKERS_ON } from "./platform/workers";
-import { AnalyticsModule } from "./contexts/analytics/analytics.module";
+import { AnalyticsModule } from "./contexts/analytics/public-api";
 import { AssistantModule } from "./contexts/assistant/public-api";
 import { LibraryModule } from "./contexts/library/public-api";
 import { MediaModule } from "./contexts/media/public-api";
@@ -13,7 +13,6 @@ import { ProductionModule } from "./contexts/production/production.module";
 import { PublishingModule } from "./contexts/publishing/publishing.module";
 import { ResearchModule } from "./contexts/research/research.module";
 import { SettingsModule } from "./contexts/settings/settings.module";
-import { watchChannel } from "./contexts/analytics/public-api";
 import { seedSpentToday, watchAbTests } from "./contexts/publishing/public-api";
 import {
   closeInterruptedNewsSweeps,
@@ -75,7 +74,6 @@ export class AppModule implements OnApplicationBootstrap {
     seedSources();
     closeInterruptedNewsSweeps();
     watchNews();
-    watchChannel();
     // Підсумки A/B-тестів, чиї два тижні минули: що лишилось на відео.
     watchAbTests();
   }

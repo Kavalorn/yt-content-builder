@@ -1,4 +1,4 @@
-import { recentTitles } from "../../analytics/public-api";
+import { AnalyticsBridge } from "../../analytics/public-api";
 import { findChannel } from "../../publishing/public-api";
 import { OWN_ENOUGH, profileUsable, type ChannelProfile } from "../domain/news/summary";
 import { freshVideos } from "../infrastructure/trends/store";
@@ -21,7 +21,7 @@ const AROUND_DAYS = 30;
 export function channelBasics(owner: string): { title: string; niche: string; own: string[] } | null {
   const channel = owner ? findChannel(owner) : null;
   if (!channel) return null;
-  return { title: channel.title, niche: channel.settings.niche, own: recentTitles(owner) };
+  return { title: channel.title, niche: channel.settings.niche, own: AnalyticsBridge.titles.recent(owner) };
 }
 
 /**

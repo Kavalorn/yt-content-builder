@@ -1,25 +1,3 @@
-/**
- * Контекст аналітики: що сталося з відео після того, як воно вийшло.
- *
- * Питання тут одне, і воно не збігається з жодним сусіднім. Публікація
- * відповідає «чи довезли»; розвідка — «що зараз заходить у ніші», і дивиться
- * вона на чужі канали. Це — «що вийшло в нас», і дивиться воно назад.
- *
- * Лічильники Data API беруться через публікацію: клієнт, квота й згода живуть
- * там. YouTube Analytics і Reporting API — свої, аналітиці й більше нікому,
- * тож до них вона ходить сама, лише з токеном каналу від публікації. Своє тут
- * — пам'ять: якими лічильники були вчора (цього не віддає більше ніхто) і
- * копія аналітики, щоб сторінка рахувала, не виходячи в мережу.
- */
-
-export { board } from "./application/board";
-export { videoDetail } from "./application/video";
-export {
-  refresh,
-  sweep,
-  sweepState,
-  nextSweepAt,
-  watchChannel,
-  type SweepResult,
-} from "./application/sweep";
-export { recentTitles } from "./application/titles";
+export { AnalyticsModule } from "./analytics.module";
+export { AnalyticsBridge } from "./interface/legacy/analytics.bridge";
+export { ChannelTitlesService } from "./application/channel-titles.service";

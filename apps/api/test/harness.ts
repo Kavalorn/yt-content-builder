@@ -29,6 +29,8 @@ export type Api = {
   ): Promise<{ status: number; body: unknown }>;
   base: string;
   sqlite: Sqlite;
+  /** Провайдер застосунку — для перевірок нижче за маршрути. */
+  get<T>(token: abstract new (...args: never[]) => T): T;
   close(): Promise<void>;
 };
 
@@ -110,6 +112,7 @@ export async function startApi(seed?: Seed, overrides: ProviderOverride[] = []):
   return {
     base,
     sqlite,
+    get: (token) => app.get(token, { strict: false }),
     async ask(target) {
       return read(await fetch(base + target, { redirect: "manual" }));
     },

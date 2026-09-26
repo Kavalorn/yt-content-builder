@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageDays, dayBefore, growth, localDay, median, outlier, perDay, rate } from "./stats";
+import { ViewStats } from "./stats";
 
 /**
  * Арифметика аналітики.
@@ -16,22 +16,22 @@ const at = (iso: string) => Date.parse(iso);
 
 describe("календарний день", () => {
   it("виглядає як `YYYY-MM-DD`", () => {
-    expect(localDay(at("2026-03-15T12:00:00"))).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(ViewStats.localDay(at("2026-03-15T12:00:00"))).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("вечір лишається сьогоднішнім днем, а не завтрашнім", () => {
     // Саме тут UTC і збрехав би: о 23:30 за Києвом там уже наступна доба.
-    const evening = localDay(at("2026-03-15T23:30:00"));
-    const noon = localDay(at("2026-03-15T12:00:00"));
+    const evening = ViewStats.localDay(at("2026-03-15T23:30:00"));
+    const noon = ViewStats.localDay(at("2026-03-15T12:00:00"));
     expect(evening).toBe(noon);
   });
 
   it("попередній день — саме попередній", () => {
-    expect(dayBefore("2026-03-15")).toBe("2026-03-14");
+    expect(ViewStats.dayBefore("2026-03-15")).toBe("2026-03-14");
   });
 
   it("через межу місяця теж", () => {
-    expect(dayBefore("2026-03-01")).toBe("2026-02-28");
+    expect(ViewStats.dayBefore("2026-03-01")).toBe("2026-02-28");
   });
 
   /*
@@ -40,7 +40,7 @@ describe("календарний день", () => {
    */
   it("не спотикається на переході годинників", () => {
     for (const day of ["2026-03-29", "2026-03-30", "2026-10-25", "2026-10-26"]) {
-      expect(dayBefore(day)).not.toBe(day);
+      expect(ViewStats.dayBefore(day)).not.toBe(day);
     }
   });
 });
@@ -49,7 +49,7 @@ describe("темп", () => {
   const now = at("2026-03-15T12:00:00");
 
   it("тисяча переглядів за десять днів — сотня на добу", () => {
-    expect(perDay(1000, now - 10 * DAY, now)).toBeCloseTo(100, 6);
+    expect(ViewStats.perDay(1000, now - 10 * DAY, now)).toBeCloseTo(100, 6);
   });
 
   /*
@@ -57,36 +57,36 @@ describe("темп", () => {
    * межі щойно опубліковане завжди очолювало б список із темпом у мільйони.
    */
   it("щойно викладене не дає нескінченного темпу", () => {
-    expect(ageDays(now - 60_000, now)).toBe(1);
-    expect(perDay(50, now - 60_000, now)).toBe(50);
+    expect(ViewStats.ageDays(now - 60_000, now)).toBe(1);
+    expect(ViewStats.perDay(50, now - 60_000, now)).toBe(50);
   });
 });
 
 describe("частки", () => {
   it("лайки від переглядів", () => {
-    expect(rate(50, 1000)).toBeCloseTo(0.05, 6);
+    expect(ViewStats.rate(50, 1000)).toBeCloseTo(0.05, 6);
   });
 
   it("без переглядів ділити нема на що", () => {
-    expect(rate(5, 0)).toBe(null);
+    expect(ViewStats.rate(5, 0)).toBe(null);
   });
 
   it("схований лічильник лишається прочерком", () => {
-    expect(rate(null, 1000)).toBe(null);
+    expect(ViewStats.rate(null, 1000)).toBe(null);
   });
 });
 
 describe("медіана", () => {
   it("непарний ряд — середній", () => {
-    expect(median([5, 1, 3])).toBe(3);
+    expect(ViewStats.median([5, 1, 3])).toBe(3);
   });
 
   it("парний — між двома середніми", () => {
-    expect(median([1, 2, 3, 4])).toBe(2.5);
+    expect(ViewStats.median([1, 2, 3, 4])).toBe(2.5);
   });
 
   it("порожнього ряду немає", () => {
-    expect(median([])).toBe(null);
+    expect(ViewStats.median([])).toBe(null);
   });
 
   /*
@@ -94,29 +94,29 @@ describe("медіана", () => {
    * зсунуло б «звичайне» туди, де канал ніколи не був.
    */
   it("один вибух не зсуває звичайне", () => {
-    expect(median([10, 10, 12, 11, 10_000])).toBe(11);
+    expect(ViewStats.median([10, 10, 12, 11, 10_000])).toBe(11);
   });
 });
 
 describe("відрив від звичайного", () => {
   it("удвічі швидше за типове", () => {
-    expect(outlier(200, 100)).toBe(2);
+    expect(ViewStats.outlier(200, 100)).toBe(2);
   });
 
   it("порівнювати нема з чим — прочерк", () => {
-    expect(outlier(200, null)).toBe(null);
-    expect(outlier(200, 0)).toBe(null);
+    expect(ViewStats.outlier(200, null)).toBe(null);
+    expect(ViewStats.outlier(200, 0)).toBe(null);
   });
 });
 
 describe("приріст", () => {
   it("різниця двох знімків", () => {
-    expect(growth(1200, 1000)).toBe(200);
+    expect(ViewStats.growth(1200, 1000)).toBe(200);
   });
 
   it("без учорашнього знімка приросту немає", () => {
-    expect(growth(1200, null)).toBe(null);
-    expect(growth(1200, undefined)).toBe(null);
+    expect(ViewStats.growth(1200, null)).toBe(null);
+    expect(ViewStats.growth(1200, undefined)).toBe(null);
   });
 
   /*
@@ -124,6 +124,6 @@ describe("приріст", () => {
    * означало б намалювати криву, якої не було.
    */
   it("від'ємний приріст — теж приріст", () => {
-    expect(growth(900, 1000)).toBe(-100);
+    expect(ViewStats.growth(900, 1000)).toBe(-100);
   });
 });

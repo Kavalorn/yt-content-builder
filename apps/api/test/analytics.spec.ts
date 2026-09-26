@@ -130,9 +130,15 @@ describe("підрахунки над зібраним", () => {
       .run(id, title, `${id}@example.com`, JSON.stringify({ refreshToken: "r", accessToken: null, expiresAt: 0, scope: "" }), at, at);
 
   beforeAll(async () => {
-    const store = await import("../src/contexts/analytics/infrastructure/channel/store");
-    const { localDay, dayBefore } = await import("../src/contexts/analytics/domain/stats");
-    ({ board } = await import("../src/contexts/analytics/application/board"));
+    const { ChannelVideoRepository } = await import(
+      "../src/contexts/analytics/infrastructure/channel/channel-video.repository"
+    );
+    const { BoardService } = await import("../src/contexts/analytics/application/board.service");
+    const { ViewStats } = await import("../src/contexts/analytics/domain/stats");
+    const store = api.get(ChannelVideoRepository);
+    const boards = api.get(BoardService);
+    board = (channel) => boards.board(channel);
+    const { localDay, dayBefore } = ViewStats;
 
     const now = Date.now();
     const today = localDay(now);
@@ -149,7 +155,7 @@ describe("підрахунки над зібраним", () => {
     const fresh = [video("a", 100, 1000), video("b", 100, 1000), video("c", 100, 4000)];
     const before = [video("a", 100, 900), video("b", 100, 1000), video("c", 100, 3500)];
 
-    store.saveVideos(CHANNEL, fresh, new Map([["c", "job-1"]]), new Map(), now);
+    store.save(CHANNEL, fresh, new Map([["c", "job-1"]]), new Map(), now);
     store.saveVideoDays(yesterday, now - DAY, before);
     store.saveVideoDays(today, now, fresh);
     store.saveChannelDay({ channelId: CHANNEL, day: yesterday, ts: now - DAY, subs: 1200, views: 5400, videoCount: 3 });
@@ -160,7 +166,7 @@ describe("підрахунки над зібраним", () => {
      * просочаться в перший, це видно одразу: і в підсумку, і в медіані.
      */
     const theirs = [video("z", 100, 900_000, OTHER)];
-    store.saveVideos(OTHER, theirs, new Map(), new Map(), now);
+    store.save(OTHER, theirs, new Map(), new Map(), now);
     store.saveVideoDays(today, now, theirs);
     store.saveChannelDay({ channelId: OTHER, day: today, ts: now, subs: 90_000, views: 900_000, videoCount: 1 });
   });

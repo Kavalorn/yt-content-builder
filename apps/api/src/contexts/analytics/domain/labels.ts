@@ -1,15 +1,4 @@
-/**
- * Назви того, що Google віддає кодами.
- *
- * `RELATED_VIDEO`, `SUBSCRIBER`, `age25-34` — це службові мітки API, а не
- * слова. Перекладаються вони тут, поруч із даними, а не в інтерфейсі: той
- * самий код приходить і в розклад каналу, і в розклад відео, і назва в обох
- * має бути однаковою.
- *
- * Невідомий код лишається кодом, а не зникає: Google додає нові джерела без
- * попередження, і рядок «IMMERSIVE_LIVE» чесніший за мовчки загублені
- * перегляди.
- */
+/** Назви того, що Google віддає кодами. */
 
 const TRAFFIC: Record<string, string> = {
   YT_SEARCH: "Пошук YouTube",
@@ -60,31 +49,44 @@ const SUBSCRIBED: Record<string, string> = {
   UNSUBSCRIBED: "Не підписані",
 };
 
-export const trafficLabel = (key: string): string => TRAFFIC[key] ?? key;
-export const deviceLabel = (key: string): string => DEVICES[key] ?? key;
-export const genderLabel = (key: string): string => GENDERS[key] ?? key;
-export const subscribedLabel = (key: string): string => SUBSCRIBED[key] ?? key;
-
-/** `age25-34` → `25–34`, `age65-` → `65+`. */
-export function ageLabel(key: string): string {
-  const match = /^age(\d+)-(\d*)$/.exec(key);
-  if (!match) return key;
-  return match[2] ? `${match[1]}–${match[2]}` : `${match[1]}+`;
-}
-
 let regions: Intl.DisplayNames | null = null;
 
-/**
- * Країна за кодом — українською, як її називає сам рушій.
- *
- * `ZZ` — Google так позначає перегляди, країну яких не визначив.
- */
-export function countryLabel(code: string): string {
-  if (code === "ZZ") return "Невідомо";
-  try {
-    regions ??= new Intl.DisplayNames(["uk"], { type: "region" });
-    return regions.of(code) ?? code;
-  } catch {
-    return code;
+export class AnalyticsLabels {
+  static traffic(key: string): string {
+    return TRAFFIC[key] ?? key;
+  }
+
+  static device(key: string): string {
+    return DEVICES[key] ?? key;
+  }
+
+  static gender(key: string): string {
+    return GENDERS[key] ?? key;
+  }
+
+  static subscribed(key: string): string {
+    return SUBSCRIBED[key] ?? key;
+  }
+
+  /** `age25-34` → `25–34`, `age65-` → `65+`. */
+  static age(key: string): string {
+    const match = /^age(\d+)-(\d*)$/.exec(key);
+    if (!match) return key;
+    return match[2] ? `${match[1]}–${match[2]}` : `${match[1]}+`;
+  }
+
+  /**
+   * Країна за кодом — українською, як її називає сам рушій.
+   *
+   * `ZZ` — Google так позначає перегляди, країну яких не визначив.
+   */
+  static country(code: string): string {
+    if (code === "ZZ") return "Невідомо";
+    try {
+      regions ??= new Intl.DisplayNames(["uk"], { type: "region" });
+      return regions.of(code) ?? code;
+    } catch {
+      return code;
+    }
   }
 }
