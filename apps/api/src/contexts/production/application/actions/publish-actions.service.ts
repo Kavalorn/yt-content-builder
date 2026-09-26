@@ -41,7 +41,15 @@ export type PublishCardInput = CardInput & {
 
 export type AbAction = "launch" | "settle" | "reset";
 
-type CardContext = { job: Job; step: JobStep; state: JobState; card: Card; patch: JobState };
+type CardContext = {
+  job: Job;
+  step: JobStep;
+  state: JobState;
+  card: Card;
+  patch: JobState;
+  /** Старе вивантаження стерли з каналу — його слід у стані й на панелі забуто. */
+  forgotten?: boolean;
+};
 
 /**
  * Картка відео перед публікацією. `publish` лише виставляє одноразовий
@@ -85,7 +93,7 @@ export class PublishActionsService {
 
     if (action === "promote") await this.promote(ctx, body.variant);
     if (action === "describe" || action === "retitle") await this.suggest(ctx, action);
-    if (action === "publish") this.confirm(ctx);
+    if (action === "publish") await this.confirm(ctx);
     if (action === "reschedule") await this.reschedule(ctx);
     if (action === "channel") this.moveToChannel(ctx, body.channel);
     if (action === "again") PublishActionsService.forget(ctx.patch);
@@ -182,17 +190,41 @@ export class PublishActionsService {
     }
   }
 
-  /** Канал задачі — саме його назву людина бачила над кнопкою; задача без каналу прив'язується тут. */
-  private confirm({ job, step, state, patch }: CardContext): void {
-    if (state.publishVideoId) throw new JobRequestError("це відео вже на каналі", 409);
+  /**
+   * Канал задачі — саме його назву людина бачила над кнопкою; задача без каналу
+   * прив'язується тут. Слід старого вивантаження не рахується, якщо відео з
+   * каналу прибрали руками: тоді його забуваємо й вантажимо наново.
+   */
+  private async confirm(ctx: CardContext): Promise<void> {
+    const { job, step, state, patch } = ctx;
     if (step.status === "running") throw new JobRequestError("крок саме працює", 409);
     if (!state.renderPath) throw new JobRequestError("немає готового відео — крок 6 не завершився");
 
     const channel = this.channels.channelOf(job.channel_id);
     if (!channel) throw new JobRequestError("канал не підключено", 409);
     if (channel.state !== "ok") throw new JobRequestError(PublishActionsService.unreachable(channel), 409);
+    if (state.publishVideoId) await this.forgetIfGone(ctx, state.publishVideoId, channel.id);
     if (job.channel_id !== channel.id) this.jobs.patch(job.id, { channel_id: channel.id });
     patch.publishConfirmed = true;
+  }
+
+  /** Питаємо YouTube ключем власника: чужим заплановане виглядало б видаленим. */
+  private async forgetIfGone(ctx: CardContext, videoId: string, channel: string): Promise<void> {
+    let alive: boolean;
+    try {
+      alive = Boolean(await this.videos.status(videoId, channel));
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new JobRequestError(`не вдалося перевірити, чи відео ще на каналі: ${why}`, 502);
+    }
+    if (alive) {
+      throw new JobRequestError(
+        `це відео вже на каналі (${ctx.state.publishUrl ?? videoId}) — видаліть його в Studio, щоб залити наново`,
+        409,
+      );
+    }
+    PublishActionsService.forget(ctx.patch);
+    ctx.forgotten = true;
   }
 
   /** Спершу Google, потім база: відмова каналу не має лишити в нас дати, якої на каналі немає. */
@@ -231,11 +263,11 @@ export class PublishActionsService {
   }
 
   /** Панель малює артефакти кроку, а не стан; задачу перечитуємо — канал міг щойно змінитись. */
-  private refreshArtifacts({ job, step }: CardContext, action: PublishAction): void {
+  private refreshArtifacts({ job, step, forgotten }: CardContext, action: PublishAction): void {
     const fresh = this.jobs.state(job.id);
     const card = this.cards.of(this.jobs.get(job.id) ?? job, fresh);
     const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
-    if (action === "again") for (const key of PUBLISHED_FIELDS) delete artifacts[key];
+    if (action === "again" || forgotten) for (const key of PUBLISHED_FIELDS) delete artifacts[key];
     if (action === "reschedule") artifacts.scheduledAt = fresh.publishAt ?? null;
     this.steps.setArtifacts(job.id, "publish", {
       ...artifacts,
