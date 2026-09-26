@@ -1,18 +1,4 @@
-/**
- * Промпти мініатюри — обидва для режиму `авто`.
- *
- * У режимі `підтвердити` моделі тут немає взагалі: промпт пише людина й вона ж
- * дивиться на кадри. `Авто` означає, що дивитись нема кому, — і саме тому тут
- * два звернення, а не одне. Перше складає промпт для Krea, друге відкриває
- * готові кадри й каже, чи вийшли літери.
- *
- * Друге і є суттю: дифузійна модель малює текст добре, але не щоразу, і
- * дізнатись про зайву літеру в слові можна лише подивившись. Автомат без цих
- * очей публікував би на канал мініатюри з «BREKAS» замість «BREAKS».
- *
- * Текст промптів англійською, як і в решті кроків: на них ходять і чужі
- * моделі, а на англійській вони тримаються помітно краще.
- */
+/** Промпти мініатюри — обидва для режиму `авто`. */
 
 import type { Dialect } from "../../../assistant/public-api";
 
@@ -37,13 +23,7 @@ export type ThumbBrief = {
   fixed?: string | null;
 };
 
-/**
- * Правила, які однакові для обох звернень.
- *
- * Винесені окремо не заради краси: суддя мусить перевіряти рівно те, що просив
- * автор промпта. Два списки вимог, які розійшлись на одне слово, дають
- * нескінченний цикл — кадр щоразу «не відповідає», хоч промпт виконано.
- */
+/** Правила, які однакові для обох звернень. */
 const TEMPLATE = `THE CHANNEL THUMBNAIL TEMPLATE (mandatory):
 - Exactly two lines of text: ONE ACROSS THE TOP and ONE ACROSS THE BOTTOM. No other text.
 - The top line is the hook, in capitals, short (2-5 words). Often a question.
@@ -63,10 +43,6 @@ THE CHANNEL STYLE:
 /**
  * Що саме просимо: один промпт, кілька концептів для тесту чи варіанти до
  * промпта, який уже написала людина. І в якій формі чекаємо відповідь.
- *
- * Варіанти для тесту мусять відрізнятись гачком — іншим верхнім рядком і іншим
- * центром кадру. Той самий задум іншими словами YouTube покаже як «Performed
- * same», і тест пропаде даремно.
  */
 function task(b: ThumbBrief): { ask: string; answer: string } {
   const one = `{"top": "the top line", "bottom": "the bottom line", "prompt": "the full prompt in English"}`;
@@ -101,23 +77,30 @@ Write ${extra} alternative concept${extra > 1 ? "s" : ""} to it. ${differ}`,
   return { ask: "", answer: one };
 }
 
-/**
- * Перше звернення: скласти промпт для Krea 2 Turbo — або кілька, для A/B-тесту.
- *
- * Текст на кадрі модель мусить відтворити БУКВАЛЬНО, тому промпт зобов'язаний
- * містити обидва рядки в лапках — інакше дифузійна модель напише щось своє, а
- * суддя не матиме з чим звіряти.
- */
-export function thumbComposePrompt(b: ThumbBrief, d: Dialect): string {
-  const refs = b.refs.length
-    ? `First OPEN these channel thumbnails with the ${d.read} tool and look at them — they are
+export type JudgeBrief = {
+  /** Кадри цієї пачки — абсолютні шляхи, у тому ж порядку, що й індекси. */
+  files: string[];
+  /** Точні рядки, які мають бути на кадрі, — якщо вони відомі. */
+  top: string | null;
+  bottom: string | null;
+  prompt: string;
+  /** Котра це пачка й скільки їх дозволено — від цього залежить суворість. */
+  round: number;
+  rounds: number;
+};
+
+export class ThumbPrompts {
+  /** Перше звернення: скласти промпт для Krea 2 Turbo — або кілька, для A/B-тесту. */
+  static compose(b: ThumbBrief, d: Dialect): string {
+    const refs = b.refs.length
+      ? `First OPEN these channel thumbnails with the ${d.read} tool and look at them — they are
 the style reference:
 ${b.refs.map((r) => `- ${r}`).join("\n")}`
-    : `There are no reference thumbnails on disk — hold the style from the description below.`;
+      : `There are no reference thumbnails on disk — hold the style from the description below.`;
 
-  const { ask, answer } = task(b);
+    const { ask, answer } = task(b);
 
-  return `You are writing a prompt for the Krea 2 Turbo diffusion model, which will draw the
+    return `You are writing a prompt for the Krea 2 Turbo diffusion model, which will draw the
 YouTube thumbnail for this video. The frame is ${b.width}x${b.height}.
 
 ${refs}
@@ -140,56 +123,32 @@ HOW TO WRITE THE PROMPT:
 
 Return ONLY JSON, with nothing before or after it:
 ${answer}`;
-}
+  }
 
-export type JudgeBrief = {
-  /** Кадри цієї пачки — абсолютні шляхи, у тому ж порядку, що й індекси. */
-  files: string[];
-  /**
-   * Точні рядки, які мають бути на кадрі, — якщо вони відомі.
-   *
-   * `null` буває, коли промпт написала людина й не взяла текст у лапки: дістати
-   * його звідти нема звідки. Тоді звірка йде не з еталоном, а з самим промптом,
-   * і вимога звужується до «слова написані правильно».
-   */
-  top: string | null;
-  bottom: string | null;
-  prompt: string;
-  /** Котра це пачка й скільки їх дозволено — від цього залежить суворість. */
-  round: number;
-  rounds: number;
-};
+  /** Друге звернення: подивитись на кадри й сказати, чи вийшло. */
+  static judge(b: JudgeBrief, d: Dialect): string {
+    const list = b.files.map((f, i) => `${i}: ${f}`).join("\n");
 
-/**
- * Друге звернення: подивитись на кадри й сказати, чи вийшло.
- *
- * Головна вимога — буквальність. Модель схильна пробачати «майже правильно»,
- * а на мініатюрі саме «майже» і вбиває: глядач бачить не слово, а помилку.
- * Тому питання поставлене як звірка по літерах, а не як «чи гарно».
- */
-export function thumbJudgePrompt(b: JudgeBrief, d: Dialect): string {
-  const list = b.files.map((f, i) => `${i}: ${f}`).join("\n");
+    // Еталон тексту буває невідомий: промпт міг написати чоловік і не взяти
+    // рядки в лапки. Тоді звіряти нема з чим, і вимога звужується до правопису.
+    const lines = [
+      b.top ? `- top: "${b.top}"` : null,
+      b.bottom ? `- bottom: "${b.bottom}"` : null,
+    ].filter(Boolean);
 
-  // Еталон тексту буває невідомий: промпт міг написати чоловік і не взяти
-  // рядки в лапки. Тоді звіряти нема з чим, і вимога звужується до правопису.
-  const lines = [
-    b.top ? `- top: "${b.top}"` : null,
-    b.bottom ? `- bottom: "${b.bottom}"` : null,
-  ].filter(Boolean);
-
-  const wanted = lines.length
-    ? `The text that MUST be in the frame, word for word:
+    const wanted = lines.length
+      ? `The text that MUST be in the frame, word for word:
 ${lines.join("\n")}`
-    : `No exact text was given here — a person wrote the prompt. Check against the prompt
+      : `No exact text was given here — a person wrote the prompt. Check against the prompt
 itself: the frame must carry the text it asks for.`;
 
-  const letters =
-    b.top || b.bottom
-      ? `Read every word letter by letter and compare it against the reference above.`
-      : `Read every word letter by letter and check that these are real words spelled
+    const letters =
+      b.top || b.bottom
+        ? `Read every word letter by letter and compare it against the reference above.`
+        : `Read every word letter by letter and check that these are real words spelled
    correctly, not a pattern that merely looks like text.`;
 
-  return `OPEN each of these frames with the ${d.read} tool and look at them carefully.
+    return `OPEN each of these frames with the ${d.read} tool and look at them carefully.
 This is batch ${b.round} of ${b.rounds}, generated from one prompt with different seeds.
 
 ${list}
@@ -219,4 +178,5 @@ About "promptFix": change the prompt only when the same fault repeats across eve
 and the cause is the wording — a line too long, too many words, text asked for where there
 is nowhere to put it. If the frames were merely unlucky with their seeds, leave it null:
 the next batch goes with the same prompt and different seeds.`;
+  }
 }

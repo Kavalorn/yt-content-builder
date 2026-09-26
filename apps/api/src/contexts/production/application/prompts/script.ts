@@ -2,30 +2,16 @@ import { CHARS_PER_SEC } from "@ycb/contracts";
 import type { Dialect } from "../../../assistant/public-api";
 import path from "node:path";
 import type { Reference } from "../../domain/refs";
-import { BLOCK_MARK } from "../../domain/parse/timings";
+import { Timeline } from "../../domain/parse/timings";
 
-/**
- * Промпт єдиного виклику, який пише текст для озвучки.
- *
- * Все, що стосується стилю, живе в `CLAUDE.md` відео-аппи каналу — там «конституція» з
- * правилами, і дублювати її сюди означало б завести другу правду. Номери правил, на які
- * тут посилаються (4, 12, 14), заготовка конституції нової аппи тримає ті самі. Тому промпт
- * лише посилається на неї і додає те, чого в ній бути не може: арифметику під
- * чанкер qwen3-tts.
- *
- * Арифметика така. `q.plan` спершу ріже текст по рядках `<--->`, і лише потім по
- * розміру: `n = max(ceil(total/3150), round(total/2625) or 1)`. Поки блок не
- * перевищує 3150 символів, з нього виходить рівно один чанк — а чанк стає рядком
- * `timeline.csv`, тобто актом відео. Один блок = один акт тримається саме на цьому,
- * тож верхня межа блока тут не стилістична забаганка, а вимога формату.
- * Темп моделі — 17.5 символів/с, звідси `символів ≈ секунди × 17.5`.
- */
+/** Промпт єдиного виклику, який пише текст для озвучки. */
 
 export { CHARS_PER_SEC } from "@ycb/contracts";
 
 /** Верхня межа блока з запасом: 3150 — це поріг, за яким чанк ділиться навпіл. */
-export const MAX_BLOCK_CHARS = 2800;
-export const MIN_BLOCK_CHARS = 1000;
+const MAX_BLOCK_CHARS = 2800;
+
+const MIN_BLOCK_CHARS = 1000;
 
 export type ScriptBrief = {
   title: string;
@@ -61,19 +47,7 @@ function blockPlan(targetSec: number) {
   return { chars, blocks, perBlock: Math.round(chars / blocks) };
 }
 
-/**
- * Що робити з посиланнями.
- *
- * Сам по собі список адрес у промпті нічого не означає: модель однаково може
- * не піти по них, піти по одному з трьох або переказати статтю замість того,
- * щоб написати сценарій. Тому тут не список, а інструкція — прочитати ВСЕ до
- * того, як писати; брати факти, а не структуру; не читати адреси вголос (текст
- * іде в озвучку); і чесно сказати, якщо сторінка не відкрилась, замість того
- * щоб вигадати, що на ній було.
- *
- * Останнє — головне. Мовчазна вигадка на місці недоступного джерела гірша за
- * відсутнє джерело: її не видно ні в логах, ні в тексті.
- */
+/** Що робити з посиланнями. */
 function sourcesBlock(refs: Reference[], d: Dialect, files?: SourceFile[]): string {
   if (refs.length === 0) return "";
   const local = files?.length === refs.length ? files : null;
@@ -135,11 +109,16 @@ ${
 `;
 }
 
-export function scriptPrompt(b: ScriptBrief, d: Dialect): string {
-  const { chars, blocks, perBlock } = blockPlan(b.targetSec);
-  const scriptPath = path.join(b.assetsDir, "script-en.md");
+export class ScriptPrompt {
+  static readonly MAX_BLOCK_CHARS = MAX_BLOCK_CHARS;
 
-  return `Write the narration script for a YouTube video.
+  static readonly MIN_BLOCK_CHARS = MIN_BLOCK_CHARS;
+
+  static build(b: ScriptBrief, d: Dialect): string {
+    const { chars, blocks, perBlock } = blockPlan(b.targetSec);
+    const scriptPath = path.join(b.assetsDir, "script-en.md");
+
+    return `Write the narration script for a YouTube video.
 
 TITLE: ${b.title}
 BRIEF: ${b.description}
@@ -158,7 +137,7 @@ not a document:
 - Plain English prose. No headings, no markdown, no speaker labels, no stage directions,
   no bracketed notes, no scene markers. Nothing that is not meant to be spoken out loud.
 - Split the script into exactly ${blocks} blocks separated by a line containing only
-  ${BLOCK_MARK} — that exact string, on a line of its own, and nothing else on that line.
+  ${Timeline.BLOCK_MARK} — that exact string, on a line of its own, and nothing else on that line.
   It is not a markdown rule: a line of three dashes is ordinary punctuation and would cut
   an act where you did not mean one.
 - Each block MUST be between ${MIN_BLOCK_CHARS} and ${MAX_BLOCK_CHARS} characters.
@@ -187,4 +166,5 @@ CONTENT:
 Write the file and then report the total character count and the count for each block${
     b.refs.length > 0 ? ", plus which sources you actually used and which failed to load" : ""
   }.`;
+  }
 }

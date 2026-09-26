@@ -14,9 +14,11 @@ import { prepareDb } from "./harness";
  * помилка тут не падає, а тихо псує прогноз і статистику.
  */
 
-type Repo = typeof import("../src/contexts/production/infrastructure/persistence/jobs.repository");
+type Jobs = import("../src/contexts/production/infrastructure/persistence/job.repository").JobRepository;
+type Steps = import("../src/contexts/production/infrastructure/persistence/job-step.repository").JobStepRepository;
 
-let repo: Repo;
+let jobs: Jobs;
+let steps: Steps;
 
 const MINUTE = 60_000;
 
@@ -24,16 +26,15 @@ const MINUTE = 60_000;
 const advance = (ms: number) => vi.setSystemTime(new Date(Date.now() + ms));
 
 beforeAll(async () => {
-  await prepareDb(async (sqlite) => {
+  await prepareDb(async () => {
     const { STEP_KEYS } = await import("../src/platform/config");
-    const { createJob } = await import(
-      "../src/contexts/production/infrastructure/persistence/jobs.repository"
-    );
+    const { db } = await import("../src/platform/database/connection");
+    const { JobRepository } = await import("../src/contexts/production/infrastructure/persistence/job.repository");
     const modes = Object.fromEntries(STEP_KEYS.map((k) => [k, "auto"])) as Record<
       (typeof STEP_KEYS)[number],
       "auto"
     >;
-    createJob({
+    new JobRepository(db).create({
       id: "job",
       title: "Задача",
       description: "",
@@ -44,90 +45,93 @@ beforeAll(async () => {
       musicDurationSec: null,
       modes,
     });
-    void sqlite;
   });
-  repo = await import("../src/contexts/production/infrastructure/persistence/jobs.repository");
+  const { db } = await import("../src/platform/database/connection");
+  const { JobRepository } = await import("../src/contexts/production/infrastructure/persistence/job.repository");
+  const { JobStepRepository } = await import("../src/contexts/production/infrastructure/persistence/job-step.repository");
+  jobs = new JobRepository(db);
+  steps = new JobStepRepository(db);
 });
 
 describe("облік часу кроку", () => {
   it("починає з нуля", () => {
-    const step = repo.getStep("job", "script")!;
+    const step = steps.get("job", "script")!;
     expect(step.worked_ms).toBe(0);
     expect(step.started_at).toBeNull();
     expect(step.status).toBe("pending");
   });
 
   it("зараховує час при виході з роботи, а не при вході", () => {
-    repo.setStepStatus("job", "script", "running");
-    expect(repo.getStep("job", "script")!.worked_ms).toBe(0);
+    steps.setStatus("job", "script", "running");
+    expect(steps.get("job", "script")!.worked_ms).toBe(0);
 
     advance(20 * MINUTE);
-    repo.setStepStatus("job", "script", "waiting");
+    steps.setStatus("job", "script", "waiting");
 
-    expect(repo.getStep("job", "script")!.worked_ms).toBe(20 * MINUTE);
+    expect(steps.get("job", "script")!.worked_ms).toBe(20 * MINUTE);
   });
 
   it("очікування людини в роботу не зараховується", () => {
     advance(8 * 60 * MINUTE); // ніч біля екрана без людини
-    repo.setStepStatus("job", "script", "waiting");
+    steps.setStatus("job", "script", "waiting");
 
-    expect(repo.getStep("job", "script")!.worked_ms).toBe(20 * MINUTE);
+    expect(steps.get("job", "script")!.worked_ms).toBe(20 * MINUTE);
   });
 
   it("повторний запуск додається до попереднього часу", () => {
-    repo.setStepStatus("job", "script", "running");
+    steps.setStatus("job", "script", "running");
     advance(5 * MINUTE);
-    repo.setStepStatus("job", "script", "done");
+    steps.setStatus("job", "script", "done");
 
-    expect(repo.getStep("job", "script")!.worked_ms).toBe(25 * MINUTE);
-    expect(repo.getStep("job", "script")!.status).toBe("done");
+    expect(steps.get("job", "script")!.worked_ms).toBe(25 * MINUTE);
+    expect(steps.get("job", "script")!.status).toBe("done");
   });
 
   it("мітка початку — про останній прогін, а не про перший", () => {
     // Це навмисно: `started_at` каже, коли крок почав працювати ЗАРАЗ, і на
     // ньому тримається лічильник у картці. Сума ж роботи живе окремо, у
     // `worked_ms`, — саме тому перезапуск не з'їдає вже зароблений час.
-    const step = repo.getStep("job", "script")!;
+    const step = steps.get("job", "script")!;
     expect(step.started_at).toBeGreaterThan(FROZEN.getTime());
     expect(step.finished_at).toBe(Date.now());
     expect(step.worked_ms).toBe(25 * MINUTE);
   });
 
   it("скидання з кроку обнуляє його час і просить зробити заново", () => {
-    repo.resetFrom("job", "script");
+    steps.resetFrom("job", "script");
 
-    const script = repo.getStep("job", "script")!;
+    const script = steps.get("job", "script")!;
     expect(script.worked_ms).toBe(0);
     expect(script.status).toBe("pending");
     expect(script.started_at).toBeNull();
     expect(script.redo).toBe(1);
 
     // І наступні кроки теж: переписаний сценарій міняє все, що з нього росте.
-    expect(repo.getStep("job", "voice")!.redo).toBe(1);
+    expect(steps.get("job", "voice")!.redo).toBe(1);
   });
 
   it("правка задачі оновлює мітку часу, а не тільки поле", () => {
-    const before = repo.getJob("job")!.updated_at;
+    const before = jobs.get("job")!.updated_at;
     advance(MINUTE);
-    repo.patchJob("job", { slug: "novyj-slug" });
+    jobs.patch("job", { slug: "novyj-slug" });
 
-    const after = repo.getJob("job")!;
+    const after = jobs.get("job")!;
     expect(after.slug).toBe("novyj-slug");
     expect(after.updated_at).toBeGreaterThan(before);
   });
 
   it("вартість додається і до кроку, і до задачі", () => {
-    repo.addCost("job", "script", 0.42);
-    repo.addCost("job", "script", 0.08);
+    jobs.addCost("job", "script", 0.42);
+    jobs.addCost("job", "script", 0.08);
 
-    expect(repo.getJob("job")!.cost_usd).toBeCloseTo(0.5, 6);
-    expect(repo.getStep("job", "script")!.cost_usd).toBeCloseTo(0.5, 6);
+    expect(jobs.get("job")!.cost_usd).toBeCloseTo(0.5, 6);
+    expect(steps.get("job", "script")!.cost_usd).toBeCloseTo(0.5, 6);
   });
 
   it("стан задачі зливається, а не заміщається", () => {
-    repo.patchState("job", { videoNo: 17 });
-    repo.patchState("job", { voiceSec: 940 });
+    jobs.patchState("job", { videoNo: 17 });
+    jobs.patchState("job", { voiceSec: 940 });
 
-    expect(repo.getState("job")).toMatchObject({ videoNo: 17, voiceSec: 940 });
+    expect(jobs.state("job")).toMatchObject({ videoNo: 17, voiceSec: 940 });
   });
 });

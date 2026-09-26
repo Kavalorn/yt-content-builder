@@ -2,9 +2,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { videoAppAt } from "../src/platform/config";
-import { appKit, appProblem, createApp } from "../src/contexts/production/application/video-apps";
-import { scenesPrompt } from "../src/contexts/production/application/prompts/scenes";
+import { VideoAppDirectory } from "../src/contexts/production/infrastructure/video-apps/video-app.directory";
+import { VideoAppInstaller } from "../src/contexts/production/infrastructure/video-apps/video-app.installer";
+import { VideoAppScaffold } from "../src/contexts/production/infrastructure/video-apps/video-app.scaffold";
+import { ScenesPrompts } from "../src/contexts/production/application/prompts/scenes";
 import type { AppKit } from "../src/contexts/production/domain/video-app";
+
+const apps = new VideoAppDirectory(new VideoAppInstaller());
+const scaffold = new VideoAppScaffold();
 
 /**
  * Відео-аппа й промпт сцен.
@@ -39,7 +44,7 @@ const acts = [
 const dialect = { read: "Read", write: "Write", edit: "Edit", bash: "Bash", web: "WebFetch" };
 
 const prompt = (kit: AppKit) =>
-  scenesPrompt(brief, acts, { sentences: [], sharedApi: "", leftovers: [], kit }, dialect);
+  ScenesPrompts.compose(brief, acts, { sentences: [], sharedApi: "", leftovers: [], kit }, dialect);
 
 describe("промпт сцен бачить свою аппу", () => {
   it("перша аппа — приклад, фон і оверлей поіменно, компоненти з файлами під забороною", () => {
@@ -80,10 +85,10 @@ describe("промпт сцен бачить свою аппу", () => {
 
 describe("нова аппа", () => {
   it("заводиться порожньою: каркас є, прикладу й обв'язки немає", () => {
-    const app = createApp({ name: "kit-probe", title: "Проба", niche: "Кулінарія на швидку руку", skills: false });
+    const app = scaffold.create({ name: "kit-probe", title: "Проба", niche: "Кулінарія на швидку руку", skills: false });
     expect(app.root).toBe(path.join(process.env.YCB_APPS_DIR!, "video-kit-probe"));
-    expect(appProblem(app.rel)).toBe(null);
-    expect(appKit(app)).toEqual({ example: null, plumbing: false, fileBound: [] });
+    expect(apps.problem(app.rel)).toBe(null);
+    expect(apps.kit(app)).toEqual({ example: null, plumbing: false, fileBound: [] });
 
     const constitution = readFileSync(app.claudeMd, "utf8");
     expect(constitution).toContain("Ніша й опис каналу: Кулінарія на швидку руку.");
@@ -98,26 +103,26 @@ describe("нова аппа", () => {
       writeFileSync(path.join(app.src, slug, "timeline.ts"), "export const FPS = 30;\n");
       writeFileSync(path.join(app.src, slug, "Main.tsx"), "export const Main = () => null;\n");
     }
-    expect(["first", "second"]).toContain(appKit(app).example);
+    expect(["first", "second"]).toContain(apps.kit(app).example);
 
     writeFileSync(path.join(app.root, "ycb.json"), JSON.stringify({ example: "first" }));
-    expect(appKit(app).example).toBe("first");
+    expect(apps.kit(app).example).toBe("first");
 
     // Маніфест, що називає відео, якого немає, не зсуває приклад у порожнечу.
     writeFileSync(path.join(app.root, "ycb.json"), JSON.stringify({ example: "gone" }));
-    expect(["first", "second"]).toContain(appKit(app).example);
+    expect(["first", "second"]).toContain(apps.kit(app).example);
   });
 
   it("у першої аппи приклад — той, що названо в її маніфесті", () => {
     const devlogic = videoAppAt("apps/video-devlogic");
-    const kit = appKit(devlogic);
+    const kit = apps.kit(devlogic);
     expect(kit.example).toBe("tts-storytelling");
     expect(kit.plumbing).toBe(true);
     expect(kit.fileBound).toEqual(["Logo", "PhotoPlate", "QuoteBlock", "SourceFrame", "VramFormula"]);
   });
 
   it("ім'я аппи — латиниця без пробілів, і не чуже", () => {
-    expect(() => createApp({ name: "Друга аппа", title: "", niche: "", skills: false })).toThrow(/латинських/);
-    expect(() => createApp({ name: "kit-probe", title: "", niche: "", skills: false })).toThrow(/уже є/);
+    expect(() => scaffold.create({ name: "Друга аппа", title: "", niche: "", skills: false })).toThrow(/латинських/);
+    expect(() => scaffold.create({ name: "kit-probe", title: "", niche: "", skills: false })).toThrow(/уже є/);
   });
 });

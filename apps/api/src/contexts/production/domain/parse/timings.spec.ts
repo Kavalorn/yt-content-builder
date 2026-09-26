@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTimelineCsv } from "./timings";
+import { Timeline } from "./timings";
 
 /**
  * `timeline.csv` пише озвучка, а читають із нього межі актів — тобто те, за
@@ -14,24 +14,24 @@ describe("межі актів із timeline.csv", () => {
   ].join("\n");
 
   it("читає рядки як акти", () => {
-    const acts = parseTimelineCsv(csv);
+    const acts = Timeline.parseCsv(csv);
     expect(acts).toHaveLength(2);
     expect(acts[0]).toMatchObject({ start: 0, end: 12.5, text: "Перший акт" });
   });
 
   it("не спотикається об BOM у шапці", () => {
-    const acts = parseTimelineCsv("﻿" + csv);
+    const acts = Timeline.parseCsv("﻿" + csv);
     expect(acts).toHaveLength(2);
     expect(acts[0]!.id).toBe(acts[0]!.id);
   });
 
   it("кома всередині лапок лишається частиною репліки", () => {
-    const acts = parseTimelineCsv('id,start,end,text\n1,0,5,"Так, ось у чому річ"');
+    const acts = Timeline.parseCsv('id,start,end,text\n1,0,5,"Так, ось у чому річ"');
     expect(acts[0]!.text).toBe("Так, ось у чому річ");
   });
 
   it("порожній файл — це нуль актів, а не виняток", () => {
-    expect(parseTimelineCsv("")).toEqual([]);
-    expect(parseTimelineCsv("id,start,end,text")).toEqual([]);
+    expect(Timeline.parseCsv("")).toEqual([]);
+    expect(Timeline.parseCsv("id,start,end,text")).toEqual([]);
   });
 });

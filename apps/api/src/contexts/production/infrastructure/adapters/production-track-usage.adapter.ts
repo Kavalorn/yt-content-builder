@@ -1,14 +1,18 @@
 import { Injectable } from "@nestjs/common";
 import { TrackUsage, type TrackUse } from "../../../library/public-api";
-import { retargetTrack, trackUsage } from "../persistence/jobs.repository";
+import { JobRepository } from "../persistence/job.repository";
 
 @Injectable()
 export class ProductionTrackUsage extends TrackUsage {
+  constructor(private readonly jobs: JobRepository) {
+    super();
+  }
+
   usage(): Map<string, TrackUse> {
-    return trackUsage();
+    return this.jobs.trackUsage();
   }
 
   retarget(oldPath: string, newPath: string): void {
-    retargetTrack(oldPath, newPath);
+    this.jobs.retargetTrack(oldPath, newPath);
   }
 }

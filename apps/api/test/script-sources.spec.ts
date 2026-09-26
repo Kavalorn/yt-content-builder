@@ -4,7 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VideoApp } from "../src/platform/config";
-import type { StepContext } from "../src/contexts/production/application/pipeline/types";
+import type { StepContext } from "../src/contexts/production/application/pipeline/pipeline-step";
+import { ScriptStep } from "../src/contexts/production/application/pipeline/steps/script.step";
+import { ScriptMeter } from "../src/contexts/production/application/script/script-meter";
+import { ScriptWriter } from "../src/contexts/production/application/script/script-writer";
+import { SourceDownloader } from "../src/contexts/production/application/script/source-downloader";
 
 /**
  * Крок «Сценарій»: джерела читає сервер, а модель — уже файли.
@@ -16,19 +20,20 @@ import type { StepContext } from "../src/contexts/production/application/pipelin
  * «прочитано» стоїть лише там, де модель справді відкрила файл чи сторінку.
  */
 
-const model = vi.hoisted(() => ({
+const model = {
   call: vi.fn(),
   dialectFor: vi.fn(() => ({ read: "Read", write: "Write", edit: "Edit", bash: "Bash", web: "WebFetch" })),
-}));
-vi.mock("../src/contexts/assistant/public-api", () => ({ AssistantBridge: { calls: model } }));
+};
+const research = { readSource: vi.fn() };
+const media = { callService: vi.fn() };
 
-const research = vi.hoisted(() => ({ readSource: vi.fn() }));
-vi.mock("../src/contexts/research/public-api", () => ({ ResearchBridge: { sources: { read: research.readSource } } }));
-
-const media = vi.hoisted(() => ({ callService: vi.fn() }));
-vi.mock("../src/contexts/media/public-api", () => ({ MediaBridge: { services: { call: media.callService } } }));
-
-const { scriptStep } = await import("../src/contexts/production/application/pipeline/steps/01-script");
+/** Назву тут не рахують: у задачі вже є і номер відео, і slug. */
+const scriptStep = new ScriptStep(
+  {} as never,
+  new ScriptMeter({ call: media.callService } as never),
+  new ScriptWriter(model as never),
+  new SourceDownloader({ read: research.readSource } as never),
+);
 
 const MIMO = "https://mimo.xiaomi.com/mimo-v2-6";
 const PAYWALL = "https://paywall.example/x";

@@ -2,16 +2,24 @@ import { Injectable } from "@nestjs/common";
 import type { Profile } from "@ycb/contracts";
 import { defaultProfile, sessionsOn, type ProfileKey } from "../../../../platform/config";
 import { JobProfiles, type SessionPhase } from "../../../assistant/public-api";
-import { ensureSession, jobKnowsSession, resolveProfile } from "../persistence/jobs.repository";
+import { JobProfilesService } from "../../application/profiles/job-profiles.service";
+import { JobRepository } from "../persistence/job.repository";
 
 @Injectable()
 export class ProductionJobProfiles extends JobProfiles {
+  constructor(
+    private readonly profiles: JobProfilesService,
+    private readonly jobs: JobRepository,
+  ) {
+    super();
+  }
+
   resolve(jobId: string | null, key: ProfileKey): Profile {
-    return jobId ? resolveProfile(jobId, key) : defaultProfile(key);
+    return jobId ? this.profiles.resolve(jobId, key) : defaultProfile(key);
   }
 
   ensureSession(jobId: string, phase: SessionPhase): string {
-    return ensureSession(jobId, phase);
+    return this.jobs.openSession(jobId, phase);
   }
 
   sessionsEnabled(): boolean {
@@ -19,6 +27,6 @@ export class ProductionJobProfiles extends JobProfiles {
   }
 
   knowsSession(sessionId: string): boolean {
-    return jobKnowsSession(sessionId);
+    return this.jobs.knowsSession(sessionId);
   }
 }

@@ -59,7 +59,21 @@ import { PublishingBridge } from "./interface/legacy/publishing.bridge";
     AbTestService,
     AbTestWatcher,
   ],
-  exports: [ChannelCatalog, QuotaService, ChannelAuth, ChannelDirectoryApi, YouTubeVideosApi, AbTestWatcher],
+  exports: [
+    ChannelCatalog,
+    ChannelAdminService,
+    QuotaService,
+    ChannelAuth,
+    ChannelDirectoryApi,
+    YouTubeVideosApi,
+    VideoUploadApi,
+    CardService,
+    CardSections,
+    CardSuggester,
+    PublishSyncService,
+    AbTestService,
+    AbTestWatcher,
+  ],
 })
 export class PublishingModule implements OnModuleInit, OnApplicationBootstrap {
   constructor(

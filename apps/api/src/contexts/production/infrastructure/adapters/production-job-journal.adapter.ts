@@ -2,19 +2,23 @@ import { Injectable } from "@nestjs/common";
 import type { LiveCall } from "@ycb/contracts";
 import type { StepKey } from "../../../../platform/config";
 import { JobJournal, type JournalLevel } from "../../../assistant/public-api";
-import { publish, publishLive, publishStateChange } from "../../application/journal";
+import { JournalService } from "../../application/journal/journal.service";
 
 @Injectable()
 export class ProductionJobJournal extends JobJournal {
+  constructor(private readonly journal: JournalService) {
+    super();
+  }
+
   log(jobId: string, stepKey: StepKey | null, message: string, level: JournalLevel = "info"): void {
-    publish(jobId, stepKey, message, level);
+    this.journal.log(jobId, stepKey, message, level);
   }
 
   publishLive(jobId: string, call: LiveCall | null): void {
-    publishLive(jobId, call);
+    this.journal.live(jobId, call);
   }
 
   stateChanged(jobId: string): void {
-    publishStateChange(jobId);
+    this.journal.stateChanged(jobId);
   }
 }

@@ -10,7 +10,7 @@ import { AnalyticsModule } from "./contexts/analytics/public-api";
 import { AssistantModule } from "./contexts/assistant/public-api";
 import { LibraryModule } from "./contexts/library/public-api";
 import { MediaModule } from "./contexts/media/public-api";
-import { backfillSteps, ProductionModule, ProductionPortsModule, resumeInterrupted } from "./contexts/production/public-api";
+import { ProductionCoreModule, ProductionModule } from "./contexts/production/public-api";
 import { PublishingModule } from "./contexts/publishing/public-api";
 import { ResearchModule } from "./contexts/research/public-api";
 import { SettingsModule } from "./contexts/settings/settings.module";
@@ -25,7 +25,7 @@ import { SettingsModule } from "./contexts/settings/settings.module";
   imports: [
     DatabaseModule,
     EventsModule,
-    ProductionPortsModule,
+    ProductionCoreModule,
     ProductionModule,
     MediaModule,
     AssistantModule,
@@ -38,22 +38,11 @@ import { SettingsModule } from "./contexts/settings/settings.module";
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
 export class AppModule implements OnApplicationBootstrap {
-  /** Фонова робота, ще не перенесена в хуки власних модулів контекстів. */
   onApplicationBootstrap(): void {
-    // Догін кроків — до всього іншого: черга бере рядок кроку як обов'язковий.
-    backfillSteps();
-
+    if (!WORKERS_ON) logger.log("фонові сторожі вимкнені (YCB_NO_WORKERS=1)", "Bootstrap");
     const problems = assertProjects();
-    if (problems.length) {
-      logger.warn("проблеми з оточенням:", "Bootstrap");
-      for (const p of problems) logger.warn("   " + p, "Bootstrap");
-    }
-
-    if (!WORKERS_ON) {
-      logger.log("фонові сторожі вимкнені (YCB_NO_WORKERS=1)", "Bootstrap");
-      return;
-    }
-
-    resumeInterrupted();
+    if (!problems.length) return;
+    logger.warn("проблеми з оточенням:", "Bootstrap");
+    for (const p of problems) logger.warn("   " + p, "Bootstrap");
   }
 }

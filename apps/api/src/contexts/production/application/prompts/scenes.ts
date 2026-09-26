@@ -3,39 +3,7 @@ import type { Act } from "../../domain/parse/timings";
 import type { Cue } from "../../domain/parse/toon";
 import type { AppKit } from "../../domain/video-app";
 
-/**
- * Промпт єдиного виклику, який робить відео.
- *
- * Один виклик пише всю композицію: timeline, Main, реєстрацію в Root і всі сцени,
- * а потім сам себе перевіряє лінтом.
- *
- * Головне правило цього файлу — **факти їдуть у промпті, а не лежать на диску**.
- * Раніше тут були шляхи: «прочитай сценарій, прочитай timeline.csv, прочитай
- * .toon, подивись src/shared/». Виглядало ощадливо — кілька рядків замість
- * кілобайтів, — а коштувало вчетверо дорожче, і ось чому.
- *
- * Кожне звернення до моделі перечитує ВЕСЬ контекст, що набіг доти. На кроці
- * сцен таких звернень півтори сотні, і контекст росте з 44K токенів до 356K.
- * Тому ціна будь-якого факту — не його розмір, а розмір, помножений на число
- * ходів, які лишились. Факт, доданий на першому ході, коштує один раз: він
- * лягає в кеш промпту й далі читається як кеш. Факт, добутий на сороковому
- * ході трьома командами, коштує три повні перечитування контексту по 120K —
- * і потім усе одно лежить у контексті до кінця.
- *
- * Заміряно на «Top MLOps tools in 2026»: пошук фактів по диску — це 128 КБ
- * начитки (сценарій, timeline.csv і .toon містять ОДИН І ТОЙ САМИЙ текст у
- * трьох виглядах), 50 КБ вичитаного `src/shared/` і близько тридцяти п'яти
- * зайвих ходів. Ті самі факти, зібрані нами наперед, — 38 КБ і нуль ходів.
- *
- * Стиль, палітра й правила монтажу лишаються в `CLAUDE.md` відео-аппи каналу: вона
- * конституція репозиторію, і переказувати її тут не треба.
- *
- * Аппи в каналів різні, і промпт питає аппу, що в ній уже є (`AppKit`). Є готове
- * відео — форма береться з нього; є стандартна обв'язка першої аппи — вона
- * названа поіменно. Немає нічого — це перше відео порожньої аппи, і форма
- * композиції розписана тут цілком, а стиль каналу модель складає сама й
- * записує в конституцію.
- */
+/** Промпт єдиного виклику, який робить відео. */
 
 export type SceneBrief = {
   title: string;
@@ -57,27 +25,11 @@ export type SceneBrief = {
   outroSec: number;
 };
 
-/**
- * Те, що раніше модель добувала з диска сама.
- *
- * `sentences` — розібраний `.toon`. `sharedApi` — підписи `src/shared/`,
- * зібрані розбором. Обидва можуть бути порожні: якщо файл не читається,
- * промпт повертається до старої поради «відкрий і подивись», і крок працює —
- * просто дорожче.
- */
+/** Те, що раніше модель добувала з диска сама. */
 export type SceneFacts = {
   sentences: Cue[];
   sharedApi: string;
-  /**
-   * Що вже лежить у теці композиції від обірваної спроби.
-   *
-   * Крок агентний і йде годину; його обриває і ліміт, і перезапуск сервера, і
-   * межа часу. Наступний запуск починає з чистого промпта — і модель, не
-   * знаючи про зроблене, пише ті самі файли наново. У журналі це виглядає так,
-   * ніби вона забуває: «write: timeline.ts» після кожної тиші.
-   *
-   * Порожньо — коли теки ще немає, і тоді промпт мовчить про це зовсім.
-   */
+  /** Що вже лежить у теці композиції від обірваної спроби. */
   leftovers: string[];
   /** Що вже є в аппі: приклад композиції, стандартна обв'язка, компоненти з файлами. */
   kit: AppKit;
@@ -93,19 +45,7 @@ const actRows = (acts: Act[]): string =>
     )
     .join("\n");
 
-/**
- * Начитка як таблиця: акт, а під ним його речення з часом початку.
- *
- * Це і сценарій, і межі актів, і таймінги — усе, заради чого раніше читалися
- * три файли. Начитку модель отримує рівно один раз замість чотирьох (сценарій,
- * текст у timeline.csv, речення в .toon і слова в .toon — усе це одні й ті самі
- * слова), а час початку речення стоїть просто перед ним, тож рахувати межу
- * сцени більше не треба нізвідки.
- *
- * Кінця речення тут немає свідомо: наступний рядок і є кінцем, а зайва колонка
- * на дві з половиною сотні рядків — це кілобайти на кожному з півтори сотні
- * ходів.
- */
+/** Начитка як таблиця: акт, а під ним його речення з часом початку. */
 function narration(acts: Act[], sentences: Cue[]): string {
   if (sentences.length === 0) return "";
 
@@ -128,20 +68,7 @@ const editing = (d: Dialect) => `- Edit files with the ${d.write} and ${d.edit} 
   block by hand fails on invisible whitespace, which cost a further round of debugging
   with \`od -c\`. Edit takes the same two strings and neither problem exists.`;
 
-/**
- * Начитка — партитура для рота, а не текст для екрана.
- *
- * Промпт сценарію просить розводити абревіатури пробілами («A I», «G P T»,
- * «V RAM») і писати числа словами («nineteen ninety-six»): інакше чанкер
- * qwen3-tts читає «AI» як слово, а «1996» — як «one nine nine six». Ці ж рядки
- * приїжджають сюди начиткою, і модель, яка робить підпис із фрази начитки,
- * переносить розводку на екран. У готовому відео це виглядало як помилка друку:
- * `label="A I RESEARCH ITSELF"`, «the A I is out of control».
- *
- * Правило одне на всі три промпти: на екрані слова пишуться так, як їх пишуть
- * люди, і збіг із начиткою тут не потрібен — глядач чує одне, читає інше, і це
- * норма монтажу.
- */
+/** Начитка — партитура для рота, а не текст для екрана. */
 const SCREEN_TEXT = `- The narration is a score for a TTS voice, not screen copy. Everything in it that is
   spelled for the mouth stays in the mouth: "A I", "G P T", "M I T", "V RAM" are
   pronunciation hints, and so are numbers written as words — "nineteen ninety-six",
@@ -150,16 +77,7 @@ const SCREEN_TEXT = `- The narration is a score for a TTS voice, not screen copy
   string that gets rendered — titles, labels, captions, chart axes, chips, lists. A
   spaced-out acronym or a spelled-out year on screen reads as a typo to every viewer.`;
 
-/**
- * Ті самі розводки, але знайдені в НАШІЙ начитці.
- *
- * Правило вище загальне, а це — список того, що модель побачить у себе перед
- * очима через десять рядків. Коштує рядок тексту, і саме він робить різницю між
- * «я знаю правило» і «я бачу, що ось це саме той випадок».
- *
- * Ловимо тільки ряди з двох і більше одиночних великих літер: «V RAM» сюди не
- * потрапить, зате й «A NASA report» не перетвориться на «ANASA».
- */
+/** Ті самі розводки, але знайдені в НАШІЙ начитці. */
 function spelledOut(texts: string[]): string {
   const found = new Set<string>();
   for (const text of texts) {
@@ -183,21 +101,8 @@ const NO_STILLS = `- Do not render stills, and do not open any PNG. The pipeline
   video spent sixteen \`remotion still\` runs on it — and reading them back puts two
   megabytes of image into a context that every later turn has to carry.`;
 
-/**
- * Слово моделі про те, що роботу завершено.
- *
- * Потрібне через те, як виглядає кінець ліміту зовні. Виклик, який упрів у
- * ліміт, і виклик, який усе доробив і аж тоді впрів, повертають однакову
- * помилку — і крок досі вважав обидва обривом. Другий випадок коштував
- * найдорожче: композиція вже написана, а конвеєр після відновлення ліміту йшов
- * кликати модель знову.
- *
- * Мітку модель друкує САМА й лише коли справді закінчила. Вірити їй на слово
- * все одно ніхто не збирається — крок після цього перевіряє файли на диску й
- * ганяє лінт, — але це те єдине, чого з диска не видно: чи модель вважає
- * роботу закінченою, чи її обірвали на півдорозі.
- */
-export const DONE_MARK = "SCENES-COMPLETE";
+/** Слово моделі про те, що роботу завершено. */
+const DONE_MARK = "SCENES-COMPLETE";
 
 const FINISHED = `
 When the work of this pass is done and lint passes, end your reply with this line, alone,
@@ -234,13 +139,7 @@ overwrite a finished file just to write it your way — that work is paid for al
 const listed = (names: string[]): string =>
   names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
-/**
- * З чого модель бере форму композиції.
- *
- * Готове відео тієї ж аппи — найдешевший і найточніший спосіб: два файли
- * замість сторінки опису, і стиль там уже той, що треба. Коли відео ще немає,
- * відкривати нічого — і тоді конституція каже, що в стилі ще не вирішено.
- */
+/** З чого модель бере форму композиції. */
 function exampleIntro(kit: AppKit): string {
   const constitution = `Read CLAUDE.md first and follow it — it is the constitution of this repository, not a
 suggestion. It carries the rules and the channel palette. Everything about style comes
@@ -352,16 +251,67 @@ function rootItem(b: SceneBrief, kit: AppKit): string {
    Composition comes from "remotion".`;
 }
 
-export function scenesPrompt(b: SceneBrief, acts: Act[], facts: SceneFacts, d: Dialect): string {
-  const rows = actRows(acts);
-  const script = narration(acts, facts.sentences);
+/** Які акти названі в замовленні. */
+function mentionedActs(request: string, acts: Act[]): Act[] {
+  const ids = new Set<number>();
+  // Межа слова тут своя: `\b` вважає словом лише латиницю, і «Акт 2» повз неї
+  // проходив мовчки. Тому спереду стоїть «будь-що, тільки не літера» — воно ж
+  // рятує від «факт 3».
+  for (const m of request.matchAll(/(?:^|[^\p{L}])(?:act|акт[\p{L}]*)\s*№?\s*(\d{1,2})/giu)) {
+    ids.add(Number(m[1]));
+  }
+  // Півдесятка названих актів — це вже не правка, а перебирання відео: начитка
+  // на них важить майже стільки ж, скільки на все, тож звуження втрачає сенс.
+  const named = acts.filter((a) => ids.has(a.id));
+  return named.length > 0 && named.length <= 4 ? named : [];
+}
 
-  /*
-   * Коли розбір не вдався, повертаємось до шляхів. Це гірше, але робоче:
-   * краще дорогий прогін, ніж крок, який не стартує через кривий `.toon`.
-   */
-  const narrationBlock = script
-    ? `THE NARRATION, act by act. Each line is one sentence, preceded by the second it
+/** Файли композиції списком. */
+function fileMap(b: SceneBrief, scenes: string[], named: Act[]): string {
+  if (scenes.length === 0) return "";
+
+  const want = new Set(named.map((a) => a.id));
+  const rows = scenes.map((name) => {
+    const m = /^Act(\d+)/i.exec(name);
+    const id = m ? Number(m[1]) : null;
+    const mark = id !== null && want.has(id) ? "   ← the request is about this one" : "";
+    return `  src/${b.slug}/scenes/${name}${mark}`;
+  });
+
+  return `The files of this composition, so that nothing has to be searched for:
+
+  src/${b.slug}/timeline.ts
+  src/${b.slug}/Main.tsx
+${rows.join("\n")}`;
+}
+
+/** Замовлення на правку: слова людини й усе, що ми зібрали для них наперед. */
+export type FixRequest = {
+  /** Слова людини, дослівно. */
+  text: string;
+  /** Знімок екрана, якщо його додали. Моделі йде шлях, відкриває вона сама. */
+  shot?: string | null;
+  /** Імена файлів у `src/<slug>/scenes/` — щоб їх не шукали командою. */
+  scenes: string[];
+  /** Речення з таймінгами: у промпт піде лише названий акт. */
+  sentences: Cue[];
+  /** Спільні компоненти аппи, що читають файли з диска, — на цьому відео вони впадуть. */
+  fileBound: string[];
+};
+
+export class ScenesPrompts {
+  static readonly DONE_MARK = DONE_MARK;
+
+  static compose(b: SceneBrief, acts: Act[], facts: SceneFacts, d: Dialect): string {
+    const rows = actRows(acts);
+    const script = narration(acts, facts.sentences);
+
+    /*
+     * Коли розбір не вдався, повертаємось до шляхів. Це гірше, але робоче:
+     * краще дорогий прогін, ніж крок, який не стартує через кривий `.toon`.
+     */
+    const narrationBlock = script
+      ? `THE NARRATION, act by act. Each line is one sentence, preceded by the second it
 starts at in the recording. This is the whole script and the whole timing information
 you need, so do not open ${b.scriptPath}, ${b.timelineCsvPath} or ${b.toonPath} — they
 contain these same words again and nothing more.
@@ -376,21 +326,21 @@ line of it into a component as it stands. ${spelledOut(facts.sentences.map((s) =
 """
 ${script}
 """`
-    : `Read ${b.scriptPath} for the narration, ${b.timelineCsvPath} for the act boundaries
+      : `Read ${b.scriptPath} for the narration, ${b.timelineCsvPath} for the act boundaries
 and ${b.toonPath} for sentence timings. Every scene boundary must be a sentence start.`;
 
-  const sharedBlock = facts.sharedApi
-    ? `THE SHARED COMPONENTS in src/shared/, with their real signatures. Use this instead of
+    const sharedBlock = facts.sharedApi
+      ? `THE SHARED COMPONENTS in src/shared/, with their real signatures. Use this instead of
 opening the files: it is generated from them, so it cannot drift. Note the argument order —
 \`useEnter(delay, duration)\` reads the frame itself, and a duration of zero is never valid.
 
 """
 ${facts.sharedApi}
 """`
-    : `Before using anything from src/shared/, open the file and read the actual signature:
+      : `Before using anything from src/shared/, open the file and read the actual signature:
 two numeric arguments in the wrong order type-check cleanly and then blow up at render.`;
 
-  return `Build the complete Remotion composition for a ${Math.round(b.voiceSec / 60)}-minute
+    return `Build the complete Remotion composition for a ${Math.round(b.voiceSec / 60)}-minute
 video. The narration is already recorded; you are making the picture for it.
 
 TITLE: ${b.title}
@@ -463,23 +413,12 @@ Finally, run \`npm run lint\` yourself and keep fixing until it passes. Fix the 
 the types: no \`any\`, no ts-ignore, and do not delete a scene to make an error go away.
 The composition has to build — a still frame gets rendered from it the moment you finish.
 ${FINISHED}`;
-}
+  }
 
-/**
- * Промпт лагодження композиції.
- *
- * Потрібен через те, що звернення до моделі буває обірване: скінчився ліміт
- * сесії, впав процес, людина зупинила прогін. Файли лишаються наполовину
- * написаними — timeline посилається на сцену, якої вже немає під тим ім'ям,
- * у щойно створеному акті висить невикористана змінна.
- *
- * Просити переписати все наново тут не можна: годину роботи вже зроблено, і
- * більшість файлів у порядку. Тому це виклик рівно про те, що не сходиться, з
- * доказом — виводом лінта.
- */
-export function scenesRepairPrompt(b: SceneBrief, problem: string, facts: SceneFacts, d: Dialect): string {
-  const sharedBlock = facts.sharedApi
-    ? `The signatures of everything in src/shared/, generated from the files themselves, so
+  /** Промпт лагодження композиції. */
+  static repair(b: SceneBrief, problem: string, facts: SceneFacts, d: Dialect): string {
+    const sharedBlock = facts.sharedApi
+      ? `The signatures of everything in src/shared/, generated from the files themselves, so
 that a "wrong argument" error can be settled without opening anything:
 
 """
@@ -487,9 +426,9 @@ ${facts.sharedApi}
 """
 
 `
-    : "";
+      : "";
 
-  return `The Remotion composition in ${b.srcDir} does not build. Fix it.
+    return `The Remotion composition in ${b.srcDir} does not build. Fix it.
 
 \`npm run lint\` (eslint + tsc over the whole repository) reports:
 """
@@ -522,103 +461,15 @@ ${NO_STILLS}
 Finally run \`npm run lint\` and keep going until it passes. A still gets rendered from this
 composition the second you stop.
 ${FINISHED}`;
-}
-
-/**
- * Які акти названі в замовленні.
- *
- * Таблетка в панелі дописує в поле «Акт 3 (0:12–1:05): », тож номер у тексті є
- * майже завжди — а з нього видно, який шматок начитки й який файл сцени класти
- * в промпт. Не знайшли номера — промпт просто не звужується, і правка йде як
- * раніше, за пошуком по файлах.
- */
-function mentionedActs(request: string, acts: Act[]): Act[] {
-  const ids = new Set<number>();
-  // Межа слова тут своя: `\b` вважає словом лише латиницю, і «Акт 2» повз неї
-  // проходив мовчки. Тому спереду стоїть «будь-що, тільки не літера» — воно ж
-  // рятує від «факт 3».
-  for (const m of request.matchAll(/(?:^|[^\p{L}])(?:act|акт[\p{L}]*)\s*№?\s*(\d{1,2})/giu)) {
-    ids.add(Number(m[1]));
   }
-  // Півдесятка названих актів — це вже не правка, а перебирання відео: начитка
-  // на них важить майже стільки ж, скільки на все, тож звуження втрачає сенс.
-  const named = acts.filter((a) => ids.has(a.id));
-  return named.length > 0 && named.length <= 4 ? named : [];
-}
 
-/**
- * Файли композиції списком.
- *
- * Дешевий спосіб зняти з правки ходи на пошук: `ls`, `glob`, «а як називається
- * сцена третього акта». Рядок на файл, півтора десятка рядків на відео — і
- * модель одразу відкриває той єдиний файл, який їй потрібен.
- */
-function fileMap(b: SceneBrief, scenes: string[], named: Act[]): string {
-  if (scenes.length === 0) return "";
+  /** Промпт правки руками. */
+  static fix(b: SceneBrief, acts: Act[], req: FixRequest, d: Dialect): string {
+    const named = mentionedActs(req.text, acts);
+    const script = named.length > 0 ? narration(named, req.sentences) : "";
 
-  const want = new Set(named.map((a) => a.id));
-  const rows = scenes.map((name) => {
-    const m = /^Act(\d+)/i.exec(name);
-    const id = m ? Number(m[1]) : null;
-    const mark = id !== null && want.has(id) ? "   ← the request is about this one" : "";
-    return `  src/${b.slug}/scenes/${name}${mark}`;
-  });
-
-  return `The files of this composition, so that nothing has to be searched for:
-
-  src/${b.slug}/timeline.ts
-  src/${b.slug}/Main.tsx
-${rows.join("\n")}`;
-}
-
-/** Замовлення на правку: слова людини й усе, що ми зібрали для них наперед. */
-export type FixRequest = {
-  /** Слова людини, дослівно. */
-  text: string;
-  /** Знімок екрана, якщо його додали. Моделі йде шлях, відкриває вона сама. */
-  shot?: string | null;
-  /** Імена файлів у `src/<slug>/scenes/` — щоб їх не шукали командою. */
-  scenes: string[];
-  /** Речення з таймінгами: у промпт піде лише названий акт. */
-  sentences: Cue[];
-  /** Спільні компоненти аппи, що читають файли з диска, — на цьому відео вони впадуть. */
-  fileBound: string[];
-};
-
-/**
- * Промпт правки руками.
- *
- * Не те саме, що лагодження: там композиція не збиралась, і доказом був вивід
- * лінта. Тут вона збирається, кадри відрендерені, людина їх подивилась — і
- * бачить одне конкретне місце, яке треба поправити. Тому головне в цьому
- * промпті не «що зробити», а «чого НЕ чіпати»: решту композиції вже прийняли,
- * і будь-яке непрохане покращення тут — це регрес.
- *
- * Друге головне — ціна. Правка одного акта вийшла в 41 хід і 2,6 млн токенів
- * прочитаного контексту: модель відкривала CLAUDE.md, яку їй і так підкладають
- * на кожному ході, шукала файл сцени командами, читала сценарій, timeline.csv і
- * `.toon` — три копії одних і тих самих слів на ВСЕ відео заради одного акта.
- * Правило «ціна факту — це його розмір, помножений на число ходів, які
- * лишились» тут працює так само, як у великому промпті, тільки навпаки: класти
- * наперед треба не все, а рівно названий акт.
- *
- * Тому: начитка — лише тих актів, які названі в замовленні; список файлів —
- * готовий; великі файли на диску — під прямою забороною. Коли номера акта в
- * словах немає, промпт повертається до старої поради шукати самому: гірше, але
- * робоче.
- *
- * Слова людини йдуть дослівно, у лапках. Переказувати їх своїми — означає
- * втратити те єдине, заради чого цей виклик існує.
- *
- * Рядок про знімок стоїть одразу після слів людини й перед списком актів
- * навмисно — картинка тут уточнює саме слова («ось це місце»), а не правила.
- */
-export function scenesFixPrompt(b: SceneBrief, acts: Act[], req: FixRequest, d: Dialect): string {
-  const named = mentionedActs(req.text, acts);
-  const script = named.length > 0 ? narration(named, req.sentences) : "";
-
-  const narrationBlock = script
-    ? `THE NARRATION of the act${named.length > 1 ? "s" : ""} the request names — one sentence
+    const narrationBlock = script
+      ? `THE NARRATION of the act${named.length > 1 ? "s" : ""} the request names — one sentence
 per line, preceded by the second it starts at in the recording. Scene boundaries sit on
 these starts, so this is also the timing you need.
 
@@ -632,13 +483,13 @@ That is everything those acts say, so do NOT open ${b.scriptPath}, ${b.timelineC
 or ${b.toonPath}: they hold the same words again for the whole video, and the .toon holds
 every word of it twice over. If the request turns out to be about a different act, read
 that act's scene file — not those three.`
-    : `The request does not name an act, so find the place yourself: read the scene files that
+      : `The request does not name an act, so find the place yourself: read the scene files that
 look right and match them against what is on screen. ${b.timelineCsvPath} has the act
 boundaries and ${b.toonPath} the sentence timings — open them only if the change is about
 timing, and even then look only at the act you are changing. Both cover the whole video
 and are large.`;
 
-  return `The Remotion composition in ${b.srcDir} is finished and it builds: \`npm run lint\` passes
+    return `The Remotion composition in ${b.srcDir} is finished and it builds: \`npm run lint\` passes
 and a still frame has been rendered out of every act. Someone has now watched those frames
 and the preview, and asks for one thing to be changed.
 
@@ -706,4 +557,5 @@ opened, that error was already there: leave it alone and name it in your final m
 get re-rendered from this composition the second you stop, and the person who asked is waiting
 to look at them.
 ${FINISHED}`;
+  }
 }

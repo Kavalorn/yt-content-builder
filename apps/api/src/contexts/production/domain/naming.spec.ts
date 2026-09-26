@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetsDir, pascalCase, slugify, videoDirName } from "./naming";
+import { VideoNaming } from "./naming";
 
 /**
  * Імена — це не косметика: за slug названі тека композиції, тека кадрів і
@@ -8,15 +8,15 @@ import { assetsDir, pascalCase, slugify, videoDirName } from "./naming";
  */
 describe("імена відео", () => {
   it("зводить назву до латиниці з дефісами", () => {
-    expect(slugify("Best TTS For Storytelling")).toBe("best-tts-for-storytelling");
+    expect(VideoNaming.slugify("Best TTS For Storytelling")).toBe("best-tts-for-storytelling");
   });
 
   it("не лишає дефісів по краях і подвоєнь усередині", () => {
-    expect(slugify("  $40 Million — Bet!!  ")).toBe("40-million-bet");
+    expect(VideoNaming.slugify("  $40 Million — Bet!!  ")).toBe("40-million-bet");
   });
 
   it("робить із slug ім'я компонента", () => {
-    expect(pascalCase("best-tts-for-storytelling")).toBe("BestTtsForStorytelling");
+    expect(VideoNaming.pascalCase("best-tts-for-storytelling")).toBe("BestTtsForStorytelling");
   });
 
   /*
@@ -25,12 +25,12 @@ describe("імена відео", () => {
    * відео `17-000-tokens-a-second…`. Єдина вимога — жодних роздільників.
    */
   it("ім'я композиції лишається без дефісів і пробілів", () => {
-    expect(pascalCase("40-million-bet")).toBe("40MillionBet");
-    expect(pascalCase("best-tts-for-storytelling")).toMatch(/^[A-Za-z0-9]+$/);
+    expect(VideoNaming.pascalCase("40-million-bet")).toBe("40MillionBet");
+    expect(VideoNaming.pascalCase("best-tts-for-storytelling")).toMatch(/^[A-Za-z0-9]+$/);
   });
 
   it("тека відео називається за номером, а не за назвою", () => {
-    expect(videoDirName(17)).toBe("yt-video-17");
-    expect(assetsDir({ baseAssets: "/app/base_assets" }, 17).endsWith("yt-video-17")).toBe(true);
+    expect(VideoNaming.dirName(17)).toBe("yt-video-17");
+    expect(VideoNaming.assetsDir({ baseAssets: "/app/base_assets" }, 17).endsWith("yt-video-17")).toBe(true);
   });
 });
