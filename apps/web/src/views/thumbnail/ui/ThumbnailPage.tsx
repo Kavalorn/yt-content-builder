@@ -2,6 +2,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, InfoTip } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
 import { ThumbForge } from "@/features/generate-thumb";
+import { ImageLab } from "@/features/image-lab";
 import { ThumbRefs } from "@/features/manage-thumb-refs";
 import { ThumbCandidates } from "@/widgets/thumb-candidates";
 import { AbHistory } from "@/widgets/ab-history";
@@ -55,6 +56,24 @@ export function ThumbnailPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Чужі моделі поруч із Krea: порівняти на тих самих промптах, перш ніж
+          думати, чи пускати котрусь у крок мініатюри. */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-1">
+            Моделі OpenRouter
+            <InfoTip>
+              Пісочниця моделей картинок з каталогу OpenRouter. Зірочка піднімає модель нагору
+              списку. Кожен кадр — платний запит із ключем OpenRouter, тому сторінка нічого не
+              генерує сама, лише кнопкою.
+            </InfoTip>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ImageLab />
+        </CardContent>
+      </Card>
 
       {/* Еталони — не про пісочницю, а про крок 7 у режимі «авто». Живуть вони
           все ж тут: це єдина сторінка, де мова про мініатюри взагалі, а заводити

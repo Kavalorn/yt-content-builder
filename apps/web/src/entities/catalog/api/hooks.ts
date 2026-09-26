@@ -1,7 +1,15 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type { MusicBench, ThumbBench, ThumbRef, Track } from "@/shared/api";
+import type {
+  ImageLab,
+  ImageModels,
+  ImageShot,
+  MusicBench,
+  ThumbBench,
+  ThumbRef,
+  Track,
+} from "@/shared/api";
 
 /**
  * Що вже є на машині: голоси qwen3-tts і музичні підкладки.
@@ -211,5 +219,94 @@ export function useDeleteThumbRef() {
     mutationFn: (name: string) =>
       http.del<ThumbRef[]>(`/api/thumbs/refs/${encodeURIComponent(name)}`),
     onSuccess: (refs) => client.setQueryData(qk.thumbRefs, refs),
+  });
+}
+
+// ── пісочниця моделей картинок OpenRouter ───────────────────────────────────
+
+export function useImageModels() {
+  return useQuery({
+    queryKey: qk.imageModels,
+    queryFn: () => http.get<ImageModels>("/api/thumbs/lab/models"),
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** «Оновити» — сервер перечитує каталог, не чекаючи своєї години. */
+export function useRefreshImageModels() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => http.get<ImageModels>("/api/thumbs/lab/models?refresh=1"),
+    onSuccess: (data) => client.setQueryData(qk.imageModels, data),
+  });
+}
+
+/**
+ * Зірочка ставиться одразу, не чекаючи сервера: список перебудовується під
+ * пальцем, а не через пів секунди.
+ */
+export function useToggleImageFavorite() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { model: string; on: boolean }) =>
+      http.put<string[]>("/api/thumbs/lab/favorites", input),
+    onMutate: async ({ model, on }) => {
+      await client.cancelQueries({ queryKey: qk.imageModels });
+      const before = client.getQueryData<ImageModels>(qk.imageModels);
+      if (before) {
+        client.setQueryData<ImageModels>(qk.imageModels, {
+          ...before,
+          models: before.models.map((m) => (m.id === model ? { ...m, favorite: on } : m)),
+        });
+      }
+      return { before };
+    },
+    onError: (_error, _input, ctx) => {
+      if (ctx?.before) client.setQueryData(qk.imageModels, ctx.before);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: qk.imageModels }),
+  });
+}
+
+export function useImageLab() {
+  return useQuery({
+    queryKey: qk.imageLab,
+    queryFn: () => http.get<ImageLab>("/api/thumbs/lab"),
+    refetchInterval: (query) => (query.state.data?.running ? 1000 : 30_000),
+  });
+}
+
+export type ImageLabInput = {
+  model: string;
+  prompt: string;
+  count: number;
+  params: Record<string, string | number | boolean>;
+};
+
+export function useStartImageLab() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ImageLabInput) => http.post<ImageLab>("/api/thumbs/lab", input),
+    onSuccess: (state) => client.setQueryData(qk.imageLab, state),
+  });
+}
+
+export function useCancelImageLab() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => http.del<ImageLab>("/api/thumbs/lab"),
+    onSuccess: (state) => client.setQueryData(qk.imageLab, state),
+  });
+}
+
+/** Збережені кадри моделі — те, що вона вже малювала в цій пісочниці. */
+export function useImageGallery(model: string | null) {
+  return useQuery({
+    queryKey: qk.imageGallery(model),
+    queryFn: () =>
+      http.get<ImageShot[]>(
+        `/api/thumbs/lab/gallery${model ? `?model=${encodeURIComponent(model)}` : ""}`,
+      ),
+    enabled: model !== null,
   });
 }

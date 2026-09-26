@@ -15,6 +15,10 @@ export const qk = {
 
   thumbBench: ["thumbs", "bench"] as const,
   thumbRefs: ["thumbs", "refs"] as const,
+  /** Пісочниця моделей картинок OpenRouter: каталог, прогін і збережені кадри. */
+  imageModels: ["thumbs", "lab", "models"] as const,
+  imageLab: ["thumbs", "lab", "run"] as const,
+  imageGallery: (model: string | null) => ["thumbs", "lab", "gallery", model ?? "—"] as const,
   /** A/B-тести всіх відео — історія на сторінці мініатюр. */
   abTests: ["ab-tests"] as const,
   studio: ["studio"] as const,

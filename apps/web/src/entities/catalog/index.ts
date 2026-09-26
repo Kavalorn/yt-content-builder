@@ -1,5 +1,12 @@
 export {
   useBench,
+  useCancelImageLab,
+  useImageGallery,
+  useImageLab,
+  useImageModels,
+  useRefreshImageModels,
+  useStartImageLab,
+  useToggleImageFavorite,
   useThumbRefs,
   useUploadThumbRef,
   useDeleteThumbRef,
@@ -16,6 +23,7 @@ export {
   useTracks,
   useVoices,
   type GenerateInput,
+  type ImageLabInput,
   type LongerInput,
   type ThumbTestInput,
 } from "./api/hooks";

@@ -116,6 +116,13 @@ const APPLICATION: Provider[] = [
   imports: [SettingsModule],
   controllers: [ClaudeModelsController, SessionsController, AssistantSettingsController],
   providers: [OPTIONS, ...PORTS, ...INFRASTRUCTURE, ...APPLICATION],
-  exports: [ModelCallService, ModelCallHistory, ModelCatalogService, ModelLimitService, SessionTranscriptService],
+  exports: [
+    ModelCallService,
+    ModelCallHistory,
+    ModelCatalogService,
+    ModelLimitService,
+    SessionTranscriptService,
+    ProviderKeyStore,
+  ],
 })
 export class AssistantModule {}

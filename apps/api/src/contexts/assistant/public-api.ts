@@ -6,6 +6,8 @@ export type { CallContext, CallOptions } from "./application/model-call/model-ca
 export { ModelCatalogService } from "./application/catalog/model-catalog.service";
 export { ModelLimitService } from "./application/limits/model-limit.service";
 export { SessionTranscriptService } from "./application/sessions/session-transcript.service";
+/** Ключі провайдерів — сусідам, що самі ходять до OpenRouter (пісочниця картинок). */
+export { ProviderKeyStore } from "./domain/ports/provider-key-store.port";
 
 export type { Dialect } from "./domain/engine/dialect";
 export type { ModelResult } from "./domain/engine/model-engine";

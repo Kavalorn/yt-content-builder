@@ -477,6 +477,71 @@ export type ThumbBench = {
   place: number | null;
 };
 
+/**
+ * Параметр моделі картинок OpenRouter, як його описує `/api/v1/images/models`:
+ * перелік значень, діапазон чи прапорець. Невідомий вид приходить як `other` —
+ * панель його показує, але поля під нього не малює.
+ */
+export type ImageParamSpec =
+  | { kind: "enum"; values: string[]; default?: string }
+  | { kind: "range"; min: number | null; max: number | null; step?: number; default?: number }
+  | { kind: "boolean"; default?: boolean }
+  | { kind: "other"; raw: string };
+
+/** Модель OpenRouter, що вміє віддавати картинки. */
+export type ImageModel = {
+  id: string;
+  name: string;
+  description: string;
+  /** Unix-секунди появи в каталозі — «нове» зверху серед необраних. */
+  created: number | null;
+  /** Ціни як їх віддає каталог: ключ → долари за одиницю (токен чи картинку). */
+  pricing: Record<string, number>;
+  inputModalities: string[];
+  params: Record<string, ImageParamSpec>;
+  /** Приклади робіт моделі, якщо каталог їх віддає, — адреси картинок. */
+  examples: string[];
+  /** Сторінка моделі на openrouter.ai. */
+  link: string;
+  favorite: boolean;
+};
+
+export type ImageModels = {
+  models: ImageModel[];
+  /** Чи є ключ OpenRouter — без нього каталог видно, а прогін ні. */
+  hasKey: boolean;
+  fetchedAt: number | null;
+  /** Каталог не прийшов — чому. Список тоді зі старого знімка або порожній. */
+  error: string | null;
+};
+
+/** Один збережений кадр пісочниці OpenRouter разом із тим, як його отримали. */
+export type ImageShot = {
+  path: string;
+  model: string;
+  prompt: string;
+  params: Record<string, string | number | boolean>;
+  /** Ціна запиту в доларах, якщо OpenRouter її назвав. */
+  cost: number | null;
+  createdAt: number;
+};
+
+/** Пісочниця OpenRouter: один прогін на сервері, за ним стежать опитуванням. */
+export type ImageLab = {
+  running: boolean;
+  startedAt: number | null;
+  finishedAt: number | null;
+  progress: { done: number; total: number; etaSec?: number; message?: string } | null;
+  log: { ts: number; level: string; message: string }[];
+  error: string | null;
+  model: string | null;
+  count: number;
+  /** Кадри поточного (чи останнього) прогону. */
+  shots: ImageShot[];
+  /** Скільки доларів коштував прогін — сума того, що назвав OpenRouter. */
+  spent: number;
+};
+
 /** Генерація підкладки поза задачею — стан єдиного прогону на сервері. */
 export type MusicBench = {
   running: boolean;
