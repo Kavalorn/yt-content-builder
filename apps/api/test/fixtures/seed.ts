@@ -1,7 +1,7 @@
 import type { Database as Sqlite } from "better-sqlite3";
 import { STEP_KEYS, type StepKey } from "../../src/platform/config";
 import { createJob } from "../../src/contexts/production/infrastructure/persistence/jobs.repository";
-import { quotaDay } from "../../src/contexts/publishing/application/quota";
+import { QuotaDay } from "../../src/contexts/publishing/public-api";
 import { FROZEN } from "../frozen";
 
 /**
@@ -175,7 +175,7 @@ function seedNews(sqlite: Sqlite): void {
 
 /** Витрачена квота: видно і залишок, і те, з чого він склався. */
 function seedQuota(sqlite: Sqlite): void {
-  const day = quotaDay(FROZEN.getTime());
+  const day = QuotaDay.of(FROZEN.getTime());
   const row = sqlite.prepare(
     "INSERT INTO youtube_quota (id, ts, day, op, cost, job_id, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
   );

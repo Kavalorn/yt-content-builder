@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { NewsSource } from "@ycb/contracts";
-import { channelIds } from "../../../publishing/public-api";
+import { ChannelCatalog } from "../../../publishing/public-api";
 import { SettingsService } from "../../../settings/public-api";
 import { RssFeed } from "../../infrastructure/news/feeds/rss.feed";
 import { NewsRepository, type FollowedSource, type SourceKind } from "../../infrastructure/news/news.repository";
@@ -29,6 +29,7 @@ export class NewsSourcesService {
     private readonly news: NewsRepository,
     private readonly rss: RssFeed,
     private readonly settings: SettingsService,
+    private readonly channels: ChannelCatalog,
   ) {}
 
   list(owner: string, fresh: Map<string, number> = new Map()): NewsSource[] {
@@ -78,7 +79,7 @@ export class NewsSourcesService {
   /** Чиста база — стрічка не порожня; без каналу список забере перший підключений. */
   seed(): void {
     if (this.settings.get(SEEDED_KEY)) return;
-    this.addDefaults(channelIds()[0] ?? "");
+    this.addDefaults(this.channels.ids()[0] ?? "");
     this.settings.set(SEEDED_KEY, String(Date.now()));
   }
 

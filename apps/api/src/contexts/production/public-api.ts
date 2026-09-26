@@ -93,3 +93,6 @@ export {
   appProblem,
   knownAppRoots,
 } from "./application/video-apps";
+
+export { ProductionModule } from "./production.module";
+export { ProductionPortsModule } from "./production-ports.module";

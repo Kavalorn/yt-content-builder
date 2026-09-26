@@ -1,13 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import {
-  affordableFor,
-  channelBrief,
-  liveChannels,
-  quotaOfChannel,
-  recentUploads,
-  videoFacts,
-  YouTubeError,
-} from "../../../publishing/public-api";
+import { ChannelCatalog, ChannelDirectoryApi, YouTubeError } from "../../../publishing/public-api";
 import { TrendScoring } from "../../domain/trends/score";
 import { TrendRepository, type FollowedRow } from "../../infrastructure/trends/trend.repository";
 import { TrendConfig } from "./trend.config";
@@ -34,7 +26,11 @@ type Run = { owner: string; startedAt: number; done: number; total: number; chan
 export class TrendSweepService {
   private run: Run | null = null;
 
-  constructor(private readonly trends: TrendRepository) {}
+  constructor(
+    private readonly trends: TrendRepository,
+    private readonly channels: ChannelCatalog,
+    private readonly directory: ChannelDirectoryApi,
+  ) {}
 
   get isRunning(): boolean {
     return this.run !== null;
@@ -76,7 +72,7 @@ export class TrendSweepService {
     const channels = this.assertCanStart(owner);
 
     const now = Date.now();
-    const before = quotaOfChannel(owner).spent;
+    const before = this.channels.quotaOf(owner).spent;
     const sweepId = this.trends.startSweep(owner, reason, now);
     const run: Run = { owner, startedAt: now, done: 0, total: channels.length, channel: null };
     this.run = run;
@@ -106,7 +102,7 @@ export class TrendSweepService {
       }
 
       this.trends.pruneVideos(now - KEEP_DAYS * DAY_MS);
-      const units = quotaOfChannel(owner).spent - before;
+      const units = this.channels.quotaOf(owner).spent - before;
       this.trends.finishSweep(sweepId, {
         channels: run.done,
         videos,
@@ -127,13 +123,13 @@ export class TrendSweepService {
       );
     }
     // Ключем самого каналу: квота його проєкту, і відмова — теж його.
-    if (!liveChannels().includes(owner)) throw new Error("канал не підключено — обхід іде його ключем і його квотою");
+    if (!this.channels.liveIds().includes(owner)) throw new Error("канал не підключено — обхід іде його ключем і його квотою");
 
     const channels = this.enabled(owner);
     if (channels.length === 0) throw new Error("у списку немає жодного каналу");
 
     const cost = channels.length * CHANNEL_COST;
-    if (!affordableFor(owner, cost)) {
+    if (!this.channels.affordableFor(owner, cost)) {
       throw new Error(`на обхід треба ${cost} одиниць квоти, а лишок бережеться під публікацію`);
     }
     return channels;
@@ -142,12 +138,12 @@ export class TrendSweepService {
   private async walk(owner: string, channel: FollowedRow, now: number): Promise<{ videos: number; fresh: number }> {
     const stale = !channel.checkedAt || now - channel.checkedAt > REFRESH_DAYS * DAY_MS;
     if (stale) {
-      const brief = await channelBrief(channel.id, undefined, { note: "оновлення каналу трендів", channel: owner });
+      const brief = await this.directory.brief(channel.id, undefined, { note: "оновлення каналу трендів", channel: owner });
       if (brief) this.trends.addChannel(brief);
     }
 
-    const ids = await recentUploads(channel.uploads, undefined, { note: "обхід трендів", channel: owner });
-    const facts = await videoFacts(ids, undefined, { note: "обхід трендів", channel: owner });
+    const ids = await this.directory.recentUploads(channel.uploads, undefined, { note: "обхід трендів", channel: owner });
+    const facts = await this.directory.videoFacts(ids, undefined, { note: "обхід трендів", channel: owner });
     const fresh = this.trends.upsertVideos(facts, now);
 
     const base = TrendScoring.channelBase(this.trends.channelVideos(channel.id), now, TrendConfig.matureDays());

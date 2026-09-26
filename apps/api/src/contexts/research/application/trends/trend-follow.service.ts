@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { TrendChannel } from "@ycb/contracts";
-import { lookupChannel, type ChannelBrief } from "../../../publishing/public-api";
+import { ChannelDirectoryApi, type ChannelBrief } from "../../../publishing/public-api";
 import { TrendRepository } from "../../infrastructure/trends/trend.repository";
 import { DiscoveredChannels } from "./discovered-channels";
 import { TrendBoardService } from "./trend-board.service";
@@ -14,6 +14,7 @@ export class TrendFollowService {
     private readonly trends: TrendRepository,
     private readonly boards: TrendBoardService,
     private readonly discovered: DiscoveredChannels,
+    private readonly directory: ChannelDirectoryApi,
   ) {}
 
   /**
@@ -64,7 +65,7 @@ export class TrendFollowService {
 
   private async lookup(owner: string, query: string): Promise<ChannelBrief | null> {
     try {
-      return await lookupChannel(query, undefined, owner || null);
+      return await this.directory.lookup(query, undefined, owner || null);
     } catch (error) {
       throw new Error(error instanceof Error ? error.message : String(error));
     }

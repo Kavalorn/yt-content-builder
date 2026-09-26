@@ -1,9 +1,8 @@
-import type { ResearchOrphans } from "../../application/research-orphans.service";
 import type { SourceTextReader } from "../../application/sources/source-text.reader";
 
-export type ResearchServices = { sources: SourceTextReader; orphans: ResearchOrphans };
+export type ResearchServices = { sources: SourceTextReader };
 
-/** Служби розвідки для коду поза DI (конвеєр, підключення каналу). Зникне разом із ним. */
+/** Служби розвідки для конвеєра, що ще поза DI. Зникне разом із ним. */
 export class ResearchBridge {
   private static services: ResearchServices | null = null;
 
@@ -13,10 +12,6 @@ export class ResearchBridge {
 
   static get sources(): SourceTextReader {
     return ResearchBridge.resolve().sources;
-  }
-
-  static get orphans(): ResearchOrphans {
-    return ResearchBridge.resolve().orphans;
   }
 
   private static resolve(): ResearchServices {

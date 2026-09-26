@@ -9,13 +9,14 @@ import { StorySummaryService } from "../../application/news/summary/story-summar
 import { SummaryModelService } from "../../application/news/summary/summary-model.service";
 import { ResearchError } from "../../application/research.error";
 import { StoryScoring } from "../../domain/news/score";
-import { errorMessage, researchOwner } from "./research-owner";
+import { errorMessage, ResearchOwner } from "./research-owner";
 
 const failure = (error: unknown) => bad(errorMessage(error), error instanceof ResearchError ? error.status : 500);
 
 @Controller("api/news")
 export class NewsController {
   constructor(
+    private readonly owners: ResearchOwner,
     private readonly boards: NewsBoardService,
     private readonly sources: NewsSourcesService,
     private readonly sweeps: NewsSweepService,
@@ -37,7 +38,7 @@ export class NewsController {
     const sort = params.get("sort");
     const dir = params.get("dir");
 
-    return this.boards.board(researchOwner(params.get("owner")), {
+    return this.boards.board(this.owners.of(params.get("owner")), {
       days: number("days"),
       status: status === "open" || status === "starting" || status === "covered" || status === "all" ? status : undefined,
       sourceId: params.get("source") ?? undefined,
@@ -53,7 +54,7 @@ export class NewsController {
   @HttpCode(200)
   async sweep(@Body() body: { owner?: unknown } | undefined) {
     try {
-      return await this.sweeps.sweep(researchOwner(body?.owner), "hand");
+      return await this.sweeps.sweep(this.owners.of(body?.owner), "hand");
     } catch (error) {
       throw bad(errorMessage(error));
     }
@@ -61,14 +62,14 @@ export class NewsController {
 
   @Get("sources")
   listSources(@Req() req: Request) {
-    return this.boards.board(researchOwner(qs(req).get("owner")), { limit: 0 }).sources;
+    return this.boards.board(this.owners.of(qs(req).get("owner")), { limit: 0 }).sources;
   }
 
   @Post("sources")
   @HttpCode(200)
   async addSource(@Body() body: { url?: string; owner?: unknown }) {
     try {
-      return await this.sources.addFeed(researchOwner(body?.owner), body?.url ?? "");
+      return await this.sources.addFeed(this.owners.of(body?.owner), body?.url ?? "");
     } catch (error) {
       throw bad(errorMessage(error));
     }
@@ -78,13 +79,13 @@ export class NewsController {
   @Post("defaults")
   @HttpCode(200)
   defaults(@Body() body: { owner?: unknown } | undefined) {
-    return { added: this.sources.addDefaults(researchOwner(body?.owner)) };
+    return { added: this.sources.addDefaults(this.owners.of(body?.owner)) };
   }
 
   @Post("copy")
   @HttpCode(200)
   copy(@Body() body: { from?: unknown; owner?: unknown }) {
-    const owner = researchOwner(body?.owner);
+    const owner = this.owners.of(body?.owner);
     const from = typeof body?.from === "string" ? body.from : "";
     if (!from || from === owner) throw bad("вкажіть інший канал, чий список узяти");
     return { added: this.sources.copy(from, owner) };
@@ -93,20 +94,20 @@ export class NewsController {
   @Patch("sources/:id")
   toggleSource(@Param("id") id: string, @Body() body: { enabled?: unknown; owner?: unknown }) {
     if (typeof body?.enabled !== "boolean") throw bad("потрібне поле enabled");
-    this.sources.toggle(researchOwner(body.owner), decodeURIComponent(id), body.enabled);
+    this.sources.toggle(this.owners.of(body.owner), decodeURIComponent(id), body.enabled);
     return { ok: true };
   }
 
   @Delete("sources/:id")
   dropSource(@Param("id") id: string, @Req() req: Request) {
-    this.sources.drop(researchOwner(qs(req).get("owner")), decodeURIComponent(id));
+    this.sources.drop(this.owners.of(qs(req).get("owner")), decodeURIComponent(id));
     return { ok: true };
   }
 
   @Patch("stories/:id")
   hideStory(@Param("id") id: string, @Body() body: { hidden?: unknown; owner?: unknown }) {
     if (typeof body?.hidden !== "boolean") throw bad("потрібне поле hidden");
-    this.sources.hideStory(researchOwner(body.owner), decodeURIComponent(id), body.hidden);
+    this.sources.hideStory(this.owners.of(body.owner), decodeURIComponent(id), body.hidden);
     return { ok: true };
   }
 
@@ -116,7 +117,7 @@ export class NewsController {
   async summarize(@Param("id") id: string, @Body() body: { force?: unknown; owner?: unknown } | undefined) {
     try {
       return await this.summaries.summarize(decodeURIComponent(id), {
-        owner: researchOwner(body?.owner),
+        owner: this.owners.of(body?.owner),
         force: body?.force === true,
       });
     } catch (error) {

@@ -71,6 +71,7 @@ const detail = async (id: string) => (await api.ask(`/api/jobs/${id}`)).body as 
 const publishArtifacts = async (id: string) =>
   (await detail(id)).steps.find((s) => s.key === "publish")!.artifacts;
 const abTestOf = async (id: string) => (await publishArtifacts(id)).abTest as AbTest | null;
+const abTests = async () => api.get((await import("../src/contexts/publishing/public-api")).AbTestService);
 
 const setState = (id: string, state: Record<string, unknown>) =>
   api.sqlite.prepare("UPDATE jobs SET state_json = ? WHERE id = ?").run(JSON.stringify(state), id);
@@ -369,8 +370,7 @@ describe("набір після публікації", () => {
       .prepare("UPDATE job_steps SET artifacts_json = ? WHERE job_id = ? AND key = 'publish'")
       .run(JSON.stringify({ card: { title: "Назва A" }, videoId: VIDEO }), id);
 
-    const { createAbTest } = await import("../src/contexts/publishing/public-api");
-    await createAbTest({
+    await (await abTests()).create({
       jobId: id,
       videoId: VIDEO,
       channelId: CHANNEL,
@@ -468,7 +468,8 @@ describe("набір після публікації", () => {
     await api.send("POST", `/api/jobs/${id}/ab`, { action: "launch" });
     youtubeShows({ title: "Назва A", thumb: files.liveC });
 
-    const { settleDueAbTests } = await import("../src/contexts/publishing/application/ab-tests");
+    const { AbTestWatcher } = await import("../src/contexts/publishing/public-api");
+    const settleDueAbTests = () => api.get(AbTestWatcher).settleDue();
 
     vi.setSystemTime(FROZEN.getTime() + 13 * DAY);
     expect(await settleDueAbTests()).toBe(0);
@@ -494,8 +495,7 @@ describe("набір після публікації", () => {
 
 describe("набір, у якому нема чого тестувати", () => {
   it("без другої мініатюри набору немає — назви без картинок не тестуються", async () => {
-    const { createAbTest } = await import("../src/contexts/publishing/public-api");
-    const made = await createAbTest({
+    const made = await (await abTests()).create({
       jobId: "job-x",
       videoId: "vid-single",
       channelId: CHANNEL,
@@ -505,8 +505,7 @@ describe("набір, у якому нема чого тестувати", () =>
   });
 
   it("варіант, файлу якого вже немає, випадає разом зі своєю назвою", async () => {
-    const { createAbTest } = await import("../src/contexts/publishing/public-api");
-    const made = await createAbTest({
+    const made = await (await abTests()).create({
       jobId: "job-y",
       videoId: "vid-gone",
       channelId: CHANNEL,

@@ -10,7 +10,7 @@ import { estimate } from "../../application/estimate";
 import { pulse } from "./shared";
 import { profilesPayload, sanitizeProfiles, spreadProfiles } from "./profiles";
 import { appProblem } from "../../application/video-apps";
-import { youtubeStatus } from "../../../publishing/public-api";
+import { PublishingBridge } from "../../../publishing/public-api";
 import { qs } from "../../../../platform/http/request";
 
 @Controller("api")
@@ -21,7 +21,7 @@ export class MetaController {
   async health() {
     // Аппи каналів — теж оточення: канал, чия аппа зникла чи не збирається,
     // не зробить жодного відео, і сказати про це краще на старті, ніж на кроці сцен.
-    const channels = (await youtubeStatus()).channels;
+    const channels = (await PublishingBridge.channels.status()).channels;
     const apps = channels.flatMap((c) => {
       if (!c.app) return [];
       const problem = appProblem(c.app);

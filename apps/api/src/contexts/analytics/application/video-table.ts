@@ -1,5 +1,5 @@
 import type { AnalyticsRange, AnalyticsVideo } from "@ycb/contracts";
-import { videoStudioUrl, videoUrl } from "../../publishing/public-api";
+import { YouTubeUrls } from "../../publishing/public-api";
 import { AnalyticsDays } from "../domain/days";
 import { LaunchComparison, type VideoDaily } from "../domain/launch";
 import { RetentionCurve, type RetentionPoint } from "../domain/retention";
@@ -97,8 +97,8 @@ export class VideoTable {
             : null,
         hold30: points?.length ? RetentionCurve.watchAt(points, 30, row.durationSec) : null,
         jobId: row.jobId,
-        url: videoUrl(row.id),
-        studioUrl: videoStudioUrl(row.id),
+        url: YouTubeUrls.video(row.id),
+        studioUrl: YouTubeUrls.studio(row.id),
       } satisfies AnalyticsVideo;
     });
   }

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import type { YouTubeChannel } from "@ycb/contracts";
-import { youtubeStatus } from "../../../publishing/public-api";
+import { ChannelCatalog } from "../../../publishing/public-api";
 import { GoogleFailureKinds } from "../../domain/failure";
 import { ChannelAnalyticsRepository } from "../../infrastructure/channel/channel-analytics.repository";
 import { GoogleFailure } from "../../infrastructure/google/google-failure";
@@ -27,6 +27,7 @@ export class DeepSyncService {
     private readonly analytics: ChannelAnalyticsRepository,
     private readonly channelPuller: ChannelAnalyticsPuller,
     private readonly reachPuller: ReachPuller,
+    private readonly channels: ChannelCatalog,
   ) {}
 
   run(channelId: string): DeepRun | null {
@@ -50,7 +51,7 @@ export class DeepSyncService {
   async sync(channelId: string): Promise<void> {
     if (this.runs.has(channelId)) return;
 
-    const channel = (await youtubeStatus()).channels.find((c) => c.id === channelId);
+    const channel = (await this.channels.status()).channels.find((c) => c.id === channelId);
     if (!channel || channel.state !== "ok") return;
     if (!channel.canAnalyze) {
       this.analytics.patchSync(channelId, { needs: "consent", problem: null, enableUrl: null });

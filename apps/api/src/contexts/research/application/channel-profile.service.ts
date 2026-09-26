@@ -1,6 +1,6 @@
-import { forwardRef, Inject, Injectable } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { ChannelTitlesService } from "../../analytics/public-api";
-import { findChannel } from "../../publishing/public-api";
+import { ChannelCatalog } from "../../publishing/public-api";
 import { NewsSummaryRules, type ChannelProfile } from "../domain/news/summary";
 import { TrendRepository } from "../infrastructure/trends/trend.repository";
 
@@ -19,13 +19,14 @@ export type ProfileResult = { profile: ChannelProfile | null; note: string | nul
 @Injectable()
 export class ChannelProfileService {
   constructor(
-    @Inject(forwardRef(() => ChannelTitlesService)) private readonly titles: ChannelTitlesService,
+    private readonly titles: ChannelTitlesService,
     private readonly trends: TrendRepository,
+    private readonly channels: ChannelCatalog,
   ) {}
 
   /** `null` — такого каналу немає. */
   basics(owner: string): ChannelBasics | null {
-    const channel = owner ? findChannel(owner) : null;
+    const channel = owner ? this.channels.find(owner) : null;
     if (!channel) return null;
     return { title: channel.title, niche: channel.settings.niche, own: this.titles.recent(owner) };
   }

@@ -10,7 +10,7 @@ import {
   readConstitution,
   writeConstitution,
 } from "../../application/video-apps";
-import { findChannel, setChannelApp, youtubeStatus } from "../../../publishing/public-api";
+import { PublishingBridge } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { qs } from "../../../../platform/http/request";
 import { message } from "./shared";
@@ -25,7 +25,7 @@ import { message } from "./shared";
 @Controller("api/apps")
 export class AppsController {
   private async payload(): Promise<VideoAppsPayload> {
-    const status = await youtubeStatus();
+    const status = await PublishingBridge.channels.status();
     const bindings = status.channels.map((c) => ({ id: c.id, title: c.title, app: c.app }));
     return { apps: listApps(bindings), dir: appRel(APPS_DIR) };
   }
@@ -47,7 +47,7 @@ export class AppsController {
     @Body() body: { name?: unknown; channel?: unknown; skills?: unknown } | undefined,
   ) {
     const channelId = typeof body?.channel === "string" ? body.channel : null;
-    const channel = channelId ? findChannel(channelId) : null;
+    const channel = channelId ? PublishingBridge.channels.find(channelId) : null;
     if (channelId && !channel) throw bad("такого каналу немає серед підключених", 404);
 
     let rel: string;
@@ -59,7 +59,7 @@ export class AppsController {
         skills: body?.skills !== false,
       });
       rel = app.rel;
-      if (channel) setChannelApp(channel.id, rel);
+      if (channel) PublishingBridge.admin.setApp(channel.id, rel);
       installApp(app);
     } catch (error) {
       throw bad(message(error));

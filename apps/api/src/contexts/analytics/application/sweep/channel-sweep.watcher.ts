@@ -1,6 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
 import { WORKERS_ON } from "../../../../platform/workers";
-import { liveChannels, YouTubeError } from "../../../publishing/public-api";
+import { ChannelCatalog, YouTubeError } from "../../../publishing/public-api";
 import { DeepSyncService } from "../deep-sync/deep-sync.service";
 import { ChannelSweepService } from "./channel-sweep.service";
 
@@ -19,6 +19,7 @@ export class ChannelSweepWatcher implements OnApplicationBootstrap, OnApplicatio
   constructor(
     private readonly sweeps: ChannelSweepService,
     private readonly deepSync: DeepSyncService,
+    private readonly channels: ChannelCatalog,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -34,7 +35,7 @@ export class ChannelSweepWatcher implements OnApplicationBootstrap, OnApplicatio
     if (this.ticking) return;
     this.ticking = true;
     try {
-      for (const id of liveChannels()) {
+      for (const id of this.channels.liveIds()) {
         const at = this.sweeps.nextSweepAt(id);
         if (at === null || this.sweeps.isRunning(id)) continue;
         if (Date.now() >= at) await this.sweeps.sweep(id).catch((error: unknown) => this.report(error));

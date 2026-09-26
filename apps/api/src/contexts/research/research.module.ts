@@ -1,6 +1,7 @@
-import { forwardRef, Module, type OnModuleInit } from "@nestjs/common";
+import { Module, type OnModuleInit } from "@nestjs/common";
 import { AnalyticsModule } from "../analytics/public-api";
 import { AssistantModule } from "../assistant/public-api";
+import { PublishingModule } from "../publishing/public-api";
 import { SettingsModule } from "../settings/public-api";
 import { ChannelProfileService } from "./application/channel-profile.service";
 import { NewsBoardService } from "./application/news/news-board.service";
@@ -36,12 +37,12 @@ import { YouTubeSearchPage } from "./infrastructure/trends/youtube-search.page";
 import { NewsController } from "./interface/http/news.controller";
 import { TitlesController } from "./interface/http/titles.controller";
 import { TrendsController } from "./interface/http/trends.controller";
+import { ResearchOwner } from "./interface/http/research-owner";
 import { ResearchBridge } from "./interface/legacy/research.bridge";
 
 /** Контекст розвідки: тренди ніші, стрічка новин і назви для нового відео. */
 @Module({
-  // Аналітика тягне публікацію, а та на підключенні каналу — розвідку.
-  imports: [AssistantModule, forwardRef(() => AnalyticsModule), SettingsModule],
+  imports: [AssistantModule, AnalyticsModule, PublishingModule, SettingsModule],
   controllers: [TrendsController, NewsController, TitlesController],
   providers: [
     TrendRepository,
@@ -60,6 +61,7 @@ import { ResearchBridge } from "./interface/legacy/research.bridge";
     ChannelProfileService,
     SourceTextReader,
     ResearchOrphans,
+    ResearchOwner,
     DiscoveredChannels,
     ChannelDiscoveryService,
     TrendSweepService,
@@ -76,15 +78,12 @@ import { ResearchBridge } from "./interface/legacy/research.bridge";
     ReferenceReader,
     TitleIdeasService,
   ],
-  exports: [SourceTextReader, ResearchOrphans],
+  exports: [SourceTextReader],
 })
 export class ResearchModule implements OnModuleInit {
-  constructor(
-    private readonly sources: SourceTextReader,
-    private readonly orphans: ResearchOrphans,
-  ) {}
+  constructor(private readonly sources: SourceTextReader) {}
 
   onModuleInit(): void {
-    ResearchBridge.connect({ sources: this.sources, orphans: this.orphans });
+    ResearchBridge.connect({ sources: this.sources });
   }
 }

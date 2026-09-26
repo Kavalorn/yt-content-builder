@@ -50,7 +50,7 @@ import { planPurge, purgeJob } from "../../application/purge";
 import { appOfJob, appProblem } from "../../application/video-apps";
 import { RemotionStudio } from "../../../media/public-api";
 import { parseRefs } from "../../domain/refs";
-import { findChannel, syncPublishedQuietly, youtubeStatus } from "../../../publishing/public-api";
+import { PublishingBridge } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { NOTE_SHOTS_MAX, jobPayload, jobSummary, message } from "./shared";
 import { profilesPayload, sanitizeProfiles, spreadProfiles } from "./profiles";
@@ -83,12 +83,12 @@ export class JobsController {
    */
   @Get("jobs")
   async jobs(@Req() req: Request) {
-    await syncPublishedQuietly();
+    await PublishingBridge.sync.syncQuietly();
     const channel = qs(req).get("channel");
     const all = listJobs();
     if (!channel) return all.map(jobSummary);
 
-    const status = await youtubeStatus();
+    const status = await PublishingBridge.channels.status();
     const known = new Set(status.channels.map((c) => c.id));
     const mine = (id: string | null) =>
       id === channel || (channel === status.active && (!id || !known.has(id)));
@@ -127,7 +127,7 @@ export class JobsController {
      * відкриттям форми й кнопкою людина могла перемкнутись у сусідній вкладці,
      * і тоді «обраний» на сервері вже не той, під яким відео задумували.
      */
-    const channel = body.channel ? findChannel(body.channel) : (await youtubeStatus()).channel;
+    const channel = body.channel ? PublishingBridge.channels.find(body.channel) : (await PublishingBridge.channels.status()).channel;
     if (body.channel && !channel) throw bad("такого каналу немає серед підключених");
 
     /*
@@ -229,7 +229,7 @@ export class JobsController {
   async job(@Param("id") id: string) {
     // Та сама причина, що й у списку: картка показує приватність, і вона могла
     // змінитись на каналі, поки ми на неї не дивились.
-    await syncPublishedQuietly();
+    await PublishingBridge.sync.syncQuietly();
     const payload = jobPayload(id);
     if (!payload) throw bad("немає такої задачі", 404);
     return payload;

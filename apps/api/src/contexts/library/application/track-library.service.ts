@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { retargetTrack, trackUsage } from "../../production/public-api";
 import { TrackSelection, type Track } from "../domain/track";
 import { TrackCatalog } from "../infrastructure/tracks/track-catalog";
 import { MusicPoolService } from "./music-pool.service";
+import { TrackUsage } from "./ports/track-usage.port";
 
 export type TrackView = Track & { usedBy: number; activeUse: number };
 
@@ -12,10 +12,11 @@ export class TrackLibraryService {
   constructor(
     private readonly catalog: TrackCatalog,
     private readonly pool: MusicPoolService,
+    private readonly usage: TrackUsage,
   ) {}
 
   async list(neededSec: number): Promise<TrackView[]> {
-    const usage = trackUsage();
+    const usage = this.usage.usage();
     const tracks = await this.catalog.list();
     return (neededSec > 0 ? TrackSelection.markFitting(tracks, neededSec) : tracks).map((t) => {
       const used = usage.get(t.path.toLowerCase());
@@ -26,7 +27,7 @@ export class TrackLibraryService {
   async rename(path: string, name: string): Promise<string> {
     this.ensureIdle(path);
     const to = await this.catalog.rename(path, name);
-    retargetTrack(path, to);
+    this.usage.retarget(path, to);
     this.pool.renamed(path, to);
     return to;
   }
@@ -39,7 +40,7 @@ export class TrackLibraryService {
   }
 
   private ensureIdle(path: string) {
-    const used = trackUsage().get(path.toLowerCase());
+    const used = this.usage.usage().get(path.toLowerCase());
     if (used?.active) throw new Error("трек зайнятий задачею, що в роботі");
     return used;
   }

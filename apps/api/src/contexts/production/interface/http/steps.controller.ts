@@ -57,26 +57,7 @@ import {
   swapWithMain,
   thumbPaths,
 } from "../../application/pipeline/thumb";
-import {
-  cardOf,
-  cardPatch,
-  cardProblems,
-  contactFor,
-  sanitizeCard,
-  sourcesOf,
-  suggestCard,
-  swapContact,
-  titleTestFromIdeas,
-  titlesFollow,
-} from "../../../publishing/public-api";
-import { channelOf, findChannel, rescheduleVideo } from "../../../publishing/public-api";
-import {
-  AB_VARIANTS,
-  AbTestError,
-  launchAbTest,
-  resetAbTest,
-  settleAbTest,
-} from "../../../publishing/public-api";
+import { AbTestError, AbTestRules, CardRules, CardService, Description, PublishingBridge } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { jobPayload, message } from "./shared";
 import { sanitizeProfiles } from "./profiles";
@@ -436,7 +417,7 @@ export class StepsController {
     // Назви B і C у картці стоять під своїми картинками, тож прибрана чи
     // переставлена картинка забирає свою назву з собою.
     if (patch.thumbTest !== undefined) {
-      patch.publishTitleTest = titlesFollow(test, patch.thumbTest, state.publishTitleTest ?? []);
+      patch.publishTitleTest = CardRules.titlesFollow(test, patch.thumbTest, state.publishTitleTest ?? []);
     }
 
     const next = patchState(jobId, patch);
@@ -583,7 +564,7 @@ export class StepsController {
       throw bad("крок мініатюри саме працює — дочекайтесь або зупиніть його", 409);
     }
 
-    const room = AB_VARIANTS - 1;
+    const room = AbTestRules.MAX_VARIANTS - 1;
     const full = `поруч із головною тест бере ще ${room} — спершу приберіть один із варіантів`;
     if ((getState(jobId).thumbTest ?? []).length >= room) throw bad(full, 409);
 
@@ -779,10 +760,10 @@ export class StepsController {
     }
 
     const state = getState(jobId);
-    const sane = sanitizeCard(body, cardOf(job, state), contactFor(job));
+    const sane = CardRules.sanitize(body, PublishingBridge.cards.of(job, state), PublishingBridge.cards.contactFor(job));
     if (!sane.ok) throw bad(sane.error);
 
-    const patch: JobState = cardPatch(sane.value);
+    const patch: JobState = CardService.patch(sane.value);
 
     /*
      * Варіант тесту стає головним: картинка — головною мініатюрою, назва —
@@ -832,7 +813,7 @@ export class StepsController {
        * раніше, мають його або у файлі, або у збереженому ручному тексті.
        */
       if (!state.scriptSources?.length) {
-        const found = await sourcesOf(job, state);
+        const found = await PublishingBridge.sections.sources(job, state);
         if (found.length) {
           patch.scriptSources = found;
           state.scriptSources = found;
@@ -844,7 +825,7 @@ export class StepsController {
       }
 
       try {
-        const ideas = await suggestCard(
+        const ideas = await PublishingBridge.suggester.suggest(
           {
             jobId,
             key: "publish",
@@ -857,7 +838,7 @@ export class StepsController {
         // Назви B і C для тесту — з тих самих ідей, поки людина їх не вписала, і
         // лише під картинки, що вже є в тесті. Головну назву модель не чіпає; ці
         // на канал через API не їдуть.
-        patch.publishTitleTest = titleTestFromIdeas(
+        patch.publishTitleTest = CardRules.titleTestFromIdeas(
           sane.value,
           ideas.titles,
           (state.thumbTest ?? []).length,
@@ -877,7 +858,7 @@ export class StepsController {
       if (!state.renderPath) throw bad("немає готового відео — крок 6 не завершився");
 
       // Канал задачі, а не обраний: саме його назву людина бачила над кнопкою.
-      const channel = channelOf(job.channel_id);
+      const channel = PublishingBridge.channels.channelOf(job.channel_id);
       if (!channel) throw bad("канал не підключено", 409);
       if (channel.state !== "ok") {
         throw bad(
@@ -903,11 +884,11 @@ export class StepsController {
       if (!state.publishVideoId) throw bad("відео ще не на каналі — переносити нічого", 409);
       if (!sane.value.publishAt) throw bad("вкажіть новий час виходу");
 
-      const channel = channelOf(job.channel_id);
+      const channel = PublishingBridge.channels.channelOf(job.channel_id);
       if (!channel) throw bad("канал не підключено", 409);
 
       try {
-        const moved = await rescheduleVideo(state.publishVideoId, sane.value.publishAt, channel.id);
+        const moved = await PublishingBridge.videos.reschedule(state.publishVideoId, sane.value.publishAt, channel.id);
         patch.publishAt = moved.publishAt;
         patch.publishStatus = moved.privacyStatus;
       } catch (error) {
@@ -927,10 +908,10 @@ export class StepsController {
         throw bad("відео вже на каналі — перевести його на інший не можна", 409);
       }
       if (step.status === "running") throw bad("відео саме вантажиться — канал уже не змінити", 409);
-      const target = findChannel(body.channel);
+      const target = PublishingBridge.channels.find(body.channel);
       if (!target) throw bad("такого каналу немає серед підключених");
 
-      patch.publishDescription = swapContact(sane.value.description, target.contactEmail);
+      patch.publishDescription = Description.swapContact(sane.value.description, target.contactEmail);
 
       /*
        * Аппа їде слідом за каналом, лише поки у відео ще нема жодного файла.
@@ -968,7 +949,7 @@ export class StepsController {
     // Панель малює артефакти кроку, а не стан, тож їх треба оновити разом.
     // Задачу перечитуємо: канал міг щойно змінитись, а з ним — пошта в описі.
     const fresh = getState(jobId);
-    const card = cardOf(getJob(jobId) ?? job, fresh);
+    const card = PublishingBridge.cards.of(getJob(jobId) ?? job, fresh);
     const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
 
     if (action === "again") {
@@ -994,7 +975,7 @@ export class StepsController {
       ...artifacts,
       card,
       titleIdeas: fresh.publishTitleIdeas ?? [],
-      problems: cardProblems(card),
+      problems: CardRules.problems(card),
     });
 
     if (action === "publish") {
@@ -1040,9 +1021,9 @@ export class StepsController {
     // Це кнопка, і причину відмови людина має прочитати — хай то згода каналу,
     // мережа чи картинка, яку не вдалось розібрати.
     try {
-      if (action === "launch") launchAbTest(videoId);
-      else if (action === "settle") await settleAbTest(videoId, AbortSignal.timeout(60_000));
-      else resetAbTest(videoId);
+      if (action === "launch") PublishingBridge.abTests.launch(videoId);
+      else if (action === "settle") await PublishingBridge.abTests.settleNow(videoId, AbortSignal.timeout(60_000));
+      else PublishingBridge.abTests.reset(videoId);
     } catch (error) {
       throw bad(message(error), error instanceof AbTestError ? error.status : 400);
     }
@@ -1099,8 +1080,8 @@ function thumbTestOf(raw: unknown, state: JobState, main: string | null): string
     throw bad("такого кадру немає ні в серії, ні серед завантажених варіантів");
   }
   if (main && picked.includes(main)) throw bad("обраний кадр і так іде в тест — як A");
-  if (picked.length > AB_VARIANTS - 1) {
-    throw bad(`поруч з обраним тест бере не більше ${AB_VARIANTS - 1} кадрів`);
+  if (picked.length > AbTestRules.MAX_VARIANTS - 1) {
+    throw bad(`поруч з обраним тест бере не більше ${AbTestRules.MAX_VARIANTS - 1} кадрів`);
   }
 
   return picked;

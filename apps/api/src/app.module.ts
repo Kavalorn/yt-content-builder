@@ -4,17 +4,16 @@ import { ApiExceptionFilter } from "./platform/http/errors";
 import { assertProjects } from "./platform/config";
 import { logger } from "./platform/logging";
 import { DatabaseModule } from "./platform/database/database.module";
+import { EventsModule } from "./platform/events/domain-events";
 import { WORKERS_ON } from "./platform/workers";
 import { AnalyticsModule } from "./contexts/analytics/public-api";
 import { AssistantModule } from "./contexts/assistant/public-api";
 import { LibraryModule } from "./contexts/library/public-api";
 import { MediaModule } from "./contexts/media/public-api";
-import { ProductionModule } from "./contexts/production/production.module";
-import { PublishingModule } from "./contexts/publishing/publishing.module";
+import { backfillSteps, ProductionModule, ProductionPortsModule, resumeInterrupted } from "./contexts/production/public-api";
+import { PublishingModule } from "./contexts/publishing/public-api";
 import { ResearchModule } from "./contexts/research/public-api";
 import { SettingsModule } from "./contexts/settings/settings.module";
-import { seedSpentToday, watchAbTests } from "./contexts/publishing/public-api";
-import { backfillSteps, resumeInterrupted } from "./contexts/production/public-api";
 
 /**
  * Застосунок — це список контекстів.
@@ -25,6 +24,8 @@ import { backfillSteps, resumeInterrupted } from "./contexts/production/public-a
 @Module({
   imports: [
     DatabaseModule,
+    EventsModule,
+    ProductionPortsModule,
     ProductionModule,
     MediaModule,
     AssistantModule,
@@ -41,8 +42,6 @@ export class AppModule implements OnApplicationBootstrap {
   onApplicationBootstrap(): void {
     // Догін кроків — до всього іншого: черга бере рядок кроку як обов'язковий.
     backfillSteps();
-    // Догін витраченої сьогодні квоти: одноразовий, сам себе позначає зробленим.
-    seedSpentToday();
 
     const problems = assertProjects();
     if (problems.length) {
@@ -56,7 +55,5 @@ export class AppModule implements OnApplicationBootstrap {
     }
 
     resumeInterrupted();
-    // Підсумки A/B-тестів, чиї два тижні минули: що лишилось на відео.
-    watchAbTests();
   }
 }

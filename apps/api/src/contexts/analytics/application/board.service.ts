@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { AnalyticsBoard, AnalyticsPeriod, YouTubeChannel } from "@ycb/contracts";
-import { youtubeStatus } from "../../publishing/public-api";
+import { ChannelCatalog } from "../../publishing/public-api";
 import { AnalyticsDays } from "../domain/days";
 import { AnalyticsSlices, type DemographicRow, type SliceRow } from "../domain/slices";
 import { ViewStats } from "../domain/stats";
@@ -29,12 +29,13 @@ export class BoardService {
     private readonly deepLoader: ChannelDeepLoader,
     private readonly deepStatus: DeepStatusService,
     private readonly sweeps: ChannelSweepService,
+    private readonly channels: ChannelCatalog,
   ) {}
 
   /** Від'єднаний канал теж показується: його історія нікуди не ділась. */
   async board(channelId?: string | null, period: AnalyticsPeriod = "28"): Promise<AnalyticsBoard> {
     const now = Date.now();
-    const status = await youtubeStatus();
+    const status = await this.channels.status();
     const channel = channelId ? (status.channels.find((c) => c.id === channelId) ?? null) : status.channel;
     const id = channel?.id ?? "";
 

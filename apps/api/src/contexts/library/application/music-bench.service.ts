@@ -3,7 +3,7 @@ import path from "node:path";
 import { config } from "../../../platform/config";
 import { exists } from "../../../platform/files";
 import { PythonServiceClient, type PyEvent } from "../../media/public-api";
-import { channelSetup } from "../../publishing/public-api";
+import { ChannelCatalog } from "../../publishing/public-api";
 import { Bench, type BenchCore } from "../domain/bench";
 import { TrackName } from "../domain/track";
 import { TrackCatalog } from "../infrastructure/tracks/track-catalog";
@@ -49,6 +49,7 @@ export class MusicBenchService {
   constructor(
     private readonly services: PythonServiceClient,
     private readonly catalog: TrackCatalog,
+    private readonly channels: ChannelCatalog,
   ) {}
 
   status(): BenchStatus {
@@ -61,7 +62,7 @@ export class MusicBenchService {
     const targetSec = MusicBenchService.targetOf(input.durationSec);
 
     // Порожній опис — стиль обраного каналу: каталог поповнюють під той канал, на який зараз дивляться.
-    const style = channelSetup(null).settings;
+    const style = this.channels.setup(null).settings;
     const prompt = (input.prompt ?? "").trim() || style.musicCaption;
     const bpm = Number.isFinite(input.bpm) ? Math.round(input.bpm!) : style.musicBpm;
 
@@ -99,7 +100,7 @@ export class MusicBenchService {
     }
 
     // Свій опис зразка найкращий — він породив те, що сподобалось; стиль каналу — для треків без сайдкара.
-    const style = channelSetup(null).settings;
+    const style = this.channels.setup(null).settings;
     const prompt = (input.prompt ?? "").trim() || source.caption || style.musicCaption;
     const bpm = source.bpm ?? style.musicBpm;
     // Той самий трек іншої довжини — те саме ім'я з новою міткою хвилин, без «bed-4m-20m».

@@ -1,5 +1,6 @@
 import { Module, type OnModuleInit } from "@nestjs/common";
 import { MediaModule } from "../media/public-api";
+import { PublishingModule } from "../publishing/public-api";
 import { SettingsModule } from "../settings/public-api";
 import { MusicBenchService } from "./application/music-bench.service";
 import { MusicPoolService } from "./application/music-pool.service";
@@ -14,7 +15,7 @@ import { LibraryBridge } from "./interface/legacy/library.bridge";
 
 /** Контекст бібліотеки: те, що зроблено наперед і лежить до потреби — підкладки, пісочниця мініатюр, еталони стилю. */
 @Module({
-  imports: [MediaModule, SettingsModule],
+  imports: [MediaModule, SettingsModule, PublishingModule],
   controllers: [TracksController, ThumbsController],
   providers: [
     TrackCatalog,

@@ -3,8 +3,8 @@ import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { config, defaultVideoApp } from "../../../platform/config";
 import { ThumbGenerator, ThumbGeometry, type ThumbRunCtx } from "../../media/public-api";
-import { cancelChore, choreInFlight, choreSlot, enqueueChore } from "../../production/public-api";
 import { Bench, type BenchCore } from "../domain/bench";
+import { ChoreQueue } from "./ports/chore-queue.port";
 
 export type ThumbBenchStatus = BenchCore & {
   prompt: string | null;
@@ -49,7 +49,10 @@ export class ThumbBenchService {
     candidates: [],
   };
 
-  constructor(private readonly thumbs: ThumbGenerator) {}
+  constructor(
+    private readonly thumbs: ThumbGenerator,
+    private readonly chores: ChoreQueue,
+  ) {}
 
   /**
    * Поки прогін чекає слоту, стрічка й помилка в верстаку — від минулого
@@ -57,7 +60,7 @@ export class ThumbBenchService {
    */
   status(): ThumbBenchStatus {
     const core = this.bench.core();
-    const place = choreSlot(CHORE)?.place ?? null;
+    const place = this.chores.slot(CHORE)?.place ?? null;
     const waiting = place !== null && place > 0 && !core.running;
     return {
       ...core,
@@ -78,7 +81,7 @@ export class ThumbBenchService {
   }
 
   start(input: ThumbTestInput): ThumbBenchStatus {
-    if (this.bench.running || choreInFlight(CHORE)) throw new Error("прогін уже стоїть у черзі");
+    if (this.bench.running || this.chores.inFlight(CHORE)) throw new Error("прогін уже стоїть у черзі");
     const prompt = (input.prompt ?? "").trim();
     if (!prompt) throw new Error("порожній промпт — моделі нема що малювати");
 
@@ -87,13 +90,13 @@ export class ThumbBenchService {
     const height = ThumbBenchService.side(input.height ?? config.thumb.height);
     this.request = { prompt, width, height, count, candidates: [] };
 
-    enqueueChore({ id: CHORE, title: "пісочниця мініатюр", run: (signal) => this.execute(signal) });
+    this.chores.enqueue({ id: CHORE, title: "пісочниця мініатюр", run: (signal) => this.execute(signal) });
     return this.status();
   }
 
   /** Спершу черга: вона обриває прогін у слоті своїм сигналом, і другий «зупиняю» не потрібен. */
   cancel(): void {
-    if (cancelChore(CHORE)) return;
+    if (this.chores.cancel(CHORE)) return;
     if (this.bench.running) this.bench.cancel();
   }
 

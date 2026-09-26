@@ -1,4 +1,5 @@
 import { Module, type OnModuleInit } from "@nestjs/common";
+import { PublishingModule } from "../publishing/public-api";
 import { BoardService } from "./application/board.service";
 import { ChannelDeepLoader } from "./application/channel-deep.loader";
 import { ChannelTitlesService } from "./application/channel-titles.service";
@@ -22,6 +23,7 @@ import { AnalyticsBridge } from "./interface/legacy/analytics.bridge";
  * через публікацію; YouTube Analytics і Reporting API — свої, з токеном каналу.
  */
 @Module({
+  imports: [PublishingModule],
   controllers: [AnalyticsController],
   providers: [
     ChannelVideoRepository,

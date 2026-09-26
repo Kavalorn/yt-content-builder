@@ -1,6 +1,6 @@
 import { Injectable, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
 import { WORKERS_ON } from "../../../../platform/workers";
-import { liveChannels } from "../../../publishing/public-api";
+import { ChannelCatalog } from "../../../publishing/public-api";
 import { TrendRepository } from "../../infrastructure/trends/trend.repository";
 import { TrendSweepService } from "./trend-sweep.service";
 
@@ -19,6 +19,7 @@ export class TrendSweepWatcher implements OnApplicationBootstrap, OnApplicationS
   constructor(
     private readonly sweeps: TrendSweepService,
     private readonly trends: TrendRepository,
+    private readonly channels: ChannelCatalog,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -35,7 +36,7 @@ export class TrendSweepWatcher implements OnApplicationBootstrap, OnApplicationS
     if (this.ticking || this.sweeps.isRunning) return;
     this.ticking = true;
     try {
-      for (const owner of liveChannels()) {
+      for (const owner of this.channels.liveIds()) {
         const at = this.sweeps.nextAt(owner);
         if (at === null || Date.now() < at || !this.sweeps.hasWork(owner)) continue;
         await this.sweeps.sweep(owner, "auto").catch(() => {});

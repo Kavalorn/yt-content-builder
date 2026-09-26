@@ -1,6 +1,6 @@
 import { Injectable, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
 import { WORKERS_ON } from "../../../../platform/workers";
-import { channelIds } from "../../../publishing/public-api";
+import { ChannelCatalog } from "../../../publishing/public-api";
 import { NewsRepository } from "../../infrastructure/news/news.repository";
 import { NewsSourcesService } from "./news-sources.service";
 import { NewsSweepService } from "./news-sweep.service";
@@ -20,6 +20,7 @@ export class NewsSweepWatcher implements OnApplicationBootstrap, OnApplicationSh
     private readonly sweeps: NewsSweepService,
     private readonly sources: NewsSourcesService,
     private readonly news: NewsRepository,
+    private readonly channels: ChannelCatalog,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -38,7 +39,7 @@ export class NewsSweepWatcher implements OnApplicationBootstrap, OnApplicationSh
     if (this.ticking || this.sweeps.isRunning) return;
     this.ticking = true;
     try {
-      const owners = channelIds();
+      const owners = this.channels.ids();
       for (const owner of owners.length ? owners : [""]) {
         const at = this.sweeps.nextAt(owner);
         if (at === null || Date.now() < at || !this.sweeps.hasWork(owner)) continue;

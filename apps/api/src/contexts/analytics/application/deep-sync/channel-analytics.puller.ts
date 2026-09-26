@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ANALYTICS_PERIODS } from "@ycb/contracts";
 import { ParallelPool } from "../../../../platform/parallel-pool";
-import { affordableFor, videoFacts } from "../../../publishing/public-api";
+import { ChannelCatalog, ChannelDirectoryApi } from "../../../publishing/public-api";
 import { AnalyticsDays } from "../../domain/days";
 import type { SliceRow } from "../../domain/slices";
 import { ChannelAnalyticsRepository, type Slice } from "../../infrastructure/channel/channel-analytics.repository";
@@ -30,6 +30,8 @@ export class ChannelAnalyticsPuller {
     private readonly api: YouTubeAnalyticsApi,
     private readonly analytics: ChannelAnalyticsRepository,
     private readonly videos: ChannelVideoRepository,
+    private readonly channels: ChannelCatalog,
+    private readonly directory: ChannelDirectoryApi,
   ) {}
 
   async pull(channelId: string, progress: Progress): Promise<void> {
@@ -183,9 +185,9 @@ export class ChannelAnalyticsPuller {
    */
   private async nameVideos(channelId: string, rows: SliceRow[], titles: Map<string, string>): Promise<SliceRow[]> {
     const unknown = rows.map((r) => r.key).filter((id) => !titles.has(id));
-    if (unknown.length > 0 && affordableFor(channelId, Math.ceil(unknown.length / TITLES_PER_UNIT))) {
+    if (unknown.length > 0 && this.channels.affordableFor(channelId, Math.ceil(unknown.length / TITLES_PER_UNIT))) {
       try {
-        const facts = await videoFacts(unknown, undefined, { channel: channelId, note: "аналітика: назви відео" });
+        const facts = await this.directory.videoFacts(unknown, undefined, { channel: channelId, note: "аналітика: назви відео" });
         for (const fact of facts) titles.set(fact.id, fact.title);
       } catch {
         // Назви — прикраса рядка, а не його суть.

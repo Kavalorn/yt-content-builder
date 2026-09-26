@@ -2,7 +2,7 @@ import { config } from "../../../../../platform/config";
 import { patchJob } from "../../../infrastructure/persistence/jobs.repository";
 import { LibraryBridge, TrackSelection } from "../../../../library/public-api";
 import { MediaBridge } from "../../../../media/public-api";
-import { channelSetup } from "../../../../publishing/public-api";
+import { PublishingBridge } from "../../../../publishing/public-api";
 import { videoDirName } from "../../../domain/naming";
 import { NeedsInput, type Step } from "../types";
 import { exists } from "../../../../../platform/files";
@@ -36,7 +36,7 @@ function musicPool(raw: string): string[] {
  * голосом іншого — рівно та схожість, якої тут уникають.
  */
 const bedDescription = (channelId: string | null) => {
-  const { settings } = channelSetup(channelId);
+  const { settings } = PublishingBridge.channels.setup(channelId);
   return { caption: settings.musicCaption, bpm: settings.musicBpm };
 };
 

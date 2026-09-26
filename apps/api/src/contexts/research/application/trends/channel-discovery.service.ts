@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { TrendDiscovery } from "@ycb/contracts";
-import { channelBriefs, searchChannels } from "../../../publishing/public-api";
+import { ChannelDirectoryApi } from "../../../publishing/public-api";
 import { TrendRepository } from "../../infrastructure/trends/trend.repository";
 import { YouTubeSearchPage } from "../../infrastructure/trends/youtube-search.page";
 import { DiscoveredChannels } from "./discovered-channels";
@@ -18,6 +18,7 @@ export class ChannelDiscoveryService {
     private readonly trends: TrendRepository,
     private readonly searchPage: YouTubeSearchPage,
     private readonly discovered: DiscoveredChannels,
+    private readonly directory: ChannelDirectoryApi,
   ) {}
 
   async discover(owner: string, query: string, opts: { paid?: boolean; signal?: AbortSignal } = {}): Promise<TrendDiscovery> {
@@ -30,12 +31,12 @@ export class ChannelDiscoveryService {
 
     if (ids.length === 0) {
       if (!opts.paid) return { query: trimmed, candidates: [], source: "page", units: 0, needsApi: true };
-      ids = await searchChannels(trimmed, opts.signal, owner || null);
+      ids = await this.directory.search(trimmed, opts.signal, owner || null);
       source = "api";
       units += SEARCH_LIST_COST;
     }
 
-    const briefs = await channelBriefs(ids, opts.signal, owner || null);
+    const briefs = await this.directory.briefs(ids, opts.signal, owner || null);
     units += Math.ceil(ids.length / BRIEFS_PER_UNIT);
     this.discovered.remember(briefs);
 

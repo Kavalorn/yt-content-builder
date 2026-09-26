@@ -1,14 +1,5 @@
-import {
-  channelOf,
-  channelSetup,
-  createAbTest,
-  setThumbnail,
-  uploadVideo,
-  videoStudioUrl,
-  youtubeStatus,
-} from "../../../../publishing/public-api";
+import { CardRules, CardService, PRIVACY_LABELS, PublishingBridge, YouTubeUrls } from "../../../../publishing/public-api";
 import { patchJob } from "../../../infrastructure/persistence/jobs.repository";
-import { actsOf, cardOf, cardPatch, cardProblems, PRIVACY_LABELS, sourcesOf } from "../../../../publishing/public-api";
 import { NeedsInput, type Step } from "../types";
 import { exists, fileSize } from "../../../../../platform/files";
 
@@ -45,7 +36,7 @@ export const publishStep: Step = {
     // тут, бо саме з них складається типовий опис із розділами — той, який
     // людина бачить ще до того, як покличе модель.
     if (!ctx.state.acts?.length) {
-      const acts = await actsOf(ctx.state);
+      const acts = await PublishingBridge.sections.acts(ctx.state);
       if (acts.length) ctx.patch({ acts });
       else ctx.log("немає timeline.csv — в описі не буде розділів", "warn");
     }
@@ -54,7 +45,7 @@ export const publishStep: Step = {
     // хвіст `SOURCES_JSON` навчились читати, вони лежать у файлі або в
     // збереженому ручному тексті, а в описі мають стояти під таймкодами.
     if (!ctx.state.scriptSources?.length) {
-      const sources = await sourcesOf(ctx.job, ctx.state);
+      const sources = await PublishingBridge.sections.sources(ctx.job, ctx.state);
       if (sources.length) {
         ctx.patch({ scriptSources: sources });
         ctx.log(`джерел для опису: ${sources.length}`);
@@ -62,11 +53,11 @@ export const publishStep: Step = {
     }
 
     const bytes = fileSize(video);
-    const card = cardOf(ctx.job, ctx.state);
-    const status = await youtubeStatus();
+    const card = PublishingBridge.cards.of(ctx.job, ctx.state);
+    const status = await PublishingBridge.channels.status();
     // Канал задачі, а не обраний: людина могла перемкнутись на інший, поки це
     // відео рендерилось, і їхати воно має туди, для кого його робили.
-    const channel = channelOf(ctx.job.channel_id);
+    const channel = PublishingBridge.channels.channelOf(ctx.job.channel_id);
     const connected = channel?.state === "ok";
 
     // JPEG переважує PNG навмисно: YouTube не приймає мініатюру важчу за два
@@ -84,13 +75,13 @@ export const publishStep: Step = {
       authProblem: status.problem ?? channel?.problem ?? null,
       titleIdeas: ctx.state.publishTitleIdeas ?? [],
       testThumbs: ctx.state.thumbTest ?? [],
-      problems: cardProblems(card),
+      problems: CardRules.problems(card),
     };
 
     if (!ctx.state.publishConfirmed) {
       // Картку зберігаємо одразу: панель має правити те, що вже лежить у стані,
       // інакше перше ж збереження перезаписало б її наново зібраними полями.
-      ctx.patch(cardPatch(card));
+      ctx.patch(CardService.patch(card));
       ctx.setArtifacts(preview);
 
       if (!thumbReady) ctx.log("мініатюри немає — YouTube візьме кадр із відео", "warn");
@@ -115,7 +106,7 @@ export const publishStep: Step = {
     // належить йому назавжди, хай який канал обрано далі.
     if (ctx.job.channel_id !== channel.id) patchJob(ctx.jobId, { channel_id: channel.id });
 
-    const problems = cardProblems(card);
+    const problems = CardRules.problems(card);
     if (problems.length) throw new Error(`картка не годиться: ${problems.join("; ")}`);
 
     const total = bytes;
@@ -126,7 +117,7 @@ export const publishStep: Step = {
           : PRIVACY_LABELS[card.privacy]),
     );
 
-    const uploaded = await uploadVideo({
+    const uploaded = await PublishingBridge.uploads.upload({
       file: video,
       channel: channel.id,
       jobId: ctx.jobId,
@@ -139,7 +130,7 @@ export const publishStep: Step = {
         publishAt: card.publishAt,
         madeForKids: card.madeForKids,
         // Мова каналу, куди відео їде: у кожного своя.
-        language: channelSetup(channel.id).settings.language || null,
+        language: PublishingBridge.channels.setup(channel.id).settings.language || null,
       },
       signal: ctx.signal,
       onLog: (message) => ctx.log(message, "debug"),
@@ -158,7 +149,7 @@ export const publishStep: Step = {
     let thumbOk = false;
     if (thumbReady && thumb) {
       try {
-        await setThumbnail(
+        await PublishingBridge.uploads.setThumbnail(
           uploaded.id,
           thumb,
           { jobId: ctx.jobId, note: card.title, channel: channel.id },
@@ -190,7 +181,7 @@ export const publishStep: Step = {
      */
     try {
       const extra = ctx.state.thumbTest ?? [];
-      const test = await createAbTest({
+      const test = await PublishingBridge.abTests.create({
         jobId: ctx.jobId,
         videoId: uploaded.id,
         channelId: channel.id,
@@ -217,7 +208,7 @@ export const publishStep: Step = {
       ...preview,
       videoId: uploaded.id,
       url: uploaded.url,
-      studioUrl: videoStudioUrl(uploaded.id),
+      studioUrl: YouTubeUrls.studio(uploaded.id),
       publishedAt: Date.now(),
       privacyStatus: uploaded.privacyStatus,
       scheduledAt: uploaded.publishAt,

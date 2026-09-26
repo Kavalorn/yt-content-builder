@@ -7,11 +7,12 @@ import { TrendBoardService, type BoardFilters } from "../../application/trends/t
 import { TrendFollowService } from "../../application/trends/trend-follow.service";
 import { TrendSweepService } from "../../application/trends/trend-sweep.service";
 import { TrendScoring } from "../../domain/trends/score";
-import { errorMessage, researchOwner } from "./research-owner";
+import { errorMessage, ResearchOwner } from "./research-owner";
 
 @Controller("api/trends")
 export class TrendsController {
   constructor(
+    private readonly owners: ResearchOwner,
     private readonly boards: TrendBoardService,
     private readonly follows: TrendFollowService,
     private readonly sweeps: TrendSweepService,
@@ -44,7 +45,7 @@ export class TrendsController {
       limit: number("limit"),
       offset: number("offset"),
     };
-    return this.boards.board(researchOwner(params.get("owner")), filters);
+    return this.boards.board(this.owners.of(params.get("owner")), filters);
   }
 
   /** Відповідь — після обходу: порожня дошка весь цей час нічого б не показала. */
@@ -52,7 +53,7 @@ export class TrendsController {
   @HttpCode(200)
   async sweep(@Body() body: { owner?: unknown } | undefined) {
     try {
-      return await this.sweeps.sweep(researchOwner(body?.owner), "hand");
+      return await this.sweeps.sweep(this.owners.of(body?.owner), "hand");
     } catch (error) {
       throw bad(errorMessage(error));
     }
@@ -63,7 +64,7 @@ export class TrendsController {
   @HttpCode(200)
   async discover(@Body() body: { query?: string; paid?: unknown; owner?: unknown }) {
     try {
-      return await this.discovery.discover(researchOwner(body?.owner), body?.query ?? "", { paid: body?.paid === true });
+      return await this.discovery.discover(this.owners.of(body?.owner), body?.query ?? "", { paid: body?.paid === true });
     } catch (error) {
       throw bad(errorMessage(error));
     }
@@ -71,14 +72,14 @@ export class TrendsController {
 
   @Get("channels")
   channels(@Req() req: Request) {
-    return this.boards.channels(researchOwner(qs(req).get("owner")));
+    return this.boards.channels(this.owners.of(qs(req).get("owner")));
   }
 
   @Post("channels")
   @HttpCode(200)
   async follow(@Body() body: { query?: string; owner?: unknown }) {
     try {
-      return await this.follows.follow(researchOwner(body?.owner), body?.query ?? "");
+      return await this.follows.follow(this.owners.of(body?.owner), body?.query ?? "");
     } catch (error) {
       throw bad(errorMessage(error));
     }
@@ -88,7 +89,7 @@ export class TrendsController {
   @Post("copy")
   @HttpCode(200)
   copy(@Body() body: { from?: unknown; owner?: unknown }) {
-    const owner = researchOwner(body?.owner);
+    const owner = this.owners.of(body?.owner);
     const from = typeof body?.from === "string" ? body.from : "";
     if (!from || from === owner) throw bad("вкажіть інший канал, чий список узяти");
     return { added: this.follows.copy(from, owner) };
@@ -98,20 +99,20 @@ export class TrendsController {
   @Patch("channels/:id")
   toggleChannel(@Param("id") id: string, @Body() body: { enabled?: unknown; owner?: unknown }) {
     if (typeof body?.enabled !== "boolean") throw bad("потрібне поле enabled");
-    this.follows.toggle(researchOwner(body.owner), id, body.enabled);
+    this.follows.toggle(this.owners.of(body.owner), id, body.enabled);
     return { ok: true };
   }
 
   @Delete("channels/:id")
   unfollow(@Param("id") id: string, @Req() req: Request) {
-    this.follows.unfollow(researchOwner(qs(req).get("owner")), id);
+    this.follows.unfollow(this.owners.of(qs(req).get("owner")), id);
     return { ok: true };
   }
 
   @Patch("videos/:id")
   hideVideo(@Param("id") id: string, @Body() body: { hidden?: unknown; owner?: unknown }) {
     if (typeof body?.hidden !== "boolean") throw bad("потрібне поле hidden");
-    this.follows.hide(researchOwner(body.owner), id, body.hidden);
+    this.follows.hide(this.owners.of(body.owner), id, body.hidden);
     return { ok: true };
   }
 }

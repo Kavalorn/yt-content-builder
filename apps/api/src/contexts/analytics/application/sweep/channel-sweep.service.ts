@@ -1,19 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import type { AnalyticsSweepResult, YouTubeChannel } from "@ycb/contracts";
 import { config } from "../../../../platform/config";
-import { listJobs } from "../../../production/public-api";
-import {
-  channelBrief,
-  quotaOfChannel,
-  recentUploads,
-  videoFacts,
-  youtubeStatus,
-  type VideoFacts,
-} from "../../../publishing/public-api";
+import { ChannelCatalog, ChannelDirectoryApi, type VideoFacts } from "../../../publishing/public-api";
 import { VideoChapters } from "../../domain/chapters";
 import { ViewStats } from "../../domain/stats";
 import { ChannelVideoRepository } from "../../infrastructure/channel/channel-video.repository";
 import { DeepSyncService } from "../deep-sync/deep-sync.service";
+import { PublishedJobs } from "../ports/published-jobs.port";
 
 export type SweepState = { running: boolean; startedAt: number | null };
 export type SweepResult = { videos: number; units: number; at: number };
@@ -34,6 +27,9 @@ export class ChannelSweepService {
   constructor(
     private readonly videos: ChannelVideoRepository,
     private readonly deepSync: DeepSyncService,
+    private readonly channels: ChannelCatalog,
+    private readonly directory: ChannelDirectoryApi,
+    private readonly published: PublishedJobs,
   ) {}
 
   state(channelId: string | null): SweepState {
@@ -58,7 +54,7 @@ export class ChannelSweepService {
    * аналітика — у фоні, і йде навіть тоді, коли лічильники не знялись.
    */
   async refresh(channelId?: string | null): Promise<AnalyticsSweepResult> {
-    const channel = await ChannelSweepService.channelOf(channelId);
+    const channel = await this.channelOf(channelId);
     try {
       const result = await this.sweep(channel?.id ?? channelId);
       return { ...result, deep: this.deepSync.start(channel) };
@@ -70,23 +66,23 @@ export class ChannelSweepService {
 
   /** Кидає, а не мовчить: людина має побачити причину, а не порожній екран. */
   async sweep(channelId?: string | null, signal?: AbortSignal): Promise<SweepResult> {
-    const channel = ChannelSweepService.ensureReady(await ChannelSweepService.channelOf(channelId));
+    const channel = ChannelSweepService.ensureReady(await this.channelOf(channelId));
     if (this.running.has(channel.id)) throw new Error("оновлення вже йде");
 
     this.running.set(channel.id, Date.now());
-    const before = quotaOfChannel(channel.id).spent;
+    const before = this.channels.quotaOf(channel.id).spent;
     const via = { channel: channel.id, note: `аналітика: ${channel.title}` };
 
     try {
-      const brief = await channelBrief(channel.id, signal, via);
+      const brief = await this.directory.brief(channel.id, signal, via);
       if (!brief) throw new Error("YouTube не впізнав підключений канал");
-      const ids = await recentUploads(brief.uploads, signal, via);
-      const facts: VideoFacts[] = ids.length ? await videoFacts(ids, signal, via) : [];
+      const ids = await this.directory.recentUploads(brief.uploads, signal, via);
+      const facts: VideoFacts[] = ids.length ? await this.directory.videoFacts(ids, signal, via) : [];
 
       const at = Date.now();
       const day = ViewStats.localDay(at);
       const chapters = new Map(facts.map((f) => [f.id, VideoChapters.parse(f.description, f.durationSec)]));
-      this.videos.save(channel.id, facts, ChannelSweepService.ourVideos(), chapters, at);
+      this.videos.save(channel.id, facts, this.published.byVideo(), chapters, at);
       this.videos.dropMissing(channel.id, facts.map((f) => f.id));
       this.videos.saveVideoDays(day, at, facts);
       // Перегляди каналу — від самого каналу: сума по першій сторінці завантажень розходилась би з YouTube.
@@ -101,14 +97,14 @@ export class ChannelSweepService {
       const keep = config.analytics?.historyDays ?? DEFAULT_HISTORY_DAYS;
       this.videos.pruneDays(ViewStats.localDay(at - keep * DAY_MS));
 
-      return { videos: facts.length, units: quotaOfChannel(channel.id).spent - before, at };
+      return { videos: facts.length, units: this.channels.quotaOf(channel.id).spent - before, at };
     } finally {
       this.running.delete(channel.id);
     }
   }
 
-  private static async channelOf(channelId?: string | null): Promise<YouTubeChannel | null> {
-    const status = await youtubeStatus();
+  private async channelOf(channelId?: string | null): Promise<YouTubeChannel | null> {
+    const status = await this.channels.status();
     return (channelId ? status.channels.find((c) => c.id === channelId) : status.channel) ?? null;
   }
 
@@ -117,19 +113,5 @@ export class ChannelSweepService {
     if (channel.state === "off") throw new Error(`«${channel.title}» від'єднано — підключіть його знову в налаштуваннях`);
     if (channel.state === "broken") throw new Error(`«${channel.title}»: ${channel.problem ?? "згода не діє"}`);
     return channel;
-  }
-
-  /** Відео, зроблені конвеєром: крок публікації пише їхній id у стан задачі. */
-  private static ourVideos(): Map<string, string> {
-    const ours = new Map<string, string>();
-    for (const job of listJobs()) {
-      try {
-        const state = JSON.parse(job.state_json) as { publishVideoId?: string };
-        if (state.publishVideoId) ours.set(state.publishVideoId, job.id);
-      } catch {
-        // Пошкоджений стан однієї задачі не зриває обхід.
-      }
-    }
-    return ours;
   }
 }

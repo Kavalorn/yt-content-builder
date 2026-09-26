@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { sleep } from "../../../../platform/runtime";
-import { accessToken } from "../../../publishing/public-api";
+import { ChannelAuth } from "../../../publishing/public-api";
 import { GoogleFailure } from "./google-failure";
 
 const RETRIES = 2;
@@ -12,8 +12,10 @@ const RETRY_PAUSE_MS = 1500;
  */
 @Injectable()
 export class GoogleApiClient {
+  constructor(private readonly auth: ChannelAuth) {}
+
   async fetch(channelId: string, url: string, init: RequestInit = {}): Promise<Response> {
-    const token = await accessToken(channelId);
+    const token = await this.auth.accessToken(channelId);
     for (let attempt = 0; ; attempt += 1) {
       const res = await fetch(url, {
         ...init,

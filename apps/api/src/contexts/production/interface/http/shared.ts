@@ -13,7 +13,7 @@ import {
   type JobState,
 } from "../../infrastructure/persistence/jobs.repository";
 import { currentJob, queued, slotOf } from "../../application/queue";
-import { abTestOf, cardOf, cardProblems, channelOf } from "../../../publishing/public-api";
+import { CardRules, PublishingBridge } from "../../../publishing/public-api";
 import { refsOf } from "../../domain/refs";
 import { fileTime } from "../../../../platform/files";
 import { estimateJob } from "../../application/estimate";
@@ -64,7 +64,7 @@ export function isReadable(file: string): boolean {
  * заповнюють задовго до готового відео. Але артефакти пише сам крок, і до
  * першого його запуску їх немає взагалі: панелі не було б що показати.
  *
- * Тому картка тут не зберігається, а складається — з того самого `cardOf`, за
+ * Тому картка тут не зберігається, а складається — з того самого `PublishingBridge.cards.of`, за
  * яким її збере й крок.
  *
  * `chaptersReady` — чи є вже таймкоди. Опис із розділами пишеться по секціях
@@ -86,14 +86,14 @@ export function publishPreview(
   artifacts: Record<string, unknown>,
 ): Record<string, unknown> {
   const chaptersReady = Boolean(state.timelineCsv || state.acts?.length);
-  const channel = channelOf(job.channel_id);
+  const channel = PublishingBridge.channels.channelOf(job.channel_id);
   const live = { channel, connected: channel?.state === "ok" };
 
   if (artifacts.card && state.publishVideoId) {
-    return { ...artifacts, ...live, chaptersReady, abTest: abTestOf(state.publishVideoId) };
+    return { ...artifacts, ...live, chaptersReady, abTest: PublishingBridge.abTests.of(state.publishVideoId) };
   }
 
-  const card = cardOf(job, state);
+  const card = PublishingBridge.cards.of(job, state);
   // Мініатюра — зі стану, а не з артефактів: після проходу кроку її могли
   // поміняти на кроці мініатюри, а в картці має стояти та, що поїде.
   const jpg = state.thumbJpg ?? state.thumbPath ?? null;
@@ -106,7 +106,7 @@ export function publishPreview(
     thumb: { path: state.thumbPath ?? null, jpg, ready: at > 0, at },
     titleIdeas: state.publishTitleIdeas ?? [],
     testThumbs: state.thumbTest ?? [],
-    problems: cardProblems(card),
+    problems: CardRules.problems(card),
     chaptersReady,
   };
 }

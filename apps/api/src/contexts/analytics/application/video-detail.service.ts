@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { AnalyticsRetention, AnalyticsVideoDetail } from "@ycb/contracts";
-import { youtubeStatus } from "../../publishing/public-api";
+import { ChannelCatalog } from "../../publishing/public-api";
 import { AnalyticsDays } from "../domain/days";
 import { LaunchComparison } from "../domain/launch";
 import { RetentionCurve, type RetentionPoint } from "../domain/retention";
@@ -21,6 +21,7 @@ export class VideoDetailService {
     private readonly analytics: ChannelAnalyticsRepository,
     private readonly deepLoader: ChannelDeepLoader,
     private readonly deepStatus: DeepStatusService,
+    private readonly channels: ChannelCatalog,
   ) {}
 
   /** `null` — такого відео серед наших немає. */
@@ -30,7 +31,7 @@ export class VideoDetailService {
 
     const now = Date.now();
     const id = row.channelId;
-    const channel = (await youtubeStatus()).channels.find((c) => c.id === id) ?? null;
+    const channel = (await this.channels.status()).channels.find((c) => c.id === id) ?? null;
     const { last: through } = this.analytics.channelStatsBounds(id);
     const rows = this.videos.list(id);
     const last = this.videos.lastChannelDay(id);

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { TrendBoard, TrendChannel, TrendSweepRow } from "@ycb/contracts";
-import { affordableFor, quotaOfChannel } from "../../../publishing/public-api";
+import { ChannelCatalog } from "../../../publishing/public-api";
 import { Paging } from "../../domain/paging";
 import { TrendScoring, type ScoredVideo, type SortDir, type SortKey } from "../../domain/trends/score";
 import { TrendRepository, type FollowedRow, type SweepRow } from "../../infrastructure/trends/trend.repository";
@@ -39,6 +39,7 @@ export class TrendBoardService {
   constructor(
     private readonly trends: TrendRepository,
     private readonly sweeps: TrendSweepService,
+    private readonly channelCatalog: ChannelCatalog,
   ) {}
 
   board(owner: string, filters: BoardFilters = {}): TrendBoard {
@@ -54,7 +55,7 @@ export class TrendBoardService {
     const freshPerChannel = new Map<string, number>();
     for (const v of scored) freshPerChannel.set(v.channelId, (freshPerChannel.get(v.channelId) ?? 0) + 1);
 
-    const quota = quotaOfChannel(owner, now);
+    const quota = this.channelCatalog.quotaOf(owner, now);
     const cost = this.sweeps.cost(owner);
     return {
       videos: limit === 0 ? [] : ranked.slice(offset, offset + limit),
@@ -63,7 +64,7 @@ export class TrendBoardService {
         ...this.sweeps.progress(owner),
         last: TrendBoardService.toWireSweep(this.trends.lastSweep(owner)),
         cost,
-        affordable: affordableFor(owner, cost),
+        affordable: this.channelCatalog.affordableFor(owner, cost),
         nextAt: this.sweeps.nextAt(owner),
       },
       quota: { spent: quota.spent, left: quota.left, limit: quota.limit },
