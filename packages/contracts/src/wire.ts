@@ -453,30 +453,6 @@ export type ThumbRef = {
   used: boolean;
 };
 
-/** Пісочниця мініатюр: та сама генерація, що в кроці, тільки без задачі. */
-export type ThumbBench = {
-  running: boolean;
-  startedAt: number | null;
-  finishedAt: number | null;
-  progress: { done: number; total: number; etaSec?: number; message?: string } | null;
-  log: { ts: number; level: string; message: string }[];
-  error: string | null;
-  prompt: string | null;
-  width: number;
-  height: number;
-  /** Токени зображення — саме в них міряється ціна вибраного розміру. */
-  tokens: number;
-  /** Скільки кадрів замовлено — щоб було видно, скількох іще чекати. */
-  count: number;
-  /** Готові кадри. Дописуються по одному, щойно модель їх віддає. */
-  candidates: string[];
-  /**
-   * Місце в спільній із задачами черзі: 0 — працює зараз, 1 і далі — скільки
-   * прогонів попереду, `null` — у черзі його немає.
-   */
-  place: number | null;
-};
-
 /**
  * Параметр моделі картинок OpenRouter, як його описує `/api/v1/images/models`:
  * перелік значень, діапазон чи прапорець. Невідомий вид приходить як `other` —

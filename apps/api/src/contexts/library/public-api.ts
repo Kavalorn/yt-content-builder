@@ -7,5 +7,4 @@ export { TrackName, TrackSelection, type Track } from "./domain/track";
 export { ThumbRefName, type ThumbRef } from "./domain/thumb-ref";
 
 /** Порти, якими бібліотека питає виробництво; реалізує їх виробництво. */
-export { ChoreQueue, type Chore } from "./application/ports/chore-queue.port";
 export { TrackUsage, type TrackUse } from "./application/ports/track-usage.port";

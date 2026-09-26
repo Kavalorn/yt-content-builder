@@ -100,7 +100,6 @@ const PATHS = [
   "/api/tracks?needed=120",
   "/api/tracks/pool",
   "/api/tracks/bench",
-  "/api/thumbs/bench",
   "/api/thumbs/refs",
   "/api/youtube",
   "/api/youtube/quota",

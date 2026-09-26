@@ -1,25 +1,17 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, InfoTip } from "@/shared/ui";
 import { useGoBack } from "@/shared/lib";
-import { ThumbForge } from "@/features/generate-thumb";
 import { ImageLab } from "@/features/image-lab";
 import { ThumbRefs } from "@/features/manage-thumb-refs";
-import { ThumbCandidates } from "@/widgets/thumb-candidates";
 import { AbHistory } from "@/widgets/ab-history";
 
 /**
- * Пісочниця мініатюр.
+ * Мініатюри поза задачею.
  *
- * Той самий ланцюг, що в кроці 7: сервіс `apps/thumbs` малює серію кадрів Krea 2 Turbo
- * одним процесом. Різниць із кроком дві, і обидві навмисні.
- *
- * Перша: задачі немає. Промпт підбирають не мініатюрою, а серіями — спершу
- * треба намацати, як модель читає формулювання й де в неї ламаються літери, і
- * заводити заради цього відео задорого.
- *
- * Друга: розмір вибирається. У задачі мініатюра завжди 1280×720, бо інших
- * YouTube не приймає; тут можна глянути, як та сама сцена лягає в інше
- * співвідношення сторін — і скільки це коштує в токенах.
+ * Зверху — пісочниця моделей картинок OpenRouter: промпт підбирають серіями й
+ * порівнюють моделі на ньому, перш ніж заводити відео. Під нею — еталони
+ * стилю для кроку 7 і історія A/B-тестів: єдина сторінка, де мова про
+ * мініатюри взагалі, тож їм тут і місце.
  */
 export function ThumbnailPage() {
   const back = useGoBack();
@@ -33,32 +25,13 @@ export function ThumbnailPage() {
         </Button>
         <div className="flex items-center gap-1">
           <h2 className="text-lg font-semibold">Мініатюри</h2>
-          <InfoTip>Пісочниця: та сама модель, що на кроці мініатюри, тільки без задачі.</InfoTip>
+          <InfoTip>
+            Пісочниця моделей картинок OpenRouter, еталони стилю для кроку мініатюри й історія
+            A/B-тестів.
+          </InfoTip>
         </div>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Прогін</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ThumbForge />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Кадри</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ThumbCandidates />
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Чужі моделі поруч із Krea: порівняти на тих самих промптах, перш ніж
-          думати, чи пускати котрусь у крок мініатюри. */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-1">
@@ -77,15 +50,16 @@ export function ThumbnailPage() {
 
       {/* Еталони — не про пісочницю, а про крок 7 у режимі «авто». Живуть вони
           все ж тут: це єдина сторінка, де мова про мініатюри взагалі, а заводити
-          заради теки з чотирьох картинок окремий екран немає за що. */}
+          заради теки з чотирьох картинок окремий екран немає за що. Пісочниця
+          бере їх референсами. */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-1">
             Еталони стилю
             <InfoTip>
               На них дивиться Клод перед тим, як писати промпт у режимі «авто» на кроці мініатюри.
-              Поки їх немає, стиль тримається лише словесним описом, і виходить гірше. Пісочниці
-              вони не стосуються — тут промпт пишете ви.
+              Поки їх немає, стиль тримається лише словесним описом, і виходить гірше. У пісочниці
+              вище вони — готові референси для моделей, що їх беруть.
             </InfoTip>
           </CardTitle>
         </CardHeader>

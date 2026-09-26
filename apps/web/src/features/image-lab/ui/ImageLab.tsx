@@ -1,12 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChevronRightIcon, ExternalLinkIcon, RefreshCwIcon, StarIcon } from "lucide-react";
-import { fileUrl, type ImageModel, type ImageParamSpec, type ImageShot } from "@/shared/api";
+import type { ImageModel, ImageShot } from "@/shared/api";
 import { cn, fmt, useNow } from "@/shared/lib";
 import {
   Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
   ErrorNote,
   Field,
   InfoTip,
@@ -15,11 +12,7 @@ import {
   LogLine,
   Note,
   Progress,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Segmented,
   Textarea,
 } from "@/shared/ui";
 import {
@@ -29,7 +22,6 @@ import {
   useImageModels,
   useRefreshImageModels,
   useStartImageLab,
-  useThumbRefs,
   useToggleImageFavorite,
 } from "@/entities/catalog";
 import {
@@ -39,15 +31,14 @@ import {
   providerOptions,
   refLimits,
   SIZE_OVERRIDES,
-  SIZE_PRESETS,
   SKIPPED_PARAMS,
   type ParamValue,
 } from "../model/params";
 import { estimate, priceLine, shortPrice } from "../model/pricing";
-
-/** Значення «не надсилати» для списків: Radix не приймає порожній рядок. */
-const UNSET = "__unset";
-const CUSTOM = "__custom";
+import { ParamField, SizeField } from "./fields";
+import { RefPicker } from "./RefPicker";
+import { ShotGrid, shortModel, usd } from "./ShotGrid";
+import { ShotViewer } from "./ShotViewer";
 
 const DEFAULT_PROMPT =
   "cinematic YouTube thumbnail, a cracked graphics card on a dark workbench, " +
@@ -79,6 +70,14 @@ function useStored(key: string, fallback: string) {
   return [value, set] as const;
 }
 
+/** Які кадри показувати: цієї моделі, усіх моделей на поточному промпті чи всі. */
+type Scope = "model" | "prompt" | "all";
+const SCOPES = [
+  { value: "model", label: "ця модель" },
+  { value: "prompt", label: "цей промпт" },
+  { value: "all", label: "усі" },
+] as const satisfies readonly { value: Scope; label: string }[];
+
 /** Те, що спільне для всіх моделей: порівнюють на одному промпті й розмірі. */
 type Shared = {
   prompt: string;
@@ -89,16 +88,19 @@ type Shared = {
   setSize: (v: string) => void;
   refs: string[];
   toggleRef: (path: string) => void;
+  scope: Scope;
+  setScope: (v: Scope) => void;
 };
 
 /**
  * Пісочниця моделей картинок OpenRouter.
  *
  * Зліва — каталог: обрані зірочкою нагорі, решта новіші вище. Справа — вибрана
- * модель: її ціни, поля, які вона приймає, і кадри, що вона вже малювала тут.
- * Промпт, розмір і референси спільні для всіх моделей — перемикання моделі їх
- * не скидає, бо саме так моделі й порівнюють. Кожен кадр — платний запит,
- * тому сторінка сама нічого не генерує: лише кнопкою.
+ * модель: її ціни, поля, які вона приймає, і кадри. Промпт, розмір, референси
+ * й вибір кадрів спільні для всіх моделей — перемикання моделі їх не скидає,
+ * бо саме так моделі й порівнюють: один промпт, «цей промпт» у кадрах, і
+ * видно, що з нього зробила кожна. Кожен кадр — платний запит, тому сторінка
+ * сама нічого не генерує: лише кнопкою.
  */
 export function ImageLab() {
   const { data: catalog, isLoading, error: catalogError } = useImageModels();
@@ -113,6 +115,7 @@ export function ImageLab() {
   const [size, setSize] = useStored("ycb.imageLab.size", "");
   const [count, setCount] = useState(1);
   const [refs, setRefs] = useState<string[]>([]);
+  const [scope, setScope] = useState<Scope>("model");
   const toggleRef = (path: string) =>
     setRefs((list) => (list.includes(path) ? list.filter((p) => p !== path) : [...list, path]));
 
@@ -129,11 +132,22 @@ export function ImageLab() {
   }, [models, query, onlyFavorites]);
 
   const favorites = models.filter((m) => m.favorite).length;
-  const shared: Shared = { prompt, setPrompt, count, setCount, size, setSize, refs, toggleRef };
+  const shared: Shared = {
+    prompt,
+    setPrompt,
+    count,
+    setCount,
+    size,
+    setSize,
+    refs,
+    toggleRef,
+    scope,
+    setScope,
+  };
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-      <div className="grid gap-3">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+      <div className="grid gap-3 lg:sticky lg:top-4">
         <div className="flex items-center gap-2">
           <Input
             value={query}
@@ -144,6 +158,7 @@ export function ImageLab() {
             variant={onlyFavorites ? "default" : "outline"}
             size="icon"
             title="лише обрані"
+            aria-pressed={onlyFavorites}
             onClick={() => setOnlyFavorites((v) => !v)}
           >
             <StarIcon className={cn(onlyFavorites && "fill-current")} />
@@ -167,7 +182,7 @@ export function ImageLab() {
         <ErrorNote error={catalogError ?? refresh.error ?? toggle.error} />
         {catalog?.error && <ErrorNote error={new Error(catalog.error)} />}
 
-        <div className="max-h-[560px] overflow-y-auto rounded-md border">
+        <div className="max-h-[70vh] overflow-y-auto rounded-md border">
           {isLoading && <Note className="p-3">Тягну каталог OpenRouter</Note>}
           {!isLoading && shown.length === 0 && (
             <Note className="p-3">{onlyFavorites ? "Обраних ще немає" : "Нічого не знайшлось"}</Note>
@@ -188,6 +203,7 @@ export function ImageLab() {
         <ModelBench
           key={selected.id}
           model={selected}
+          models={models}
           hasKey={catalog?.hasKey ?? false}
           shared={shared}
         />
@@ -221,11 +237,17 @@ function ModelRow({
         type="button"
         onClick={onStar}
         title={model.favorite ? "прибрати з обраних" : "в обрані — нагору списку"}
+        aria-pressed={model.favorite}
         className="text-muted-foreground hover:text-foreground shrink-0 p-1"
       >
         <StarIcon className={cn("size-4", model.favorite && "fill-amber-400 text-amber-400")} />
       </button>
-      <button type="button" onClick={onPick} className="grid min-w-0 flex-1 text-left">
+      <button
+        type="button"
+        onClick={onPick}
+        aria-current={active}
+        className="grid min-w-0 flex-1 text-left"
+      >
         <span className="truncate text-sm font-medium">{model.name}</span>
         <span className="text-muted-foreground truncate font-mono text-[11px]">{model.id}</span>
       </button>
@@ -238,27 +260,31 @@ function ModelRow({
   );
 }
 
-/** Вибрана модель: ціни, поля, референси й прогін. */
+/** Вибрана модель: ціни, поля, референси, прогін і кадри. */
 function ModelBench({
   model,
+  models,
   hasKey,
   shared,
 }: {
   model: ImageModel;
+  models: ImageModel[];
   hasKey: boolean;
   shared: Shared;
 }) {
+  const { prompt, setPrompt, count, setCount, size, setSize, refs, toggleRef, scope, setScope } =
+    shared;
+
   const { data: lab } = useImageLab();
-  const { data: gallery, refetch } = useImageGallery(model.id);
+  const { data: gallery = [] } = useImageGallery(scope === "model" ? model.id : null);
   const start = useStartImageLab();
   const cancel = useCancelImageLab();
 
-  const { prompt, setPrompt, count, setCount, size, setSize, refs, toggleRef } = shared;
   const [params, setParams] = useState<Record<string, ParamValue>>(() =>
     initialParams(model.params),
   );
   const [extras, setExtras] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState<ImageShot | null>(null);
+  const [viewer, setViewer] = useState<{ list: "run" | "saved"; at: number } | null>(null);
 
   const running = lab?.running ?? false;
   const mine = lab?.model === model.id;
@@ -279,28 +305,37 @@ function ModelBench({
   );
 
   const runShots = mine ? (lab?.shots ?? []) : [];
-  const saved = (gallery ?? []).filter((s) => !runShots.some((r) => r.path === s.path));
-  const cost = estimate(model, sent, count, target, gallery ?? []);
+  const pending = mine && running && lab ? Math.max(0, lab.count - lab.shots.length) : 0;
+  const saved = gallery.filter(
+    (s) =>
+      !runShots.some((r) => r.path === s.path) &&
+      (scope !== "prompt" || s.prompt.trim() === prompt.trim()),
+  );
+  const cost = estimate(
+    model,
+    sent,
+    count,
+    target,
+    gallery.filter((s) => s.model === model.id),
+  );
 
   const refProblem = !limits
     ? null
     : sentRefs.length < limits.min
       ? `потрібен референс: щонайменше ${limits.min}`
       : sentRefs.length > limits.max
-        ? `забагато референсів: до ${limits.max}`
+        ? `забагато: до ${limits.max}`
         : null;
+  const canRun =
+    hasKey && !running && !start.isPending && !!prompt.trim() && !sizeBroken && !refProblem;
 
   const set = (name: string, value: ParamValue | undefined) =>
     setParams(({ [name]: _old, ...rest }) =>
       value === undefined ? rest : { ...rest, [name]: value },
     );
 
-  // Свіжі кадри прогону — у галерею моделі, щойно прогін скінчився.
-  useEffect(() => {
-    if (mine && !running && lab?.finishedAt) void refetch();
-  }, [mine, running, lab?.finishedAt, refetch]);
-
-  const run = () =>
+  const run = () => {
+    if (!canRun) return;
     start.mutate({
       model: model.id,
       prompt,
@@ -309,14 +344,32 @@ function ModelBench({
       refs: sentRefs,
       options: providerOptions(model, extras),
     });
+  };
+
+  const busyWith = running && !mine ? models.find((m) => m.id === lab?.model) : null;
+  const viewed = viewer?.list === "run" ? runShots : saved;
 
   return (
     <div className="grid gap-5">
       <ModelHeader model={model} />
 
       <div className="grid gap-4">
-        <Field label="Промпт" info="Спільний для всіх моделей — так їх і порівнюють.">
-          <Textarea value={prompt} rows={4} onChange={(e) => setPrompt(e.target.value)} />
+        <Field
+          label="Промпт"
+          meta="Ctrl+Enter — згенерувати"
+          info="Спільний для всіх моделей — так їх і порівнюють. У «Кадрах» перемикач «цей промпт» показує, що з нього зробила кожна модель."
+        >
+          <Textarea
+            value={prompt}
+            rows={4}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                run();
+              }
+            }}
+          />
         </Field>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -333,7 +386,6 @@ function ModelBench({
           ))}
           <Field
             label="Скільки кадрів"
-            meta={cost}
             info="Кожен кадр — окремий платний запит, по одному. Зупинка обриває поточний запит, а обірваний OpenRouter не рахує."
           >
             <Input
@@ -376,20 +428,22 @@ function ModelBench({
         )}
 
         <ErrorNote error={start.error ?? cancel.error} />
-        {mine && lab?.error && <ErrorNote error={new Error(lab.error)} />}
+        {mine && !running && lab?.error && <ErrorNote error={new Error(lab.error)} />}
 
-        {running ? (
-          <RunState lab={lab!} now={now} stopping={cancel.isPending} onCancel={() => cancel.mutate()} />
+        {running && lab ? (
+          <RunState
+            lab={lab}
+            now={now}
+            other={mine ? null : (busyWith?.name ?? lab.model)}
+            stopping={cancel.isPending}
+            onCancel={() => cancel.mutate()}
+          />
         ) : (
           <div className="flex flex-wrap items-center gap-3">
-            <Button
-              disabled={
-                !hasKey || start.isPending || !prompt.trim() || sizeBroken || refProblem !== null
-              }
-              onClick={run}
-            >
+            <Button disabled={!canRun} onClick={run}>
               Згенерувати
             </Button>
+            <span className="text-muted-foreground font-mono text-xs tabular-nums">{cost}</span>
             {!hasKey && (
               <span className="text-muted-foreground flex items-center gap-1 text-xs">
                 немає ключа OpenRouter
@@ -397,15 +451,15 @@ function ModelBench({
               </span>
             )}
             {mine && lab && lab.spent > 0 && (
-              <span className="text-muted-foreground text-xs">
-                останній прогін: ${lab.spent.toFixed(4)}
+              <span className="text-muted-foreground ml-auto text-xs">
+                останній прогін: ${usd(lab.spent)}
               </span>
             )}
           </div>
         )}
 
         {mine && lab && lab.log.length > 0 && (
-          <LogBox className="max-h-40">
+          <LogBox className="max-h-32">
             {lab.log.slice(-20).map((line, i) => (
               <LogLine key={i} level={line.level} ts={line.ts}>
                 {line.message}
@@ -415,60 +469,94 @@ function ModelBench({
         )}
       </div>
 
-      {runShots.length > 0 && (
+      {(runShots.length > 0 || pending > 0) && (
         <Section title="Цей прогін">
-          <Grid>
-            {runShots.map((s) => (
-              <Thumb key={s.path} shot={s} onOpen={() => setOpen(s)} />
-            ))}
-          </Grid>
+          <ShotGrid
+            shots={runShots}
+            pending={pending}
+            onOpen={(at) => setViewer({ list: "run", at })}
+          />
         </Section>
       )}
 
       <Section
-        title={`Ваші кадри цієї моделі${saved.length ? ` · ${saved.length}` : ""}`}
-        info="Усе, що модель малювала в цій пісочниці; промпт, розмір і ціна — в підказці на кадрі. Файли — в out/thumbs/_openrouter/."
+        title="Кадри"
+        meta={saved.length ? String(saved.length) : undefined}
+        info="Усе, що малювали в цій пісочниці. «Цей промпт» — кадри всіх моделей на поточному промпті: так їх і порівнюють. Файли — в out/thumbs/_openrouter/."
+        aside={<Segmented<Scope> value={scope} options={SCOPES} onChange={setScope} />}
       >
         {saved.length ? (
-          <Grid>
-            {saved.map((s) => (
-              <Thumb key={s.path} shot={s} onOpen={() => setOpen(s)} />
-            ))}
-          </Grid>
+          <ShotGrid
+            shots={saved}
+            withModel={scope !== "model"}
+            onOpen={(at) => setViewer({ list: "saved", at })}
+          />
         ) : (
-          <Note className="text-xs">Ще нічого не малювала</Note>
+          <Note className="text-xs">
+            {scope === "model"
+              ? "Ця модель тут ще не малювала"
+              : scope === "prompt"
+                ? "Цим промптом ще не малювали"
+                : "Порожньо"}
+          </Note>
         )}
       </Section>
 
-      {open && (
-        <Dialog open onOpenChange={(v) => !v && setOpen(null)}>
-          <DialogContent className="w-auto max-w-[min(96vw,1600px)] p-3 sm:max-w-[min(96vw,1600px)]">
-            <DialogTitle className="sr-only">кадр</DialogTitle>
-            <img
-              src={fileUrl(open.path)}
-              alt="кадр"
-              className="max-h-[80vh] w-auto rounded-md object-contain"
+      {viewer && viewed.length > 0 && (
+        <ShotViewer
+          shots={viewed}
+          at={Math.min(viewer.at, viewed.length - 1)}
+          onMove={(at) => setViewer({ ...viewer, at })}
+          onClose={() => setViewer(null)}
+          actions={(shot) => (
+            <ShotActions
+              shot={shot}
+              takesRefs={limits !== null}
+              isRef={refs.includes(shot.path)}
+              samePrompt={shot.prompt.trim() === prompt.trim()}
+              onRef={() => toggleRef(shot.path)}
+              onPrompt={() => setPrompt(shot.prompt)}
             />
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="text-muted-foreground font-mono tabular-nums">{dims(open)}</span>
-              {open.cost !== null && (
-                <span className="text-muted-foreground font-mono">${usd(open.cost)}</span>
-              )}
-              {limits && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="ml-auto"
-                  onClick={() => toggleRef(open.path)}
-                >
-                  {refs.includes(open.path) ? "Прибрати з референсів" : "У референси"}
-                </Button>
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
+          )}
+        />
       )}
     </div>
+  );
+}
+
+function ShotActions({
+  shot,
+  takesRefs,
+  isRef,
+  samePrompt,
+  onRef,
+  onPrompt,
+}: {
+  shot: ImageShot;
+  takesRefs: boolean;
+  isRef: boolean;
+  samePrompt: boolean;
+  onRef: () => void;
+  onPrompt: () => void;
+}) {
+  return (
+    <>
+      {takesRefs && (
+        <Button variant="outline" size="sm" onClick={onRef}>
+          {isRef ? "Прибрати з референсів" : "У референси"}
+        </Button>
+      )}
+      {!samePrompt && (
+        <Button
+          variant="outline"
+          size="sm"
+          title={`промпт кадру (${shortModel(shot.model)}) замість поточного`}
+          onClick={onPrompt}
+        >
+          Промпт у поле
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -517,219 +605,17 @@ function ModelHeader({ model }: { model: ImageModel }) {
   );
 }
 
-/**
- * Розмір кадру пікселями. Готові — під YouTube; «свій» відкриває ширину й
- * висоту. Порожньо — модель вирішує сама за пропорціями та ярусом.
- */
-function SizeField({
-  size,
-  target,
-  broken,
-  onChange,
-}: {
-  size: string;
-  target: { width: number; height: number } | null;
-  broken: boolean;
-  onChange: (size: string) => void;
-}) {
-  const preset = (SIZE_PRESETS as readonly string[]).includes(size);
-  const [custom, setCustom] = useState(size !== "" && !preset);
-  const [w = "", h = ""] = size.split("x");
-  const value = size === "" ? UNSET : custom ? CUSTOM : size;
-
-  return (
-    <Field
-      as="div"
-      label="Розмір"
-      meta={broken ? "ширина × висота" : target ? `${((target.width * target.height) / 1e6).toFixed(2)} Мп` : undefined}
-      info="Пікселі йдуть в OpenRouter як size, і він підганяє їх під сітку постачальника: 1280×720 зазвичай приходить рівно, 1000×700 — як 1232×864. Кадр не того розміру зрізається до вказаного по центру. Поки розмір задано, пропорції й ярус не надсилаються — OpenRouter відбиває незбіг."
-    >
-      <div className="grid gap-2">
-        <Select
-          value={value}
-          onValueChange={(v) => {
-            setCustom(v === CUSTOM);
-            if (v === UNSET) onChange("");
-            else if (v === CUSTOM) onChange(size || "1280x720");
-            else onChange(v);
-          }}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={UNSET}>як вирішить модель</SelectItem>
-            {SIZE_PRESETS.map((s) => (
-              <SelectItem key={s} value={s}>
-                {s.replace("x", "×")}
-              </SelectItem>
-            ))}
-            <SelectItem value={CUSTOM}>свій</SelectItem>
-          </SelectContent>
-        </Select>
-        {custom && (
-          <div className="flex items-center gap-2">
-            <Input
-              type="number"
-              min={64}
-              max={8192}
-              value={w}
-              aria-label="ширина"
-              onChange={(e) => onChange(`${e.target.value}x${h}`)}
-            />
-            <span className="text-muted-foreground">×</span>
-            <Input
-              type="number"
-              min={64}
-              max={8192}
-              value={h}
-              aria-label="висота"
-              onChange={(e) => onChange(`${w}x${e.target.value}`)}
-            />
-          </div>
-        )}
-      </div>
-    </Field>
-  );
-}
-
-/** Референси моделі: еталони каналу й кадри пісочниці, додані з перегляду. */
-function RefPicker({
-  limits,
-  refs,
-  problem,
-  onToggle,
-}: {
-  limits: { min: number; max: number };
-  refs: string[];
-  problem: string | null;
-  onToggle: (path: string) => void;
-}) {
-  const { data: thumbRefs = [] } = useThumbRefs();
-  const known = new Set(thumbRefs.map((r) => r.path));
-  const tiles = [
-    ...thumbRefs.map((r) => ({ path: r.path, name: r.name })),
-    ...refs.filter((p) => !known.has(p)).map((p) => ({ path: p, name: p.split(/[\\/]/).pop() ?? p })),
-  ];
-  const full = refs.length >= limits.max;
-
-  return (
-    <Section
-      title="Референси"
-      meta={`${refs.length}/${limits.max}`}
-      info="Картинки, від яких модель відштовхується: стиль, композиція, обличчя. Тут еталони мініатюр із розділу нижче; свій кадр додається кнопкою «У референси» в його перегляді. Великі файли їдуть зменшеним JPEG."
-    >
-      {problem && <Note className="text-destructive text-xs">{problem}</Note>}
-      {tiles.length ? (
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-6">
-          {tiles.map((t) => {
-            const on = refs.includes(t.path);
-            return (
-              <button
-                key={t.path}
-                type="button"
-                title={t.name}
-                disabled={!on && full}
-                onClick={() => onToggle(t.path)}
-                className={cn(
-                  "overflow-hidden rounded-md border-2 transition-opacity disabled:cursor-not-allowed",
-                  on ? "border-primary" : "border-transparent opacity-50 hover:opacity-80",
-                )}
-              >
-                <img src={`${fileUrl(t.path)}&w=420`} alt={t.name} className="w-full" loading="lazy" />
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <Note className="text-xs">Еталонів немає — додайте нижче або з кадру</Note>
-      )}
-    </Section>
-  );
-}
-
-function ParamField({
-  name,
-  spec,
-  value,
-  disabled,
-  onChange,
-}: {
-  name: string;
-  spec: ImageParamSpec;
-  value: ParamValue | undefined;
-  disabled: boolean;
-  onChange: (value: ParamValue | undefined) => void;
-}) {
-  const meta = disabled ? "за розміром" : undefined;
-
-  if (spec.kind === "enum" || spec.kind === "boolean") {
-    const values = spec.kind === "enum" ? spec.values : ["true", "false"];
-    const current = value === undefined || disabled ? UNSET : String(value);
-    return (
-      <Field as="div" label={name} meta={meta}>
-        <Select
-          value={current}
-          disabled={disabled}
-          onValueChange={(v) =>
-            onChange(v === UNSET ? undefined : spec.kind === "boolean" ? v === "true" : v)
-          }
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={UNSET}>як вирішить модель</SelectItem>
-            {values.map((v) => (
-              <SelectItem key={v} value={v}>
-                {spec.kind === "boolean" ? (v === "true" ? "так" : "ні") : v}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-    );
-  }
-
-  if (spec.kind === "range") {
-    const bounds = [spec.min, spec.max].some((x) => x !== null)
-      ? `${spec.min ?? "…"}–${spec.max ?? "…"}`
-      : undefined;
-    return (
-      <Field label={name} meta={meta ?? bounds}>
-        <Input
-          type="number"
-          min={spec.min ?? undefined}
-          max={spec.max ?? undefined}
-          step={spec.step ?? "any"}
-          disabled={disabled}
-          value={typeof value === "number" ? value : ""}
-          placeholder="як вирішить модель"
-          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
-        />
-      </Field>
-    );
-  }
-
-  return (
-    <Field label={name} info={<code className="break-all">{spec.raw}</code>}>
-      <Input
-        value={typeof value === "string" ? value : ""}
-        placeholder="не надсилати"
-        onChange={(e) => onChange(e.target.value || undefined)}
-      />
-    </Field>
-  );
-}
-
 function RunState({
   lab,
   now,
+  other,
   stopping,
   onCancel,
 }: {
   lab: NonNullable<ReturnType<typeof useImageLab>["data"]>;
   now: number;
+  /** Прогін іде на іншій моделі — яка саме. */
+  other: string | null;
   stopping: boolean;
   onCancel: () => void;
 }) {
@@ -740,10 +626,11 @@ function RunState({
     <div className="grid gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <b className="text-sm">
+          {other ? `малює ${other} · ` : ""}
           {p ? `${p.done} із ${p.total} · ${p.message ?? "малюю"}` : "малюю"}
         </b>
         <span className="text-muted-foreground font-mono text-xs tabular-nums">
-          {lab.spent > 0 ? `$${lab.spent.toFixed(4)} · ` : ""}
+          {lab.spent > 0 ? `$${usd(lab.spent)} · ` : ""}
           {fmt.stopwatch(since)}
         </span>
       </div>
@@ -759,63 +646,26 @@ function Section({
   title,
   meta,
   info,
+  aside,
   children,
 }: {
   title: string;
   meta?: string;
   info?: string;
+  aside?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="grid gap-2">
-      <div className="flex items-center gap-1 text-sm font-medium">
+      <div className="flex flex-wrap items-center gap-1 text-sm font-medium">
         {title}
-        {info && <InfoTip>{info}</InfoTip>}
         {meta && (
-          <span className="text-muted-foreground ml-auto text-xs font-normal tabular-nums">
-            {meta}
-          </span>
+          <span className="text-muted-foreground text-xs font-normal tabular-nums">· {meta}</span>
         )}
+        {info && <InfoTip>{info}</InfoTip>}
+        {aside && <div className="ml-auto">{aside}</div>}
       </div>
       {children}
     </div>
   );
 }
-
-function Grid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">{children}</div>;
-}
-
-/** Плитка — зменшена копія: кадр OpenRouter важить мегабайти, а сітка їх десятки. */
-function Thumb({ shot, onOpen }: { shot: ImageShot; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      title={describe(shot)}
-      onClick={onOpen}
-      className="hover:border-primary/60 overflow-hidden rounded-md border transition-colors"
-    >
-      <img src={`${fileUrl(shot.path)}&w=420`} alt="кадр" className="w-full" loading="lazy" />
-    </button>
-  );
-}
-
-const usd = (value: number) => (value === 0 ? "0" : value.toFixed(4));
-
-const dims = (s: ImageShot) =>
-  s.width && s.height
-    ? `${s.width}×${s.height}${s.native ? ` (модель дала ${s.native.width}×${s.native.height})` : ""}`
-    : "";
-
-const describe = (s: ImageShot) =>
-  [
-    fmt.stamp(s.createdAt),
-    [dims(s), s.cost !== null ? `$${usd(s.cost)}` : null].filter(Boolean).join(" · ") || null,
-    Object.entries(s.params)
-      .map(([k, v]) => `${k}=${v}`)
-      .join(", ") || null,
-    s.refs?.length ? `референсів: ${s.refs.length}` : null,
-    s.prompt,
-  ]
-    .filter(Boolean)
-    .join("\n");

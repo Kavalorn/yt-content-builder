@@ -1,14 +1,13 @@
 import { Global, Module, type OnModuleInit } from "@nestjs/common";
 import { PublishedJobs } from "../analytics/public-api";
 import { JobJournal, JobProfiles, LimitedJobs } from "../assistant/public-api";
-import { ChoreQueue, TrackUsage } from "../library/public-api";
+import { TrackUsage } from "../library/public-api";
 import { ProductionGateway } from "../publishing/public-api";
 import { SettingsModule } from "../settings/public-api";
 import { JournalService } from "./application/journal/journal.service";
 import { FirstChannelListener } from "./application/listeners/first-channel.listener";
 import { JobProfilesService } from "./application/profiles/job-profiles.service";
 import { JobQueue } from "./application/queue/job-queue.service";
-import { ProductionChoreQueue } from "./infrastructure/adapters/production-chore-queue.adapter";
 import { ProductionGatewayAdapter } from "./infrastructure/adapters/production-gateway.adapter";
 import { ProductionJobJournal } from "./infrastructure/adapters/production-job-journal.adapter";
 import { ProductionJobProfiles } from "./infrastructure/adapters/production-job-profiles.adapter";
@@ -37,7 +36,6 @@ const PORTS = [
   { provide: JobProfiles, useClass: ProductionJobProfiles },
   { provide: JobJournal, useClass: ProductionJobJournal },
   { provide: LimitedJobs, useClass: ProductionLimitedJobs },
-  { provide: ChoreQueue, useClass: ProductionChoreQueue },
   { provide: TrackUsage, useClass: ProductionTrackUsage },
   { provide: PublishedJobs, useClass: ProductionPublishedJobs },
 ];

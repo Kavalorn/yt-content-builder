@@ -17,7 +17,6 @@ import { bad } from "../../../../platform/http/errors";
 import { upload } from "../../../../platform/http/request";
 import { IMAGE_EXTS, IMAGE_MAX_BYTES } from "../../../../platform/upload";
 import { ImageLabService, type ImageLabInput } from "../../application/image-lab.service";
-import { ThumbBenchService, type ThumbTestInput } from "../../application/thumb-bench.service";
 import { ThumbRefDirectory } from "../../infrastructure/thumb-refs/thumb-ref.directory";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -25,32 +24,9 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 @Controller("api/thumbs")
 export class ThumbsController {
   constructor(
-    private readonly bench: ThumbBenchService,
     private readonly refs: ThumbRefDirectory,
     private readonly lab: ImageLabService,
   ) {}
-
-  @Get("bench")
-  benchStatus() {
-    return this.bench.snapshot();
-  }
-
-  /** Лише ставить прогін у чергу й одразу віддає стан. */
-  @Post("bench")
-  @HttpCode(200)
-  startBench(@Body() body: ThumbTestInput) {
-    try {
-      return this.bench.start(body ?? {});
-    } catch (error) {
-      throw bad(message(error));
-    }
-  }
-
-  @Delete("bench")
-  cancelBench() {
-    this.bench.cancel();
-    return this.bench.status();
-  }
 
   @Get("refs")
   listRefs() {

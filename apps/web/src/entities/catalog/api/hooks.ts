@@ -1,15 +1,7 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type {
-  ImageLab,
-  ImageModels,
-  ImageShot,
-  MusicBench,
-  ThumbBench,
-  ThumbRef,
-  Track,
-} from "@/shared/api";
+import type { ImageLab, ImageModels, ImageShot, MusicBench, ThumbRef, Track } from "@/shared/api";
 
 /**
  * Що вже є на машині: голоси qwen3-tts і музичні підкладки.
@@ -152,47 +144,6 @@ export function useCancelGeneration() {
   });
 }
 
-// ── пісочниця мініатюр ──────────────────────────────────────────────────────
-
-export function useThumbBench() {
-  return useQuery({
-    queryKey: qk.thumbBench,
-    queryFn: () => http.get<ThumbBench>("/api/thumbs/bench"),
-    // Поки прогін іде або чекає слот — щосекунди: кадри дописуються по одному,
-    // і саме з цього опитування вони й з'являються на сторінці. Коли не
-    // працює — раз на пів хвилини, щоб побачити прогін із сусідньої вкладки.
-    refetchInterval: (query) => {
-      const d = query.state.data;
-      // `d?.place` без `?? null` дало б `undefined !== null` на порожніх даних —
-      // тобто секундне опитування ще до першої відповіді.
-      return d?.running || (d?.place ?? null) !== null ? 1000 : 30_000;
-    },
-  });
-}
-
-export type ThumbTestInput = {
-  prompt: string;
-  count: number;
-  width: number;
-  height: number;
-};
-
-export function useStartThumbTest() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (input: ThumbTestInput) => http.post<ThumbBench>("/api/thumbs/bench", input),
-    onSuccess: (state) => client.setQueryData(qk.thumbBench, state),
-  });
-}
-
-export function useCancelThumbTest() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: () => http.del<ThumbBench>("/api/thumbs/bench"),
-    onSuccess: (state) => client.setQueryData(qk.thumbBench, state),
-  });
-}
-
 // ── еталони стилю мініатюр ──────────────────────────────────────────────────
 //
 // Кожна дія віддає повний список — тека маленька, і другий запит по неї коштував
@@ -268,12 +219,19 @@ export function useToggleImageFavorite() {
   });
 }
 
+/** Щойно прогін скінчився, галереї перечитуються — свіжі кадри лягають у «Кадри» самі. */
 export function useImageLab() {
-  return useQuery({
+  const client = useQueryClient();
+  const query = useQuery({
     queryKey: qk.imageLab,
     queryFn: () => http.get<ImageLab>("/api/thumbs/lab"),
     refetchInterval: (query) => (query.state.data?.running ? 1000 : 30_000),
   });
+  const finishedAt = query.data?.running ? null : (query.data?.finishedAt ?? null);
+  useEffect(() => {
+    if (finishedAt) void client.invalidateQueries({ queryKey: qk.imageGalleries });
+  }, [finishedAt, client]);
+  return query;
 }
 
 export type ImageLabInput = {
@@ -303,7 +261,7 @@ export function useCancelImageLab() {
   });
 }
 
-/** Збережені кадри моделі — те, що вона вже малювала в цій пісочниці. */
+/** Збережені кадри моделі — те, що вона вже малювала в цій пісочниці; `null` — усіх моделей. */
 export function useImageGallery(model: string | null) {
   return useQuery({
     queryKey: qk.imageGallery(model),
@@ -311,6 +269,5 @@ export function useImageGallery(model: string | null) {
       http.get<ImageShot[]>(
         `/api/thumbs/lab/gallery${model ? `?model=${encodeURIComponent(model)}` : ""}`,
       ),
-    enabled: model !== null,
   });
 }

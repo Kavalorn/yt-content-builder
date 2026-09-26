@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { ImageLab, ImageModel, ImageModels, ImageShot } from "@ycb/contracts";
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defaultVideoApp, thumbRefsDir } from "../../../platform/config";
 import { fitCover, shrinkToJpeg } from "../../../platform/ffmpeg";
@@ -36,6 +36,8 @@ const MAX_REFS = 16;
 /** Референс важчий за це їде зменшеним JPEG: base64 додає третину, а моделі досить і меншого. */
 const REF_INLINE_BYTES = 2 * 1024 * 1024;
 const REF_MAX_SIDE = 2048;
+/** JPEG кладе розмір після EXIF і таблиць — із запасом на них. */
+const HEADER_BYTES = 256 * 1024;
 const EXT: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -156,7 +158,10 @@ export class ImageLabService {
         const shot = await readFile(path.join(full, name), "utf8")
           .then((raw) => JSON.parse(raw) as ImageShot)
           .catch(() => null);
-        if (shot?.path) shots.push(shot);
+        if (!shot?.path) continue;
+        // Сайдкари, записані до того, як розмір почали міряти, — міряємо тепер.
+        if (!shot.width) Object.assign(shot, await ImageLabService.measure(shot.path));
+        shots.push(shot);
       }
     }
     return shots.sort((a, b) => b.createdAt - a.createdAt).slice(0, GALLERY_LIMIT);
@@ -362,9 +367,22 @@ export class ImageLabService {
     return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
   }
 
-  /** Безкоштовне — «0», а не «0.0000»: нулі після коми читаються як «щось дрібне». */
+  /** Розмір із заголовка: розмір кадру лежить у перших кілобайтах, файл цілим читати ні до чого. */
+  private static async measure(file: string): Promise<Partial<Pixels>> {
+    const handle = await open(file, "r").catch(() => null);
+    if (!handle) return {};
+    try {
+      const head = Buffer.alloc(HEADER_BYTES);
+      const { bytesRead } = await handle.read(head, 0, HEADER_BYTES, 0);
+      return ImageSize.read(head.subarray(0, bytesRead)) ?? {};
+    } finally {
+      await handle.close();
+    }
+  }
+
+  /** «0» і «0.007», а не «0.0000» і «0.0070»: хвостові нулі читаються як точність, якої немає. */
   private static usd(value: number): string {
-    return value === 0 ? "0" : value.toFixed(4);
+    return String(Number(value.toFixed(4)));
   }
 
   /** `google/gemini-3.1-flash-image` → `google__gemini-3.1-flash-image`: тека на модель. */

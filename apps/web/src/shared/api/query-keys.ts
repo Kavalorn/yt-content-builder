@@ -13,11 +13,11 @@ export const qk = {
   pool: ["tracks", "pool"] as const,
   bench: ["tracks", "bench"] as const,
 
-  thumbBench: ["thumbs", "bench"] as const,
   thumbRefs: ["thumbs", "refs"] as const,
   /** Пісочниця моделей картинок OpenRouter: каталог, прогін і збережені кадри. */
   imageModels: ["thumbs", "lab", "models"] as const,
   imageLab: ["thumbs", "lab", "run"] as const,
+  imageGalleries: ["thumbs", "lab", "gallery"] as const,
   imageGallery: (model: string | null) => ["thumbs", "lab", "gallery", model ?? "—"] as const,
   /** A/B-тести всіх відео — історія на сторінці мініатюр. */
   abTests: ["ab-tests"] as const,

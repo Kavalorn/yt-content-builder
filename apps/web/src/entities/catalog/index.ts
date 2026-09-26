@@ -10,9 +10,6 @@ export {
   useThumbRefs,
   useUploadThumbRef,
   useDeleteThumbRef,
-  useCancelThumbTest,
-  useStartThumbTest,
-  useThumbBench,
   useCancelGeneration,
   useDeleteTrack,
   useMakeLonger,
@@ -25,5 +22,4 @@ export {
   type GenerateInput,
   type ImageLabInput,
   type LongerInput,
-  type ThumbTestInput,
 } from "./api/hooks";
