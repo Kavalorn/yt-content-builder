@@ -1,0 +1,213 @@
+import type { JobStatus, MusicMode, ScriptMode, StepStatus, ThumbMode } from "@ycb/contracts";
+import type { Profile, ProfileKey, ProviderId, StepKey, StepMode } from "../../../platform/config";
+
+export type { JobStatus, MusicMode, ScriptMode, StepStatus, ThumbMode } from "@ycb/contracts";
+
+/** Довільний стан, який кроки передають один одному. Пишеться в `jobs.state_json`. */
+export type JobState = {
+  /** Порядковий номер відео: `yt-video-<N>` у base_assets. */
+  videoNo?: number;
+  scriptPath?: string;
+  /** Джерела, дописані в кінець сценарію блоком `SOURCES_JSON`. */
+  scriptSources?: { n: number; title: string; url: string }[];
+  scriptChars?: number;
+  scriptBlocks?: number;
+  estimatedSec?: number;
+  /** Реальна тривалість озвучки — від неї рахується музика й композиція. */
+  voiceSec?: number;
+  voiceWav?: string;
+  toonPath?: string;
+  timelineCsv?: string;
+  musicWav?: string;
+  musicMp3?: string;
+  acts?: { id: number; start: number; end: number; text: string }[];
+  renderPath?: string;
+  renderFps?: number;
+  stills?: string[];
+
+  /**
+   * Правка композиції, замовлена словами: «в акті 3 підпис налазить на графік».
+   *
+   * Живе рівно до того моменту, коли крок її внесе, — і тільки після вдалого
+   * виклику. Обірваний лімітом крок має знайти її на місці й спробувати ще раз.
+   */
+  scenesFix?: string;
+  /** Знімок екрана до цієї правки — те саме місце, тільки пальцем. */
+  scenesFixShot?: string;
+  /** Модель і глибина, на яких іде ЦЯ правка. */
+  scenesFixProfile?: { provider?: ProviderId; model: string; effort: string | null };
+  /** Внесені правки — панель показує їх списком, моделі вони не йдуть. */
+  scenesFixLog?: { at: number; text: string; shot?: string }[];
+  /** Композицію прийнято як є: на цьому кроці модель більше не кличемо. */
+  scenesAccepted?: boolean;
+
+  /**
+   * Промпт для Krea 2 Turbo — англійською, разом із написом, який має бути на
+   * кадрі. Пише його людина: текст на мініатюрі модель мусить відтворити
+   * буквально, і переказувати його через ще одну модель нема сенсу.
+   */
+  thumbPrompt?: string;
+  /** Два рядки тексту, які мають бути на кадрі, — верхній і нижній. */
+  thumbTop?: string;
+  thumbBottom?: string;
+  /** Скільки кадрів домалювати наступним прогоном. Порожньо — число з конфігу. */
+  thumbCount?: number;
+  /** Уся серія, найстарші кадри перші. */
+  thumbCandidates?: string[];
+  thumbPick?: number;
+  thumbPath?: string;
+  thumbJpg?: string;
+  /** Мініатюру вставили руками — крок її не перемальовує, поки не попросять. */
+  thumbCustom?: boolean;
+  /**
+   * Кадри серії для A/B-тесту поруч з обраним — B і C, шляхами.
+   *
+   * Шляхами, а не номерами: «очистити серію» зсуває номери, а файли на диску
+   * лишаються ті самі. Обраний кадр сюди не входить — він і є A.
+   */
+  thumbTest?: string[];
+
+  /** Назва на каналі. Порожньо — береться назва задачі. */
+  publishTitle?: string;
+  publishDescription?: string;
+  publishTags?: string[];
+  publishPrivacy?: "private" | "unlisted" | "public";
+  /** ISO-час відкладеної публікації; разом із ним відео вантажиться прихованим. */
+  publishAt?: string | null;
+  publishCategoryId?: string;
+  publishMadeForKids?: boolean;
+  /** Людина побачила, що саме поїде, і натиснула «Опублікувати». */
+  publishConfirmed?: boolean;
+  /** Назви, які запропонувала модель, — показуються як варіанти під полем. */
+  publishTitleIdeas?: string[];
+  /** Назви B і C для A/B-тесту в Studio. На канал через API не їдуть. */
+  publishTitleTest?: string[];
+  publishVideoId?: string;
+  publishUrl?: string;
+  publishedAt?: number;
+  /** Приватність, з якою відео насправді лягло на канал. */
+  publishStatus?: string;
+  /** Чи доїхала мініатюра — окремий запит після відео, і він може впасти сам. */
+  publishThumbOk?: boolean;
+
+  /** Коли впало через вичерпаний ліміт. */
+  limitedAt?: number;
+  /** Коли пробувати далі. Знімається перед самою спробою. */
+  limitRetryAt?: number;
+  /** Скільки разів уже пробували після ліміту. */
+  limitTries?: number;
+  /** Текст, у якому модель повідомила про ліміт, — з нього береться година. */
+  limitMessage?: string;
+};
+
+export type Job = {
+  id: string;
+  title: string;
+  description: string;
+  target_sec: number;
+  slug: string | null;
+  composition_id: string | null;
+  voice: string;
+  music_mode: MusicMode;
+  music_track: string | null;
+  /** Хто пише текст: модель чи людина. */
+  script_mode: ScriptMode;
+  /** Текст, вставлений людиною при створенні. Порожньо — його пише модель. */
+  script_text: string;
+  /** Хто робить мініатюру: Krea 2 Turbo за промптом чи людина своїм файлом. */
+  thumb_mode: ThumbMode;
+  /** Наперед відібрані треки (JSON-масив шляхів) — з них крок бере сам. */
+  music_pool_json: string;
+  /** Джерела для сценарію (JSON-масив `{url, note}`), задані при створенні. */
+  refs_json: string;
+  music_duration_sec: number | null;
+  status: JobStatus;
+  state_json: string;
+  cost_usd: number;
+  error: string | null;
+  created_at: number;
+  updated_at: number;
+  /**
+   * Сліди минулого: жоден рядок коду їх не читає, але вони лежать у таблиці з
+   * першого відео й досі їдуть у відповідь `/api/jobs/:id`. Прибирати їх — це
+   * міграція плюс правка інтерфейсу; поки що вони просто є, і тип про це чесно
+   * каже.
+   */
+  research: number;
+  scenes_primed: number;
+  /** Спільна сесія фази «сценарій»: ресёрч → текст → фактчек. */
+  script_session_id: string | null;
+  /** Спільна сесія фази «сцени»: план → каркас → акти → консолідація → лінт. */
+  scenes_session_id: string | null;
+  /** Перекриття моделей і рівнів міркування, задані в інтерфейсі. */
+  profiles_json: string;
+  /** Канал, на який поїде відео. `null` — задача йде за обраним каналом. */
+  channel_id: string | null;
+  /**
+   * Відео-аппа, у якій лежать файли цього відео. Записується в мить створення
+   * з аппи каналу й далі не міняється. `null` — аппа з конфігу.
+   */
+  video_app: string | null;
+};
+
+export type JobStep = {
+  job_id: string;
+  key: StepKey;
+  idx: number;
+  mode: StepMode;
+  status: StepStatus;
+  interacted: number;
+  /** Крок перезапущено вручну — артефакти на диску не рахуються за готовність. */
+  redo: number;
+  /** Людина дозволила ЗАПУСК цього кроку. */
+  started_ok: number;
+  started_at: number | null;
+  finished_at: number | null;
+  /** Скільки крок реально ПРАЦЮВАВ, у мілісекундах. */
+  worked_ms: number;
+  cost_usd: number;
+  artifacts_json: string;
+  error: string | null;
+};
+
+/**
+ * Рівень рядка журналу.
+ *
+ * `talk` — репліки самої моделі: пишуться, лише коли ввімкнена галочка біля
+ * журналу, і стоять окремо, бо їх на порядок більше, ніж усього іншого разом.
+ */
+export type LogLevel = "info" | "warn" | "error" | "debug" | "talk";
+
+export type JobEvent = {
+  id: number;
+  job_id: string;
+  step_key: string | null;
+  ts: number;
+  level: string;
+  message: string;
+};
+
+/**
+ * Замітка до задачі.
+ *
+ * `shots` — шляхи до картинок на диску, найдавніша перша. Порожній список
+ * нормальний: замітка з самого тексту — найчастіший випадок.
+ */
+export type JobNote = { id: string; text: string; shots: string[]; created_at: number };
+
+export type Draft = {
+  id: string;
+  title: string;
+  hint: string;
+  body_json: string;
+  created_at: number;
+  updated_at: number;
+};
+
+/** Рядок списку: без тіла, бо текст озвучки важить більше за все інше разом. */
+export type DraftRow = Omit<Draft, "body_json">;
+
+export type ProfileOverrides = Partial<Record<ProfileKey, Partial<Profile>>>;
+
+/** Фаза зі спільною сесією моделі: сценарій або сцени. */
+export type SessionPhase = "script" | "scenes";

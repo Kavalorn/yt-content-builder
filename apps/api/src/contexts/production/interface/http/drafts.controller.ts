@@ -1,69 +1,42 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  Post,
-} from "@nestjs/common";
-import {
-  deleteDraft,
-  getDraft,
-  listDrafts,
-  saveDraft,
-} from "../../infrastructure/persistence/jobs.repository";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post } from "@nestjs/common";
 import { bad } from "../../../../platform/http/errors";
-import { draftLabels } from "./shared";
+import { DraftLabels } from "../../domain/draft";
+import { DraftRepository } from "../../infrastructure/persistence/draft.repository";
 
 /**
- * Незакінчені форми нового відео.
- *
- * Окремим контролером, бо це не задача: чернетка нічого не запускає й нічого не
- * займає. Вміст її сервер не розбирає — що в тій формі, знає форма; виняток
- * лише підпис у списку, бо рядок дат не каже, котра чернетка про що.
+ * Незакінчені форми нового відео — не задача: нічого не запускає й не займає.
+ * Вміст знає форма; сервер читає лише підпис для списку.
  */
-@Controller("api")
+@Controller("api/drafts")
 export class DraftsController {
-  /*
-   * Незакінчені форми нового відео.
-   *
-   * Вміст чернетки сервер не розбирає: що в тій формі — знає форма. Виняток —
-   * підпис у списку: рядок дат, у якому не видно, котра чернетка про що, не
-   * вартий того, щоб його зберігати.
-   */
-  @Get("drafts")
-  drafts() {
-    return listDrafts();
+  constructor(private readonly drafts: DraftRepository) {}
+
+  @Get()
+  list() {
+    return this.drafts.list();
   }
 
-  @Post("drafts")
+  @Post()
   @HttpCode(200)
-  saveDraft(@Body() body: { id?: string | null; body?: unknown }) {
-    if (!body?.body || typeof body.body !== "object" || Array.isArray(body.body)) {
-      throw bad("чернетка має бути об'єктом");
-    }
-
-    const { title, hint } = draftLabels(body.body as Record<string, unknown>);
-    // Порожню чернетку зберігати нема сенсу: у списку вона була б рядком без
-    // жодної ознаки, за якою її можна впізнати й вирішити долю.
+  save(@Body() body: { id?: string | null; body?: unknown }) {
+    if (!body?.body || typeof body.body !== "object" || Array.isArray(body.body)) throw bad("чернетка має бути об'єктом");
+    const { title, hint } = DraftLabels.of(body.body as Record<string, unknown>);
+    // Рядок без жодної ознаки у списку нема за чим упізнати.
     if (!title && !hint) throw bad("у формі порожньо — нема чого зберігати");
-
-    return saveDraft({ id: body.id ?? null, title, hint, body: body.body });
+    return this.drafts.save({ id: body.id ?? null, title, hint, body: body.body });
   }
 
-  @Get("drafts/:id")
-  draft(@Param("id") id: string) {
-    const draft = getDraft(id);
+  @Get(":id")
+  show(@Param("id") id: string) {
+    const draft = this.drafts.get(id);
     if (!draft) throw bad("чернетки немає", 404);
-
     const { body_json, ...row } = draft;
     return { ...row, body: JSON.parse(body_json) as unknown };
   }
 
-  @Delete("drafts/:id")
-  dropDraft(@Param("id") id: string) {
-    if (!deleteDraft(id)) throw bad("чернетки немає", 404);
+  @Delete(":id")
+  remove(@Param("id") id: string) {
+    if (!this.drafts.delete(id)) throw bad("чернетки немає", 404);
     return { ok: true };
   }
 }

@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit, type Provider } from "@nestjs/common";
+import { Module, type Provider } from "@nestjs/common";
 import { WORKERS_ON } from "../../platform/workers";
 import { SettingsModule } from "../settings/public-api";
 import { AssistantOptions } from "./application/assistant.options";
@@ -23,9 +23,6 @@ import { CallLogRepository } from "./domain/ports/call-log.port";
 import { ClaudeCatalogRepository } from "./domain/ports/claude-catalog.port";
 import { ClaudeCodeInstallation } from "./domain/ports/claude-code-installation.port";
 import { ForeignModelCatalog } from "./domain/ports/foreign-model-catalog.port";
-import { JobJournal } from "./domain/ports/job-journal.port";
-import { JobProfiles } from "./domain/ports/job-profiles.port";
-import { LimitedJobs } from "./domain/ports/limited-jobs.port";
 import { ProviderKeyStore } from "./domain/ports/provider-key-store.port";
 import { PROVIDER_KEY_VERIFIERS } from "./domain/ports/provider-key-verifier.port";
 import { SessionTranscripts } from "./domain/ports/session-transcripts.port";
@@ -43,9 +40,6 @@ import { PiTranscriptWriter } from "./infrastructure/pi/pi-transcript.writer";
 import { PiEngine } from "./infrastructure/pi/pi.engine";
 import { PiRuntime } from "./infrastructure/pi/pi.runtime";
 import { PiToolkit } from "./infrastructure/pi/tools/pi.toolkit";
-import { ProductionJobJournal } from "./infrastructure/production/production-job-journal";
-import { ProductionJobProfiles } from "./infrastructure/production/production-job-profiles";
-import { ProductionLimitedJobs } from "./infrastructure/production/production-limited-jobs";
 import { FileProviderKeyStore } from "./infrastructure/provider-keys/file-provider-key.store";
 import { GroqKeyVerifier } from "./infrastructure/provider-keys/groq-key.verifier";
 import { OpenRouterKeyVerifier } from "./infrastructure/provider-keys/openrouter-key.verifier";
@@ -54,7 +48,6 @@ import { SessionFileLocator } from "./infrastructure/transcripts/session-file.lo
 import { AssistantSettingsController } from "./interface/http/assistant-settings.controller";
 import { ClaudeModelsController } from "./interface/http/claude-models.controller";
 import { SessionsController } from "./interface/http/sessions.controller";
-import { AssistantBridge } from "./interface/legacy/assistant.bridge";
 
 const OPTIONS: Provider = {
   provide: AssistantOptions,
@@ -71,9 +64,6 @@ const PORTS: Provider[] = [
   { provide: ForeignModelCatalog, useClass: PiModelCatalog },
   { provide: ProviderKeyStore, useClass: FileProviderKeyStore },
   { provide: SessionTranscripts, useClass: FileSessionTranscripts },
-  { provide: JobProfiles, useClass: ProductionJobProfiles },
-  { provide: JobJournal, useClass: ProductionJobJournal },
-  { provide: LimitedJobs, useClass: ProductionLimitedJobs },
   {
     provide: MODEL_ENGINES,
     useFactory: (cli: ClaudeCodeEngine, pi: PiEngine) => [cli, pi],
@@ -128,20 +118,4 @@ const APPLICATION: Provider[] = [
   providers: [OPTIONS, ...PORTS, ...INFRASTRUCTURE, ...APPLICATION],
   exports: [ModelCallService, ModelCallHistory, ModelCatalogService, ModelLimitService, SessionTranscriptService],
 })
-export class AssistantModule implements OnModuleInit {
-  constructor(
-    private readonly calls: ModelCallService,
-    private readonly catalog: ModelCatalogService,
-    private readonly limits: ModelLimitService,
-    private readonly sessions: SessionTranscriptService,
-  ) {}
-
-  onModuleInit(): void {
-    AssistantBridge.connect({
-      calls: this.calls,
-      catalog: this.catalog,
-      limits: this.limits,
-      sessions: this.sessions,
-    });
-  }
-}
+export class AssistantModule {}

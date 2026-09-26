@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JobDetail } from "@ycb/contracts";
 import { FROZEN } from "./frozen";
+import { PythonServiceClient } from "../src/contexts/media/public-api";
 import { startApi, type Api } from "./harness";
 
 /**
@@ -14,10 +15,7 @@ import { startApi, type Api } from "./harness";
  */
 
 const media = vi.hoisted(() => ({ callService: vi.fn() }));
-vi.mock("../src/contexts/media/public-api", async (original) => ({
-  ...(await original<object>()),
-  callService: media.callService,
-}));
+const fakeServices = { provide: PythonServiceClient, useValue: { call: media.callService } };
 
 let api: Api;
 const dir = mkdtempSync(path.join(os.tmpdir(), "ycb-script-edit-"));
@@ -58,7 +56,7 @@ beforeAll(async () => {
     );
     step.run("waiting", "waiting", JSON.stringify(ARTIFACTS));
     step.run("done", "done", JSON.stringify(ARTIFACTS));
-  });
+  }, [fakeServices]);
 }, 60_000);
 
 beforeEach(() => {

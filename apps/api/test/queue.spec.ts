@@ -5,38 +5,22 @@ import { prepareDb } from "./harness";
  * Черга: один слот, три смуги.
  *
  * Правила, заради яких вона написана, досі трималися лише на коментарі у
- * `queue.ts` — а ламаються вони тихо: не помилкою, а тим, що вночі пішла не та
+ * `JobQueue` — а ламаються вони тихо: не помилкою, а тим, що вночі пішла не та
  * задача. Тут вони перевіряються по одному.
- *
- * Сам прогін підмінено: `runJob` тут не робить нічого, поки його не відпустять.
- * Інакше тест пішов би писати сценарій моделлю й зайняв би відеокарту — тобто
- * перевіряв би не чергу, а конвеєр.
  */
 
 const hold = { release: () => {}, started: [] as string[] };
 
-vi.mock("../src/contexts/production/application/pipeline/run", () => ({
-  STOPPED_BY_HAND: "зупинено вручну",
-  runJob: vi.fn(
-    (jobId: string) =>
-      new Promise<void>((resolve) => {
-        hold.started.push(jobId);
-        hold.release = resolve;
-      }),
-  ),
-}));
-
-type Queue = typeof import("../src/contexts/production/application/queue");
+type Queue = import("../src/contexts/production/application/queue/job-queue.service").JobQueue;
 
 let queue: Queue;
 
 /** Чотири задачі, по одній на кожен стан, який впливає на місце в черзі. */
 const fixture = async () => {
   const { STEP_KEYS } = await import("../src/platform/config");
-  const { createJob } = await import(
-    "../src/contexts/production/infrastructure/persistence/jobs.repository"
-  );
-  const { sqlite } = await import("../src/platform/database/connection");
+  const { JobRepository } = await import("../src/contexts/production/infrastructure/persistence/job.repository");
+  const { db, sqlite } = await import("../src/platform/database/connection");
+  const jobs = new JobRepository(db);
 
   const modes = Object.fromEntries(STEP_KEYS.map((k) => [k, "auto"])) as Record<
     (typeof STEP_KEYS)[number],
@@ -44,7 +28,7 @@ const fixture = async () => {
   >;
 
   for (const id of ["blocker", "main-fresh", "main-started", "render", "tail"]) {
-    createJob({
+    jobs.create({
       id,
       title: id,
       description: "",
@@ -67,9 +51,33 @@ const fixture = async () => {
   done.run("tail", 5); // зроблено й рендер → лишилась мініатюра, смуга tail
 };
 
+/**
+ * Сам прогін підмінено: робітник тут не робить нічого, поки його не відпустять.
+ * Інакше тест пішов би писати сценарій моделлю й зайняв би відеокарту — тобто
+ * перевіряв би не чергу, а конвеєр.
+ */
+const createQueue = async (): Promise<Queue> => {
+  const { db } = await import("../src/platform/database/connection");
+  const { JobRepository } = await import("../src/contexts/production/infrastructure/persistence/job.repository");
+  const { JobStepRepository } = await import("../src/contexts/production/infrastructure/persistence/job-step.repository");
+  const { JobEventRepository } = await import("../src/contexts/production/infrastructure/persistence/job-event.repository");
+  const { JournalService } = await import("../src/contexts/production/application/journal/journal.service");
+  const { JobQueue } = await import("../src/contexts/production/application/queue/job-queue.service");
+
+  const created = new JobQueue(new JobRepository(db), new JobStepRepository(db), new JournalService(new JobEventRepository(db)));
+  created.bindWorker(
+    (jobId) =>
+      new Promise<string>((resolve) => {
+        hold.started.push(jobId);
+        hold.release = () => resolve("done");
+      }),
+  );
+  return created;
+};
+
 beforeAll(async () => {
   await prepareDb(fixture);
-  queue = await import("../src/contexts/production/application/queue");
+  queue = await createQueue();
 
   // Слот займає перша задача — інакше кожен наступний виклик одразу забирав би
   // чергу собі, і перевіряти порядок було б ні на чому.

@@ -3,9 +3,9 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { Request, Response } from "express";
-import { preview, previewWidth } from "../../infrastructure/previews";
+import { PreviewCache } from "../../infrastructure/previews/preview.cache";
+import { ReadableFiles } from "../../infrastructure/files/readable-files";
 import { bad } from "../../../../platform/http/errors";
-import { isReadable } from "./shared";
 import { qs } from "../../../../platform/http/request";
 
 /** Тип за розширенням — рівно той набір, що зустрічається в проєктах. */
@@ -34,27 +34,21 @@ const TYPES: Record<string, string> = {
 
 @Controller("api")
 export class FilesController {
-  /**
-   * Файл із диска: кадр, звук, готове відео.
-   *
-   * `w` просить зменшену копію — нею живуть плитки кадрів, яким оригінал у два
-   * мегабайти не потрібен (див. `previews.ts`).
-   *
-   * `v` у посиланні означає «це саме та версія файлу»: інтерфейс підставляє
-   * туди час завершення кроку, тож адреса змінюється рівно тоді, коли крок
-   * перезняли. Через це такий файл можна віддати назавжди. Решта віддається з
-   * міткою: браузер питає, чи не змінилось, і на незмінному отримує порожню
-   * відповідь замість чотирьохсот мегабайтів.
-   */
+  constructor(
+    private readonly readable: ReadableFiles,
+    private readonly previews: PreviewCache,
+  ) {}
+
+  /** Файл із диска: кадр, звук, готове відео. */
   @All("file")
   async file(@Req() req: Request, @Res() res: Response) {
     const params = qs(req);
     const target = params.get("path");
     if (!target) throw bad("потрібен параметр path");
-    if (!isReadable(target)) throw bad("шлях поза межами керованих проєктів", 403);
+    if (!this.readable.allows(target)) throw bad("шлях поза межами керованих проєктів", 403);
 
-    const width = previewWidth(params.get("w"));
-    const source = width ? ((await preview(target, width)) ?? target) : target;
+    const width = PreviewCache.width(params.get("w"));
+    const source = width ? ((await this.previews.preview(target, width)) ?? target) : target;
 
     const info = await stat(source).catch(() => null);
     if (!info?.isFile()) throw bad("немає такого файлу", 404);

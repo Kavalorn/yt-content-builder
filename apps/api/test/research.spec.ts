@@ -275,8 +275,8 @@ describe("розвідка до першого каналу", () => {
       .prepare("INSERT INTO trend_follows (owner, channel_id, enabled, added_at) VALUES ('', ?, 1, ?)")
       .run("UC-orphan", at(DAY));
 
-    const { adoptOrphans } = await import("../src/contexts/research/public-api");
-    adoptOrphans(A);
+    const { ResearchOrphans } = await import("../src/contexts/research/public-api");
+    api.get(ResearchOrphans).adopt(A);
 
     expect((await trends(A)).channels.map((c) => c.id)).toContain("UC-orphan");
     const left = api.sqlite.prepare("SELECT count(*) AS n FROM trend_follows WHERE owner = ''").get() as { n: number };

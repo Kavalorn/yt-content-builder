@@ -5,13 +5,7 @@
  * самими словами, тож досить відкинути службові й порівнювати решту.
  */
 
-/**
- * Слова, які нічого не кажуть про тему.
- *
- * Тут лише службові: прийменники, займенники, зв'язки. Оцінних — best, top,
- * new, ultimate — свідомо немає: відсіює їх не список, а рідкісність, яку
- * звірка рахує сама.
- */
+/** Слова, які нічого не кажуть про тему. */
 const STOP = new Set<string>([
   // українська
   "і", "й", "та", "в", "у", "на", "з", "із", "зі", "за", "до", "від", "по", "при", "про",
@@ -56,11 +50,13 @@ const meaningful = (token: string): boolean => {
   return true;
 };
 
-/** Значущі слова назви: у нижньому регістрі, без службових і без повторів. */
-export function words(title: string): Set<string> {
-  const out = new Set<string>();
-  for (const match of title.toLowerCase().matchAll(WORD)) {
-    if (meaningful(match[0])) out.add(match[0]);
+export class TitleWords {
+  /** Значущі слова назви: у нижньому регістрі, без службових і без повторів. */
+  static of(title: string): Set<string> {
+    const out = new Set<string>();
+    for (const match of title.toLowerCase().matchAll(WORD)) {
+      if (meaningful(match[0])) out.add(match[0]);
+    }
+    return out;
   }
-  return out;
 }

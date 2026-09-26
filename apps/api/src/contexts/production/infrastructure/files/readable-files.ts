@@ -1,0 +1,24 @@
+import path from "node:path";
+import { Injectable } from "@nestjs/common";
+import { musicProject, thumbRefsDir, ttsProject } from "../../../../platform/config";
+import { VideoAppDirectory } from "../video-apps/video-app.directory";
+
+/**
+ * Теки, з яких `/api/file` погоджується щось віддати: аппи всіх каналів
+ * (рахуються щоразу — нову заводять у роботі), проєкти моделей і еталони мініатюр.
+ */
+@Injectable()
+export class ReadableFiles {
+  constructor(private readonly apps: VideoAppDirectory) {}
+
+  allows(file: string): boolean {
+    const resolved = path.resolve(file).toLowerCase();
+    return this.roots().some((root) => resolved === root || resolved.startsWith(root + path.sep));
+  }
+
+  private roots(): string[] {
+    return [...this.apps.knownRoots(), ttsProject.root, musicProject.root, thumbRefsDir].map((p) =>
+      path.resolve(p).toLowerCase(),
+    );
+  }
+}

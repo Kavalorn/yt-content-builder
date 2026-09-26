@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRefs, refsOutcome, REFS_MAX } from "./refs";
+import { References } from "./refs";
 
 /**
  * Посилання приносять так, як їх і копіюють: списком, іноді з маркером,
@@ -8,7 +8,7 @@ import { parseRefs, refsOutcome, REFS_MAX } from "./refs";
  */
 describe("розбір референсів", () => {
   it("бере адресу й примітку після тире", () => {
-    const parsed = parseRefs(["https://example.com/post — взяти цифри з таблиці"]);
+    const parsed = References.parse(["https://example.com/post — взяти цифри з таблиці"]);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.value[0]).toEqual({
@@ -18,7 +18,7 @@ describe("розбір референсів", () => {
   });
 
   it("не плутає маркер списку з адресою", () => {
-    const parsed = parseRefs(["- https://example.com/a", "2) https://example.com/b"]);
+    const parsed = References.parse(["- https://example.com/a", "2) https://example.com/b"]);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.value.map((r) => r.url)).toEqual([
@@ -28,17 +28,17 @@ describe("розбір референсів", () => {
   });
 
   it("відмовляє на тому, що не є веб-адресою", () => {
-    expect(parseRefs(["ftp://example.com/file"]).ok).toBe(false);
-    expect(parseRefs(["просто текст"]).ok).toBe(false);
+    expect(References.parse(["ftp://example.com/file"]).ok).toBe(false);
+    expect(References.parse(["просто текст"]).ok).toBe(false);
   });
 
   it("не пускає більше за межу — інакше сценарій почнеться за пів години", () => {
-    const many = Array.from({ length: REFS_MAX + 1 }, (_, i) => `https://example.com/${i}`);
-    expect(parseRefs(many).ok).toBe(false);
+    const many = Array.from({ length: References.MAX + 1 }, (_, i) => `https://example.com/${i}`);
+    expect(References.parse(many).ok).toBe(false);
   });
 
   it("порожній список — це порожньо, а не помилка", () => {
-    const parsed = parseRefs([]);
+    const parsed = References.parse([]);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) expect(parsed.value).toEqual([]);
   });
@@ -58,7 +58,7 @@ describe("що сталось із кожним референсом", () => {
   ];
 
   it("прочитано, не прочиталось з причиною, не відкрито", () => {
-    const outcome = refsOutcome(refs, {
+    const outcome = References.outcome(refs, {
       opened: ["https://mimo.xiaomi.com/mimo-v2-6", "https://blog.example/post/", "https://paywall.example/x"],
       read: ["https://blog.example/post/"],
       failed: new Map([
@@ -77,7 +77,7 @@ describe("що сталось із кожним референсом", () => {
   });
 
   it("друга спроба вдалась — прочитано; результат невідомий — як раніше, прочитано", () => {
-    const outcome = refsOutcome(refs.slice(0, 2), {
+    const outcome = References.outcome(refs.slice(0, 2), {
       opened: ["https://mimo.xiaomi.com/mimo-v2-6", "https://blog.example/post"],
       read: ["https://mimo.xiaomi.com/mimo-v2-6#intro"],
       failed: new Map([["https://mimo.xiaomi.com/mimo-v2-6", "тайм-аут"]]),

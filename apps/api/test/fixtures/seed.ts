@@ -1,7 +1,8 @@
 import type { Database as Sqlite } from "better-sqlite3";
 import { STEP_KEYS, type StepKey } from "../../src/platform/config";
-import { createJob } from "../../src/contexts/production/infrastructure/persistence/jobs.repository";
-import { quotaDay } from "../../src/contexts/publishing/application/quota";
+import { JobRepository } from "../../src/contexts/production/infrastructure/persistence/job.repository";
+import { db } from "../../src/platform/database/connection";
+import { QuotaDay } from "../../src/contexts/publishing/public-api";
 import { FROZEN } from "../frozen";
 
 /**
@@ -35,7 +36,8 @@ export function seed(sqlite: Sqlite): void {
 
 /** Дві задачі: одна стоїть на підтвердженні сценарію, друга дійшла до мініатюри. */
 function seedJobs(sqlite: Sqlite): void {
-  createJob({
+  const jobs = new JobRepository(db);
+  jobs.create({
     id: "job-paused",
     title: "Чому локальні моделі просять чергу до відеокарти",
     description: "Розбір черги до GPU",
@@ -47,7 +49,7 @@ function seedJobs(sqlite: Sqlite): void {
     modes: modes({ script: "confirm" }),
   });
 
-  createJob({
+  jobs.create({
     id: "job-rendered",
     title: "17 000 токенів за секунду",
     description: "Чип, який змінює правила",
@@ -175,7 +177,7 @@ function seedNews(sqlite: Sqlite): void {
 
 /** Витрачена квота: видно і залишок, і те, з чого він склався. */
 function seedQuota(sqlite: Sqlite): void {
-  const day = quotaDay(FROZEN.getTime());
+  const day = QuotaDay.of(FROZEN.getTime());
   const row = sqlite.prepare(
     "INSERT INTO youtube_quota (id, ts, day, op, cost, job_id, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
   );

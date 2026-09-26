@@ -1,16 +1,13 @@
 import { Controller, Get } from "@nestjs/common";
-import { listAbTests } from "../../public-api";
+import { AbTestService } from "../../application/ab-tests/ab-test.service";
 
-/**
- * A/B-тести всіх відео — історія того, що перемагає на каналі.
- *
- * Лише читання й без мережі: дії над тестом живуть біля задачі, бо саме там
- * людина бачить набір і кнопку «запущено».
- */
+/** Історія A/B-тестів каналу; дії над тестом живуть біля задачі. */
 @Controller("api/ab-tests")
 export class AbTestsController {
+  constructor(private readonly tests: AbTestService) {}
+
   @Get()
   list() {
-    return listAbTests();
+    return this.tests.list();
   }
 }

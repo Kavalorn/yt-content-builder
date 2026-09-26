@@ -1,24 +1,22 @@
 import { Controller, Delete, Get } from "@nestjs/common";
-import { stopStudio, studioStatus, studioUrl } from "../../public-api";
+import { RemotionStudio, type StudioStatus } from "../../infrastructure/remotion/remotion-studio";
 
 /**
- * Remotion Studio: чи піднятий і з якої аппи, а також «загасити».
- *
- * Підіймає його маршрут задачі (`POST /api/jobs/:id/studio`), а не цей: Studio
- * бачить лише ту відео-аппу, з якої запущений, а яка аппа в задачі, знає
- * контекст виробництва. Приймати тут шлях до теки означало б запускати процес
- * там, куди вкаже запит.
+ * Підіймає Studio маршрут задачі (`POST /api/jobs/:id/studio`): яка аппа в
+ * задачі, знає виробництво, а шлях із запиту означав би процес там, куди вкажуть.
  */
 @Controller("api/studio")
 export class StudioController {
+  constructor(private readonly studio: RemotionStudio) {}
+
   @Get()
-  async status() {
-    return studioStatus();
+  status(): Promise<StudioStatus> {
+    return this.studio.status();
   }
 
   @Delete()
   stop() {
-    stopStudio();
-    return { running: false, url: studioUrl() };
+    this.studio.stop();
+    return { running: false, url: this.studio.url() };
   }
 }

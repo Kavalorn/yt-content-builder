@@ -1,52 +1,34 @@
 import { All, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
-import {
-  board,
-  copyTrends,
-  discover,
-  follow,
-  hide,
-  isSortKey,
-  sweep,
-  toggle,
-  unfollow,
-  type BoardFilters,
-} from "../../public-api";
-import { channelOrActive } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { qs } from "../../../../platform/http/request";
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-/**
- * Чия це розвідка: канал із запиту або обраний.
- *
- * Порожній рядок — каналів немає зовсім: тоді це список, складений ще до
- * першого підключення, і його забере перший канал.
- */
-const ownerOf = (raw: unknown): string =>
-  channelOrActive(typeof raw === "string" && raw ? raw : null) ?? "";
+import { ChannelDiscoveryService } from "../../application/trends/channel-discovery.service";
+import { TrendBoardService, type BoardFilters } from "../../application/trends/trend-board.service";
+import { TrendFollowService } from "../../application/trends/trend-follow.service";
+import { TrendSweepService } from "../../application/trends/trend-sweep.service";
+import { TrendScoring } from "../../domain/trends/score";
+import { errorMessage, ResearchOwner } from "./research-owner";
 
 @Controller("api/trends")
 export class TrendsController {
-  /**
-   * Дошка трендів каналу: усе, що показує сторінка, одним запитом.
-   *
-   * Мережі тут немає — це підрахунок над тим, що вже зібрано обходом. Тому
-   * фільтри й сортування живуть у параметрах, а не в клієнті. `owner` — наш
-   * канал, чию дошку показати; `channel` — фільтр за чужим каналом зі списку.
-   */
+  constructor(
+    private readonly owners: ResearchOwner,
+    private readonly boards: TrendBoardService,
+    private readonly follows: TrendFollowService,
+    private readonly sweeps: TrendSweepService,
+    private readonly discovery: ChannelDiscoveryService,
+  ) {}
+
+  /** Підрахунок над зібраним обходом, без мережі. `channel` — фільтр за чужим каналом зі списку. */
   @All()
   board(@Req() req: Request) {
     const params = qs(req);
-
     const number = (name: string): number | undefined => {
       const raw = params.get(name);
       if (raw === null) return undefined;
       const value = Number(raw);
       return Number.isFinite(value) ? value : undefined;
     };
-
     const shorts = params.get("shorts");
     const sort = params.get("sort");
     const dir = params.get("dir");
@@ -54,9 +36,8 @@ export class TrendsController {
     const filters: BoardFilters = {
       days: number("days"),
       shorts: shorts === "all" || shorts === "only" || shorts === "none" ? shorts : undefined,
-      // Незнайомий порядок — типовий, а не падіння: вкладка, відкрита до
-      // оновлення, може попросити те, чого вже немає.
-      sort: isSortKey(sort) ? sort : undefined,
+      // Незнайомий порядок — типовий: вкладка, відкрита до оновлення, може попросити те, чого вже немає.
+      sort: TrendScoring.isSortKey(sort) ? sort : undefined,
       dir: dir === "asc" || dir === "desc" ? dir : undefined,
       channelId: params.get("channel") ?? undefined,
       minOutlier: number("minOutlier"),
@@ -64,96 +45,74 @@ export class TrendsController {
       limit: number("limit"),
       offset: number("offset"),
     };
-
-    return board(ownerOf(params.get("owner")), filters);
+    return this.boards.board(this.owners.of(params.get("owner")), filters);
   }
 
-  /**
-   * Обійти список каналу просто зараз.
-   *
-   * Відповідь приходить після обходу, а не одразу: сорок каналів — це секунд
-   * тридцять, і показувати весь цей час порожню дошку немає сенсу.
-   */
+  /** Відповідь — після обходу: порожня дошка весь цей час нічого б не показала. */
   @Post("sweep")
   @HttpCode(200)
   async sweep(@Body() body: { owner?: unknown } | undefined) {
     try {
-      return await sweep(ownerOf(body?.owner), "hand");
+      return await this.sweeps.sweep(this.owners.of(body?.owner), "hand");
     } catch (error) {
-      throw bad(message(error));
+      throw bad(errorMessage(error));
     }
   }
 
-  /**
-   * Знайти канали ніші словами.
-   *
-   * Основний шлях читає ту саму сторінку видачі, яку відкрила б людина, і не
-   * коштує квоти. Запасний, `search.list`, коштує сто одиниць, тож іде лише з
-   * окремої згоди: `paid: true`.
-   */
+  /** Сторінка видачі — безкоштовно; `search.list` за сто одиниць — лише з `paid: true`. */
   @Post("discover")
   @HttpCode(200)
   async discover(@Body() body: { query?: string; paid?: unknown; owner?: unknown }) {
     try {
-      return await discover(ownerOf(body?.owner), body?.query ?? "", { paid: body?.paid === true });
+      return await this.discovery.discover(this.owners.of(body?.owner), body?.query ?? "", { paid: body?.paid === true });
     } catch (error) {
-      throw bad(message(error));
+      throw bad(errorMessage(error));
     }
   }
 
-  /** Канали ніші: додати або переглянути. */
   @Get("channels")
   channels(@Req() req: Request) {
-    return board(ownerOf(qs(req).get("owner")), { limit: 0 }).channels;
+    return this.boards.channels(this.owners.of(qs(req).get("owner")));
   }
 
   @Post("channels")
   @HttpCode(200)
   async follow(@Body() body: { query?: string; owner?: unknown }) {
     try {
-      return await follow(ownerOf(body?.owner), body?.query ?? "");
+      return await this.follows.follow(this.owners.of(body?.owner), body?.query ?? "");
     } catch (error) {
-      throw bad(message(error));
+      throw bad(errorMessage(error));
     }
   }
 
-  /**
-   * Узяти список конкурентів в іншого нашого каналу.
-   *
-   * Для каналу-сусіда в тій самій ніші — година пошуку, яку не треба
-   * повторювати. Береться лише список: приховане в кожного своє.
-   */
+  /** Список конкурентів іншого нашого каналу; приховане в кожного своє. */
   @Post("copy")
   @HttpCode(200)
   copy(@Body() body: { from?: unknown; owner?: unknown }) {
-    const owner = ownerOf(body?.owner);
+    const owner = this.owners.of(body?.owner);
     const from = typeof body?.from === "string" ? body.from : "";
     if (!from || from === owner) throw bad("вкажіть інший канал, чий список узяти");
-    return { added: copyTrends(from, owner) };
+    return { added: this.follows.copy(from, owner) };
   }
 
   /** Вимкнений канал лишається в списку зі своєю історією, але в обхід не йде. */
   @Patch("channels/:id")
-  toggleChannel(
-    @Param("id") id: string,
-    @Body() body: { enabled?: unknown; owner?: unknown },
-  ) {
+  toggleChannel(@Param("id") id: string, @Body() body: { enabled?: unknown; owner?: unknown }) {
     if (typeof body?.enabled !== "boolean") throw bad("потрібне поле enabled");
-    toggle(ownerOf(body.owner), id, body.enabled);
+    this.follows.toggle(this.owners.of(body.owner), id, body.enabled);
     return { ok: true };
   }
 
   @Delete("channels/:id")
   unfollow(@Param("id") id: string, @Req() req: Request) {
-    unfollow(ownerOf(qs(req).get("owner")), id);
+    this.follows.unfollow(this.owners.of(qs(req).get("owner")), id);
     return { ok: true };
   }
 
-  /** Прибрати ідею з дошки каналу — або повернути назад. */
   @Patch("videos/:id")
   hideVideo(@Param("id") id: string, @Body() body: { hidden?: unknown; owner?: unknown }) {
     if (typeof body?.hidden !== "boolean") throw bad("потрібне поле hidden");
-    hide(ownerOf(body.owner), id, body.hidden);
+    this.follows.hide(this.owners.of(body.owner), id, body.hidden);
     return { ok: true };
   }
 }

@@ -1,29 +1,19 @@
-import { Module, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
+import { Module, type OnApplicationBootstrap } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { ApiExceptionFilter } from "./platform/http/errors";
 import { assertProjects } from "./platform/config";
 import { logger } from "./platform/logging";
 import { DatabaseModule } from "./platform/database/database.module";
+import { EventsModule } from "./platform/events/domain-events";
 import { WORKERS_ON } from "./platform/workers";
-import { AnalyticsModule } from "./contexts/analytics/analytics.module";
+import { AnalyticsModule } from "./contexts/analytics/public-api";
 import { AssistantModule } from "./contexts/assistant/public-api";
-import { LibraryModule } from "./contexts/library/library.module";
-import { MediaModule } from "./contexts/media/media.module";
-import { ProductionModule } from "./contexts/production/production.module";
-import { PublishingModule } from "./contexts/publishing/publishing.module";
-import { ResearchModule } from "./contexts/research/research.module";
+import { LibraryModule } from "./contexts/library/public-api";
+import { MediaModule } from "./contexts/media/public-api";
+import { ProductionCoreModule, ProductionModule } from "./contexts/production/public-api";
+import { PublishingModule } from "./contexts/publishing/public-api";
+import { ResearchModule } from "./contexts/research/public-api";
 import { SettingsModule } from "./contexts/settings/settings.module";
-import { watchChannel } from "./contexts/analytics/public-api";
-import { stopAllServices, stopStudio } from "./contexts/media/public-api";
-import { seedSpentToday, watchAbTests } from "./contexts/publishing/public-api";
-import {
-  closeInterruptedNewsSweeps,
-  closeInterruptedSweeps,
-  seedSources,
-  watchNews,
-  watchTrends,
-} from "./contexts/research/public-api";
-import { backfillSteps, resumeInterrupted } from "./contexts/production/public-api";
 
 /**
  * Застосунок — це список контекстів.
@@ -34,6 +24,8 @@ import { backfillSteps, resumeInterrupted } from "./contexts/production/public-a
 @Module({
   imports: [
     DatabaseModule,
+    EventsModule,
+    ProductionCoreModule,
     ProductionModule,
     MediaModule,
     AssistantModule,
@@ -45,51 +37,12 @@ import { backfillSteps, resumeInterrupted } from "./contexts/production/public-a
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
-export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown {
-  /**
-   * Те, що раніше стояло в кінці `server.ts`.
-   *
-   * Порядок збережено: спершу підняти перервані задачі, потім сторожі трендів
-   * і новин. Кожен із них — інтервал із `unref`, тож процес вони не тримають.
-   * Сторожі помічника запускаються в хуках власного модуля.
-   */
+export class AppModule implements OnApplicationBootstrap {
   onApplicationBootstrap(): void {
-    // Догін кроків — до всього іншого: черга бере рядок кроку як обов'язковий.
-    backfillSteps();
-    // Догін витраченої сьогодні квоти: одноразовий, сам себе позначає зробленим.
-    seedSpentToday();
-
+    if (!WORKERS_ON) logger.log("фонові сторожі вимкнені (YCB_NO_WORKERS=1)", "Bootstrap");
     const problems = assertProjects();
-    if (problems.length) {
-      logger.warn("проблеми з оточенням:", "Bootstrap");
-      for (const p of problems) logger.warn("   " + p, "Bootstrap");
-    }
-
-    if (!WORKERS_ON) {
-      logger.log("фонові сторожі вимкнені (YCB_NO_WORKERS=1)", "Bootstrap");
-      return;
-    }
-
-    resumeInterrupted();
-    closeInterruptedSweeps();
-    watchTrends();
-    seedSources();
-    closeInterruptedNewsSweeps();
-    watchNews();
-    watchChannel();
-    // Підсумки A/B-тестів, чиї два тижні минули: що лишилось на відео.
-    watchAbTests();
-  }
-
-  /**
-   * Сервіси моделей і Studio — діти цього процесу.
-   *
-   * Пережити його вони не мають: інакше наступний старт знайде порт зайнятим
-   * процесом, про який уже ніхто не знає, а відеокарту тримала б модель,
-   * завантажена для задачі, якої більше немає.
-   */
-  onApplicationShutdown(): void {
-    stopAllServices();
-    stopStudio();
+    if (!problems.length) return;
+    logger.warn("проблеми з оточенням:", "Bootstrap");
+    for (const p of problems) logger.warn("   " + p, "Bootstrap");
   }
 }

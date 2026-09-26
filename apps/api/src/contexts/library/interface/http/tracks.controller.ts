@@ -1,136 +1,81 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Post,
-  Put,
-  Patch,
-  Req,
-} from "@nestjs/common";
-import type { Request } from "express";
-import {
-  benchStatus,
-  cancelGeneration,
-  deleteTrack,
-  listTracks,
-  markFitting,
-  musicPool,
-  renameTrack,
-  setMusicPool,
-  startGeneration,
-  startLonger,
-} from "../../public-api";
-import { retargetTrack, trackUsage } from "../../../production/public-api";
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Put, Query } from "@nestjs/common";
 import { bad } from "../../../../platform/http/errors";
-import { knownTracks } from "../../application/known-tracks";
-import { qs } from "../../../../platform/http/request";
+import { MusicBenchService, type BenchStatus } from "../../application/music-bench.service";
+import { MusicPoolService } from "../../application/music-pool.service";
+import { TrackLibraryService } from "../../application/track-library.service";
+
+type BenchRequest = {
+  name?: string;
+  prompt?: string;
+  durationSec?: number;
+  bpm?: number;
+  vocal?: boolean;
+  /** Довша версія названого треку: рецепт береться з нього. */
+  longerThan?: string;
+};
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 @Controller("api/tracks")
 export class TracksController {
-  /**
-   * Каталог підкладок. До кожного треку додається, скільки задач на нього
-   * посилаються: без цього видалення виглядало б безневинним рядком у списку.
-   */
+  constructor(
+    private readonly library: TrackLibraryService,
+    private readonly pool: MusicPoolService,
+    private readonly bench: MusicBenchService,
+  ) {}
+
   @Get()
-  async list(@Req() req: Request) {
-    const needed = Number(qs(req).get("needed") ?? 0);
-    const usage = trackUsage();
-    const tracks = (needed > 0 ? markFitting(await listTracks(), needed) : await listTracks()).map(
-      (t) => {
-        const used = usage.get(t.path.toLowerCase());
-        return { ...t, usedBy: used?.total ?? 0, activeUse: used?.active ?? 0 };
-      },
-    );
-    return tracks;
+  list(@Query("needed") needed?: string) {
+    return this.library.list(Number(needed ?? 0));
   }
 
   @Patch()
   async rename(@Body() body: { path?: string; name?: string }) {
     if (!body.path || !body.name) throw bad("потрібні шлях і нове ім'я");
-
-    const used = trackUsage().get(body.path.toLowerCase());
-    if (used?.active) throw bad("трек зайнятий задачею, що в роботі");
-
     try {
-      const to = await renameTrack(body.path, body.name);
-      retargetTrack(body.path, to);
-      setMusicPool(musicPool().map((p) => (p === body.path ? to : p)));
-      return { ok: true, path: to };
+      return { ok: true, path: await this.library.rename(body.path, body.name) };
     } catch (error) {
       throw bad(message(error));
     }
   }
 
   @Delete()
-  async remove(@Req() req: Request) {
-    const target = qs(req).get("path");
+  async remove(@Query("path") target?: string) {
     if (!target) throw bad("потрібен шлях треку");
-
-    const used = trackUsage().get(target.toLowerCase());
-    if (used?.active) throw bad("трек зайнятий задачею, що в роботі");
-
     try {
-      await deleteTrack(target);
-      setMusicPool(musicPool().filter((p) => p !== target));
-      return { ok: true, usedBy: used?.total ?? 0 };
+      return { ok: true, ...(await this.library.remove(target)) };
     } catch (error) {
       throw bad(message(error));
     }
   }
 
-  /** Підкладки, відібрані для автовибору — одна на все господарство. */
   @Get("pool")
-  pool() {
-    return musicPool();
+  getPool() {
+    return this.pool.pool();
   }
 
   @Put("pool")
-  async setPool(@Body() body: { tracks?: unknown }) {
-    const pool = await knownTracks(body?.tracks);
-    setMusicPool(pool);
-    return pool;
+  setPool(@Body() body: { tracks?: unknown }) {
+    return this.pool.replace(body?.tracks);
   }
 
-  /**
-   * Верстак треків: старт, стан, зупинка.
-   *
-   * `longerThan` перемикає прогін на довшу версію названого треку: рецепт
-   * (опис, темп, тональність, зерно) береться з нього, а далі це така сама
-   * генерація. Верстак і стрічка спільні, тож і маршрут спільний: на
-   * відеокарті все одно рівно одне місце.
-   */
   @Get("bench")
-  bench() {
-    return benchStatus();
+  benchStatus(): BenchStatus {
+    return this.bench.status();
   }
 
   @Post("bench")
   @HttpCode(200)
-  async startBench(
-    @Body()
-    body: {
-      name?: string;
-      prompt?: string;
-      durationSec?: number;
-      bpm?: number;
-      vocal?: boolean;
-      longerThan?: string;
-    },
-  ) {
+  async startBench(@Body() body: BenchRequest): Promise<BenchStatus> {
     try {
       if (typeof body.longerThan === "string" && body.longerThan) {
-        return await startLonger({
+        return await this.bench.longer({
           source: body.longerThan,
           durationSec: Number(body.durationSec),
           prompt: body.prompt,
         });
       }
-
-      return await startGeneration({
+      return await this.bench.generate({
         name: body.name,
         prompt: body.prompt,
         durationSec: Number(body.durationSec),
@@ -143,8 +88,8 @@ export class TracksController {
   }
 
   @Delete("bench")
-  cancelBench() {
-    cancelGeneration();
-    return benchStatus();
+  cancelBench(): BenchStatus {
+    this.bench.cancel();
+    return this.bench.status();
   }
 }
