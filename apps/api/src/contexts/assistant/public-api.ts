@@ -1,5 +1,4 @@
 export { AssistantModule } from "./assistant.module";
-export { AssistantBridge } from "./interface/legacy/assistant.bridge";
 
 export { ModelCallService } from "./application/model-call/model-call.service";
 export { ModelCallHistory } from "./application/model-call/model-call.history";

@@ -1,7 +1,8 @@
+import { Inject, Injectable } from "@nestjs/common";
 import { eq, sql } from "drizzle-orm";
-import { db } from "../../../../platform/database/connection";
+import { DATABASE, type Database } from "../../../../platform/database/database.module";
 import { settings } from "./schema";
-import type { SettingsStore } from "../../domain/ports/settings-store.port";
+import { SettingsStore } from "../../domain/ports/settings-store.port";
 
 /**
  * Налаштування в таблиці `settings`.
@@ -10,9 +11,12 @@ import type { SettingsStore } from "../../domain/ports/settings-store.port";
  * такий ключ» немає навмисно — воно породжувало б гонку між перевіркою та
  * записом, хай і в однопотоковому процесі.
  */
+@Injectable()
 export class DrizzleSettingsStore implements SettingsStore {
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
+
   get(key: string): string | null {
-    const row = db
+    const row = this.db
       .select({ value: settings.value })
       .from(settings)
       .where(eq(settings.key, key))
@@ -21,7 +25,8 @@ export class DrizzleSettingsStore implements SettingsStore {
   }
 
   set(key: string, value: string): void {
-    db.insert(settings)
+    this.db
+      .insert(settings)
       .values({ key, value })
       .onConflictDoUpdate({ target: settings.key, set: { value: sql`excluded.value` } })
       .run();

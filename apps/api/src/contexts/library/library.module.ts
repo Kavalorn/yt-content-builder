@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { MediaModule } from "../media/public-api";
 import { PublishingModule } from "../publishing/public-api";
 import { SettingsModule } from "../settings/public-api";
@@ -11,7 +11,6 @@ import { ThumbRefDirectory } from "./infrastructure/thumb-refs/thumb-ref.directo
 import { TrackCatalog } from "./infrastructure/tracks/track-catalog";
 import { ThumbsController } from "./interface/http/thumbs.controller";
 import { TracksController } from "./interface/http/tracks.controller";
-import { LibraryBridge } from "./interface/legacy/library.bridge";
 
 /** Контекст бібліотеки: те, що зроблено наперед і лежить до потреби — підкладки, пісочниця мініатюр, еталони стилю. */
 @Module({
@@ -28,13 +27,4 @@ import { LibraryBridge } from "./interface/legacy/library.bridge";
   ],
   exports: [TrackCatalog, ThumbRefDirectory, MusicPoolService],
 })
-export class LibraryModule implements OnModuleInit {
-  constructor(
-    private readonly tracks: TrackCatalog,
-    private readonly thumbRefs: ThumbRefDirectory,
-  ) {}
-
-  onModuleInit(): void {
-    LibraryBridge.connect({ tracks: this.tracks, thumbRefs: this.thumbRefs });
-  }
-}
+export class LibraryModule {}

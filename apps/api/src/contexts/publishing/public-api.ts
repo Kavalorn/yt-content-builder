@@ -4,7 +4,6 @@
  * квоти спільні з розвідкою й аналітикою.
  */
 export { PublishingModule } from "./publishing.module";
-export { PublishingBridge } from "./interface/legacy/publishing.bridge";
 
 export { ChannelCatalog, type ChannelSetup } from "./application/channels/channel-catalog.service";
 export { QuotaService } from "./application/quota/quota.service";

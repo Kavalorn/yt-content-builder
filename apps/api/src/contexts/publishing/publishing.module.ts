@@ -1,4 +1,4 @@
-import { Module, type OnApplicationBootstrap, type OnModuleInit } from "@nestjs/common";
+import { Module, type OnApplicationBootstrap } from "@nestjs/common";
 import { AssistantModule } from "../assistant/public-api";
 import { SettingsModule } from "../settings/public-api";
 import { AbTestLooks } from "./application/ab-tests/ab-test.looks";
@@ -27,7 +27,6 @@ import { YouTubeApiClient } from "./infrastructure/youtube/youtube-api.client";
 import { YouTubeVideosApi } from "./infrastructure/youtube/youtube-videos.api";
 import { AbTestsController } from "./interface/http/ab-tests.controller";
 import { YouTubeController } from "./interface/http/youtube.controller";
-import { PublishingBridge } from "./interface/legacy/publishing.bridge";
 
 /** Контекст публікації: канал, згода, квота, картка відео й A/B-тести викладеного. */
 @Module({
@@ -75,33 +74,8 @@ import { PublishingBridge } from "./interface/legacy/publishing.bridge";
     AbTestWatcher,
   ],
 })
-export class PublishingModule implements OnModuleInit, OnApplicationBootstrap {
-  constructor(
-    private readonly quota: QuotaService,
-    private readonly channels: ChannelCatalog,
-    private readonly admin: ChannelAdminService,
-    private readonly cards: CardService,
-    private readonly sections: CardSections,
-    private readonly suggester: CardSuggester,
-    private readonly uploads: VideoUploadApi,
-    private readonly videos: YouTubeVideosApi,
-    private readonly abTests: AbTestService,
-    private readonly sync: PublishSyncService,
-  ) {}
-
-  onModuleInit(): void {
-    PublishingBridge.connect({
-      channels: this.channels,
-      admin: this.admin,
-      cards: this.cards,
-      sections: this.sections,
-      suggester: this.suggester,
-      uploads: this.uploads,
-      videos: this.videos,
-      abTests: this.abTests,
-      sync: this.sync,
-    });
-  }
+export class PublishingModule implements OnApplicationBootstrap {
+  constructor(private readonly quota: QuotaService) {}
 
   /** Догін сьогоднішньої квоти — одноразовий, сам себе позначає зробленим. */
   onApplicationBootstrap(): void {

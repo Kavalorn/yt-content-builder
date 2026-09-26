@@ -10,8 +10,6 @@
  * Порожній список — це свідомо прибрані всі набори, і конфіг їх не повертає.
  */
 
-export const MODEL_PRESETS_KEY = "assistant_presets";
-
 /** Вибір одного виду виклику в наборі. Типи широкі: у базі лежить чужий JSON. */
 export type SavedChoice = { provider?: string; model?: string; effort?: string | null };
 
@@ -22,43 +20,49 @@ export type SavedPreset = {
   profiles: Record<string, SavedChoice>;
 };
 
-export function readPresets(raw: string | null): SavedPreset[] | null {
-  if (raw === null || raw === "") return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return null;
+export class ModelPresets {
+  static readonly KEY = "assistant_presets";
 
-    const out: SavedPreset[] = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const row = item as Record<string, unknown>;
-      if (typeof row.id !== "string" || typeof row.label !== "string") continue;
+  static parse(raw: string | null): SavedPreset[] | null {
+    if (raw === null || raw === "") return null;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) return null;
 
-      const profiles: Record<string, SavedChoice> = {};
-      const raw = row.profiles && typeof row.profiles === "object" ? row.profiles : {};
-      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-        if (!value || typeof value !== "object") continue;
-        const choice = value as SavedChoice;
-        const saved: SavedChoice = {};
-        if (typeof choice.provider === "string") saved.provider = choice.provider;
-        if (typeof choice.model === "string") saved.model = choice.model;
-        if (choice.effort === null || typeof choice.effort === "string") saved.effort = choice.effort;
-        if (Object.keys(saved).length) profiles[key] = saved;
+      const out: SavedPreset[] = [];
+      for (const item of parsed) {
+        if (!item || typeof item !== "object") continue;
+        const row = item as Record<string, unknown>;
+        if (typeof row.id !== "string" || typeof row.label !== "string") continue;
+
+        const profiles: Record<string, SavedChoice> = {};
+        const raw = row.profiles && typeof row.profiles === "object" ? row.profiles : {};
+        for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+          if (!value || typeof value !== "object") continue;
+          const choice = value as SavedChoice;
+          const saved: SavedChoice = {};
+          if (typeof choice.provider === "string") saved.provider = choice.provider;
+          if (typeof choice.model === "string") saved.model = choice.model;
+          if (choice.effort === null || typeof choice.effort === "string") saved.effort = choice.effort;
+          if (Object.keys(saved).length) profiles[key] = saved;
+        }
+
+        out.push({
+          id: row.id,
+          label: row.label,
+          note: typeof row.note === "string" && row.note.trim() ? row.note : null,
+          profiles,
+        });
       }
-
-      out.push({
-        id: row.id,
-        label: row.label,
-        note: typeof row.note === "string" && row.note.trim() ? row.note : null,
-        profiles,
-      });
+      return out;
+    } catch {
+      // Зіпсований запис — як «ще не правили»: наборів із конфігу краще, ніж
+      // жодного, а зіпсоване перезапишеться першою ж правкою.
+      return null;
     }
-    return out;
-  } catch {
-    // Зіпсований запис — як «ще не правили»: наборів із конфігу краще, ніж
-    // жодного, а зіпсоване перезапишеться першою ж правкою.
-    return null;
+  }
+
+  static serialize(list: SavedPreset[]): string {
+    return JSON.stringify(list);
   }
 }
-
-export const writePresets = (list: SavedPreset[]): string => JSON.stringify(list);

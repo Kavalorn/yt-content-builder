@@ -10,8 +10,6 @@
  * звідти. Тому порожній запис — це «як у конфігу», а не «нічого».
  */
 
-export const ASSISTANT_DEFAULTS_KEY = "assistant_defaults";
-
 /** Вибір, збережений панеллю. Типи навмисно широкі: у базі лежить чужий JSON. */
 export type SavedProfile = {
   provider?: string;
@@ -19,28 +17,34 @@ export type SavedProfile = {
   effort?: string | null;
 };
 
-export function readDefaults(raw: string | null): Record<string, SavedProfile> {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+export class AssistantDefaults {
+  static readonly KEY = "assistant_defaults";
 
-    const out: Record<string, SavedProfile> = {};
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!value || typeof value !== "object") continue;
-      const row = value as SavedProfile;
-      const saved: SavedProfile = {};
-      if (typeof row.provider === "string") saved.provider = row.provider;
-      if (typeof row.model === "string") saved.model = row.model;
-      if (row.effort === null || typeof row.effort === "string") saved.effort = row.effort;
-      if (Object.keys(saved).length) out[key] = saved;
+  static parse(raw: string | null): Record<string, SavedProfile> {
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+
+      const out: Record<string, SavedProfile> = {};
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (!value || typeof value !== "object") continue;
+        const row = value as SavedProfile;
+        const saved: SavedProfile = {};
+        if (typeof row.provider === "string") saved.provider = row.provider;
+        if (typeof row.model === "string") saved.model = row.model;
+        if (row.effort === null || typeof row.effort === "string") saved.effort = row.effort;
+        if (Object.keys(saved).length) out[key] = saved;
+      }
+      return out;
+    } catch {
+      // Зіпсований JSON означає «типового вибору немає», а не падіння сервера:
+      // конвеєр має працювати на тому, що в конфігу.
+      return {};
     }
-    return out;
-  } catch {
-    // Зіпсований JSON означає «типового вибору немає», а не падіння сервера:
-    // конвеєр має працювати на тому, що в конфігу.
-    return {};
+  }
+
+  static serialize(value: Record<string, SavedProfile>): string {
+    return JSON.stringify(value);
   }
 }
-
-export const writeDefaults = (value: Record<string, SavedProfile>): string => JSON.stringify(value);

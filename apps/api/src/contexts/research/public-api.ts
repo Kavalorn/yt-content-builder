@@ -4,6 +4,5 @@
  * обходів; у кожного нашого каналу своя ніша, тож і розвідка своя.
  */
 export { ResearchModule } from "./research.module";
-export { ResearchBridge } from "./interface/legacy/research.bridge";
 export { ResearchOrphans } from "./application/research-orphans.service";
 export { SourceTextReader, type SourceText } from "./application/sources/source-text.reader";

@@ -6,11 +6,9 @@
  * токени каналу, а контекст помічника — що в його ключі одиниця чи нуль.
  * Сховище про це не здогадується й не повинно.
  */
-export interface SettingsStore {
+export abstract class SettingsStore {
   /** `null` — ключа немає. Порожній рядок — це значення, а не відсутність. */
-  get(key: string): string | null;
-  set(key: string, value: string): void;
+  abstract get(key: string): string | null;
+  abstract set(key: string, value: string): void;
 }
 
-/** Токен для впровадження залежності: інтерфейс у рантаймі не існує. */
-export const SETTINGS_STORE = Symbol("SettingsStore");

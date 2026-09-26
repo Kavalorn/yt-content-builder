@@ -23,11 +23,12 @@ beforeAll(async () => {
   const publishing = await import("../src/contexts/publishing/public-api");
   const { QuotaLedger } = await import("../src/contexts/publishing/infrastructure/persistence/quota-ledger.repository");
   const { db } = await import("../src/platform/database/connection");
-  const { settingsService } = await import("../src/contexts/settings/public-api");
+  const { SettingsService } = await import("../src/contexts/settings/public-api");
+  const { DrizzleSettingsStore } = await import("../src/contexts/settings/infrastructure/persistence/drizzle-settings.store");
   QuotaDay = publishing.QuotaDay;
   ledger = new QuotaLedger(db);
   const noJobs = { jobs: () => [] } as unknown as InstanceType<Publishing["ProductionGateway"]>;
-  quota = new publishing.QuotaService(ledger, settingsService, noJobs);
+  quota = new publishing.QuotaService(ledger, new SettingsService(new DrizzleSettingsStore(db)), noJobs);
 });
 
 describe("доба квоти", () => {

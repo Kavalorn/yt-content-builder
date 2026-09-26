@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { AnalyticsModule } from "../analytics/public-api";
 import { AssistantModule } from "../assistant/public-api";
 import { PublishingModule } from "../publishing/public-api";
@@ -38,7 +38,6 @@ import { NewsController } from "./interface/http/news.controller";
 import { TitlesController } from "./interface/http/titles.controller";
 import { TrendsController } from "./interface/http/trends.controller";
 import { ResearchOwner } from "./interface/http/research-owner";
-import { ResearchBridge } from "./interface/legacy/research.bridge";
 
 /** Контекст розвідки: тренди ніші, стрічка новин і назви для нового відео. */
 @Module({
@@ -80,10 +79,4 @@ import { ResearchBridge } from "./interface/legacy/research.bridge";
   ],
   exports: [SourceTextReader],
 })
-export class ResearchModule implements OnModuleInit {
-  constructor(private readonly sources: SourceTextReader) {}
-
-  onModuleInit(): void {
-    ResearchBridge.connect({ sources: this.sources });
-  }
-}
+export class ResearchModule {}

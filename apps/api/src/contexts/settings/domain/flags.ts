@@ -10,7 +10,7 @@
  * саме такі, якими вони лежать у таблиці.
  */
 
-export const FLAG_KEYS = {
+const FLAG_KEYS = {
   autoResumeOnLimit: "auto_resume_on_limit",
   logTalk: "log_talk",
   claudeAutoUpdate: "claude_auto_update",
@@ -18,13 +18,17 @@ export const FLAG_KEYS = {
 
 export type FlagName = keyof typeof FLAG_KEYS;
 
-/**
- * У базі прапорець — це «1» або «0», а не JSON і не `true`.
- *
- * Рядка ще немає — значить, його ніхто не чіпав, і тоді діє типове значення
- * прапорця: у більшості це «вимкнено», але є й такі, що увімкнені від початку.
- */
-export const readFlag = (raw: string | null, fallback = false): boolean =>
-  raw === null ? fallback : raw === "1";
+/** У базі прапорець — «1» або «0»; рядка ще немає — діє типове значення прапорця. */
+export class Flags {
+  static key(name: FlagName): string {
+    return FLAG_KEYS[name];
+  }
 
-export const writeFlag = (on: boolean): string => (on ? "1" : "0");
+  static parse(raw: string | null, fallback = false): boolean {
+    return raw === null ? fallback : raw === "1";
+  }
+
+  static serialize(on: boolean): string {
+    return on ? "1" : "0";
+  }
+}

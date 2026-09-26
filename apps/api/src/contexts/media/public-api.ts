@@ -1,5 +1,4 @@
 export { MediaModule } from "./media.module";
-export { MediaBridge } from "./interface/legacy/media.bridge";
 
 export { PythonServiceClient } from "./infrastructure/python/python-service.client";
 export { PythonServiceEndpoint } from "./infrastructure/python/python-service.endpoint";

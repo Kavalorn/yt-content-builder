@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { PublishingModule } from "../publishing/public-api";
 import { BoardService } from "./application/board.service";
 import { ChannelDeepLoader } from "./application/channel-deep.loader";
@@ -16,7 +16,6 @@ import { GoogleApiClient } from "./infrastructure/google/google-api.client";
 import { YouTubeAnalyticsApi } from "./infrastructure/google/youtube-analytics.api";
 import { YouTubeReportingApi } from "./infrastructure/google/youtube-reporting.api";
 import { AnalyticsController } from "./interface/http/analytics.controller";
-import { AnalyticsBridge } from "./interface/legacy/analytics.bridge";
 
 /**
  * Контекст аналітики: що сталося з відео після виходу. Лічильники Data API —
@@ -44,10 +43,4 @@ import { AnalyticsBridge } from "./interface/legacy/analytics.bridge";
   ],
   exports: [ChannelTitlesService],
 })
-export class AnalyticsModule implements OnModuleInit {
-  constructor(private readonly titles: ChannelTitlesService) {}
-
-  onModuleInit(): void {
-    AnalyticsBridge.connect(this.titles);
-  }
-}
+export class AnalyticsModule {}

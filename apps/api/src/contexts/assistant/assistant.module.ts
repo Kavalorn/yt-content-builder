@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit, type Provider } from "@nestjs/common";
+import { Module, type Provider } from "@nestjs/common";
 import { WORKERS_ON } from "../../platform/workers";
 import { SettingsModule } from "../settings/public-api";
 import { AssistantOptions } from "./application/assistant.options";
@@ -48,7 +48,6 @@ import { SessionFileLocator } from "./infrastructure/transcripts/session-file.lo
 import { AssistantSettingsController } from "./interface/http/assistant-settings.controller";
 import { ClaudeModelsController } from "./interface/http/claude-models.controller";
 import { SessionsController } from "./interface/http/sessions.controller";
-import { AssistantBridge } from "./interface/legacy/assistant.bridge";
 
 const OPTIONS: Provider = {
   provide: AssistantOptions,
@@ -119,20 +118,4 @@ const APPLICATION: Provider[] = [
   providers: [OPTIONS, ...PORTS, ...INFRASTRUCTURE, ...APPLICATION],
   exports: [ModelCallService, ModelCallHistory, ModelCatalogService, ModelLimitService, SessionTranscriptService],
 })
-export class AssistantModule implements OnModuleInit {
-  constructor(
-    private readonly calls: ModelCallService,
-    private readonly catalog: ModelCatalogService,
-    private readonly limits: ModelLimitService,
-    private readonly sessions: SessionTranscriptService,
-  ) {}
-
-  onModuleInit(): void {
-    AssistantBridge.connect({
-      calls: this.calls,
-      catalog: this.catalog,
-      limits: this.limits,
-      sessions: this.sessions,
-    });
-  }
-}
+export class AssistantModule {}
