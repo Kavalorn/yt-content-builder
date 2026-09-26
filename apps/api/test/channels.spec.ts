@@ -500,6 +500,62 @@ describe("протухла згода", () => {
   });
 });
 
+// ── відео, яке прибрали з каналу руками ─────────────────────────────────────
+
+describe("повторна публікація", () => {
+  const D = "UC-dddddddddddddddddddddd";
+
+  beforeAll(() => {
+    seedChannel(D, "Четвертий", Date.now() + 2, { email: "fourth@example.com" });
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Задача, чиє відео колись поїхало на канал, а панель знову показує картку. */
+  const published = async (videoId: string) => {
+    const id = await createJob({ title: `вже було ${videoId}`, channel: D });
+    api.sqlite
+      .prepare("UPDATE jobs SET state_json = ? WHERE id = ?")
+      .run(
+        JSON.stringify({
+          renderPath: "C:/render/video.mp4",
+          publishVideoId: videoId,
+          publishUrl: `https://youtu.be/${videoId}`,
+          publishStatus: "private",
+        }),
+        id,
+      );
+    return id;
+  };
+
+  const stateOf = (id: string) =>
+    JSON.parse(
+      (api.sqlite.prepare("SELECT state_json FROM jobs WHERE id = ?").get(id) as { state_json: string }).state_json,
+    ) as Record<string, unknown>;
+
+  it("відео ще на каналі — удруге не вантажимо", async () => {
+    const id = await published("vid-alive");
+    google((url) => (url.includes("/youtube/v3/videos") ? json({ items: [{ id: "vid-alive", status: {} }] }) : null));
+
+    const res = await api.send("POST", `/api/jobs/${id}/publish`, { action: "publish" });
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toContain("вже на каналі");
+    expect(stateOf(id).publishVideoId).toBe("vid-alive");
+  });
+
+  it("відео видалили з каналу — старий слід забуто, публікація дозволена", async () => {
+    const id = await published("vid-gone");
+    google((url) => (url.includes("/youtube/v3/videos") ? json({ items: [] }) : null));
+
+    const res = await api.send("POST", `/api/jobs/${id}/publish`, { action: "publish" });
+    expect(res.status).toBeLessThan(300);
+    const state = stateOf(id);
+    expect(state.publishVideoId).toBeUndefined();
+    expect(state.publishUrl).toBeUndefined();
+    expect(state.publishConfirmed).toBe(true);
+  });
+});
+
 // ── від'єднати й прибрати ───────────────────────────────────────────────────
 
 describe("від'єднати й прибрати", () => {
