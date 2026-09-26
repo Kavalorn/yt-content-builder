@@ -23,7 +23,7 @@ const model = vi.hoisted(() => ({
 vi.mock("../src/contexts/assistant/public-api", () => ({ AssistantBridge: { calls: model } }));
 
 const research = vi.hoisted(() => ({ readSource: vi.fn() }));
-vi.mock("../src/contexts/research/public-api", () => research);
+vi.mock("../src/contexts/research/public-api", () => ({ ResearchBridge: { sources: { read: research.readSource } } }));
 
 const media = vi.hoisted(() => ({ callService: vi.fn() }));
 vi.mock("../src/contexts/media/public-api", () => ({ MediaBridge: { services: { call: media.callService } } }));

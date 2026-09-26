@@ -1,64 +1,47 @@
 import { All, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
-import {
-  addDefaultSources,
-  addFeed,
-  copyNews,
-  dropSource,
-  hideStory,
-  isStorySort,
-  newsBoard,
-  setSummaryModel,
-  summarizeStory,
-  summaryModel,
-  SummaryError,
-  sweepNews,
-  toggleSource,
-} from "../../public-api";
-import { channelOrActive } from "../../../publishing/public-api";
 import { bad } from "../../../../platform/http/errors";
 import { qs } from "../../../../platform/http/request";
+import { NewsBoardService } from "../../application/news/news-board.service";
+import { NewsSourcesService } from "../../application/news/news-sources.service";
+import { NewsSweepService } from "../../application/news/news-sweep.service";
+import { StorySummaryService } from "../../application/news/summary/story-summary.service";
+import { SummaryModelService } from "../../application/news/summary/summary-model.service";
+import { ResearchError } from "../../application/research.error";
+import { StoryScoring } from "../../domain/news/score";
+import { errorMessage, researchOwner } from "./research-owner";
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-/** Чия стрічка: канал із запиту або обраний. Порожньо — каналів немає зовсім. */
-const ownerOf = (raw: unknown): string =>
-  channelOrActive(typeof raw === "string" && raw ? raw : null) ?? "";
+const failure = (error: unknown) => bad(errorMessage(error), error instanceof ResearchError ? error.status : 500);
 
 @Controller("api/news")
 export class NewsController {
-  /**
-   * Стрічка «раніше за відео» — каналу `owner`.
-   *
-   * Квоти YouTube не витрачає жодним боком: усі джерела тут — чужі відкриті
-   * API та RSS. Головна колонка — не сама новина, а те, чи встиг хтось у ніші
-   * цього каналу зняти про неї відео.
-   */
+  constructor(
+    private readonly boards: NewsBoardService,
+    private readonly sources: NewsSourcesService,
+    private readonly sweeps: NewsSweepService,
+    private readonly summaries: StorySummaryService,
+    private readonly summaryModel: SummaryModelService,
+  ) {}
+
+  /** Головна колонка — не сама новина, а те, чи встиг хтось у ніші каналу зняти про неї відео. */
   @All()
   board(@Req() req: Request) {
     const params = qs(req);
-
     const number = (name: string): number | undefined => {
       const raw = params.get(name);
       if (raw === null) return undefined;
       const value = Number(raw);
       return Number.isFinite(value) ? value : undefined;
     };
-
     const status = params.get("status");
     const sort = params.get("sort");
     const dir = params.get("dir");
 
-    return newsBoard(ownerOf(params.get("owner")), {
+    return this.boards.board(researchOwner(params.get("owner")), {
       days: number("days"),
-      status:
-        status === "open" || status === "starting" || status === "covered" || status === "all"
-          ? status
-          : undefined,
+      status: status === "open" || status === "starting" || status === "covered" || status === "all" ? status : undefined,
       sourceId: params.get("source") ?? undefined,
-      // Незнайомий порядок — типовий, а не падіння: вкладка, відкрита до
-      // оновлення, може попросити те, чого вже немає.
-      sort: isStorySort(sort) ? sort : undefined,
+      sort: StoryScoring.isStorySort(sort) ? sort : undefined,
       dir: dir === "asc" || dir === "desc" ? dir : undefined,
       withHidden: params.get("hidden") === "1",
       limit: number("limit"),
@@ -66,116 +49,92 @@ export class NewsController {
     });
   }
 
-  /** Обійти джерела каналу просто зараз. Секунди, і жодної одиниці квоти. */
   @Post("sweep")
   @HttpCode(200)
   async sweep(@Body() body: { owner?: unknown } | undefined) {
     try {
-      return await sweepNews(ownerOf(body?.owner), "hand");
+      return await this.sweeps.sweep(researchOwner(body?.owner), "hand");
     } catch (error) {
-      throw bad(message(error));
+      throw bad(errorMessage(error));
     }
   }
 
-  /**
-   * Джерела: додати стрічку або переглянути список.
-   *
-   * Приймається адреса RSS чи Atom — вона перевіряється одразу, бо адреса
-   * блогу й адреса його стрічки це різні речі.
-   */
   @Get("sources")
-  sources(@Req() req: Request) {
-    return newsBoard(ownerOf(qs(req).get("owner")), { limit: 0 }).sources;
+  listSources(@Req() req: Request) {
+    return this.boards.board(researchOwner(qs(req).get("owner")), { limit: 0 }).sources;
   }
 
   @Post("sources")
   @HttpCode(200)
   async addSource(@Body() body: { url?: string; owner?: unknown }) {
     try {
-      return await addFeed(ownerOf(body?.owner), body?.url ?? "");
+      return await this.sources.addFeed(researchOwner(body?.owner), body?.url ?? "");
     } catch (error) {
-      throw bad(message(error));
+      throw bad(errorMessage(error));
     }
   }
 
-  /**
-   * Джерела за замовчуванням — Hacker News, Techmeme, Lobsters і GitHub.
-   *
-   * Новий канал їх сам не отримує: це технічні стрічки, а ніша в нього може
-   * бути будь-яка. Кнопкою — коли це справді його ніша.
-   */
+  /** Hacker News, Techmeme, Lobsters і GitHub — кнопкою, коли це справді ніша каналу. */
   @Post("defaults")
   @HttpCode(200)
   defaults(@Body() body: { owner?: unknown } | undefined) {
-    return { added: addDefaultSources(ownerOf(body?.owner)) };
+    return { added: this.sources.addDefaults(researchOwner(body?.owner)) };
   }
 
-  /** Узяти список джерел в іншого нашого каналу. */
   @Post("copy")
   @HttpCode(200)
   copy(@Body() body: { from?: unknown; owner?: unknown }) {
-    const owner = ownerOf(body?.owner);
+    const owner = researchOwner(body?.owner);
     const from = typeof body?.from === "string" ? body.from : "";
     if (!from || from === owner) throw bad("вкажіть інший канал, чий список узяти");
-    return { added: copyNews(from, owner) };
+    return { added: this.sources.copy(from, owner) };
   }
 
   @Patch("sources/:id")
-  toggleSource(
-    @Param("id") id: string,
-    @Body() body: { enabled?: unknown; owner?: unknown },
-  ) {
+  toggleSource(@Param("id") id: string, @Body() body: { enabled?: unknown; owner?: unknown }) {
     if (typeof body?.enabled !== "boolean") throw bad("потрібне поле enabled");
-    toggleSource(ownerOf(body.owner), decodeURIComponent(id), body.enabled);
+    this.sources.toggle(researchOwner(body.owner), decodeURIComponent(id), body.enabled);
     return { ok: true };
   }
 
   @Delete("sources/:id")
   dropSource(@Param("id") id: string, @Req() req: Request) {
-    dropSource(ownerOf(qs(req).get("owner")), decodeURIComponent(id));
+    this.sources.drop(researchOwner(qs(req).get("owner")), decodeURIComponent(id));
     return { ok: true };
   }
 
-  /** Прибрати новину зі стрічки каналу — або повернути. */
   @Patch("stories/:id")
   hideStory(@Param("id") id: string, @Body() body: { hidden?: unknown; owner?: unknown }) {
     if (typeof body?.hidden !== "boolean") throw bad("потрібне поле hidden");
-    hideStory(ownerOf(body.owner), decodeURIComponent(id), body.hidden);
+    this.sources.hideStory(researchOwner(body.owner), decodeURIComponent(id), body.hidden);
     return { ok: true };
   }
 
-  /**
-   * Короткий зміст новини й оцінка під канал `owner`: готове — одразу, ні — скласти.
-   *
-   * Складання — це сторінка статті й виклик моделі, тобто секунди, а на
-   * зайнятій безкоштовній моделі й хвилини. Відповідь приходить, коли все
-   * готове; `force` — скласти заново, навіть якщо готове вже є.
-   */
+  /** Відповідь — коли все готове; `force` — скласти заново, навіть якщо готове вже є. */
   @Post("stories/:id/summary")
   @HttpCode(200)
   async summarize(@Param("id") id: string, @Body() body: { force?: unknown; owner?: unknown } | undefined) {
     try {
-      return await summarizeStory(decodeURIComponent(id), {
-        owner: ownerOf(body?.owner),
+      return await this.summaries.summarize(decodeURIComponent(id), {
+        owner: researchOwner(body?.owner),
         force: body?.force === true,
       });
     } catch (error) {
-      throw bad(message(error), error instanceof SummaryError ? error.status : 500);
+      throw failure(error);
     }
   }
 
-  /** Модель, якою складається короткий зміст, — одна на всі канали. */
   @Get("summary-model")
-  summaryModel() {
-    return summaryModel();
+  currentSummaryModel() {
+    return this.summaryModel.current();
   }
 
   @Patch("summary-model")
   async setSummaryModel(@Body() body: { provider?: unknown; model?: unknown; confirmPaid?: unknown }) {
     try {
-      return await setSummaryModel(body ?? {});
+      return await this.summaryModel.choose(body ?? {});
     } catch (error) {
-      throw bad(message(error), error instanceof SummaryError ? error.status : 500);
+      throw failure(error);
     }
   }
 }

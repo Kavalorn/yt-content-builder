@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { scoreStory, sortStories, sourceBase } from "./score";
-import { coverage, lexicon, rareTokens, statusOf } from "./match";
+import { StoryScoring } from "./score";
+import { NewsCoverage } from "./match";
 import type { Source, Story } from "./types";
 
 /**
@@ -42,8 +42,8 @@ const story = (over: Partial<Story> = {}): Story => ({
 
 describe("оцінка новини", () => {
   it("однакові бали важать по-різному в різних джерелах", () => {
-    const loud = scoreStory(story({ score: 500 }), source({ median: 120 }), NOW);
-    const quiet = scoreStory(story({ score: 500 }), source({ median: 500 }), NOW);
+    const loud = StoryScoring.score(story({ score: 500 }), source({ median: 120 }), NOW);
+    const quiet = StoryScoring.score(story({ score: 500 }), source({ median: 500 }), NOW);
 
     expect(loud.outlier).toBeGreaterThan(quiet.outlier!);
     expect(loud.heat).toBeGreaterThan(quiet.heat);
@@ -52,7 +52,7 @@ describe("оцінка новини", () => {
   it("джерело без балів не мовчить: така новина важить одиницю", () => {
     // Techmeme каже лише «вийшло», без цифри уваги. Нуль ховав би такі
     // матеріали назавжди, вигадана цифра була б брехнею.
-    const scored = scoreStory(story({ score: null }), source({ median: null }), NOW);
+    const scored = StoryScoring.score(story({ score: null }), source({ median: null }), NOW);
 
     expect(scored.outlier).toBeNull();
     expect(scored.heat).toBeGreaterThan(0);
@@ -60,14 +60,14 @@ describe("оцінка новини", () => {
   });
 
   it("за півтори доби помітність спадає вдвічі", () => {
-    const fresh = scoreStory(story({ publishedAt: NOW }), source(), NOW);
-    const later = scoreStory(story({ publishedAt: NOW - 36 * HOUR }), source(), NOW);
+    const fresh = StoryScoring.score(story({ publishedAt: NOW }), source(), NOW);
+    const later = StoryScoring.score(story({ publishedAt: NOW - 36 * HOUR }), source(), NOW);
 
     expect(later.heat / fresh.heat).toBeCloseTo(0.5, 2);
   });
 
   it("розгін — з різниці обходів", () => {
-    const scored = scoreStory(
+    const scored = StoryScoring.score(
       story({
         publishedAt: NOW - 10 * HOUR,
         score: 300,
@@ -85,54 +85,54 @@ describe("оцінка новини", () => {
 
   it("сортування за свіжістю не дивиться на бали", () => {
     const scored = [
-      scoreStory(story({ id: "old", publishedAt: NOW - 2 * DAY, score: 5_000 }), source(), NOW),
-      scoreStory(story({ id: "new", publishedAt: NOW - HOUR, score: 3 }), source(), NOW),
+      StoryScoring.score(story({ id: "old", publishedAt: NOW - 2 * DAY, score: 5_000 }), source(), NOW),
+      StoryScoring.score(story({ id: "new", publishedAt: NOW - HOUR, score: 3 }), source(), NOW),
     ];
 
-    expect(sortStories(scored, "fresh").map((s) => s.id)).toEqual(["new", "old"]);
+    expect(StoryScoring.sort(scored, "fresh").map((s) => s.id)).toEqual(["new", "old"]);
     // За помітністю — навпаки: гучне позавчорашнє переважує свіже, але дрібне.
     // Два різні питання, два різні порядки, і плутати їх не можна.
-    expect(sortStories(scored, "heat").map((s) => s.id)).toEqual(["old", "new"]);
+    expect(StoryScoring.sort(scored, "heat").map((s) => s.id)).toEqual(["old", "new"]);
   });
 
   const ids = (list: { id: string }[]) => list.map((s) => s.id);
 
   it("без балів — у кінці, хоч за множником, хоч за балами, в обидва боки", () => {
-    const hn = scoreStory(story({ id: "hn", score: 600 }), source(), NOW);
+    const hn = StoryScoring.score(story({ id: "hn", score: 600 }), source(), NOW);
     // Techmeme балів не дає: у нього немає ні множника, ні балів.
-    const rss = scoreStory(
+    const rss = StoryScoring.score(
       story({ id: "rss", sourceId: "tm", score: null }),
       source({ title: "Techmeme", median: null }),
       NOW,
     );
 
     for (const key of ["outlier", "score"] as const) {
-      expect(ids(sortStories([rss, hn], key))).toEqual(["hn", "rss"]);
-      expect(ids(sortStories([rss, hn], key, "asc"))).toEqual(["hn", "rss"]);
+      expect(ids(StoryScoring.sort([rss, hn], key))).toEqual(["hn", "rss"]);
+      expect(ids(StoryScoring.sort([rss, hn], key, "asc"))).toEqual(["hn", "rss"]);
     }
   });
 
   it("за джерелом — групами за абеткою, у групі найбільший множник спершу", () => {
     const lobsters = source({ title: "Lobsters", median: 20 });
     const list = [
-      scoreStory(story({ id: "lb", sourceId: "lb", score: 60 }), lobsters, NOW),
-      scoreStory(story({ id: "hn-small", score: 130 }), source(), NOW),
+      StoryScoring.score(story({ id: "lb", sourceId: "lb", score: 60 }), lobsters, NOW),
+      StoryScoring.score(story({ id: "hn-small", score: 130 }), source(), NOW),
       // Старше, але вшестеро: «помітне» ставить його нижче за свіже.
-      scoreStory(story({ id: "hn-big", score: 720, publishedAt: NOW - 5 * DAY }), source(), NOW),
+      StoryScoring.score(story({ id: "hn-big", score: 720, publishedAt: NOW - 5 * DAY }), source(), NOW),
     ];
-    const byHeat = ids(sortStories(list, "heat"));
+    const byHeat = ids(StoryScoring.sort(list, "heat"));
     expect(byHeat.indexOf("hn-small")).toBeLessThan(byHeat.indexOf("hn-big"));
 
-    expect(ids(sortStories(list, "source"))).toEqual(["hn-big", "hn-small", "lb"]);
-    expect(ids(sortStories(list, "source", "desc"))).toEqual(["lb", "hn-big", "hn-small"]);
+    expect(ids(StoryScoring.sort(list, "source"))).toEqual(["hn-big", "hn-small", "lb"]);
+    expect(ids(StoryScoring.sort(list, "source", "desc"))).toEqual(["lb", "hn-big", "hn-small"]);
   });
 
   it("коментарі — окремий порядок від балів", () => {
-    const loud = scoreStory(story({ id: "loud", score: 900, comments: 20 }), source(), NOW);
-    const argued = scoreStory(story({ id: "argued", score: 150, comments: 400 }), source(), NOW);
+    const loud = StoryScoring.score(story({ id: "loud", score: 900, comments: 20 }), source(), NOW);
+    const argued = StoryScoring.score(story({ id: "argued", score: 150, comments: 400 }), source(), NOW);
 
-    expect(ids(sortStories([argued, loud], "score"))).toEqual(["loud", "argued"]);
-    expect(ids(sortStories([loud, argued], "comments"))).toEqual(["argued", "loud"]);
+    expect(ids(StoryScoring.sort([argued, loud], "score"))).toEqual(["loud", "argued"]);
+    expect(ids(StoryScoring.sort([loud, argued], "comments"))).toEqual(["argued", "loud"]);
   });
 });
 
@@ -146,8 +146,8 @@ describe("зірки GitHub", () => {
     source({ title: "Нові репозиторії GitHub", kind: "github", median: 300, ...over });
 
   it("порівнюються темпом: учорашній із шістьмастами помітніший за десятиденний із трьома тисячами", () => {
-    const young = scoreStory(story({ id: "young", publishedAt: NOW - DAY, score: 600 }), github(), NOW);
-    const old = scoreStory(
+    const young = StoryScoring.score(story({ id: "young", publishedAt: NOW - DAY, score: 600 }), github(), NOW);
+    const old = StoryScoring.score(
       story({ id: "old", publishedAt: NOW - 10 * DAY, score: 3_000 }),
       github(),
       NOW,
@@ -155,16 +155,16 @@ describe("зірки GitHub", () => {
 
     expect(young.outlier).toBeCloseTo(2);
     expect(old.outlier).toBeCloseTo(1);
-    expect(sortStories([old, young], "heat").map((s) => s.id)).toEqual(["young", "old"]);
+    expect(StoryScoring.sort([old, young], "heat").map((s) => s.id)).toEqual(["young", "old"]);
 
     // Бали HN за добу вже не зростуть — там сума і є мірило.
-    const settled = scoreStory(story({ publishedAt: NOW - 10 * DAY, score: 3_000 }), source({ median: 300 }), NOW);
+    const settled = StoryScoring.score(story({ publishedAt: NOW - 10 * DAY, score: 3_000 }), source({ median: 300 }), NOW);
     expect(settled.outlier).toBeCloseTo(10);
   });
 
   it("молодшому за добу темп рахується за повну добу", () => {
     // Сто зірок за дві години — це не тисяча двісті «за добу».
-    const scored = scoreStory(
+    const scored = StoryScoring.score(
       story({ publishedAt: NOW - 2 * HOUR, score: 100 }),
       github({ median: 100 }),
       NOW,
@@ -191,9 +191,9 @@ describe("зірки GitHub", () => {
     const newborn = { publishedAt: NOW - 2 * HOUR, seenAt: NOW, score: 5_000 };
     const stored = [...latest, ...dropped, newborn];
 
-    expect(sourceBase(stored, NOW, "github")).toEqual({ median: 450, sample: 8 });
+    expect(StoryScoring.sourceBase(stored, NOW, "github")).toEqual({ median: 450, sample: 8 });
     // Бали HN не старіють: там типове — з усього збереженого, як і було.
-    expect(sourceBase(stored, NOW, "hn").sample).toBe(18);
+    expect(StoryScoring.sourceBase(stored, NOW, "hn").sample).toBe(18);
   });
 });
 
@@ -216,18 +216,18 @@ describe("чи вже зняли про це відео", () => {
   ];
 
   it("часте слово ніші не рахується за збіг", () => {
-    const lex = lexicon(corpus);
+    const lex = NewsCoverage.lexicon(corpus);
 
     // «claude» у кожному другому матеріалі — за ним збіг нічого не означає.
-    expect(rareTokens("Claude і новий чип Cerebras", lex)).not.toContain("claude");
-    expect(rareTokens("Claude і новий чип Cerebras", lex)).toContain("cerebras");
+    expect(NewsCoverage.rareTokens("Claude і новий чип Cerebras", lex)).not.toContain("claude");
+    expect(NewsCoverage.rareTokens("Claude і новий чип Cerebras", lex)).toContain("cerebras");
   });
 
   it("знаходить відео за рідкісним словом і міряє випередження", () => {
-    const lex = lexicon(corpus);
+    const lex = NewsCoverage.lexicon(corpus);
     const published = NOW - 5 * DAY;
 
-    const found = coverage(
+    const found = NewsCoverage.coverage(
       { title: "Cerebras показав 17 000 токенів за секунду", publishedAt: published },
       [
         {
@@ -247,10 +247,10 @@ describe("чи вже зняли про це відео", () => {
   });
 
   it("відео, зняте задовго до новини, не може бути про неї", () => {
-    const lex = lexicon(corpus);
+    const lex = NewsCoverage.lexicon(corpus);
     const published = NOW - DAY;
 
-    const found = coverage(
+    const found = NewsCoverage.coverage(
       { title: "Cerebras показав 17 000 токенів за секунду", publishedAt: published },
       [
         {
@@ -269,10 +269,10 @@ describe("чи вже зняли про це відео", () => {
   });
 
   it("ролик того ж ранку зараховується — подія сталася раніше за новину", () => {
-    const lex = lexicon(corpus);
+    const lex = NewsCoverage.lexicon(corpus);
     const published = NOW - DAY;
 
-    const found = coverage(
+    const found = NewsCoverage.coverage(
       { title: "Cerebras показав 17 000 токенів за секунду", publishedAt: published },
       [
         {
@@ -290,8 +290,8 @@ describe("чи вже зняли про це відео", () => {
   });
 
   it("порожнє поле, початок і зайнята тема — три різні стани", () => {
-    expect(statusOf(0)).toBe("open");
-    expect(statusOf(2)).toBe("starting");
-    expect(statusOf(3)).toBe("covered");
+    expect(NewsCoverage.statusOf(0)).toBe("open");
+    expect(NewsCoverage.statusOf(2)).toBe("starting");
+    expect(NewsCoverage.statusOf(3)).toBe("covered");
   });
 });

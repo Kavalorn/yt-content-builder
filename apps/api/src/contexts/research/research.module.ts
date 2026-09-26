@@ -1,8 +1,90 @@
-import { Module } from "@nestjs/common";
+import { forwardRef, Module, type OnModuleInit } from "@nestjs/common";
+import { AnalyticsModule } from "../analytics/public-api";
+import { AssistantModule } from "../assistant/public-api";
+import { SettingsModule } from "../settings/public-api";
+import { ChannelProfileService } from "./application/channel-profile.service";
+import { NewsBoardService } from "./application/news/news-board.service";
+import { NewsSourcesService } from "./application/news/news-sources.service";
+import { NewsSweepService } from "./application/news/news-sweep.service";
+import { NewsSweepWatcher } from "./application/news/news-sweep.watcher";
+import { StorySummaryService } from "./application/news/summary/story-summary.service";
+import { StoryTextGatherer } from "./application/news/summary/story-text.gatherer";
+import { SummaryModelService } from "./application/news/summary/summary-model.service";
+import { ResearchOrphans } from "./application/research-orphans.service";
+import { SourceTextReader } from "./application/sources/source-text.reader";
+import { TextModelService } from "./application/text-model/text-model.service";
+import { ReferenceReader } from "./application/titles/reference.reader";
+import { TitleIdeasService } from "./application/titles/title-ideas.service";
+import { ChannelDiscoveryService } from "./application/trends/channel-discovery.service";
+import { DiscoveredChannels } from "./application/trends/discovered-channels";
+import { TrendBoardService } from "./application/trends/trend-board.service";
+import { TrendFollowService } from "./application/trends/trend-follow.service";
+import { TrendSweepService } from "./application/trends/trend-sweep.service";
+import { TrendSweepWatcher } from "./application/trends/trend-sweep.watcher";
+import { ArticleReader } from "./infrastructure/news/article.reader";
+import { DiscussionReader } from "./infrastructure/news/discussion.reader";
+import { GitHubReposFeed } from "./infrastructure/news/feeds/github-repos.feed";
+import { HackerNewsFeed } from "./infrastructure/news/feeds/hacker-news.feed";
+import { LobstersFeed } from "./infrastructure/news/feeds/lobsters.feed";
+import { NewsFeedReader } from "./infrastructure/news/feeds/news-feed.reader";
+import { RssFeed } from "./infrastructure/news/feeds/rss.feed";
+import { NewsSummaryRepository } from "./infrastructure/news/news-summary.repository";
+import { NewsRepository } from "./infrastructure/news/news.repository";
+import { YouTubeVideoReader } from "./infrastructure/news/youtube-video.reader";
+import { TrendRepository } from "./infrastructure/trends/trend.repository";
+import { YouTubeSearchPage } from "./infrastructure/trends/youtube-search.page";
 import { NewsController } from "./interface/http/news.controller";
 import { TitlesController } from "./interface/http/titles.controller";
 import { TrendsController } from "./interface/http/trends.controller";
+import { ResearchBridge } from "./interface/legacy/research.bridge";
 
 /** Контекст розвідки: тренди ніші, стрічка новин і назви для нового відео. */
-@Module({ controllers: [TrendsController, NewsController, TitlesController] })
-export class ResearchModule {}
+@Module({
+  // Аналітика тягне публікацію, а та на підключенні каналу — розвідку.
+  imports: [AssistantModule, forwardRef(() => AnalyticsModule), SettingsModule],
+  controllers: [TrendsController, NewsController, TitlesController],
+  providers: [
+    TrendRepository,
+    NewsRepository,
+    NewsSummaryRepository,
+    YouTubeSearchPage,
+    DiscussionReader,
+    ArticleReader,
+    YouTubeVideoReader,
+    HackerNewsFeed,
+    LobstersFeed,
+    GitHubReposFeed,
+    RssFeed,
+    NewsFeedReader,
+    TextModelService,
+    ChannelProfileService,
+    SourceTextReader,
+    ResearchOrphans,
+    DiscoveredChannels,
+    ChannelDiscoveryService,
+    TrendSweepService,
+    TrendSweepWatcher,
+    TrendBoardService,
+    TrendFollowService,
+    NewsSweepService,
+    NewsSourcesService,
+    NewsSweepWatcher,
+    SummaryModelService,
+    StoryTextGatherer,
+    StorySummaryService,
+    NewsBoardService,
+    ReferenceReader,
+    TitleIdeasService,
+  ],
+  exports: [SourceTextReader, ResearchOrphans],
+})
+export class ResearchModule implements OnModuleInit {
+  constructor(
+    private readonly sources: SourceTextReader,
+    private readonly orphans: ResearchOrphans,
+  ) {}
+
+  onModuleInit(): void {
+    ResearchBridge.connect({ sources: this.sources, orphans: this.orphans });
+  }
+}

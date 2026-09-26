@@ -1,15 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  ArticleError,
-  headline,
-  isPrivateAddress,
-  markdownText,
-  readArticle,
-  readable,
-  readVideo,
-  techmemeLinks,
-  youtubeId,
-} from "./article";
+import { isPrivateAddress } from "../../../../platform/net-guard";
+import { ArticleError } from "./article";
+import { ArticleReader } from "./article.reader";
+import { DiscussionReader } from "./discussion.reader";
+import { HtmlText } from "./html-text";
+import { TechmemeCluster } from "./techmeme-cluster";
+import { YouTubeVideoReader } from "./youtube-video.reader";
 
 /**
  * Читання статті для короткого змісту.
@@ -18,6 +14,9 @@ import {
  * беремо, куди відмовляємось іти і як переживаємо відмову. Приклади розмітки —
  * з живих сторінок (Techmeme, типові блоги), скорочені до суті.
  */
+
+const articles = new ArticleReader(new DiscussionReader());
+const videos = new YouTubeVideoReader();
 
 const dns = vi.hoisted(() => ({
   lookup: vi.fn(async (host: string) =>
@@ -73,7 +72,7 @@ describe("сторінка в текст", () => {
     const html = articlePage(`
       <article><h2>Читайте також</h2><p>Коротка картка.</p></article>
       <article><h1>Нова відеокарта</h1><p>${PARAGRAPH.repeat(8)}</p><ul><li>швидша</li><li>дешевша</li></ul></article>`);
-    const text = readable(html);
+    const text = HtmlText.readable(html);
 
     expect(text).toContain("## Нова відеокарта");
     expect(text).toContain("- швидша");
@@ -82,13 +81,13 @@ describe("сторінка в текст", () => {
 
   it("сутності розшифровуються — іменовані й числові", () => {
     const html = articlePage(`<main><p>${PARAGRAPH.repeat(8)}Ціна &mdash; &#8364;499 &amp; &#x201C;так&#x201D;</p></main>`);
-    expect(readable(html)).toContain("Ціна — €499 & “так”");
+    expect(HtmlText.readable(html)).toContain("Ціна — €499 & “так”");
   });
 
   it("сторінку малює JavaScript — лишається опис із meta", () => {
     const html = `<html><head><meta content="Про нову відеокарту — коротко." property="og:description"></head>
       <body><div id="root"></div></body></html>`;
-    expect(readable(html)).toBe("Про нову відеокарту — коротко.");
+    expect(HtmlText.readable(html)).toBe("Про нову відеокарту — коротко.");
   });
 });
 
@@ -107,7 +106,7 @@ describe("сторінка, яку малює JavaScript", () => {
       html: articlePage(`<article><h1>Introducing MiMo-V2.6</h1><p>${PARAGRAPH.repeat(6)}</p></article>`),
     });
 
-    const got = await readArticle("https://mimo.example/v2-6");
+    const got = await articles.read("https://mimo.example/v2-6");
     expect(browser.renderPage).toHaveBeenCalledWith("https://mimo.example/v2-6", expect.anything());
     expect(got.rendered).toBe(true);
     expect(got.text).toContain("## Introducing MiMo-V2.6");
@@ -116,7 +115,7 @@ describe("сторінка, яку малює JavaScript", () => {
 
   it("стаття, що прийшла текстом, браузера не кличе", async () => {
     web({ "https://blog.example/gpu": { body: articlePage(`<article><p>${PARAGRAPH.repeat(8)}</p></article>`) } });
-    const got = await readArticle("https://blog.example/gpu");
+    const got = await articles.read("https://blog.example/gpu");
     expect(got.rendered).toBeUndefined();
     expect(browser.renderPage).not.toHaveBeenCalled();
   });
@@ -124,39 +123,39 @@ describe("сторінка, яку малює JavaScript", () => {
   it("браузер не допоміг — відмова каже і про оболонку, і про браузер", async () => {
     web({ "https://mimo.example/v2-6": { body: SHELL } });
     browser.renderPage.mockRejectedValue(new Error("браузер тут вимкнено"));
-    await expect(readArticle("https://mimo.example/v2-6")).rejects.toThrow(
+    await expect(articles.read("https://mimo.example/v2-6")).rejects.toThrow(
       /малює JavaScript.*відкрити в браузері не вийшло: браузер тут вимкнено/,
     );
 
     browser.renderPage.mockResolvedValue({ url: "https://mimo.example/v2-6", title: "", text: "", html: SHELL });
-    await expect(readArticle("https://mimo.example/v2-6")).rejects.toThrow(/і в браузері на ній майже немає тексту/);
+    await expect(articles.read("https://mimo.example/v2-6")).rejects.toThrow(/і в браузері на ній майже немає тексту/);
   });
 });
 
 describe("заголовок сторінки", () => {
   it("og:title важливіший за <title>; без обох — нічого", () => {
-    expect(headline('<head><title>Сайт | Стаття</title><meta property="og:title" content="Стаття &amp; все"></head>')).toBe(
+    expect(HtmlText.headline('<head><title>Сайт | Стаття</title><meta property="og:title" content="Стаття &amp; все"></head>')).toBe(
       "Стаття & все",
     );
-    expect(headline("<head><title lang=uk>\n  Стаття  про\n GPU </title></head>")).toBe("Стаття про GPU");
-    expect(headline("<head><titlex>не те</titlex></head>")).toBeNull();
-    expect(headline("<body>без голови</body>")).toBeNull();
+    expect(HtmlText.headline("<head><title lang=uk>\n  Стаття  про\n GPU </title></head>")).toBe("Стаття про GPU");
+    expect(HtmlText.headline("<head><titlex>не те</titlex></head>")).toBeNull();
+    expect(HtmlText.headline("<body>без голови</body>")).toBeNull();
   });
 
   it("сторінка приносить свій заголовок разом із текстом", async () => {
     web({ "https://blog.example/gpu": { body: articlePage(`<article><p>${PARAGRAPH.repeat(8)}</p></article>`) } });
-    expect((await readArticle("https://blog.example/gpu")).title).toBe("Стаття");
+    expect((await articles.read("https://blog.example/gpu")).title).toBe("Стаття");
   });
 });
 
 describe("відео YouTube", () => {
   it("номер — із будь-якого вигляду посилання; решта — не відео", () => {
-    expect(youtubeId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42")).toBe("dQw4w9WgXcQ");
-    expect(youtubeId("https://m.youtube.com/watch?feature=share&v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
-    expect(youtubeId("https://youtu.be/dQw4w9WgXcQ?si=x")).toBe("dQw4w9WgXcQ");
-    expect(youtubeId("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
-    expect(youtubeId("https://www.youtube.com/@DevLogic")).toBeNull();
-    expect(youtubeId("https://blog.example/watch?v=dQw4w9WgXcQ")).toBeNull();
+    expect(YouTubeVideoReader.idOf("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42")).toBe("dQw4w9WgXcQ");
+    expect(YouTubeVideoReader.idOf("https://m.youtube.com/watch?feature=share&v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(YouTubeVideoReader.idOf("https://youtu.be/dQw4w9WgXcQ?si=x")).toBe("dQw4w9WgXcQ");
+    expect(YouTubeVideoReader.idOf("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(YouTubeVideoReader.idOf("https://www.youtube.com/@DevLogic")).toBeNull();
+    expect(YouTubeVideoReader.idOf("https://blog.example/watch?v=dQw4w9WgXcQ")).toBeNull();
   });
 
   const OEMBED =
@@ -169,17 +168,17 @@ describe("відео YouTube", () => {
         body: '<html><head><meta property="og:description" content="Five models, one GPU."></head><body></body></html>',
       },
     });
-    expect(await readVideo("dQw4w9WgXcQ")).toEqual({ title: "I tried every TTS", author: "Rival", about: "Five models, one GPU." });
+    expect(await videos.read("dQw4w9WgXcQ")).toEqual({ title: "I tried every TTS", author: "Rival", about: "Five models, one GPU." });
     expect(asked).toHaveLength(2);
   });
 
   it("сторінка не віддалась — лишаються назва й автор; oEmbed не знає відео — відмова словами", async () => {
     web({ [OEMBED]: { type: "application/json", body: JSON.stringify({ title: "Назва", author_name: "Автор" }) } });
-    expect(await readVideo("dQw4w9WgXcQ")).toEqual({ title: "Назва", author: "Автор", about: null });
+    expect(await videos.read("dQw4w9WgXcQ")).toEqual({ title: "Назва", author: "Автор", about: null });
 
     vi.restoreAllMocks();
     web({});
-    await expect(readVideo("dQw4w9WgXcQ")).rejects.toThrow(/приватне, видалене/);
+    await expect(videos.read("dQw4w9WgXcQ")).rejects.toThrow(/приватне, видалене/);
   });
 });
 
@@ -193,7 +192,7 @@ describe("README у текст", () => {
       "<img src=logo.png>",
       "[ref]: https://example.com",
     ].join("\n");
-    expect(markdownText(md)).toBe("# omnibin\n\nКожен пакет nixpkgs у PATH.");
+    expect(HtmlText.markdownText(md)).toBe("# omnibin\n\nКожен пакет nixpkgs у PATH.");
   });
 });
 
@@ -209,7 +208,7 @@ describe("Techmeme", () => {
     <A NAME="a260925p2"></A><DIV CLASS="item"><A CLASS="ourh" HREF="https://next.example/story">Наступна</A></DIV>`;
 
   it("посилання кластера — стаття першою, без головних сторінок і самого Techmeme", () => {
-    expect(techmemeLinks(river, "a260925p1")).toEqual([
+    expect(TechmemeCluster.links(river, "a260925p1")).toEqual([
       "https://www.reuters.com/ai-video",
       "https://finimize.com/ai-films",
     ]);
@@ -222,7 +221,7 @@ describe("Techmeme", () => {
       subsidies to lure AI filmmakers as part of China's AI push</A></STRONG>
       More: <A HREF="https://www.newyorker.com/news/the-lede/what-chinas-vibe-coding-capital-can-tell-us-about-the-ai-boom">New Yorker</A>
       and <A HREF="https://finimize.com/content/chinas-cities-are-chasing-ai-filmmakers-to-build-a-new-industry">Finimize</A>`;
-    expect(techmemeLinks(cluster, "a260925p1")).toEqual([
+    expect(TechmemeCluster.links(cluster, "a260925p1")).toEqual([
       "https://www.reuters.com/china-ai-video",
       "https://finimize.com/content/chinas-cities-are-chasing-ai-filmmakers-to-build-a-new-industry",
       "https://www.newyorker.com/news/the-lede/what-chinas-vibe-coding-capital-can-tell-us-about-the-ai-boom",
@@ -236,7 +235,7 @@ describe("Techmeme", () => {
       "https://finimize.com/ai-films": { body: articlePage(`<article><p>${PARAGRAPH.repeat(6)}</p></article>`) },
     });
 
-    const article = await readArticle("https://www.techmeme.com/260925/p1#a260925p1");
+    const article = await articles.read("https://www.techmeme.com/260925/p1#a260925p1");
     expect(article.kind).toBe("page");
     expect(article.url).toBe("https://finimize.com/ai-films");
     expect(article.text).toContain("Нова відеокарта");
@@ -252,7 +251,7 @@ describe("окремі джерела", () => {
       },
     });
 
-    const article = await readArticle("https://github.com/fzakaria/omnibin");
+    const article = await articles.read("https://github.com/fzakaria/omnibin");
     expect(article.kind).toBe("readme");
     expect(article.text).toMatch(/^# omnibin/);
     expect(asked).toEqual(["https://api.github.com/repos/fzakaria/omnibin/readme"]);
@@ -268,7 +267,7 @@ describe("окремі джерела", () => {
       [`${base}/3.json`]: json({ text: "Моделлю, потім правлю" }),
     });
 
-    const article = await readArticle("https://news.ycombinator.com/item?id=100");
+    const article = await articles.read("https://news.ycombinator.com/item?id=100");
     expect(article.kind).toBe("thread");
     expect(article.text).toBe(
       "Ask HN: чим ви пишете сценарії?\n\nПитаю для відео\n\nComments:\n- Пишу руками\n- Моделлю, потім правлю",
@@ -285,13 +284,13 @@ describe("окремі джерела", () => {
     }));
     web({ "https://old.example/news": { type: "text/html; charset=windows-1251", body: bytes } });
 
-    const article = await readArticle("https://old.example/news");
+    const article = await articles.read("https://old.example/news");
     expect(article.text).toContain("Привіт, це стаття про відеокарти.");
   });
 
   it("PDF не читається — з поясненням", async () => {
     web({ "https://paper.example/x.pdf": { type: "application/pdf", body: "%PDF-1.7" } });
-    await expect(readArticle("https://paper.example/x.pdf")).rejects.toThrow(/PDF/);
+    await expect(articles.read("https://paper.example/x.pdf")).rejects.toThrow(/PDF/);
   });
 });
 
@@ -307,9 +306,9 @@ describe("куди сервер не ходить", () => {
 
   it("адреса самої машини чи локальної мережі — відмова без жодного запиту", async () => {
     const asked = web({});
-    await expect(readArticle("http://127.0.0.1:4320/api/settings")).rejects.toBeInstanceOf(ArticleError);
-    await expect(readArticle("http://localhost/admin")).rejects.toBeInstanceOf(ArticleError);
-    await expect(readArticle("https://sneaky.example/")).rejects.toThrow(/локальну мережу/);
+    await expect(articles.read("http://127.0.0.1:4320/api/settings")).rejects.toBeInstanceOf(ArticleError);
+    await expect(articles.read("http://localhost/admin")).rejects.toBeInstanceOf(ArticleError);
+    await expect(articles.read("https://sneaky.example/")).rejects.toThrow(/локальну мережу/);
     expect(asked).toEqual([]);
   });
 
@@ -317,11 +316,11 @@ describe("куди сервер не ходить", () => {
     const asked = web({
       "https://public.example/story": { status: 302, headers: { location: "http://192.168.0.1/router" } },
     });
-    await expect(readArticle("https://public.example/story")).rejects.toThrow(/локальну мережу/);
+    await expect(articles.read("https://public.example/story")).rejects.toThrow(/локальну мережу/);
     expect(asked).toEqual(["https://public.example/story"]);
   });
 
   it("не веб-адреса — відмова", async () => {
-    await expect(readArticle("file:///C:/Windows/win.ini")).rejects.toBeInstanceOf(ArticleError);
+    await expect(articles.read("file:///C:/Windows/win.ini")).rejects.toBeInstanceOf(ArticleError);
   });
 });

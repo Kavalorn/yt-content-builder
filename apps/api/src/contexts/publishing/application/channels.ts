@@ -1,6 +1,6 @@
 import type { ChannelSettings, ChannelState, YouTubeChannel, YouTubeStatus } from "@ycb/contracts";
 import { adoptUnbound, appProblem, jobsPerChannel } from "../../production/public-api";
-import { adoptOrphans } from "../../research/public-api";
+import { ResearchBridge } from "../../research/public-api";
 import { checkSettings } from "../domain/channel-settings";
 import { affordable, quotaState } from "./quota";
 import {
@@ -277,7 +277,7 @@ export async function connectChannel(code: string, state: string | null): Promis
   if (listChannels().length === 1) {
     adoptUnbound(own.id);
     // Списки конкурентів і джерел, складені ще без каналу, — теж його.
-    adoptOrphans(own.id);
+    ResearchBridge.orphans.adopt(own.id);
   }
 
   const meant = grant.meant ? getChannel(grant.meant) : null;

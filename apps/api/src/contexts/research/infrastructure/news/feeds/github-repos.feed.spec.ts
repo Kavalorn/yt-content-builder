@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readSource } from "./feeds";
-import type { SourceRow } from "./store";
+import { GitHubReposFeed } from "./github-repos.feed";
+import type { SourceRow } from "../news.repository";
 
 /**
  * GitHub — єдине джерело, яке читається кількома запитами й упирається в
@@ -67,7 +67,7 @@ describe("нові репозиторії GitHub", () => {
       { items: [repo(4, 6_000, 6), repo(5, 20_000, 12)] },
     ]);
 
-    const stories = await readSource(GITHUB);
+    const stories = await new GitHubReposFeed().read(GITHUB.url);
 
     // Межа — з точністю до секунди, а не день: «за добу» — останні 24 години.
     const since = (days: number) => new Date(NOW - days * DAY).toISOString().replace(".000Z", "Z");
@@ -95,7 +95,7 @@ describe("нові репозиторії GitHub", () => {
       { items: [repo(1, 600, 0.9)] },
     ]);
 
-    const stories = await readSource(GITHUB);
+    const stories = await new GitHubReposFeed().read(GITHUB.url);
 
     // Перше вікно — двічі, решта — по разу.
     expect(asked).toHaveLength(5);
@@ -109,7 +109,7 @@ describe("нові репозиторії GitHub", () => {
       { status: 429, headers: { "retry-after": "0" } },
     ]);
 
-    await expect(readSource(GITHUB)).rejects.toThrow(/ліміт пошуку/);
+    await expect(new GitHubReposFeed().read(GITHUB.url)).rejects.toThrow(/ліміт пошуку/);
     expect(asked).toHaveLength(2);
   });
 
@@ -119,14 +119,14 @@ describe("нові репозиторії GitHub", () => {
       { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } },
     ]);
 
-    await expect(readSource(GITHUB)).rejects.toThrow(/ліміт пошуку/);
+    await expect(new GitHubReposFeed().read(GITHUB.url)).rejects.toThrow(/ліміт пошуку/);
     expect(asked).toHaveLength(1);
   });
 
   it("відмова не через ліміт — зі статусом і без повтору", async () => {
     const asked = githubAnswers([{ status: 403 }]);
 
-    await expect(readSource(GITHUB)).rejects.toThrow("api.github.com відповів 403");
+    await expect(new GitHubReposFeed().read(GITHUB.url)).rejects.toThrow("api.github.com відповів 403");
     expect(asked).toHaveLength(1);
   });
 });

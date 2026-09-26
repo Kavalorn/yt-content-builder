@@ -1,29 +1,15 @@
-/**
- * Назви для відео, якого ще немає, — з форми нового відео, кнопкою біля назви.
- *
- * Основа одна з трьох, і вибирається вона не людиною, а тим, що є у формі:
- *
- * - референси — відео будуватиметься з них, тож і назва мусить обіцяти те, що
- *   в них справді є: цифру, порівняння, назву моделі;
- * - готовий текст озвучки — те саме, лише точніше: відео вже написане;
- * - сама назва — референсів немає, і тоді просимо ту саму тему й обіцянку,
- *   але з гачком гострішим за робочий.
- *
- * Мірило «гачкового» не вигадується: поруч ідуть назви ніші, що нещодавно
- * набрали в рази більше за звичне для свого каналу, — і власні назви каналу,
- * з яких модель бере мову й голос.
- */
+/** Назви для відео, якого ще немає, — з форми нового відео, кнопкою біля назви. */
 
-import { clip } from "../news/summary";
+import { NewsSummaryRules } from "../news/summary";
 
 /** Скільки назв просимо. */
-export const IDEAS = 10;
+const IDEAS = 10;
 
 /** Довше YouTube не приймає. */
-export const TITLE_MAX = 100;
+const TITLE_MAX = 100;
 
 /** Скільки рядків референсів брати в роботу — решта задовга для однієї кнопки. */
-export const REFS_READ = 8;
+const REFS_READ = 8;
 
 /** Увесь текст референсів у промпті — разом. */
 const REFS_CHARS = 18_000;
@@ -45,6 +31,7 @@ export type RefLine = {
 
 /** Маркер списку на початку рядка: посилання вставляють саме так. */
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;
+
 /** Тире між адресою й приміткою. */
 const DASH = /^[-–—:]+\s*/;
 
@@ -57,37 +44,6 @@ const isWeb = (value: string): boolean => {
   }
 };
 
-/**
- * Поле форми — у рядки.
- *
- * Поблажливіше за перевірку при створенні задачі: там одруківка в посиланні
- * спиняє відео, бо сценарій пішов би без джерела. Тут рядок без адреси — теж
- * матеріал: «стаття про новий Qwen» каже про тему не менше, ніж посилання.
- */
-export function refLines(lines: readonly unknown[]): RefLine[] {
-  const out: RefLine[] = [];
-  const seen = new Set<string>();
-
-  for (const raw of lines) {
-    if (typeof raw !== "string") continue;
-    const line = raw.replace(BULLET, "").trim();
-    if (!line) continue;
-
-    const [head = "", ...rest] = line.split(/\s+/);
-    const url = head.replace(/^[<([]+/, "").replace(/[>)\]]+$/, "");
-    const entry: RefLine = isWeb(url)
-      ? { url, note: rest.join(" ").replace(DASH, "").trim() }
-      : { url: null, note: line };
-
-    const key = entry.url ?? entry.note.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(entry);
-    if (out.length >= REFS_READ) break;
-  }
-  return out;
-}
-
 /** Референс, прочитаний сервером. */
 export type ReadRef = RefLine & {
   /** Заголовок сторінки чи назва відео. */
@@ -99,10 +55,6 @@ export type ReadRef = RefLine & {
   /** Чому не прочитано. `null` — прочитано або читати не було чого. */
   failed: string | null;
 };
-
-/** Чи дав референс хоч щось, окрім адреси. */
-export const refUseful = (ref: ReadRef): boolean =>
-  Boolean(ref.headline || ref.text || (ref.url === null && ref.note));
 
 /** Відео ніші, що набрало в рази більше за звичне для свого каналу. */
 export type NicheHit = { title: string; channel: string; outlier: number };
@@ -154,7 +106,7 @@ function refsBlock(refs: ReadRef[]): string {
     }
     if (ref.headline) head.push(`${ref.video ? "Its title" : "Headline"}: ${ref.headline}`);
     if (ref.failed) head.push(`Could not be read (${ref.failed}); only the address and the note are known.`);
-    if (ref.text) head.push(`${ref.video ? "Its description" : "Text"}:\n"""\n${clip(ref.text, each)}\n"""`);
+    if (ref.text) head.push(`${ref.video ? "Its description" : "Text"}:\n"""\n${NewsSummaryRules.clip(ref.text, each)}\n"""`);
     return head.join("\n");
   });
   return `<references>\n${parts.join("\n\n")}\n</references>`;
@@ -170,46 +122,8 @@ const TASK: Record<TitleBasis, string> = {
 - Keep what the idea promises; do not invent facts, numbers or products it does not mention.`,
 };
 
-/** Промпт: хто канал, що зараз заходить у ніші, з чого відео — і правила назви. */
-export function titlesPrompt(b: TitleBrief): string {
-  const video = [`Working title: ${b.title.trim() || "(none yet)"}`];
-  if (b.description.trim()) video.push(`Brief from the author: ${b.description.trim()}`);
-
-  const blocks = [
-    `You are a YouTube title strategist. Propose titles for a video that has not been published yet.`,
-    b.channel ? channelBlock(b.channel) : "",
-    b.hits.length ? hitsBlock(b.hits) : "",
-    `<video>\n${video.join("\n")}\n</video>`,
-    b.basis === "refs" ? refsBlock(b.refs) : "",
-    b.basis === "script" ? `<narration>\n${clip(b.script, SCRIPT_CHARS)}\n</narration>` : "",
-    TASK[b.basis],
-    `Rules for every title:
-- Language: the language of the channel's own titles; without them — the language of the working title or the brief.
-- Aim for 40-70 characters so it is not cut off in search; never over ${TITLE_MAX}.
-- Every title needs a hook, and the ${IDEAS} titles use different ones — a concrete number, a contrast or "vs", a surprising result, a mistake to avoid, a question the video answers, a personal test, a clear before/after. Not ${IDEAS} rewordings of one.
-- Honest: the video must be able to deliver exactly what the title promises. No invented numbers, no fake shock words ("shocking", "you won't believe"), no words in ALL CAPS except established acronyms, no emoji, no hashtags.
-- Name concrete things — products, models, versions, people — when the material has them.`,
-    withAngles(b.basis) ? angleRules(b) : "",
-    b.avoid.length
-      ? `Already proposed — do not repeat these or near-copies of them:\n${b.avoid.map((t) => `- ${t}`).join("\n")}`
-      : "",
-    withAngles(b.basis)
-      ? `Reply with exactly ${IDEAS} numbered items and nothing else — no quotes, no comments. Each item is two lines:
-1. <title>
-ANGLE: <its angle>`
-      : `Reply with exactly ${IDEAS} lines, numbered "1." to "${IDEAS}.", one title per line — no quotes, no comments, nothing else.`,
-  ];
-  return blocks.filter(Boolean).join("\n\n");
-}
-
-/**
- * Кут потрібен, коли сценарію ще немає: з нього модель і писатиме текст. Коли
- * текст принесли готовим, писати вже нічого — лише назвати.
- */
-export const withAngles = (basis: TitleBasis): boolean => basis !== "script";
-
 /** Найдовший кут, який ще лягає в «Опис»; довше — обрізаємо по реченню. */
-export const ANGLE_MAX = 600;
+const ANGLE_MAX = 600;
 
 function angleRules(b: TitleBrief): string {
   return `Under every title write its angle — the brief the script will be written from, so that the video delivers exactly what that title promises:
@@ -221,6 +135,7 @@ function angleRules(b: TitleBrief): string {
 }
 
 const NUMBERED = /^\s*(?:\d{1,2}\s*[.)]|[-*•])\s+(.+)$/;
+
 /** Пари лапок, якими модель любить обгортати назву. */
 const QUOTES: [string, string][] = [
   ['"', '"'],
@@ -244,6 +159,7 @@ function cleanTitle(raw: string): string {
 
 /** Рядок кута: «ANGLE: …», зокрема з маркером, відступом чи жирним. */
 const ANGLE_LINE = /^\s*(?:[-*•]\s*)?[*_]*(?:angle|кут)[*_]*\s*[:：][*_]*\s*(.+)$/i;
+
 /** Кут у тому ж рядку, що й назва: «Назва — ANGLE: …». Лише великими: «кут» буває й словом назви. */
 const ANGLE_INLINE = /^(.*?)\s*(?:[—–|-]\s*)?[*_]*ANGLE[*_]*\s*:\s*(.+)$/;
 
@@ -261,41 +177,114 @@ function cleanAngle(raw: string): string {
 
 export type Idea = { title: string; angle: string };
 
-/**
- * Відповідь моделі — у назви з їхніми кутами.
- *
- * Беруться лише рядки списку: вступ «Ось десять варіантів:» назвою не є. Кут
- * чіпляється до назви над ним. Повтори, задовгі й уже запропоновані — геть разом
- * зі своїм кутом: вони або не влізуть у YouTube, або нічого не додають до того,
- * що людина вже бачила. Назва без кута лишається — з порожнім кутом.
- */
-export function parseIdeas(raw: string, skip: readonly string[] = []): Idea[] {
-  const seen = new Set(skip.map(normal).filter(Boolean));
-  const out: Idea[] = [];
-  // Назва, до якої чіпляти кут; `null` — попередню відкинули, і її кут теж нікуди.
-  let current: Idea | null = null;
+export class TitleIdeaRules {
+  static readonly IDEAS = IDEAS;
 
-  for (const line of raw.replace(/```[\w-]*/g, "").split(/\r?\n/)) {
-    const angle = ANGLE_LINE.exec(line);
-    if (angle) {
-      if (current && !current.angle) current.angle = cleanAngle(angle[1]!);
-      continue;
+  static readonly TITLE_MAX = TITLE_MAX;
+
+  static readonly REFS_READ = REFS_READ;
+
+  /** Поле форми — у рядки. */
+  static refLines(lines: readonly unknown[]): RefLine[] {
+    const out: RefLine[] = [];
+    const seen = new Set<string>();
+
+    for (const raw of lines) {
+      if (typeof raw !== "string") continue;
+      const line = raw.replace(BULLET, "").trim();
+      if (!line) continue;
+
+      const [head = "", ...rest] = line.split(/\s+/);
+      const url = head.replace(/^[<([]+/, "").replace(/[>)\]]+$/, "");
+      const entry: RefLine = isWeb(url)
+        ? { url, note: rest.join(" ").replace(DASH, "").trim() }
+        : { url: null, note: line };
+
+      const key = entry.url ?? entry.note.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(entry);
+      if (out.length >= REFS_READ) break;
     }
-
-    const match = NUMBERED.exec(line);
-    if (!match) continue;
-    if (out.length >= IDEAS) break;
-
-    const inline = ANGLE_INLINE.exec(match[1]!);
-    const title = cleanTitle(inline ? inline[1]! : match[1]!);
-    const key = normal(title);
-    if (!key || title.length > TITLE_MAX || seen.has(key)) {
-      current = null;
-      continue;
-    }
-    seen.add(key);
-    current = { title, angle: inline ? cleanAngle(inline[2]!) : "" };
-    out.push(current);
+    return out;
   }
-  return out;
+
+  /** Чи дав референс хоч щось, окрім адреси. */
+  static refUseful(ref: ReadRef): boolean {
+    return Boolean(ref.headline || ref.text || (ref.url === null && ref.note));
+  }
+
+  /** Промпт: хто канал, що зараз заходить у ніші, з чого відео — і правила назви. */
+  static prompt(b: TitleBrief): string {
+    const video = [`Working title: ${b.title.trim() || "(none yet)"}`];
+    if (b.description.trim()) video.push(`Brief from the author: ${b.description.trim()}`);
+
+    const blocks = [
+      `You are a YouTube title strategist. Propose titles for a video that has not been published yet.`,
+      b.channel ? channelBlock(b.channel) : "",
+      b.hits.length ? hitsBlock(b.hits) : "",
+      `<video>\n${video.join("\n")}\n</video>`,
+      b.basis === "refs" ? refsBlock(b.refs) : "",
+      b.basis === "script" ? `<narration>\n${NewsSummaryRules.clip(b.script, SCRIPT_CHARS)}\n</narration>` : "",
+      TASK[b.basis],
+      `Rules for every title:
+- Language: the language of the channel's own titles; without them — the language of the working title or the brief.
+- Aim for 40-70 characters so it is not cut off in search; never over ${TITLE_MAX}.
+- Every title needs a hook, and the ${IDEAS} titles use different ones — a concrete number, a contrast or "vs", a surprising result, a mistake to avoid, a question the video answers, a personal test, a clear before/after. Not ${IDEAS} rewordings of one.
+- Honest: the video must be able to deliver exactly what the title promises. No invented numbers, no fake shock words ("shocking", "you won't believe"), no words in ALL CAPS except established acronyms, no emoji, no hashtags.
+- Name concrete things — products, models, versions, people — when the material has them.`,
+      TitleIdeaRules.withAngles(b.basis) ? angleRules(b) : "",
+      b.avoid.length
+        ? `Already proposed — do not repeat these or near-copies of them:\n${b.avoid.map((t) => `- ${t}`).join("\n")}`
+        : "",
+      TitleIdeaRules.withAngles(b.basis)
+        ? `Reply with exactly ${IDEAS} numbered items and nothing else — no quotes, no comments. Each item is two lines:
+1. <title>
+ANGLE: <its angle>`
+        : `Reply with exactly ${IDEAS} lines, numbered "1." to "${IDEAS}.", one title per line — no quotes, no comments, nothing else.`,
+    ];
+    return blocks.filter(Boolean).join("\n\n");
+  }
+
+  /**
+   * Кут потрібен, коли сценарію ще немає: з нього модель і писатиме текст. Коли
+   * текст принесли готовим, писати вже нічого — лише назвати.
+   */
+  static withAngles(basis: TitleBasis): boolean {
+    return basis !== "script";
+  }
+
+  static readonly ANGLE_MAX = ANGLE_MAX;
+
+  /** Відповідь моделі — у назви з їхніми кутами. */
+  static parse(raw: string, skip: readonly string[] = []): Idea[] {
+    const seen = new Set(skip.map(normal).filter(Boolean));
+    const out: Idea[] = [];
+    // Назва, до якої чіпляти кут; `null` — попередню відкинули, і її кут теж нікуди.
+    let current: Idea | null = null;
+
+    for (const line of raw.replace(/```[\w-]*/g, "").split(/\r?\n/)) {
+      const angle = ANGLE_LINE.exec(line);
+      if (angle) {
+        if (current && !current.angle) current.angle = cleanAngle(angle[1]!);
+        continue;
+      }
+
+      const match = NUMBERED.exec(line);
+      if (!match) continue;
+      if (out.length >= IDEAS) break;
+
+      const inline = ANGLE_INLINE.exec(match[1]!);
+      const title = cleanTitle(inline ? inline[1]! : match[1]!);
+      const key = normal(title);
+      if (!key || title.length > TITLE_MAX || seen.has(key)) {
+        current = null;
+        continue;
+      }
+      seen.add(key);
+      current = { title, angle: inline ? cleanAngle(inline[2]!) : "" };
+      out.push(current);
+    }
+    return out;
+  }
 }

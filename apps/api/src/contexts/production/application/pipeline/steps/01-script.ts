@@ -5,7 +5,7 @@ import { BLOCK_MARK, BLOCK_SPLIT } from "../../../domain/parse/timings";
 import { refsOf, refsOutcome, type Reference, type RefReading } from "../../../domain/refs";
 import { MediaBridge } from "../../../../media/public-api";
 import { AssistantBridge } from "../../../../assistant/public-api";
-import { readSource } from "../../../../research/public-api";
+import { ResearchBridge } from "../../../../research/public-api";
 import { scriptPrompt, type ScriptBrief, type SourceFile } from "../../prompts/script";
 import { assetsDir, videoDirName } from "../../../domain/naming";
 import { ensureSlug, nextVideoNo } from "../../naming";
@@ -139,7 +139,7 @@ async function downloadSources(ctx: StepContext, refs: Reference[], dir: string)
       const i = next++;
       const ref = refs[i]!;
       try {
-        const got = await readSource(ref.url, AbortSignal.any([ctx.signal, AbortSignal.timeout(SOURCE_TIMEOUT_MS)]));
+        const got = await ResearchBridge.sources.read(ref.url, AbortSignal.any([ctx.signal, AbortSignal.timeout(SOURCE_TIMEOUT_MS)]));
         const text = got.text.length > SOURCE_CHARS ? `${got.text.slice(0, SOURCE_CHARS)}\n\n[…обрізано]` : got.text;
         const file = path.join(dir, `${String(i + 1).padStart(2, "0")}-${hostOf(got.url).replace(/[^\w.-]+/g, "-")}.md`);
         const head = [

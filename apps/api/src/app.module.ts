@@ -11,16 +11,9 @@ import { LibraryModule } from "./contexts/library/public-api";
 import { MediaModule } from "./contexts/media/public-api";
 import { ProductionModule } from "./contexts/production/production.module";
 import { PublishingModule } from "./contexts/publishing/publishing.module";
-import { ResearchModule } from "./contexts/research/research.module";
+import { ResearchModule } from "./contexts/research/public-api";
 import { SettingsModule } from "./contexts/settings/settings.module";
 import { seedSpentToday, watchAbTests } from "./contexts/publishing/public-api";
-import {
-  closeInterruptedNewsSweeps,
-  closeInterruptedSweeps,
-  seedSources,
-  watchNews,
-  watchTrends,
-} from "./contexts/research/public-api";
 import { backfillSteps, resumeInterrupted } from "./contexts/production/public-api";
 
 /**
@@ -44,13 +37,7 @@ import { backfillSteps, resumeInterrupted } from "./contexts/production/public-a
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
 export class AppModule implements OnApplicationBootstrap {
-  /**
-   * Те, що раніше стояло в кінці `server.ts`.
-   *
-   * Порядок збережено: спершу підняти перервані задачі, потім сторожі трендів
-   * і новин. Кожен із них — інтервал із `unref`, тож процес вони не тримають.
-   * Сторожі помічника запускаються в хуках власного модуля.
-   */
+  /** Фонова робота, ще не перенесена в хуки власних модулів контекстів. */
   onApplicationBootstrap(): void {
     // Догін кроків — до всього іншого: черга бере рядок кроку як обов'язковий.
     backfillSteps();
@@ -69,11 +56,6 @@ export class AppModule implements OnApplicationBootstrap {
     }
 
     resumeInterrupted();
-    closeInterruptedSweeps();
-    watchTrends();
-    seedSources();
-    closeInterruptedNewsSweeps();
-    watchNews();
     // Підсумки A/B-тестів, чиї два тижні минули: що лишилось на відео.
     watchAbTests();
   }
