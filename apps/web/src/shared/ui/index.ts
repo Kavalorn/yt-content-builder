@@ -73,6 +73,7 @@ export { Slider } from "./slider";
 export { Sparkline } from "./sparkline";
 export { Stat, Stats } from "./stat";
 export { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "./table";
+export { TabPanel, Tabs } from "./tabs";
 export { Textarea } from "./textarea";
 export { TimePicker, WhenPicker } from "./when";
 export { ToggleGroup, ToggleGroupItem } from "./toggle-group";

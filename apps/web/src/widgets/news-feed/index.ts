@@ -1,3 +1,3 @@
 export { NewsFeed } from "./ui/NewsFeed";
-export { NewsPeek } from "./ui/NewsPeek";
+export { NewsLead } from "./ui/NewsLead";
 export { NewsSources } from "./ui/NewsSources";

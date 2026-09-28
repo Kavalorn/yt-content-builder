@@ -16,7 +16,6 @@ import {
   jobsScreen,
   musicScreen,
   newJobScreen,
-  newsScreen,
   settingsScreen,
   thumbsScreen,
   trendSourcesScreen,
@@ -97,7 +96,6 @@ const DEEP: (() => Promise<unknown>)[] = [
   jobScreen,
   analyticsVideoScreen,
   newJobScreen,
-  newsScreen,
   trendSourcesScreen,
 ];
 

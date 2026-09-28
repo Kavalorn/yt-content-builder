@@ -25,7 +25,6 @@ export const calendarScreen = () => import("@/views/calendar");
 export const analyticsScreen = () => import("@/views/analytics");
 export const analyticsVideoScreen = () => import("@/views/analytics-video");
 export const trendsScreen = () => import("@/views/trends");
-export const newsScreen = () => import("@/views/news");
 export const trendSourcesScreen = () => import("@/views/trend-sources");
 export const thumbsScreen = () => import("@/views/thumbnail");
 export const musicScreen = () => import("@/views/music");
