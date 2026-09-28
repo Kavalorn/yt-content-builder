@@ -1,29 +1,18 @@
 import { TrashIcon, UploadIcon } from "lucide-react";
 import { fileUrl } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
-import { Badge, Button, ErrorNote, InfoTip, Note } from "@/shared/ui";
+import { Button, ErrorNote, Note } from "@/shared/ui";
 import { useDeleteThumbRef, useThumbRefs, useUploadThumbRef } from "@/entities/catalog";
 
 /**
- * Еталони стилю каналу — те, на що Клод дивиться перед написанням промпта.
- *
- * Потрібні лише режиму `авто` на кроці 7: там нема кому сказати «зроби як
- * зазвичай», тож «як зазвичай» доводиться показувати картинками.
- *
- * Сторінка не приховує головного обмеження: у промпт іде лише перша четвірка за
- * абеткою, бо кожна картинка коштує токенів на кожному виклику. П'ятий файл
- * лежатиме в теці й не робитиме нічого — і краще, щоб це було видно позначкою,
- * ніж з'ясувалось через місяць за чужим виглядом мініатюр.
+ * Еталони мініатюр — картинки, які пісочниця дає моделям картинок референсами:
+ * приклади стилю каналу й те, що має стояти в кадрі. Моделі бачать їх самі,
+ * без переказу словами.
  */
-const LIMIT_NOTE =
-  "Кожна картинка коштує токенів на кожному виклику, тож у промпт іде перша четвірка за абеткою. Порядком керують іменем файлу (01-…, 02-…); решта лежить у теці й нікуди не йде.";
-
 export function ThumbRefs() {
   const { data: refs = [], isPending } = useThumbRefs();
   const upload = useUploadThumbRef();
   const remove = useDeleteThumbRef();
-
-  const extra = refs.filter((r) => !r.used).length;
 
   return (
     <div className="grid gap-4">
@@ -57,55 +46,37 @@ export function ThumbRefs() {
       {isPending ? (
         <Note>читаю теку…</Note>
       ) : refs.length === 0 ? (
-        <Note>Порожньо — додайте 2–4 мініатюри-шаблони каналу</Note>
+        <Note>Порожньо — додайте мініатюри-приклади каналу</Note>
       ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {refs.map((ref) => (
-              <div key={ref.name} className="grid gap-1.5">
-                <div
-                  className={cn(
-                    "overflow-hidden rounded-md border",
-                    ref.used ? "border-primary/50" : "opacity-50",
-                  )}
-                >
-                  <img src={fileUrl(ref.path)} alt={ref.name} className="w-full" loading="lazy" />
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground truncate text-xs" title={ref.name}>
-                    {ref.name}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title="прибрати з еталонів"
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(ref.name)}
-                  >
-                    <TrashIcon className="size-3.5" />
-                  </Button>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {ref.used ? (
-                    <Badge variant="secondary">іде в промпт</Badge>
-                  ) : (
-                    <Badge variant="outline">поза лімітом</Badge>
-                  )}
-                  <span className="text-muted-foreground text-xs">
-                    {fmt.megabytes(ref.bytes)}
-                  </span>
-                </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {refs.map((ref) => (
+            <div key={ref.name} className="grid gap-1.5">
+              <div className="bg-sunken aspect-video overflow-hidden rounded-md border">
+                <img
+                  src={`${fileUrl(ref.path)}&w=420`}
+                  alt={ref.name}
+                  className="size-full object-contain"
+                  loading="lazy"
+                />
               </div>
-            ))}
-          </div>
 
-          <Note className="flex items-center gap-1 text-xs">
-            у промпт ідуть перші чотири{extra > 0 && ` · поза лімітом: ${extra}`}
-            <InfoTip>{LIMIT_NOTE}</InfoTip>
-          </Note>
-        </>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground truncate text-xs" title={ref.name}>
+                  {ref.name} · {fmt.megabytes(ref.bytes)}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="прибрати з еталонів"
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(ref.name)}
+                >
+                  <TrashIcon className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

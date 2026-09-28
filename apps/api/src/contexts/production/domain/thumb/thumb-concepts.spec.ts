@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { Dialect } from "../../../assistant/public-api";
 import { ThumbPrompts, type ThumbBrief } from "../../application/prompts/thumb";
 import { ThumbConcepts } from "./thumb-concepts";
 
@@ -11,15 +10,12 @@ import { ThumbConcepts } from "./thumb-concepts";
  * малюється, а менший набір не є помилкою: тест просто буде з меншим вибором.
  */
 
-const dialect: Dialect = { read: "Read", write: "Write", edit: "Edit", bash: "Bash", web: "WebFetch" };
-
 const brief = (patch: Partial<ThumbBrief> = {}): ThumbBrief => ({
   title: "Local TTS",
   description: "",
   excerpt: "",
   width: 1280,
   height: 720,
-  refs: [],
   concepts: 1,
   ...patch,
 });
@@ -56,24 +52,28 @@ describe("відповідь із концептами", () => {
 
 describe("що просимо в моделі", () => {
   it("один концепт — одна форма відповіді, без слова про тест", () => {
-    const text = ThumbPrompts.compose(brief(), dialect);
+    const text = ThumbPrompts.compose(brief());
     expect(text).not.toContain("A/B test");
     expect(text).toContain('{"top": "the top line"');
     expect(text).not.toContain('"concepts"');
   });
 
+  it("картинок-еталонів модель не відкриває: стиль — шаблоном", () => {
+    const text = ThumbPrompts.compose(brief());
+    expect(text).not.toContain("OPEN these");
+    expect(text).not.toContain("style reference");
+    expect(text).toContain("THE CHANNEL STYLE");
+  });
+
   it("три концепти — головний перший, решта різниться гачком", () => {
-    const text = ThumbPrompts.compose(brief({ concepts: 3 }), dialect);
+    const text = ThumbPrompts.compose(brief({ concepts: 3 }));
     expect(text).toContain("Write 3 concepts");
     expect(text).toContain("differ from the");
     expect(text).toContain('"concepts"');
   });
 
   it("промпт людини лишається головним — просимо лише варіанти до нього", () => {
-    const text = ThumbPrompts.compose(
-      brief({ concepts: 3, fixed: 'teal GPU, "LOCAL TTS"' }),
-      dialect,
-    );
+    const text = ThumbPrompts.compose(brief({ concepts: 3, fixed: 'teal GPU, "LOCAL TTS"' }));
     expect(text).toContain('teal GPU, "LOCAL TTS"');
     expect(text).toContain("Write 2 alternative concepts");
   });

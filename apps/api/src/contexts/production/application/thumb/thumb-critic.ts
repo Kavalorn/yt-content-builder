@@ -1,5 +1,4 @@
 import { Injectable } from "@nestjs/common";
-import { thumbRefsDir } from "../../../../platform/config";
 import { ModelCallService, type CallContext } from "../../../assistant/public-api";
 import type { ThumbRunCtx } from "../../../media/public-api";
 import { ThumbConcepts, type ThumbComposition, type ThumbVerdict } from "../../domain/thumb/thumb-concepts";
@@ -28,16 +27,13 @@ export class ThumbCritic {
           ? `Клод складає ${brief.concepts} концепти мініатюри — головний і для A/B-тесту`
           : "Клод складає промпт мініатюри",
     );
-    if (brief.refs.length) ctx.log(`еталони стилю: ${brief.refs.length}`, "debug");
-    else ctx.log(`теку еталонів ${thumbRefsDir} не знайдено — стиль тільки словами`, "warn");
 
+    // Лише текст: картинок тут модель не відкриває — ні еталонів, ні кадрів.
     const res = await this.calls.call(ctx, "thumb-compose", null, {
-      prompt: ThumbPrompts.compose(brief, this.calls.dialectFor(ctx.jobId, "thumb")),
+      prompt: ThumbPrompts.compose(brief),
       profile: "thumb",
-      needs: "vision",
+      needs: "text",
       cwd: ctx.app.root,
-      // Читання — щоб відкрити еталони; більше нічого.
-      tools: "read-only",
       timeoutMs: TIMEOUT_MS,
     });
 

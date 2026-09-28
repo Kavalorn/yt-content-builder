@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { config } from "../../../../platform/config";
 import { readText } from "../../../../platform/files";
-import { ThumbRefDirectory } from "../../../library/public-api";
 import { ThumbGenerator, ThumbGeometry } from "../../../media/public-api";
 import { ThumbConcepts, type ThumbComposition } from "../../domain/thumb/thumb-concepts";
 import { JobRepository } from "../../infrastructure/persistence/job.repository";
@@ -28,7 +27,6 @@ export class ThumbAutopilot {
     private readonly critic: ThumbCritic,
     private readonly files: ThumbFiles,
     private readonly generator: ThumbGenerator,
-    private readonly refs: ThumbRefDirectory,
     private readonly jobs: JobRepository,
   ) {}
 
@@ -116,14 +114,12 @@ export class ThumbAutopilot {
   }
 
   private async brief(ctx: StepContext, fixed: string | null, concepts: number): Promise<ThumbBrief> {
-    const refs = (await this.refs.list()).filter((r) => r.used).map((r) => r.path);
     return {
       title: ctx.job.title,
       description: ctx.job.description,
       excerpt: ctx.state.scriptPath ? (await readText(ctx.state.scriptPath).catch(() => "")).slice(0, EXCERPT_CHARS) : "",
       width: config.thumb.width,
       height: config.thumb.height,
-      refs,
       concepts,
       fixed,
     };

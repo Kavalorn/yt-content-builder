@@ -440,17 +440,11 @@ export type Track = {
   activeUse?: number;
 };
 
-/**
- * Еталон стилю мініатюр — файл із теки `thumb-refs`.
- *
- * `used` каже, чи цей файл справді доїжджає до моделі: у промпт іде лише перша
- * четвірка за абеткою, бо кожна картинка коштує токенів.
- */
+/** Еталон мініатюр — файл із теки `thumb-refs`, референс для моделей картинок. */
 export type ThumbRef = {
   name: string;
   path: string;
   bytes: number;
-  used: boolean;
 };
 
 /**

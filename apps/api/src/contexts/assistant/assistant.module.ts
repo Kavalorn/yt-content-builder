@@ -17,6 +17,7 @@ import { ModelEngineSelector } from "./application/model-call/model-engine.selec
 import { ModelProfileResolver } from "./application/model-call/model-profile.resolver";
 import { AssistantPreferences } from "./application/preferences/assistant-preferences";
 import { ProviderKeysService } from "./application/provider-keys/provider-keys.service";
+import { UsagePanelService } from "./application/usage/usage-panel.service";
 import { SessionTranscriptService } from "./application/sessions/session-transcript.service";
 import { MODEL_ENGINES } from "./domain/engine/model-engine";
 import { CallLogRepository } from "./domain/ports/call-log.port";
@@ -42,12 +43,15 @@ import { PiRuntime } from "./infrastructure/pi/pi.runtime";
 import { PiToolkit } from "./infrastructure/pi/tools/pi.toolkit";
 import { FileProviderKeyStore } from "./infrastructure/provider-keys/file-provider-key.store";
 import { GroqKeyVerifier } from "./infrastructure/provider-keys/groq-key.verifier";
+import { OpenRouterBalanceClient } from "./infrastructure/provider-keys/openrouter-balance.client";
 import { OpenRouterKeyVerifier } from "./infrastructure/provider-keys/openrouter-key.verifier";
+import { ClaudeUsageStore } from "./infrastructure/usage/claude-usage.store";
 import { FileSessionTranscripts } from "./infrastructure/transcripts/file-session.transcripts";
 import { SessionFileLocator } from "./infrastructure/transcripts/session-file.locator";
 import { AssistantSettingsController } from "./interface/http/assistant-settings.controller";
 import { ClaudeModelsController } from "./interface/http/claude-models.controller";
 import { SessionsController } from "./interface/http/sessions.controller";
+import { UsageController } from "./interface/http/usage.controller";
 
 const OPTIONS: Provider = {
   provide: AssistantOptions,
@@ -77,6 +81,7 @@ const PORTS: Provider[] = [
 ];
 
 const INFRASTRUCTURE: Provider[] = [
+  ClaudeUsageStore,
   ClaudeCodeCli,
   ClaudeCodeHandshake,
   ClaudeCodeBinary,
@@ -88,6 +93,7 @@ const INFRASTRUCTURE: Provider[] = [
   PiTranscriptWriter,
   PiEngine,
   OpenRouterKeyVerifier,
+  OpenRouterBalanceClient,
   GroqKeyVerifier,
   SessionFileLocator,
 ];
@@ -109,12 +115,13 @@ const APPLICATION: Provider[] = [
   LimitResumeWatcher,
   ProviderKeysService,
   SessionTranscriptService,
+  UsagePanelService,
 ];
 
 /** Контекст помічника: усе, що стосується викликів моделі. */
 @Module({
   imports: [SettingsModule],
-  controllers: [ClaudeModelsController, SessionsController, AssistantSettingsController],
+  controllers: [ClaudeModelsController, SessionsController, AssistantSettingsController, UsageController],
   providers: [OPTIONS, ...PORTS, ...INFRASTRUCTURE, ...APPLICATION],
   exports: [
     ModelCallService,

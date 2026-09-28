@@ -16,12 +16,12 @@ export class ThumbRefDirectory {
       return [];
     }
     return Promise.all(
-      names.map(async (name, i) => {
+      names.map(async (name) => {
         const full = path.join(thumbRefsDir, name);
         const bytes = await stat(full)
           .then((s) => s.size)
           .catch(() => 0);
-        return { name, path: full, bytes, used: i < ThumbRefName.PROMPT_LIMIT };
+        return { name, path: full, bytes };
       }),
     );
   }
@@ -39,7 +39,7 @@ export class ThumbRefDirectory {
 
     const full = path.join(thumbRefsDir, unique);
     await writeFile(full, file.bytes);
-    return (await this.list()).find((r) => r.name === unique) ?? { name: unique, path: full, bytes: file.size, used: false };
+    return (await this.list()).find((r) => r.name === unique) ?? { name: unique, path: full, bytes: file.size };
   }
 
   async remove(rawName: string): Promise<boolean> {

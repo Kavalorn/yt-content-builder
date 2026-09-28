@@ -4,19 +4,15 @@ export type ThumbRef = {
   name: string;
   path: string;
   bytes: number;
-  /** Чи в першій четвірці — лише вона доїжджає до моделі. */
-  used: boolean;
 };
 
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 
 /**
- * Еталони стилю мініатюр. Порядок — за іменем: у промпт іде лише перша четвірка,
- * тож іменем і вирішують, що побачить модель.
+ * Еталони мініатюр — картинки, які пісочниця дає моделям картинок референсами.
+ * Порядок — за іменем.
  */
 export class ThumbRefName {
-  static readonly PROMPT_LIMIT = 4;
-
   static isImage(name: string): boolean {
     return IMAGE.test(name);
   }

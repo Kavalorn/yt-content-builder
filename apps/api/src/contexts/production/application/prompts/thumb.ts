@@ -9,8 +9,6 @@ export type ThumbBrief = {
   excerpt: string;
   width: number;
   height: number;
-  /** Еталони стилю каналу: абсолютні шляхи до кількох готових мініатюр. */
-  refs: string[];
   /**
    * Скільки концептів потрібно: головний і варіанти для A/B-тесту в YouTube
    * Studio. Один — лише головний, як було до тестів.
@@ -90,20 +88,19 @@ export type JudgeBrief = {
 };
 
 export class ThumbPrompts {
-  /** Перше звернення: скласти промпт для Krea 2 Turbo — або кілька, для A/B-тесту. */
-  static compose(b: ThumbBrief, d: Dialect): string {
-    const refs = b.refs.length
-      ? `First OPEN these channel thumbnails with the ${d.read} tool and look at them — they are
-the style reference:
-${b.refs.map((r) => `- ${r}`).join("\n")}`
-      : `There are no reference thumbnails on disk — hold the style from the description below.`;
-
+  /**
+   * Перше звернення: скласти промпт для Krea 2 Turbo — або кілька, для A/B-тесту.
+   *
+   * Картинок-еталонів модель тут не бачить навмисно: переказ чужої мініатюри
+   * словами для іншої моделі губить саме те, заради чого еталон показували.
+   * Еталони йдуть прямо моделям картинок (пісочниця OpenRouter), а стиль тут
+   * тримається шаблоном нижче.
+   */
+  static compose(b: ThumbBrief): string {
     const { ask, answer } = task(b);
 
     return `You are writing a prompt for the Krea 2 Turbo diffusion model, which will draw the
 YouTube thumbnail for this video. The frame is ${b.width}x${b.height}.
-
-${refs}
 
 The video:
 - Title: ${b.title}

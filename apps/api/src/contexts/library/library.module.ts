@@ -28,6 +28,6 @@ import { TracksController } from "./interface/http/tracks.controller";
     OpenRouterImagesClient,
     ImageLabService,
   ],
-  exports: [TrackCatalog, ThumbRefDirectory, MusicPoolService],
+  exports: [TrackCatalog, MusicPoolService],
 })
 export class LibraryModule {}

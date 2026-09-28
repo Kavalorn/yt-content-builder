@@ -11,6 +11,8 @@ export type ClaudeStreamListeners = {
   onTool?: (name: string, input: unknown) => void;
   onToolResult?: (name: string, input: unknown, result: ToolOutcome) => void;
   onProgress?: (progress: ModelProgress) => void;
+  /** `rate_limit_info` події `rate_limit_event`: ліміти підписки після відповіді моделі. */
+  onRateLimit?: (info: unknown) => void;
 };
 
 type ContentBlock = {
@@ -89,6 +91,9 @@ export class ClaudeStreamReader {
         return;
       case "user":
         this.handleToolResults((event.message as { content?: unknown } | undefined)?.content);
+        return;
+      case "rate_limit_event":
+        this.listeners.onRateLimit?.(event.rate_limit_info);
         return;
       case "result":
         this.final = event;

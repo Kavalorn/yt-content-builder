@@ -172,15 +172,25 @@ export class ImageLabService {
     try {
       await mkdir(dir, { recursive: true });
       const references = await Promise.all(run.refs.map((ref) => ImageLabService.inline(ref, signal)));
+      // Що саме пішло моделі — у журнал: інакше «модель проігнорувала картинки» й
+      // «картинок не було» виглядають однаково.
+      if (run.refs.length) {
+        this.bench.log(`референси: ${run.refs.map((ref, i) => `${i + 1}) ${path.basename(ref)}`).join(", ")}`);
+      }
 
       for (let i = 0; i < count && !signal.aborted; i++) {
         const began = Date.now();
-        const { images, cost } = await this.client.generate(
+        const { images, cost, dropped } = await this.client.generate(
           key,
           { model: run.model, prompt: run.prompt, params: run.params, references, options: run.options },
           signal,
         );
         if (cost !== null) this.run.spent += cost;
+        if (dropped.length) {
+          // Наступні кадри одразу без них, а сайдкар — чесний: що пішло, те й записано.
+          run.params = Object.fromEntries(Object.entries(run.params).filter(([name]) => !dropped.includes(name)));
+          this.bench.log(`модель не бере ${dropped.join(", ")} — малюю без цього, розмір підганяю сам`, "warn");
+        }
 
         const sizes: string[] = [];
         for (const [j, image] of images.entries()) {
@@ -202,7 +212,13 @@ export class ImageLabService {
           this.run.shots.push(shot);
           if (saved.size.width) {
             const got = `${saved.size.width}×${saved.size.height}`;
-            sizes.push(saved.size.native ? `${saved.size.native.width}×${saved.size.native.height} → ${got}` : got);
+            sizes.push(
+              saved.size.native
+                ? `${saved.size.native.width}×${saved.size.native.height} → ${got}`
+                : saved.offAspect
+                  ? `${got} — не та пропорція, не обрізаю`
+                  : got,
+            );
           }
         }
 
@@ -222,6 +238,7 @@ export class ImageLabService {
   /**
    * Кадр на диск. Попросили точні пікселі, а постачальник підігнав під свою
    * сітку — кадр зрізається до просимого, а віддане лишається в сайдкарі.
+   * Інша пропорція не зрізається зовсім.
    * Зупинка сюди не доходить: за картинку вже заплачено, її треба зберегти.
    */
   private static async save(
@@ -229,7 +246,7 @@ export class ImageLabService {
     stamp: string,
     image: { bytes: Buffer; mediaType: string },
     target: Pixels | null,
-  ): Promise<{ file: string; size: Pick<ImageShot, "width" | "height" | "native"> }> {
+  ): Promise<{ file: string; size: Pick<ImageShot, "width" | "height" | "native">; offAspect?: boolean }> {
     const ext = EXT[image.mediaType] ?? "png";
     const got = ImageSize.read(image.bytes);
     const file = path.join(dir, `${stamp}.${ext}`);
@@ -237,6 +254,12 @@ export class ImageLabService {
     if (!target || !got || (got.width === target.width && got.height === target.height)) {
       await writeFile(file, image.bytes);
       return { file, size: got ?? {} };
+    }
+    // Модель намалювала іншу пропорцію (не взяла розміру) — зрізати її до рамки
+    // означало б відрізати текст згори й знизу. Лишаємо, як є.
+    if (!ImageSize.sameAspect(got, target)) {
+      await writeFile(file, image.bytes);
+      return { file, size: got, offAspect: true };
     }
 
     const native = path.join(dir, `${stamp}.native.${ext}`);

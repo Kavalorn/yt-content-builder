@@ -70,6 +70,28 @@ function useStored(key: string, fallback: string) {
   return [value, set] as const;
 }
 
+/**
+ * Вибрані референси — теж: промпт «перша картинка — фон» переживав
+ * перезавантаження, а самі картинки ні, і модель малювала без них мовчки.
+ */
+function useStoredRefs(key: string) {
+  const [refs, setRefs] = useState<string[]>(() => {
+    try {
+      const value: unknown = JSON.parse(stored(key) ?? "[]");
+      return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (path: string) =>
+    setRefs((list) => {
+      const next = list.includes(path) ? list.filter((p) => p !== path) : [...list, path];
+      store(key, JSON.stringify(next));
+      return next;
+    });
+  return [refs, toggle] as const;
+}
+
 /** Які кадри показувати: цієї моделі, усіх моделей на поточному промпті чи всі. */
 type Scope = "model" | "prompt" | "all";
 const SCOPES = [
@@ -114,10 +136,8 @@ export function ImageLab() {
   const [prompt, setPrompt] = useStored("ycb.imageLab.prompt", DEFAULT_PROMPT);
   const [size, setSize] = useStored("ycb.imageLab.size", "");
   const [count, setCount] = useState(1);
-  const [refs, setRefs] = useState<string[]>([]);
+  const [refs, toggleRef] = useStoredRefs("ycb.imageLab.refs");
   const [scope, setScope] = useState<Scope>("model");
-  const toggleRef = (path: string) =>
-    setRefs((list) => (list.includes(path) ? list.filter((p) => p !== path) : [...list, path]));
 
   const models = catalog?.models ?? [];
   const selected = models.find((m) => m.id === picked) ?? null;
@@ -444,6 +464,17 @@ function ModelBench({
               Згенерувати
             </Button>
             <span className="text-muted-foreground font-mono text-xs tabular-nums">{cost}</span>
+            {/* Що піде разом із промптом — видно там, де натискають, а не лише в блоці вище. */}
+            {limits && (
+              <span
+                className={cn(
+                  "text-xs",
+                  sentRefs.length ? "text-muted-foreground" : "text-amber-500",
+                )}
+              >
+                {sentRefs.length ? `референсів: ${sentRefs.length}` : "без референсів"}
+              </span>
+            )}
             {!hasKey && (
               <span className="text-muted-foreground flex items-center gap-1 text-xs">
                 немає ключа OpenRouter

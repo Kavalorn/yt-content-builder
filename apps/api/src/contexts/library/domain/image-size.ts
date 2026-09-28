@@ -27,6 +27,17 @@ export class ImageSize {
     return `${width}x${height}`;
   }
 
+  /**
+   * Чи можна підігнати кадр до рамки, лише зрізавши краї. Сітка постачальника
+   * зсуває пропорцію на відсоток-два (1232×864 на 1000×700) — це зріжеться
+   * непомітно. Квадрат замість 16:9 — ні: зрізалось би по чверті згори й знизу,
+   * а там якраз текст мініатюри.
+   */
+  static sameAspect(a: Pixels, b: Pixels, tolerance = 0.03): boolean {
+    const ratio = a.width / a.height / (b.width / b.height);
+    return Math.abs(ratio - 1) <= tolerance;
+  }
+
   /** Розмір із заголовка PNG, JPEG чи WebP; інше (SVG) — `null`. */
   static read(bytes: Uint8Array): Pixels | null {
     return ImageSize.png(bytes) ?? ImageSize.jpeg(bytes) ?? ImageSize.webp(bytes);

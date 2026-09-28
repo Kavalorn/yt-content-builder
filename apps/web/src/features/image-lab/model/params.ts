@@ -42,11 +42,25 @@ export function parseSize(size: string): { width: number; height: number } | nul
   return ok(width) && ok(height) ? { width, height } : null;
 }
 
-/** Скільки референсів модель бере: `null` — не бере зовсім. */
-export function refLimits(model: ImageModel): { min: number; max: number } | null {
+/** Стеля Image API на референси в одному запиті. */
+const MAX_REFS = 16;
+
+export type RefLimits = { min: number; max: number; /** Межу назвав каталог, а не вгадали ми. */ known: boolean };
+
+/**
+ * Скільки референсів модель бере: `null` — не бере зовсім.
+ *
+ * Буває, що каталог моделі не описує жодного параметра (Meta Muse Image), хоча
+ * картинки на вхід вона бере, — тоді референси дозволені до стелі API, а
+ * справжню межу, якщо що, назве OpenRouter.
+ */
+export function refLimits(model: ImageModel): RefLimits | null {
   const spec = model.params.input_references;
-  if (spec?.kind !== "range" || spec.max === 0) return null;
-  return { min: spec.min ?? 0, max: spec.max ?? 16 };
+  if (spec?.kind === "range") {
+    if (spec.max === 0) return null;
+    return { min: spec.min ?? 0, max: spec.max ?? MAX_REFS, known: spec.max !== null };
+  }
+  return model.inputModalities.includes("image") ? { min: 0, max: MAX_REFS, known: false } : null;
 }
 
 /** Власні параметри постачальників моделі, без повторів, — і хто з постачальників який бере. */

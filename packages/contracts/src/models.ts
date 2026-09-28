@@ -176,3 +176,37 @@ export function modelFits(model: ModelInfo, ability: Ability): string | null {
   }
   return null;
 }
+
+/** Вікно ліміту підписки Claude на панелі: частка, коли скинеться, чи вже скинулось. */
+export type UsageWindowView = {
+  /** 0…1. */
+  utilization: number;
+  /** Мілісекунди Unix. */
+  resetsAt: number;
+  /** Час скидання минув після останнього знімка — вікно вже порожнє. */
+  reset: boolean;
+};
+
+/**
+ * Приладова панель: баланс OpenRouter і ліміти підписки Claude.
+ *
+ * Ліміти Claude — останнє, що Claude Code повідомив у `rate_limit_event`
+ * після відповіді моделі; окремого безкоштовного запиту про них у CLI немає.
+ */
+export type UsagePanel = {
+  /** `null` — ключа OpenRouter немає. */
+  openrouter: { balance: number; credits: number; today: number | null } | { error: string } | null;
+  claude: {
+    /** «Claude Pro» — з останньої звірки з Claude Code. */
+    plan: string | null;
+    /** `allowed`, `allowed_warning`, `rejected`. */
+    status: string | null;
+    fiveHour: UsageWindowView | null;
+    sevenDay: UsageWindowView | null;
+    /** Коли прийшов знімок; `null` — ще жодного виклику Claude. */
+    observedAt: number | null;
+    /** `2026-10-24` — вписано людиною: Claude Code дати не повідомляє. */
+    subscriptionEnds: string | null;
+    refreshing: boolean;
+  };
+};

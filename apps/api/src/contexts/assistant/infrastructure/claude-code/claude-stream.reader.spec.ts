@@ -88,6 +88,14 @@ describe("потік claude", () => {
     expect(() => reader.result(EXIT)).toThrow(LimitError);
   });
 
+  it("ліміти підписки з `rate_limit_event` — слухачу, а не в результат", () => {
+    const seen: unknown[] = [];
+    const reader = new ClaudeStreamReader({ onRateLimit: (info) => seen.push(info) });
+    const info = { status: "allowed", unifiedWindows: { five_hour: { utilization: 0.33, resetsAt: 1790606400 } } };
+    reader.readLine(line({ type: "rate_limit_event", rate_limit_info: info, session_id: "s1" }));
+    expect(seen).toEqual([info]);
+  });
+
   it("без події `result` — помилка з хвостом stderr", () => {
     expect(() => new ClaudeStreamReader().result({ code: 1, stdout: "", stderr: "boom" })).toThrow("boom");
   });

@@ -23,6 +23,15 @@ describe("ImageSize.parse", () => {
   });
 });
 
+describe("ImageSize.sameAspect", () => {
+  it("сітка постачальника — та сама пропорція, квадрат замість 16:9 — ні", () => {
+    expect(ImageSize.sameAspect({ width: 1232, height: 864 }, { width: 1000, height: 700 })).toBe(true);
+    expect(ImageSize.sameAspect({ width: 1376, height: 768 }, { width: 1280, height: 720 })).toBe(true);
+    expect(ImageSize.sameAspect({ width: 1024, height: 1024 }, { width: 1280, height: 720 })).toBe(false);
+    expect(ImageSize.sameAspect({ width: 1536, height: 1024 }, { width: 1280, height: 720 })).toBe(false);
+  });
+});
+
 describe("ImageSize.read", () => {
   it("PNG — з IHDR", () => {
     const png = bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], be32(13), "IHDR", be32(1280), be32(720));

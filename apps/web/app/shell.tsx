@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/shared/ui";
 import { ChannelSwitcher } from "@/features/switch-channel";
 import { EnvBanner } from "@/widgets/env-banner";
 import { QueuePulse } from "@/widgets/queue-pulse";
+import { UsageDock } from "@/widgets/usage-dock";
 import { PageTransition } from "./page-transition";
 import { SectionNav } from "./section-nav";
 
@@ -88,6 +89,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
           <PageTransition>{children}</PageTransition>
         </main>
+
+        {/* Баланс і ліміти — поза потоком, праворуч, на кожному екрані: гроші й
+            ліміт підписки закінчуються не на якомусь одному розділі. */}
+        <UsageDock />
       </div>
     </TooltipProvider>
   );
