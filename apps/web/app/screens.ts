@@ -28,4 +28,5 @@ export const trendsScreen = () => import("@/views/trends");
 export const trendSourcesScreen = () => import("@/views/trend-sources");
 export const thumbsScreen = () => import("@/views/thumbnail");
 export const musicScreen = () => import("@/views/music");
+export const voiceScreen = () => import("@/views/voice");
 export const settingsScreen = () => import("@/views/settings");

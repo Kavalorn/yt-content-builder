@@ -1,7 +1,8 @@
 import { EyeIcon, EyeOffIcon, TrendingUpIcon } from "lucide-react";
 import { Badge, Button } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
-import type { TrendChannel, TrendVideo } from "@/shared/api";
+import type { TopicMark, TrendChannel, TrendVideo } from "@/shared/api";
+import { TopicChip } from "@/entities/interest";
 import { Flame, isAccelerating, isFiery, TONE_CLASS, toneOf, useHideVideo } from "@/entities/trend";
 import { PlanButton } from "@/features/plan-video";
 
@@ -57,6 +58,27 @@ export function Rising({ video }: { video: TrendVideo }) {
       розганяється
     </Badge>
   );
+}
+
+/** Відкрити тему на графіку інтересу. */
+export type OnTopic = (mark: TopicMark) => void;
+
+/**
+ * Теми зі списку інтересу, згадані в назві, — з тим, як вони зараз ідуть.
+ *
+ * Множник каже, що відео зайшло; позначка теми — чи росте те, про що воно.
+ * Разом це різниця між «вистрілило разово» і «тема набирає, ще встигнемо».
+ */
+export function Topics({ video, onTopic }: { video: TrendVideo; onTopic?: OnTopic }) {
+  return video.topics.map((mark) => (
+    <TopicChip
+      key={mark.id}
+      title={mark.title}
+      momentum={mark}
+      source={mark.source}
+      onClick={onTopic ? () => onTopic(mark) : undefined}
+    />
+  ));
 }
 
 /** Назва каналу, яка звужує дошку до нього. */

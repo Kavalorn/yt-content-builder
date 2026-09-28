@@ -30,6 +30,11 @@ export type ChartSeries = {
   tone: "accent" | "muted";
   /** Заливка під лінією — легка, лише щоб ряд читався площею. */
   area?: boolean;
+  /**
+   * Свій колір — для рядів, рівноправних між собою: кілька тем на одному
+   * полотні. Тоді головного немає, і кожен ряд несе колір своєї сутності.
+   */
+  color?: string;
 };
 
 /** Смуга між двома межами — «звичайний» діапазон. */
@@ -42,6 +47,43 @@ export type ChartMarker = { index: number; label: string; href?: string };
 export type ChartGuide = { index: number; label: string };
 
 const PAD = { top: 10, right: 12, bottom: 10, left: 48 };
+
+/** Місце праворуч під підписи кінців ліній. */
+const LABEL_ROOM = 104;
+/** Два підписи ближче за це злипаються в один. */
+const LABEL_GAP = 12;
+
+/** Колір ряду: свій — стилем, інакше класом тону. */
+const stroke = (s: ChartSeries) =>
+  s.color
+    ? { style: { stroke: s.color } }
+    : { className: s.tone === "muted" ? "stroke-muted-foreground/70" : "stroke-primary" };
+const fill = (s: ChartSeries, strong = true) =>
+  s.color
+    ? { style: { fill: s.color, fillOpacity: strong ? 1 : 0.1 } }
+    : { className: s.tone === "muted" ? (strong ? "fill-muted-foreground/70" : "fill-muted-foreground/10") : strong ? "fill-primary" : "fill-primary/10" };
+const swatch = (s: ChartSeries) =>
+  s.color
+    ? { style: { backgroundColor: s.color } }
+    : { className: s.tone === "accent" ? "bg-primary" : "bg-muted-foreground/70" };
+
+/**
+ * Підписи кінців ліній — розсунуті по вертикалі, щоб не лягали один на один.
+ *
+ * Лінії тем часто сходяться на кінці, і підписи на їхніх точних висотах
+ * злипались би в нечитабельну купу. Порядок зверху вниз лишається тим самим,
+ * що й у ліній, — зсувається лише відстань.
+ */
+function spread(labels: { y: number }[], top: number, bottom: number): number[] {
+  const order = labels.map((l, i) => ({ y: l.y, i })).sort((a, b) => a.y - b.y);
+  const ys = order.map((o) => Math.max(top, o.y));
+  for (let k = 1; k < ys.length; k += 1) ys[k] = Math.max(ys[k]!, ys[k - 1]! + LABEL_GAP);
+  const over = (ys.at(-1) ?? 0) - bottom;
+  if (over > 0) for (let k = 0; k < ys.length; k += 1) ys[k] = Math.max(top, ys[k]! - over);
+  const out: number[] = [];
+  order.forEach((o, k) => (out[o.i] = ys[k]!));
+  return out;
+}
 
 /**
  * Кругле число для кроку осі.
@@ -94,6 +136,7 @@ export function SeriesChart({
   axisFormat = format,
   zero = true,
   height = 220,
+  endLabels = false,
   ariaLabel,
   className,
 }: {
@@ -116,6 +159,8 @@ export function SeriesChart({
    */
   zero?: boolean;
   height?: number;
+  /** Підписати кожну лінію на її кінці — для кількох рівноправних рядів. */
+  endLabels?: boolean;
   ariaLabel: string;
   className?: string;
 }) {
@@ -149,13 +194,23 @@ export function SeriesChart({
   const ticks: number[] = [];
   for (let k = 0; floor + k * step <= ceil + step / 2; k += 1) ticks.push(floor + k * step);
 
-  const plotW = Math.max(1, width - PAD.left - PAD.right);
+  const right = endLabels ? LABEL_ROOM : PAD.right;
+  const plotW = Math.max(1, width - PAD.left - right);
   const x = (i: number) => PAD.left + (count === 1 ? plotW / 2 : (i / (count - 1)) * plotW);
   const y = (v: number) => PAD.top + plotH - ((v - floor) / (ceil - floor)) * plotH;
   const base = PAD.top + plotH;
 
   const accent = series.find((s) => s.tone === "accent");
   const lastIndex = accent ? accent.values.reduce<number>((best, v, i) => (v !== null ? i : best), -1) : -1;
+
+  // Кінці ліній з підписами: точка там, де ряд закінчився, підпис — поруч, розсунутий.
+  const ends = endLabels
+    ? series.flatMap((s) => {
+        const i = s.values.reduce<number>((best, v, k) => (v !== null && Number.isFinite(v) ? k : best), -1);
+        return i < 0 ? [] : [{ s, i, y: y(s.values[i]!) }];
+      })
+    : [];
+  const endYs = spread(ends, PAD.top + 4, base - 2);
 
   /** Найближча точка під курсором: ряд рівномірний, тож це проста пропорція. */
   function aim(clientX: number, left: number) {
@@ -204,7 +259,8 @@ export function SeriesChart({
             <span key={s.key} className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden
-                className={cn("inline-block h-0.5 w-3.5 rounded-full", s.tone === "accent" ? "bg-primary" : "bg-muted-foreground/70")}
+                className={cn("inline-block h-0.5 w-3.5 rounded-full", swatch(s).className)}
+                style={swatch(s).style}
               />
               {s.label}
             </span>
@@ -235,7 +291,7 @@ export function SeriesChart({
             <line
               key={t}
               x1={PAD.left}
-              x2={width - PAD.right}
+              x2={width - right}
               y1={y(t)}
               y2={y(t)}
               className="stroke-border/70"
@@ -277,27 +333,19 @@ export function SeriesChart({
                 const key = `${s.key}-${run[0]!.i}`;
                 const muted = s.tone === "muted";
                 if (run.length === 1) {
-                  return (
-                    <circle
-                      key={key}
-                      cx={x(run[0]!.i)}
-                      cy={y(run[0]!.v)}
-                      r={2.5}
-                      className={muted ? "fill-muted-foreground/70" : "fill-primary"}
-                    />
-                  );
+                  return <circle key={key} cx={x(run[0]!.i)} cy={y(run[0]!.v)} r={2.5} {...fill(s)} />;
                 }
                 return (
                   <g key={key}>
                     {s.area && (
                       <path
                         d={`${line} L${x(run.at(-1)!.i)} ${base} L${x(run[0]!.i)} ${base} Z`}
-                        className={muted ? "fill-muted-foreground/10" : "fill-primary/10"}
+                        {...fill(s, false)}
                       />
                     )}
                     <path
                       d={line}
-                      className={muted ? "stroke-muted-foreground/70" : "stroke-primary"}
+                      {...stroke(s)}
                       strokeWidth={muted ? 1.5 : 2}
                       fill="none"
                       strokeLinejoin="round"
@@ -320,7 +368,7 @@ export function SeriesChart({
           )}
 
           {/* Кінцева точка головного ряду — кільцем кольору картки, щоб читалась поверх лінії. */}
-          {accent && lastIndex >= 0 && shown === null && (
+          {!endLabels && accent && lastIndex >= 0 && shown === null && (
             <circle
               cx={x(lastIndex)}
               cy={y(accent.values[lastIndex]!)}
@@ -340,11 +388,29 @@ export function SeriesChart({
                   cx={x(shown)}
                   cy={y(v)}
                   r={4}
-                  className={cn("stroke-card", s.tone === "accent" ? "fill-primary" : "fill-muted-foreground")}
+                  className={cn("stroke-card", !s.color && (s.tone === "accent" ? "fill-primary" : "fill-muted-foreground"))}
+                  style={s.color ? { fill: s.color } : undefined}
                   strokeWidth={2}
                 />
               );
             })}
+
+          {/* Підпис — кольором тексту, а не ряду: колір несе точка поруч. */}
+          {ends.map((e, k) => (
+            <g key={`e${e.s.key}`}>
+              <circle
+                cx={x(e.i)}
+                cy={e.y}
+                r={3.5}
+                className={cn("stroke-card", fill(e.s).className)}
+                style={fill(e.s).style}
+                strokeWidth={1.5}
+              />
+              <text x={x(e.i) + 8} y={endYs[k]} dy="0.32em" className="fill-foreground text-[10px]">
+                {e.s.label.length > 15 ? `${e.s.label.slice(0, 14)}…` : e.s.label}
+              </text>
+            </g>
+          ))}
 
           {/* Виходи відео — на осі, трикутником: точка на кривій переплуталась би з даними. */}
           {markers.map((m) => (
@@ -382,7 +448,8 @@ export function SeriesChart({
                 <span key={s.key} className="flex items-center gap-2">
                   <span
                     aria-hidden
-                    className={cn("inline-block h-0.5 w-3 shrink-0 rounded-full", s.tone === "accent" ? "bg-primary" : "bg-muted-foreground/70")}
+                    className={cn("inline-block h-0.5 w-3 shrink-0 rounded-full", swatch(s).className)}
+                    style={swatch(s).style}
                   />
                   <b className="font-medium tabular-nums">{v === null || v === undefined ? "—" : format(v)}</b>
                   {legend && <span className="text-muted-foreground truncate">{s.label}</span>}

@@ -12,7 +12,7 @@ import path from "node:path";
 import { ProviderKeyStore } from "../../assistant/public-api";
 import { SettingsService } from "../../settings/public-api";
 import { Bench } from "../domain/bench";
-import { ImageFavorites } from "../domain/image-favorites";
+import { ModelFavorites } from "../domain/model-favorites";
 import type { Pixels } from "../domain/image-size";
 import type { CatalogModel } from "../infrastructure/openrouter/image-catalog.parser";
 import { OpenRouterImagesClient } from "../infrastructure/openrouter/openrouter-images.client";
@@ -90,7 +90,7 @@ export class ImageLabService {
     if (force || stale) await this.refresh();
 
     const favorites = this.favorites();
-    const models: ImageModel[] = ImageFavorites.order(this.catalog.models, favorites).map((m) => ({
+    const models: ImageModel[] = ModelFavorites.order(this.catalog.models, favorites).map((m) => ({
       ...m,
       favorite: favorites.includes(m.id),
     }));
@@ -104,8 +104,8 @@ export class ImageLabService {
 
   /** Зірочку ставлять і моделі, якої вже немає в каталозі, — вона просто не покажеться. */
   setFavorite(id: string, on: boolean): string[] {
-    const next = ImageFavorites.toggle(this.favorites(), id, on);
-    this.settings.set(ImageFavorites.KEY, ImageFavorites.serialize(next));
+    const next = ModelFavorites.toggle(this.favorites(), id, on);
+    this.settings.set(ModelFavorites.IMAGES, ModelFavorites.serialize(next));
     return next;
   }
 
@@ -283,6 +283,6 @@ export class ImageLabService {
   }
 
   private favorites(): string[] {
-    return ImageFavorites.parse(this.settings.get(ImageFavorites.KEY));
+    return ModelFavorites.parse(this.settings.get(ModelFavorites.IMAGES));
   }
 }

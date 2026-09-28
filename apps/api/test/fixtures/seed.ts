@@ -30,6 +30,7 @@ export function seed(sqlite: Sqlite): void {
   seedChannels(sqlite);
   seedTrends(sqlite);
   seedNews(sqlite);
+  seedInterest(sqlite);
   seedQuota(sqlite);
   seedSettings(sqlite);
 }
@@ -173,6 +174,31 @@ function seedNews(sqlite: Sqlite): void {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(1, at(HOUR), at(HOUR - 20_000), "watch", 1, 3, 1, "UC-fixture-main");
+}
+
+/**
+ * Тема інтересу, згадана в назві відео зі сплеском: стаття, що виросла за
+ * тиждень, і Hacker News, де була одна хвиля місяць тому. Ряди прочитані на
+ * десять тижнів — решта графіка стоїть «не знаємо». У статті один день
+ * пропущено: тиждень із ним добудовується, а не провалюється.
+ */
+function seedInterest(sqlite: Sqlite): void {
+  const last = Math.floor(FROZEN.getTime() / DAY) - 1;
+  sqlite
+    .prepare("INSERT INTO interest_topics (id, owner, title, wiki, added_at) VALUES (?, ?, ?, ?, ?)")
+    .run(1, "UC-fixture-main", "модель", "Large language model", at(70 * DAY));
+
+  const series = sqlite.prepare(
+    "INSERT INTO interest_series (source, key, from_day, to_day, checked_at, error) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  series.run("wiki", "Large language model", last - 69, last, at(3 * HOUR), null);
+  series.run("hn", "модель", last - 69, last, at(3 * HOUR), null);
+
+  const point = sqlite.prepare("INSERT INTO interest_points (source, key, day, value) VALUES (?, ?, ?, ?)");
+  for (let day = last - 69; day <= last; day += 1) {
+    if (day !== last - 20) point.run("wiki", "Large language model", day, day > last - 7 ? 2_500 : 1_000);
+    point.run("hn", "модель", day, day === last - 30 ? 420 : day === last - 29 ? 60 : 0);
+  }
 }
 
 /** Витрачена квота: видно і залишок, і те, з чого він склався. */

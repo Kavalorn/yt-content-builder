@@ -23,6 +23,12 @@ export const qk = {
   imageLab: ["thumbs", "lab", "run"] as const,
   imageGalleries: ["thumbs", "lab", "gallery"] as const,
   imageGallery: (model: string | null) => ["thumbs", "lab", "gallery", model ?? "—"] as const,
+  /** Пісочниця голосу OpenRouter: каталог, еталони каналу, прогін і записи. */
+  voiceModels: ["voice", "models"] as const,
+  voiceSamples: ["voice", "samples"] as const,
+  voiceLab: ["voice", "lab"] as const,
+  voiceTakes: ["voice", "takes"] as const,
+  voiceTakesOf: (model: string | null) => ["voice", "takes", model ?? "—"] as const,
   /** A/B-тести всіх відео — історія на сторінці мініатюр. */
   abTests: ["ab-tests"] as const,
   studio: ["studio"] as const,
@@ -52,6 +58,9 @@ export const qk = {
   analyticsOf: (channel: string | null, period: string) => ["analytics", channel ?? "—", period] as const,
   /** Сторінка відео — під тим самим префіксом: «оновити» освіжає й її. */
   analyticsVideo: (id: string) => ["analytics", "video", id] as const,
+
+  /** Інтерес до тем: ряди оновлюються раз на пів доби, тож і префікс свій. */
+  interestBoard: (owner: string | null, weeks: number) => ["interest", "board", owner ?? "—", weeks] as const,
 
   /** Стрічка джерел: окремий префікс — обходиться вона своїм розкладом. */
   newsBoard: (owner: string | null, query: string) => ["news", "board", owner ?? "—", query] as const,

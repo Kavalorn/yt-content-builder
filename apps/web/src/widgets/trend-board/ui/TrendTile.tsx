@@ -2,7 +2,7 @@ import { TrendingUpIcon } from "lucide-react";
 import { cn, fmt } from "@/shared/lib";
 import type { TrendVideo } from "@/shared/api";
 import { Flame, isAccelerating, isFiery, TONE_SOLID, toneOf } from "@/entities/trend";
-import { Actions, ChannelButton, lengthLabel, multiplierTitle } from "./parts";
+import { Actions, ChannelButton, lengthLabel, multiplierTitle, Topics, type OnTopic } from "./parts";
 
 /**
  * Відео плиткою — для сітки.
@@ -21,9 +21,11 @@ import { Actions, ChannelButton, lengthLabel, multiplierTitle } from "./parts";
 export function TrendTile({
   video,
   onChannel,
+  onTopic,
 }: {
   video: TrendVideo;
   onChannel: (channelId: string) => void;
+  onTopic?: OnTopic;
 }) {
   const tone = toneOf(video.outlier);
   const rising = isAccelerating(video);
@@ -91,6 +93,12 @@ export function TrendTile({
         >
           {video.title}
         </a>
+
+        {video.topics.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            <Topics video={video} onTopic={onTopic} />
+          </div>
+        )}
 
         <div className="flex items-center gap-1">
           <div className="text-muted-foreground min-w-0 flex-1 truncate text-xs">

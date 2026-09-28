@@ -122,6 +122,8 @@ const READS = [
   "/api/news",
   "/api/news?days=7&status=open&limit=5",
   "/api/news/sources",
+  "/api/interest",
+  "/api/interest?weeks=13",
   "/api/drafts",
   "/api/jobs",
   "/api/studio",

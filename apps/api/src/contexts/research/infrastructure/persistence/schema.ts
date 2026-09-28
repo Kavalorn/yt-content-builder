@@ -1,4 +1,4 @@
-/** Таблиці розвідки: канали ніші та їхні відео, джерела новин та їхні матеріали. */
+/** Таблиці розвідки: канали ніші та їхні відео, джерела новин та їхні матеріали, інтерес до тем. */
 import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const trendChannels = sqliteTable("trend_channels", {
@@ -164,3 +164,49 @@ export const newsSweeps = sqliteTable("news_sweeps", {
 	error: text(),
 	owner: text(),
 });
+
+/**
+ * Тема, за інтересом до якої стежить наш канал.
+ *
+ * Назва — і підпис, і те, що шукається: у заголовках Hacker News і в назвах
+ * відео ніші. Стаття Вікіпедії — свій ключ, бо її назва рідко збігається з
+ * темою дослівно («React» — це сторінка неоднозначності).
+ */
+export const interestTopics = sqliteTable("interest_topics", {
+	id: integer().primaryKey({ autoIncrement: true }),
+	owner: text().notNull(),
+	title: text().notNull(),
+	wiki: text(),
+	addedAt: integer("added_at").notNull(),
+},
+(table) => [
+	index("interest_topics_owner_idx").on(table.owner),
+]);
+
+/** Ряд одного джерела: що з нього вже прочитано й чи вдалось. Спільний для всіх тем. */
+export const interestSeries = sqliteTable("interest_series", {
+	source: text().notNull(),
+	key: text().notNull(),
+	/** Що вже прочитано — звідки дочитувати хвіст. */
+	fromDay: integer("from_day"),
+	toDay: integer("to_day"),
+	checkedAt: integer("checked_at"),
+	error: text(),
+},
+(table) => [
+	primaryKey({ columns: [table.source, table.key], name: "interest_series_source_key_pk"})
+]);
+
+/**
+ * Значення ряду за добу. Нуль — прочитаний нуль; доби без точки невідомі.
+ * `day` — номер доби від 1970-01-01 за UTC.
+ */
+export const interestPoints = sqliteTable("interest_points", {
+	source: text().notNull(),
+	key: text().notNull(),
+	day: integer().notNull(),
+	value: real().notNull(),
+},
+(table) => [
+	primaryKey({ columns: [table.source, table.key, table.day], name: "interest_points_source_key_day_pk"})
+]);

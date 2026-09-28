@@ -28,6 +28,9 @@ function SelectTrigger({
       className={cn(
         "border-input bg-sunken data-[placeholder]:text-muted-foreground flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none data-[size=default]:h-9 data-[size=sm]:h-8 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+        // Довге значення (назва каналу) обрізається трьома крапками, а не вилазить
+        // за поле й не виштовхує стрілку: поле вузьке, а назви бувають на пів рядка.
+        "[&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate",
         className,
       )}
       {...props}

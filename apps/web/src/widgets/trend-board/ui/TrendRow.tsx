@@ -1,6 +1,6 @@
 import { cn, fmt } from "@/shared/lib";
 import type { TrendVideo } from "@/shared/api";
-import { Actions, ChannelButton, lengthLabel, Multiplier, Rising } from "./parts";
+import { Actions, ChannelButton, lengthLabel, Multiplier, Rising, Topics, type OnTopic } from "./parts";
 
 /**
  * Відео рядком — звичайний список.
@@ -17,9 +17,11 @@ import { Actions, ChannelButton, lengthLabel, Multiplier, Rising } from "./parts
 export function TrendRow({
   video,
   onChannel,
+  onTopic,
 }: {
   video: TrendVideo;
   onChannel: (channelId: string) => void;
+  onTopic?: OnTopic;
 }) {
   const length = lengthLabel(video);
 
@@ -64,6 +66,7 @@ export function TrendRow({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Multiplier video={video} />
           <Rising video={video} />
+          <Topics video={video} onTopic={onTopic} />
           <span className="text-muted-foreground min-w-0 truncate text-xs">
             <ChannelButton video={video} onChannel={onChannel} />
             {" · "}

@@ -4,6 +4,9 @@ import { AssistantModule } from "../assistant/public-api";
 import { PublishingModule } from "../publishing/public-api";
 import { SettingsModule } from "../settings/public-api";
 import { ChannelProfileService } from "./application/channel-profile.service";
+import { InterestRefreshService } from "./application/interest/interest-refresh.service";
+import { InterestService } from "./application/interest/interest.service";
+import { InterestWatcher } from "./application/interest/interest.watcher";
 import { NewsBoardService } from "./application/news/news-board.service";
 import { NewsSourcesService } from "./application/news/news-sources.service";
 import { NewsSweepService } from "./application/news/news-sweep.service";
@@ -22,6 +25,9 @@ import { TrendBoardService } from "./application/trends/trend-board.service";
 import { TrendFollowService } from "./application/trends/trend-follow.service";
 import { TrendSweepService } from "./application/trends/trend-sweep.service";
 import { TrendSweepWatcher } from "./application/trends/trend-sweep.watcher";
+import { HackerNewsSource } from "./infrastructure/interest/hacker-news.source";
+import { InterestRepository } from "./infrastructure/interest/interest.repository";
+import { WikipediaSource } from "./infrastructure/interest/wikipedia.source";
 import { ArticleReader } from "./infrastructure/news/article.reader";
 import { DiscussionReader } from "./infrastructure/news/discussion.reader";
 import { GitHubReposFeed } from "./infrastructure/news/feeds/github-repos.feed";
@@ -34,15 +40,16 @@ import { NewsRepository } from "./infrastructure/news/news.repository";
 import { YouTubeVideoReader } from "./infrastructure/news/youtube-video.reader";
 import { TrendRepository } from "./infrastructure/trends/trend.repository";
 import { YouTubeSearchPage } from "./infrastructure/trends/youtube-search.page";
+import { InterestController } from "./interface/http/interest.controller";
 import { NewsController } from "./interface/http/news.controller";
 import { TitlesController } from "./interface/http/titles.controller";
 import { TrendsController } from "./interface/http/trends.controller";
 import { ResearchOwner } from "./interface/http/research-owner";
 
-/** Контекст розвідки: тренди ніші, стрічка новин і назви для нового відео. */
+/** Контекст розвідки: тренди ніші, стрічка новин, інтерес до тем і назви для нового відео. */
 @Module({
   imports: [AssistantModule, AnalyticsModule, PublishingModule, SettingsModule],
-  controllers: [TrendsController, NewsController, TitlesController],
+  controllers: [TrendsController, NewsController, InterestController, TitlesController],
   providers: [
     TrendRepository,
     NewsRepository,
@@ -76,6 +83,12 @@ import { ResearchOwner } from "./interface/http/research-owner";
     NewsBoardService,
     ReferenceReader,
     TitleIdeasService,
+    InterestRepository,
+    WikipediaSource,
+    HackerNewsSource,
+    InterestRefreshService,
+    InterestService,
+    InterestWatcher,
   ],
   exports: [SourceTextReader],
 })

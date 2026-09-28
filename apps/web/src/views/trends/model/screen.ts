@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { SORTS, useBoardPrefs, useTrendBoard, type TrendFilters } from "@/entities/trend";
 import { STORY_SORTS, useNewsBoard, useNewsPrefs, type NewsFilters } from "@/entities/news";
+import { useInterestBoard, useInterestPrefs } from "@/entities/interest";
 
 /**
  * Що відкрито на екрані трендів: вкладка й питання, поставлене в кожній.
@@ -18,7 +19,7 @@ import { STORY_SORTS, useNewsBoard, useNewsPrefs, type NewsFilters } from "@/ent
  * останню наявну.
  */
 
-export const TABS = ["videos", "news"] as const;
+export const TABS = ["videos", "news", "interest"] as const;
 export type TrendsTab = (typeof TABS)[number];
 
 type Saved = { tab: TrendsTab; videos: TrendFilters; news: NewsFilters };
@@ -100,4 +101,13 @@ export function useNewsFeed() {
   const filters = useTrendsScreen((s) => s.news);
   const perPage = useNewsPrefs((s) => s.perPage);
   return useNewsBoard({ ...filters, limit: perPage });
+}
+
+/**
+ * Інтерес до тем з вкладки — один запит на шапку й вміст. Що саме на графіку,
+ * зберігає сама сутність (`useInterestPrefs`): від вкладки це не залежить.
+ */
+export function useInterestFeed() {
+  const weeks = useInterestPrefs((s) => s.weeks);
+  return useInterestBoard(weeks);
 }

@@ -1,4 +1,5 @@
 import {
+  AudioLinesIcon,
   CalendarDaysIcon,
   ChartLineIcon,
   ImageIcon,
@@ -20,6 +21,7 @@ import {
   thumbsScreen,
   trendSourcesScreen,
   trendsScreen,
+  voiceScreen,
 } from "./screens";
 
 /**
@@ -82,6 +84,7 @@ export const SECTIONS: {
   },
   { to: "/thumbs", label: "Мініатюри", icon: ImageIcon, load: thumbsScreen },
   { to: "/music", label: "Музика", icon: MusicIcon, load: musicScreen },
+  { to: "/voice", label: "Голос", icon: AudioLinesIcon, load: voiceScreen },
   { to: "/settings", label: "Налаштування", icon: SettingsIcon, load: settingsScreen },
 ];
 

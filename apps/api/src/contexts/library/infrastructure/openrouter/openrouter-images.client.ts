@@ -1,5 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ImageCatalogParser, type CatalogModel } from "./image-catalog.parser";
+import { openRouterReason } from "./openrouter-error";
+import { POPULARITY_SORT, popularityRanks } from "./openrouter-popularity";
 
 const BASE = "https://openrouter.ai/api/v1";
 const CATALOG_TIMEOUT_MS = 15_000;
@@ -44,14 +46,16 @@ export type GenerateRequest = {
 @Injectable()
 export class OpenRouterImagesClient {
   /**
-   * Обидва каталоги паралельно, потім постачальники кожної моделі — там
-   * справжні ціни кадру. Виняток — лише коли не прийшов жоден каталог;
-   * постачальники, що не прийшли, просто лишають модель без цін.
+   * Обидва каталоги й рейтинг популярності паралельно, потім постачальники
+   * кожної моделі — там справжні ціни кадру. Виняток — лише коли не прийшов
+   * жоден каталог; постачальники, що не прийшли, лишають модель без цін, а
+   * рейтинг, що не прийшов, — без місця в ньому.
    */
   async catalog(): Promise<CatalogModel[]> {
-    const [models, images] = await Promise.allSettled([
+    const [models, images, popular] = await Promise.allSettled([
       this.getJson(`${BASE}/models?output_modalities=image`),
       this.getJson(`${BASE}/images/models`),
+      this.getJson(`${BASE}/models?output_modalities=image&sort=${POPULARITY_SORT}`),
     ]);
     if (models.status === "rejected" && images.status === "rejected") {
       throw models.reason instanceof Error ? models.reason : new Error(String(models.reason));
@@ -61,11 +65,12 @@ export class OpenRouterImagesClient {
       images.status === "fulfilled" ? images.value : null,
     );
     const endpoints = await this.endpoints(listed.map((m) => m.id));
+    const ranks = popularityRanks(popular.status === "fulfilled" ? popular.value : null);
     return ImageCatalogParser.parse(
       models.status === "fulfilled" ? models.value : null,
       images.status === "fulfilled" ? images.value : null,
       endpoints,
-    );
+    ).map((m) => ({ ...m, popularity: ranks.get(m.id) ?? null }));
   }
 
   /**
@@ -86,7 +91,7 @@ export class OpenRouterImagesClient {
       const { res, payload } = await this.post(key, body, signal);
       if (res.ok) return { ...OpenRouterImagesClient.images(payload), dropped };
 
-      const reason = OpenRouterImagesClient.reason(payload);
+      const reason = openRouterReason(payload);
       const param = res.status === 400 ? OpenRouterImagesClient.unhonored(reason) : null;
       if (param && DROPPABLE.has(param) && param in body) {
         delete body[param];
@@ -150,19 +155,4 @@ export class OpenRouterImagesClient {
     return res.json();
   }
 
-  /** Помилка перевірки запиту приходить JSON-рядком Zod — з неї досить першого повідомлення. */
-  private static reason(payload: { error?: { message?: unknown } | string } | null): string {
-    const error = payload?.error;
-    const text = typeof error === "string" ? error : typeof error?.message === "string" ? error.message : null;
-    if (!text) return "без пояснень";
-    try {
-      const issues = JSON.parse(text) as { path?: unknown[]; message?: string }[];
-      if (Array.isArray(issues) && issues[0]?.message) {
-        return issues.map((i) => `${(i.path ?? []).join(".")}: ${i.message}`).join("; ");
-      }
-    } catch {
-      // Звичайний текст — так і лишається.
-    }
-    return text;
-  }
 }

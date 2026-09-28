@@ -60,6 +60,8 @@ const VOLATILE = new Set([
   // Лічильники дошки — те саме вікно. Самі рядки при цьому звіряються повністю,
   // тож підрахунок нічого не додав би до перевірки.
   "counts",
+  // Фон дочитує ряди інтересу, коли настала черга, — і саме тоді ж хтось питає.
+  "refreshing",
 ]);
 
 function strip(value: unknown): unknown {
@@ -109,6 +111,8 @@ const PATHS = [
   "/api/news",
   "/api/news?days=7&status=open&limit=5",
   "/api/news/sources",
+  "/api/interest",
+  "/api/interest?weeks=13",
   "/api/drafts",
   "/api/jobs",
   "/api/studio",

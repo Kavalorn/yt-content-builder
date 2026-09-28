@@ -1,9 +1,21 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRightIcon, ExternalLinkIcon, RefreshCwIcon, StarIcon } from "lucide-react";
 import { ThumbTemplateText, type ImageModel, type ImageShot, type ThumbTemplate } from "@/shared/api";
-import { cn, fmt, useNow } from "@/shared/lib";
+import {
+  cn,
+  fmt,
+  MODEL_ORDERS,
+  modelOrder,
+  readStored,
+  sortModels,
+  useNow,
+  useStored,
+  writeStored,
+  type ModelOrder,
+} from "@/shared/lib";
 import {
   Button,
+  CatalogTag,
   ErrorNote,
   Field,
   InfoTip,
@@ -34,7 +46,7 @@ import {
   SKIPPED_PARAMS,
   type ParamValue,
 } from "../model/params";
-import { estimate, priceLine, shortPrice } from "../model/pricing";
+import { estimate, priceKey, priceLine, shortPrice } from "../model/pricing";
 import { useJobValues } from "../model/use-job-values";
 import { ParamField, SizeField } from "./fields";
 import { RefPicker } from "./RefPicker";
@@ -47,32 +59,6 @@ const DEFAULT_PROMPT =
   "cinematic YouTube thumbnail, a cracked graphics card on a dark workbench, " +
   'teal rim light, bold white text "LOCAL TTS BREAKS" across the top, high contrast';
 
-/** Вибір моделі, промпт і розмір пам'ятає вкладка: це зручність, а не стан пісочниці. */
-const stored = (key: string) => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-
-const store = (key: string, value: string) => {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Приватне вікно — просто не пам'ятаємо.
-  }
-};
-
-function useStored(key: string, fallback: string) {
-  const [value, setValue] = useState(() => stored(key) ?? fallback);
-  const set = (next: string) => {
-    setValue(next);
-    store(key, next);
-  };
-  return [value, set] as const;
-}
-
 /**
  * Вибрані референси — теж: промпт «перша картинка — фон» переживав
  * перезавантаження, а самі картинки ні, і модель малювала без них мовчки.
@@ -80,7 +66,7 @@ function useStored(key: string, fallback: string) {
 function useStoredRefs(key: string) {
   const [refs, setRefs] = useState<string[]>(() => {
     try {
-      const value: unknown = JSON.parse(stored(key) ?? "[]");
+      const value: unknown = JSON.parse(readStored(key) ?? "[]");
       return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
     } catch {
       return [];
@@ -89,13 +75,13 @@ function useStoredRefs(key: string) {
   const toggle = (path: string) =>
     setRefs((list) => {
       const next = list.includes(path) ? list.filter((p) => p !== path) : [...list, path];
-      store(key, JSON.stringify(next));
+      writeStored(key, JSON.stringify(next));
       return next;
     });
   /** Увесь список разом — коли відкривають шаблон. */
   const replace = (next: string[]) => {
     setRefs(next);
-    store(key, JSON.stringify(next));
+    writeStored(key, JSON.stringify(next));
   };
   return [refs, toggle, replace] as const;
 }
@@ -161,6 +147,8 @@ export function ImageLab() {
 
   const [query, setQuery] = useState("");
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [storedOrder, setOrder] = useStored("ycb.imageLab.order", "new");
+  const order = modelOrder(storedOrder);
   const [picked, setPicked] = useStored("ycb.imageLab.model", "");
 
   const [prompt, setPrompt] = useStored("ycb.imageLab.prompt", DEFAULT_PROMPT);
@@ -190,12 +178,13 @@ export function ImageLab() {
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return models.filter(
+    const found = models.filter(
       (m) =>
         (!onlyFavorites || m.favorite) &&
         (!q || m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q)),
     );
-  }, [models, query, onlyFavorites]);
+    return sortModels(found, order, priceKey);
+  }, [models, query, onlyFavorites, order]);
 
   const favorites = models.filter((m) => m.favorite).length;
   const shared: Shared = {
@@ -245,6 +234,16 @@ export function ImageLab() {
           </Button>
         </div>
 
+        <div className="flex items-center gap-1">
+          <Segmented<ModelOrder> value={order} options={MODEL_ORDERS} onChange={setOrder} />
+          <InfoTip>
+            «Нові» — обрані нагорі, далі новіші. «Популярні» — рейтинг OpenRouter за
+            використанням за тиждень; число біля ціни — місце в ньому. За ціною порівнюється кадр
+            1280×720: штучна ціна в найдешевшому ярусі чи мегапіксельна. Моделі з ціною за токени —
+            окремо після них: скільки токенів вийде кадр, наперед не відомо. Без ціни — у кінці.
+          </InfoTip>
+        </div>
+
         <span className="text-muted-foreground text-xs">
           {models.length} моделей · обраних {favorites}
           {catalog?.fetchedAt ? ` · каталог о ${fmt.hhmm(catalog.fetchedAt)}` : ""}
@@ -262,6 +261,7 @@ export function ImageLab() {
             <ModelRow
               key={m.id}
               model={m}
+              rank={order === "popular" ? m.popularity : null}
               active={m.id === selected?.id}
               onPick={() => setPicked(m.id)}
               onStar={() => toggle.mutate({ model: m.id, on: !m.favorite })}
@@ -290,11 +290,14 @@ export function ImageLab() {
 
 function ModelRow({
   model,
+  rank,
   active,
   onPick,
   onStar,
 }: {
   model: ImageModel;
+  /** Місце в рейтингу популярності — лише коли за ним і сортують. */
+  rank: number | null;
   active: boolean;
   onPick: () => void;
   onStar: () => void;
@@ -325,11 +328,7 @@ function ModelRow({
         <span className="truncate text-sm font-medium">{model.name}</span>
         <span className="text-muted-foreground truncate font-mono text-[11px]">{model.id}</span>
       </button>
-      {price && (
-        <span className="text-muted-foreground shrink-0 font-mono text-[11px] tabular-nums">
-          {price}
-        </span>
-      )}
+      <CatalogTag price={price} rank={rank} />
     </div>
   );
 }

@@ -90,6 +90,7 @@ export class ImageCatalogParser {
       params: ImageCatalogParser.params(row.supported_parameters),
       providers: [],
       link: `https://openrouter.ai/${ImageCatalogParser.slugOf(row, id)}`,
+      popularity: null,
     };
   }
 

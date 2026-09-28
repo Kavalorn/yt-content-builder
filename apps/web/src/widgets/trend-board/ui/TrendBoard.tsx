@@ -34,7 +34,7 @@ import {
   type TrendFilters,
   type TrendView,
 } from "@/entities/trend";
-import { byChannel, GroupTitle } from "./parts";
+import { byChannel, GroupTitle, type OnTopic } from "./parts";
 import { TrendRow } from "./TrendRow";
 import { TrendTable } from "./TrendTable";
 import { TrendTile } from "./TrendTile";
@@ -74,11 +74,14 @@ export function TrendBoard({
   onFilters,
   loading,
   updating = false,
+  onTopic,
 }: {
   board: Board | undefined;
   filters: TrendFilters;
   onFilters: (patch: Partial<TrendFilters>) => void;
   loading: boolean;
+  /** Клік по позначці теми на відео — показати її інтерес. */
+  onTopic?: OnTopic;
   /** На екрані ще попередня добірка, нова вже їде — список на мить тьмяніє. */
   updating?: boolean;
 }) {
@@ -169,7 +172,12 @@ export function TrendBoard({
             value={filters.channelId ?? ALL}
             onValueChange={(id) => onFilters({ channelId: id === ALL ? null : id })}
           >
-            <SelectTrigger size="sm" className="w-44" aria-label="Канал">
+            <SelectTrigger
+              size="sm"
+              className="w-44"
+              aria-label="Канал"
+              title={board.channels.find((c) => c.id === filters.channelId)?.title}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -216,9 +224,10 @@ export function TrendBoard({
             dir={dir}
             onSort={onSort}
             onChannel={onChannel}
+            onTopic={onTopic}
           />
         ) : (
-          <Cards board={board} view={view} grouped={grouped} onChannel={onChannel} />
+          <Cards board={board} view={view} grouped={grouped} onChannel={onChannel} onTopic={onTopic} />
         )}
       </div>
 
@@ -264,11 +273,13 @@ function Cards({
   view,
   grouped,
   onChannel,
+  onTopic,
 }: {
   board: Board;
   view: "list" | "grid";
   grouped: boolean;
   onChannel: (channelId: string) => void;
+  onTopic?: OnTopic;
 }) {
   const Item = view === "grid" ? TrendTile : TrendRow;
   const layout = view === "grid" ? GRID : "grid gap-2";
@@ -290,7 +301,7 @@ function Cards({
             />
           )}
           {group.videos.map((video) => (
-            <Item key={video.id} video={video} onChannel={onChannel} />
+            <Item key={video.id} video={video} onChannel={onChannel} onTopic={onTopic} />
           ))}
         </Fragment>
       ))}

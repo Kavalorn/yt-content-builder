@@ -498,6 +498,8 @@ export type ImageModel = {
   providers: ImageProvider[];
   /** Сторінка моделі на openrouter.ai. */
   link: string;
+  /** Місце в OpenRouter за використанням за тиждень (1 — найпопулярніша); `null` — у рейтингу немає. */
+  popularity: number | null;
   favorite: boolean;
 };
 
@@ -544,6 +546,91 @@ export type ImageLab = {
   /** Кадри поточного (чи останнього) прогону. */
   shots: ImageShot[];
   /** Скільки доларів коштував прогін — сума того, що назвав OpenRouter. */
+  spent: number;
+};
+
+/** Постачальник моделі мовлення — з `/models/{id}/endpoints`. */
+export type VoiceProvider = {
+  /** Ключ для `provider.options`: `google-ai-studio`, `azure`, `deepinfra`. */
+  slug: string;
+  name: string;
+  /** Долари за знак тексту; `null` — постачальник рахує токенами. */
+  perChar: number | null;
+  /** Токенні ціни — за токен тексту й токен звуку; `null` — рахує знаками. */
+  perToken: { input: number; output: number } | null;
+  /** Бере еталонний запис і говорить цим голосом (`input_references`). */
+  cloning: boolean;
+};
+
+/** Модель OpenRouter, що озвучує текст (`output_modalities=speech`). */
+export type VoiceModel = {
+  id: string;
+  name: string;
+  description: string;
+  created: number | null;
+  /** Голоси з каталогу; порожньо — модель бере довільний ідентифікатор або свій типовий. */
+  voices: string[];
+  providers: VoiceProvider[];
+  link: string;
+  /** Місце в OpenRouter за використанням за тиждень (1 — найпопулярніша); `null` — у рейтингу немає. */
+  popularity: number | null;
+  favorite: boolean;
+};
+
+export type VoiceModels = {
+  models: VoiceModel[];
+  hasKey: boolean;
+  fetchedAt: number | null;
+  error: string | null;
+};
+
+/** Еталонний голос каналу — запис і його текст для моделей, що клонують голос. */
+export type VoiceSample = {
+  name: string;
+  /** `anchor.wav` у даних озвучки. */
+  path: string;
+  text: string;
+  durationSec: number | null;
+  language: string | null;
+};
+
+/** Один збережений запис пісочниці голосу разом із тим, як його отримали. */
+export type VoiceTake = {
+  path: string;
+  model: string;
+  text: string;
+  /** Голос моделі; `null` — її типовий. */
+  voice: string | null;
+  /** Еталонний голос каналу, яким модель говорила. */
+  clone?: string;
+  speed?: number;
+  /** Параметри постачальника (`provider.options`). */
+  options?: Record<string, Record<string, unknown>>;
+  /** Хто озвучив — з заголовка відповіді або зі статистики генерації. */
+  provider?: string;
+  durationSec: number | null;
+  bytes: number;
+  /** Ціна, яку назвав OpenRouter; доходить секунд за десять після запису. */
+  cost: number | null;
+  /** Оцінка за каталогом — поки справжньої ціни немає. */
+  estimate: number | null;
+  generationId?: string;
+  createdAt: number;
+};
+
+/** Пісочниця голосу: один прогін на сервері, за ним стежать опитуванням. */
+export type VoiceLab = {
+  running: boolean;
+  startedAt: number | null;
+  finishedAt: number | null;
+  progress: { done: number; total: number; etaSec?: number; message?: string } | null;
+  log: { ts: number; level: string; message: string }[];
+  error: string | null;
+  model: string | null;
+  count: number;
+  /** Записи поточного (чи останнього) прогону. */
+  takes: VoiceTake[];
+  /** Скільки коштував прогін: справжні ціни, а де їх ще немає — оцінки. */
   spent: number;
 };
 
@@ -764,6 +851,8 @@ export type TrendVideo = {
   rising: number | null;
   engagement: number | null;
   heat: number;
+  /** Теми зі списку інтересу, згадані в назві, — з тим, як вони зараз ідуть. */
+  topics: TopicMark[];
 };
 
 export type TrendChannel = {
@@ -848,6 +937,76 @@ export type TrendDiscovery = {
   units: number;
   /** Сторінка не прочиталась: лишився тільки платний шлях, і на нього треба згода. */
   needsApi: boolean;
+};
+
+// ── інтерес до тем ──────────────────────────────────────────────────────────
+
+/** `wiki` — перегляди статті, `hn` — бали дописів на Hacker News. */
+export type InterestSource = "wiki" | "hn";
+
+/** Як ряд іде зараз: останній тиждень проти чотирьох попередніх. */
+export type InterestMomentum = {
+  /** 0,8 — це +80 %. `null` — нема з чим порівняти. */
+  change: number | null;
+  rising: boolean;
+  falling: boolean;
+};
+
+export type InterestSeries = InterestMomentum & {
+  source: InterestSource;
+  /** Стаття чи фраза пошуку. */
+  key: string;
+  url: string;
+  /** Суми по тижнях, від старшого до найновішого. `null` — тижня не знаємо. */
+  weekly: (number | null)[];
+  lastWeek: number | null;
+  checkedAt: number | null;
+  error: string | null;
+};
+
+/** Як тема заходить у ніші: відео конкурентів про неї за останні `days` днів. */
+export type InterestNiche = {
+  days: number;
+  videos: number;
+  /** Типовий множник цих відео до медіани свого каналу. */
+  median: number | null;
+  top: { id: string; title: string; url: string; outlier: number | null } | null;
+};
+
+export type InterestTopic = {
+  id: number;
+  title: string;
+  addedAt: number;
+  series: InterestSeries[];
+  /** Найсильніший ріст серед джерел або, якщо не росте ніде, зміна першого з числом. */
+  lead: (InterestMomentum & { source: InterestSource }) | null;
+  niche: InterestNiche;
+};
+
+export type InterestBoard = {
+  topics: InterestTopic[];
+  weeks: number;
+  /** Початок останньої доби останнього тижня, мс. Тижні рахуються назад від неї. */
+  end: number;
+  refreshing: boolean;
+  /** Скільки тем можна тримати. */
+  limit: number;
+};
+
+export type InterestLookup = {
+  query: string;
+  wiki: { title: string; description: string | null; url: string }[];
+  /** Джерело, яке не відповіло, — решта кандидатів при цьому є. */
+  problems: string[];
+};
+
+export type InterestRefreshResult = { read: number; failed: string[] };
+
+/** Тема на картці відео: чи росте те, про що воно. */
+export type TopicMark = InterestMomentum & {
+  id: number;
+  title: string;
+  source: InterestSource | null;
 };
 
 // ── стрічка джерел ──────────────────────────────────────────────────────────

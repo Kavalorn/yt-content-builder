@@ -4,6 +4,7 @@ import { ChannelCatalog } from "../../../publishing/public-api";
 import { Paging } from "../../domain/paging";
 import { TrendScoring, type ScoredVideo, type SortDir, type SortKey } from "../../domain/trends/score";
 import { TrendRepository, type FollowedRow, type SweepRow } from "../../infrastructure/trends/trend.repository";
+import { InterestService } from "../interest/interest.service";
 import { TrendConfig } from "./trend.config";
 import { TrendSweepService } from "./trend-sweep.service";
 
@@ -40,6 +41,7 @@ export class TrendBoardService {
     private readonly trends: TrendRepository,
     private readonly sweeps: TrendSweepService,
     private readonly channelCatalog: ChannelCatalog,
+    private readonly interest: InterestService,
   ) {}
 
   board(owner: string, filters: BoardFilters = {}): TrendBoard {
@@ -57,8 +59,16 @@ export class TrendBoardService {
 
     const quota = this.channelCatalog.quotaOf(owner, now);
     const cost = this.sweeps.cost(owner);
+    // Теми зі списку інтересу — лише для відео сторінки: решту ніхто не побачить.
+    const markers = limit === 0 ? [] : this.interest.markers(owner, now);
     return {
-      videos: limit === 0 ? [] : ranked.slice(offset, offset + limit),
+      videos:
+        limit === 0
+          ? []
+          : ranked.slice(offset, offset + limit).map((v) => ({
+              ...v,
+              topics: markers.filter((m) => m.pattern.test(v.title)).map((m) => m.mark),
+            })),
       channels: [...channels.values()].map((c) => TrendBoardService.toChannel(c, freshPerChannel.get(c.id) ?? 0)),
       sweep: {
         ...this.sweeps.progress(owner),

@@ -1,4 +1,5 @@
 import type { ImageModel, ImagePrice, ImageShot } from "@/shared/api";
+import type { SortKey } from "@/shared/lib";
 import type { ParamValue } from "./params";
 
 /**
@@ -44,6 +45,20 @@ export function framePrice(model: ImageModel, params: Record<string, ParamValue>
 
   const fallback = model.pricing.image_output ?? model.pricing.image_token;
   return fallback !== undefined ? { unit: "token", usd: fallback } : null;
+}
+
+/** Мегапікселі кадру мініатюри — ним порівнюють мегапіксельні ціни зі штучними. */
+const THUMB_MP = (1280 * 720) / 1e6;
+
+/** Ключ сортування за ціною: кадр 1280×720 у найдешевшому ярусі; токенні — окремо. */
+export function priceKey(model: ImageModel): SortKey {
+  const price = framePrice(model);
+  if (!price) return { rank: 2, value: 0 };
+  // Безкоштовна модель порівнювана, хоч би в чому рахувала: нуль токенів — теж нуль.
+  if (isFree(price)) return { rank: 0, value: 0 };
+  if (price.unit === "image") return { rank: 0, value: price.min };
+  if (price.unit === "megapixel") return { rank: 0, value: price.usd * THUMB_MP };
+  return { rank: 1, value: price.usd };
 }
 
 /** Коротко для рядка списку. */

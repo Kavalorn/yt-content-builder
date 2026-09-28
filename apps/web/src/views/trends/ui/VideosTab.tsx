@@ -11,6 +11,7 @@ import {
   Note,
   TabPanel,
 } from "@/shared/ui";
+import { useInterestPrefs } from "@/entities/interest";
 import { SweepBar, TrendBoard } from "@/widgets/trend-board";
 import { TrendSources } from "@/widgets/trend-sources";
 import { useTrendsScreen, useVideosBoard } from "../model/screen";
@@ -64,6 +65,8 @@ export function VideosPanel({ id }: { id: string }) {
   const filters = useTrendsScreen((s) => s.videos);
   const patch = useTrendsScreen((s) => s.patchVideos);
   const { data: board, isLoading, isPlaceholderData } = useVideosBoard();
+  const setTab = useTrendsScreen((s) => s.setTab);
+  const focusTopic = useInterestPrefs((s) => s.focus);
 
   /*
    * Збережений фільтр за каналом міг пережити сам канал: його прибрали зі
@@ -91,6 +94,10 @@ export function VideosPanel({ id }: { id: string }) {
         loading={isLoading}
         updating={isPlaceholderData}
         onFilters={patch}
+        onTopic={(mark) => {
+          focusTopic(mark.id, mark.source);
+          setTab("interest");
+        }}
       />
 
       <Card>

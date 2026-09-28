@@ -168,3 +168,22 @@ export async function grayPixels(
     await rm(out, { force: true });
   }
 }
+
+/**
+ * Тривалість звуку в секундах; `null` — ffprobe не впорався. Для MP3 з
+ * пісочниці голосу: у WAV число лежить у заголовку, а MP3 без читання кадрів
+ * своєї довжини не каже.
+ */
+export async function probeDuration(file: string): Promise<number | null> {
+  try {
+    const { stdout } = await runOrThrow(
+      "ffprobe",
+      ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file],
+      { timeoutMs: 15_000 },
+    );
+    const sec = Number(stdout.trim());
+    return Number.isFinite(sec) && sec > 0 ? sec : null;
+  } catch {
+    return null;
+  }
+}

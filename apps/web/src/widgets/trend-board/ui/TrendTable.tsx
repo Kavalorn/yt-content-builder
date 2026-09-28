@@ -11,7 +11,7 @@ import {
 import { cn, fmt } from "@/shared/lib";
 import type { SortDir, TrendChannel, TrendSort, TrendVideo } from "@/shared/api";
 import { isAccelerating, SORTS } from "@/entities/trend";
-import { Actions, byChannel, ChannelButton, GroupTitle, lengthLabel, Multiplier } from "./parts";
+import { Actions, byChannel, ChannelButton, GroupTitle, lengthLabel, Multiplier, Topics, type OnTopic } from "./parts";
 
 /**
  * Щільний список — таблицею.
@@ -79,6 +79,7 @@ export function TrendTable({
   dir,
   onSort,
   onChannel,
+  onTopic,
 }: {
   videos: TrendVideo[];
   channels: TrendChannel[];
@@ -88,6 +89,7 @@ export function TrendTable({
   dir: SortDir;
   onSort: (key: TrendSort) => void;
   onChannel: (channelId: string) => void;
+  onTopic?: OnTopic;
 }) {
   const head = { sort, dir, onSort };
   const groups = grouped ? byChannel(videos) : [{ id: "", title: "", videos }];
@@ -144,7 +146,7 @@ export function TrendTable({
                 </TableRow>
               )}
               {group.videos.map((video) => (
-                <Row key={video.id} video={video} onChannel={onChannel} />
+                <Row key={video.id} video={video} onChannel={onChannel} onTopic={onTopic} />
               ))}
             </Fragment>
           ))}
@@ -154,7 +156,15 @@ export function TrendTable({
   );
 }
 
-function Row({ video, onChannel }: { video: TrendVideo; onChannel: (channelId: string) => void }) {
+function Row({
+  video,
+  onChannel,
+  onTopic,
+}: {
+  video: TrendVideo;
+  onChannel: (channelId: string) => void;
+  onTopic?: OnTopic;
+}) {
   const length = lengthLabel(video);
 
   return (
@@ -178,15 +188,18 @@ function Row({ video, onChannel }: { video: TrendVideo; onChannel: (channelId: s
           текст, а не розпирати собою всю таблицю. На вузькій дошці назві
           лишається кілька слів у рядок, тож там вона займає два. */}
       <TableCell className="w-full max-w-0 py-1">
-        <a
-          href={video.url}
-          target="_blank"
-          rel="noreferrer"
-          className="block truncate text-sm font-medium hover:underline @max-xl:line-clamp-2 @max-xl:whitespace-normal"
-          title={video.title}
-        >
-          {video.title}
-        </a>
+        <div className="flex items-center gap-1.5">
+          <a
+            href={video.url}
+            target="_blank"
+            rel="noreferrer"
+            className="min-w-0 truncate text-sm font-medium hover:underline @max-xl:line-clamp-2 @max-xl:whitespace-normal"
+            title={video.title}
+          >
+            {video.title}
+          </a>
+          <Topics video={video} onTopic={onTopic} />
+        </div>
         <div className="text-muted-foreground truncate text-xs @3xl:hidden">
           <span className="@2xl:hidden">
             <ChannelButton video={video} onChannel={onChannel} />
