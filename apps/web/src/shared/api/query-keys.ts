@@ -14,6 +14,8 @@ export const qk = {
   bench: ["tracks", "bench"] as const,
 
   thumbRefs: ["thumbs", "refs"] as const,
+  /** Шаблони кроку мініатюри: список, типовий, перевірка напису. */
+  thumbTemplates: ["thumbs", "templates"] as const,
   /** Приладова панель справа: баланс OpenRouter і ліміти Claude. */
   usage: ["usage"] as const,
   /** Пісочниця моделей картинок OpenRouter: каталог, прогін і збережені кадри. */

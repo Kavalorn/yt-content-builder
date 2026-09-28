@@ -14,6 +14,8 @@ const FLAG_KEYS = {
   autoResumeOnLimit: "auto_resume_on_limit",
   logTalk: "log_talk",
   claudeAutoUpdate: "claude_auto_update",
+  /** Крок мініатюри з шаблоном у режимі `авто`: Клод перевіряє напис на кадрах. */
+  thumbClaudeCheck: "thumb_claude_check",
 } as const;
 
 export type FlagName = keyof typeof FLAG_KEYS;

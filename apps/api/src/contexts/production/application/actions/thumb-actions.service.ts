@@ -4,6 +4,7 @@ import path from "node:path";
 import { Injectable } from "@nestjs/common";
 import { writeFile } from "../../../../platform/files";
 import { IMAGE_EXTS, IMAGE_MAX_BYTES, type Upload } from "../../../../platform/upload";
+import { ThumbTemplateService } from "../../../library/public-api";
 import { AbTestRules, CardRules } from "../../../publishing/public-api";
 import type { Job, JobState, ThumbMode } from "../../domain/job";
 import { JobRepository } from "../../infrastructure/persistence/job.repository";
@@ -26,6 +27,8 @@ export type ThumbEdit = {
   /** Кадри для A/B-тесту поруч з обраним — B і C, шляхами. */
   test?: string[];
   mode?: ThumbMode;
+  /** Шаблон мініатюри (id); `null` — без шаблону, на Krea. */
+  template?: string | null;
   action?: "save" | "generate" | "clear";
 };
 
@@ -44,6 +47,7 @@ export class ThumbActionsService {
     private readonly apps: VideoAppDirectory,
     private readonly naming: JobNamingService,
     private readonly files: ThumbFiles,
+    private readonly templates: ThumbTemplateService,
   ) {}
 
   async edit(jobId: string, body: ThumbEdit): Promise<void> {
@@ -60,12 +64,19 @@ export class ThumbActionsService {
 
     const state = this.jobs.state(jobId);
     const patch = ThumbActionsService.patchOf(body, state, action);
+    if (body.template !== undefined) {
+      if (body.template && !this.templates.get(body.template)) throw new JobRequestError("такого шаблону мініатюри немає");
+      patch.thumbTemplate = body.template || null;
+    }
     const next = this.jobs.patchState(jobId, patch);
     const switched = mode !== job.thumb_mode;
     if (switched) this.switchMode(jobId, mode);
 
     if (action === "generate") {
-      if (!(next.thumbPrompt ?? "").trim()) throw new JobRequestError("порожній промпт — моделі нема що малювати");
+      // З шаблоном промпт несе він; без шаблону Krea без промпта малювати нема чого.
+      if (!next.thumbTemplate && !(next.thumbPrompt ?? "").trim()) {
+        throw new JobRequestError("порожній промпт — моделі нема що малювати");
+      }
       this.jobs.patchState(jobId, { thumbCustom: false });
       this.steps.resetFrom(jobId, "thumb");
       this.queue.enqueue(jobId);

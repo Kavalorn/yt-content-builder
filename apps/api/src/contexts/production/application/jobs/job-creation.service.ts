@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { appRel, config, STEP_KEYS, type StepMode } from "../../../../platform/config";
-import { MusicPoolService } from "../../../library/public-api";
+import { MusicPoolService, ThumbTemplateService } from "../../../library/public-api";
 import { ChannelCatalog } from "../../../publishing/public-api";
 import type { Job, MusicMode, ScriptMode, ThumbMode } from "../../domain/job";
 import { References } from "../../domain/refs";
@@ -25,6 +25,11 @@ export type NewJobInput = {
   scriptMode?: ScriptMode;
   scriptText?: string;
   thumbMode?: ThumbMode;
+  /**
+   * Шаблон мініатюри (id). Не передано — шаблон за замовчуванням; `null` чи
+   * порожньо — без шаблону, кадри малює Krea.
+   */
+  thumbTemplate?: string | null;
   modes?: Record<string, StepMode>;
   profiles?: unknown;
   /** Людина бачила ціну платної моделі й погодилась. */
@@ -46,6 +51,7 @@ export class JobCreationService {
     private readonly profiles: ProfileChoices,
     private readonly musicPool: MusicPoolService,
     private readonly queue: JobQueue,
+    private readonly templates: ThumbTemplateService,
   ) {}
 
   async create(input: NewJobInput): Promise<Job> {
@@ -73,6 +79,9 @@ export class JobCreationService {
     // Пул звіряється з каталогом: шлях далі піде просто в ffmpeg.
     const pool = await this.musicPool.known(input.musicTracks ?? this.musicPool.pool());
 
+    const thumbMode: ThumbMode = input.thumbMode === "manual" ? "manual" : "krea";
+    const thumbTemplate = thumbMode === "manual" ? null : this.thumbTemplate(input.thumbTemplate);
+
     const job = this.jobs.create({
       id: crypto.randomUUID(),
       title,
@@ -87,14 +96,24 @@ export class JobCreationService {
       scriptMode,
       scriptText,
       // Мініатюру вручну обіцяти нема чим: файл приносять уже на кроці.
-      thumbMode: input.thumbMode === "manual" ? "manual" : "krea",
+      thumbMode,
       modes: JobCreationService.modes(input.modes, scriptMode),
       profiles: profiles.value,
       channelId: channel?.id ?? null,
       videoApp: channel?.app ? appRel(channel.app) : null,
     });
+    // Шаблон — у стан, до черги: крок мініатюри прочитає його, коли дійде.
+    if (thumbTemplate) this.jobs.patchState(job.id, { thumbTemplate });
     this.queue.enqueue(job.id);
     return job;
+  }
+
+  /** Не передано — типовий; порожньо — без шаблону; невідомий — відмова, а не тиха Krea. */
+  private thumbTemplate(raw: string | null | undefined): string | null {
+    if (raw === undefined) return this.templates.defaultId();
+    if (!raw) return null;
+    if (!this.templates.get(raw)) throw new JobRequestError("такого шаблону мініатюри немає — оновіть сторінку");
+    return raw;
   }
 
   /**

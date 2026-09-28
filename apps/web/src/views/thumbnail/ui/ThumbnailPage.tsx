@@ -3,6 +3,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, InfoTip } from "@/sha
 import { useGoBack } from "@/shared/lib";
 import { ImageLab } from "@/features/image-lab";
 import { ThumbRefs } from "@/features/manage-thumb-refs";
+import { ThumbStepSettings } from "@/features/thumb-step-settings";
 import { AbHistory } from "@/widgets/ab-history";
 
 /**
@@ -30,6 +31,23 @@ export function ThumbnailPage() {
           </InfoTip>
         </div>
       </div>
+
+      {/* Як крок 7 малює мініатюри нових задач. Шаблони складають і пробують
+          у пісочниці одразу під цим. */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-1">
+            Крок мініатюри
+            <InfoTip>
+              Шаблон — рецепт кроку 7: модель, промпт зі змінними задачі, референси й розмір. Складають
+              і пробують його в пісочниці нижче, панеллю «Шаблон» над полями.
+            </InfoTip>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ThumbStepSettings />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

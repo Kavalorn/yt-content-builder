@@ -1,0 +1,217 @@
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import { Injectable } from "@nestjs/common";
+import { ThumbTemplateText, type ThumbTemplate, type ThumbValues } from "@ycb/contracts";
+import { config } from "../../../../platform/config";
+import { toThumbPng } from "../../../../platform/ffmpeg";
+import { ImageRecipeRunner, ThumbTemplateService } from "../../../library/public-api";
+import { ThumbConcepts } from "../../domain/thumb/thumb-concepts";
+import { NeedsInput, type StepContext } from "../pipeline/pipeline-step";
+import { ThumbCritic } from "./thumb-critic";
+import { ThumbFiles, type ThumbPaths } from "./thumb-files";
+import { ThumbVariables } from "./thumb-variables";
+
+/** Кадрів за один прогін кроку — кожен окремий платний запит. */
+const MAX_BATCH = 8;
+
+/** Що з шаблону пішло моделі — у панель кроку. */
+export type RecipeArtifacts = {
+  id: string;
+  name: string;
+  model: string;
+  /** Промпт із підставленими змінними — рівно те, що бачила модель. */
+  prompt: string;
+  missing: string[];
+  unknown: string[];
+  refs: number;
+  spent: number;
+};
+
+/**
+ * Крок 7 за шаблоном: промпт шаблону зі змінними задачі йде прямо моделі
+ * OpenRouter разом із референсами — без Клода-перекладача.
+ *
+ * Кадри серії приводяться до 1280×720: YouTube приймає саме таку, а модель
+ * віддає свій розмір. Далі — як у Krea: людина обирає з серії й догенеровує.
+ * У режимі `авто` береться перший кадр; якщо ввімкнено перевірку напису —
+ * Клод дивиться на кадри й бере той, де текст без помилок, або просить ще
+ * пачку. Сам промпт Клод не пише й не править.
+ */
+@Injectable()
+export class ThumbRecipe {
+  constructor(
+    private readonly templates: ThumbTemplateService,
+    private readonly runner: ImageRecipeRunner,
+    private readonly variables: ThumbVariables,
+    private readonly critic: ThumbCritic,
+    private readonly files: ThumbFiles,
+  ) {}
+
+  /** Шаблон задачі; `null` — задача без шаблону, на Krea. Видалений — пауза з поясненням. */
+  resolve(ctx: StepContext): ThumbTemplate | null {
+    const id = ctx.state.thumbTemplate;
+    if (!id) return null;
+    const template = this.templates.get(id);
+    if (!template) throw new NeedsInput("шаблон мініатюри цієї задачі видалено — оберіть інший у панелі кроку");
+    return template;
+  }
+
+  async run(ctx: StepContext, paths: ThumbPaths, template: ThumbTemplate): Promise<void> {
+    const values = await this.variables.values(ctx.job, ctx.state);
+    const rendered = ThumbTemplateText.render(template.prompt, values);
+    if (rendered.unknown.length) {
+      ctx.log(`невідомі змінні в шаблоні лишились як є: ${rendered.unknown.map((n) => `{{${n}}}`).join(", ")}`, "warn");
+    }
+    if (rendered.missing.length) {
+      ctx.log(`порожні змінні: ${rendered.missing.map((n) => `{{${n}}}`).join(", ")}`, "warn");
+    }
+    ctx.log(`шаблон «${template.name}» → ${template.model}, промпт ${rendered.text.length} знаків`);
+
+    const recipe: RecipeArtifacts = {
+      id: template.id,
+      name: template.name,
+      model: template.model,
+      prompt: rendered.text,
+      missing: rendered.missing,
+      unknown: rendered.unknown,
+      refs: template.refs.length,
+      spent: 0,
+    };
+    const count = Math.min(Math.max(ctx.state.thumbCount ?? template.count, 1), MAX_BATCH);
+    const known = ctx.state.thumbCandidates ?? [];
+    const auto = ctx.mode === "auto";
+    const check = auto && this.templates.claudeCheck();
+
+    let candidates = known;
+    let pick: number;
+    let verdict: string | undefined;
+    let rounds: number | undefined;
+
+    if (check) {
+      const found = await this.hunt(ctx, paths, template, recipe, values, count);
+      candidates = found.candidates;
+      verdict = found.verdict;
+      rounds = found.rounds;
+      if (found.frame === null) {
+        ctx.patch({ thumbCandidates: candidates, thumbCount: undefined });
+        ctx.setArtifacts(this.artifacts(ctx, paths, recipe, candidates, ctx.state.thumbPick ?? 0, { auto, verdict, rounds }));
+        throw new NeedsInput(
+          `за ${rounds} пачок (${candidates.length - known.length} кадрів) Клод не знайшов кадру без вад у написі — оберіть самі в панелі кроку`,
+        );
+      }
+      pick = candidates.indexOf(found.frame);
+    } else {
+      const fresh = await this.batch(ctx, paths, template, recipe, count);
+      candidates = [...known, ...fresh];
+      // Автомат бере свіжий перший; людина, що догенеровує, зберігає свій вибір.
+      pick = auto || known.length === 0 ? known.length : Math.min(Math.max(ctx.state.thumbPick ?? 0, 0), candidates.length - 1);
+    }
+
+    const { png, jpg } = await this.files.promote(paths.outDir, candidates[pick]!, ctx.signal);
+    const test = (ctx.state.thumbTest ?? []).filter((file) => file !== candidates[pick]);
+    ctx.patch({
+      thumbCandidates: candidates,
+      thumbPick: pick,
+      thumbTest: test,
+      thumbPath: png,
+      thumbJpg: jpg,
+      thumbCustom: false,
+      // Одноразово: наступний запуск бере число з шаблону знову.
+      thumbCount: undefined,
+    });
+    ctx.setArtifacts({ ...this.artifacts(ctx, paths, recipe, candidates, pick, { auto, verdict, rounds }), test, path: png, jpg });
+    ctx.log(`кадрів у серії: ${candidates.length}; обрано ${pick + 1}${recipe.spent ? ` · $${recipe.spent.toFixed(4)}` : ""}`);
+  }
+
+  /** Пачки, поки Клод не знайде кадру з чистим написом. Промпт він не чіпає. */
+  private async hunt(
+    ctx: StepContext,
+    paths: ThumbPaths,
+    template: ThumbTemplate,
+    recipe: RecipeArtifacts,
+    values: ThumbValues,
+    count: number,
+  ): Promise<{ candidates: string[]; frame: string | null; verdict: string; rounds: number }> {
+    // Судді не потрібен увесь сценарій: йому звіряти напис, а не читати відео.
+    const judged = ThumbTemplateText.render(template.prompt, {
+      ...values,
+      scenario: "[the video script]",
+      hook: "[the opening of the video script]",
+    }).text;
+    const [top, bottom] = ThumbConcepts.quotedLines(judged);
+    const total = config.thumb.auto.rounds;
+
+    let candidates = ctx.state.thumbCandidates ?? [];
+    let verdict = "";
+    for (let round = 1; round <= total; round++) {
+      const fresh = await this.batch(ctx, paths, template, recipe, count);
+      candidates = [...candidates, ...fresh];
+      ctx.patch({ thumbCandidates: candidates });
+      const answer = await this.critic.judge(ctx, {
+        files: fresh,
+        top: top ?? null,
+        bottom: bottom ?? null,
+        prompt: judged,
+        round,
+        rounds: total,
+      });
+      verdict = answer.reason;
+      if (answer.pick !== null) {
+        ctx.log(`Клод узяв кадр: ${verdict}`);
+        return { candidates, frame: fresh[answer.pick]!, verdict, rounds: round };
+      }
+      ctx.log(`пачка ${round}/${total} не пройшла: ${verdict}`, "warn");
+    }
+    return { candidates, frame: null, verdict, rounds: total };
+  }
+
+  /** Кадри моделі → кадри серії 1280×720 у теці мініатюр задачі. */
+  private async batch(
+    ctx: StepContext,
+    paths: ThumbPaths,
+    template: ThumbTemplate,
+    recipe: RecipeArtifacts,
+    count: number,
+  ): Promise<string[]> {
+    ctx.progress({ done: 0, total: count, message: `малює ${template.model}` });
+    const { frames, spent } = await this.runner.run(
+      { model: template.model, prompt: recipe.prompt, params: template.params, refs: template.refs, options: template.options },
+      { outDir: paths.outDir, prefix: "raw", count, signal: ctx.signal, log: (m, level) => ctx.log(m, level) },
+    );
+    if (spent) {
+      recipe.spent += spent;
+      ctx.cost(spent);
+    }
+    const out: string[] = [];
+    for (const frame of frames) {
+      const cand = path.join(paths.outDir, `cand_${path.basename(frame.file, path.extname(frame.file)).replace(/^raw_/, "or_")}.png`);
+      // Оригінал моделі свого розміру → рівно 1280×720, як хоче YouTube; сам він далі не потрібен.
+      await toThumbPng(frame.file, cand);
+      await rm(frame.file, { force: true });
+      out.push(cand);
+    }
+    ctx.progress({ done: count, total: count, message: "готово" });
+    return out;
+  }
+
+  private artifacts(
+    ctx: StepContext,
+    paths: ThumbPaths,
+    recipe: RecipeArtifacts,
+    candidates: string[],
+    pick: number,
+    extra: { auto: boolean; verdict?: string; rounds?: number },
+  ) {
+    return {
+      recipe,
+      prompt: "",
+      candidates,
+      pick,
+      test: ctx.state.thumbTest ?? [],
+      path: ctx.state.thumbPath ?? null,
+      jpg: ctx.state.thumbJpg ?? null,
+      dir: paths.outDir,
+      ...(extra.auto && extra.verdict ? { auto: true, verdict: extra.verdict, rounds: extra.rounds } : {}),
+    };
+  }
+}

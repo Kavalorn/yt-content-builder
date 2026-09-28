@@ -1,7 +1,17 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type { ImageLab, ImageModels, ImageShot, MusicBench, ThumbRef, Track } from "@/shared/api";
+import type {
+  ImageLab,
+  ImageModels,
+  ImageShot,
+  MusicBench,
+  ThumbRef,
+  ThumbTemplateInput,
+  ThumbTemplates,
+  ThumbValues,
+  Track,
+} from "@/shared/api";
 
 /**
  * Що вже є на машині: голоси qwen3-tts і музичні підкладки.
@@ -243,6 +253,10 @@ export type ImageLabInput = {
   refs: string[];
   /** `provider.options`: постачальник → його власні параметри. */
   options: Record<string, Record<string, unknown>>;
+  /** Значення змінних шаблону з обраної задачі — коли промпт їх має. */
+  values?: ThumbValues;
+  /** Назва тієї задачі — для сайдкара кадру. */
+  from?: string;
 };
 
 export function useStartImageLab() {
@@ -271,3 +285,38 @@ export function useImageGallery(model: string | null) {
       ),
   });
 }
+
+// ── шаблони кроку мініатюри ─────────────────────────────────────────────────
+
+export function useThumbTemplates() {
+  return useQuery({
+    queryKey: qk.thumbTemplates,
+    queryFn: () => http.get<ThumbTemplates>("/api/thumbs/templates"),
+  });
+}
+
+/** Кожна дія віддає повний стан — список, типовий і перевірку напису. */
+function useTemplatesMutation<T>(fn: (input: T) => Promise<ThumbTemplates>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (state) => client.setQueryData(qk.thumbTemplates, state),
+  });
+}
+
+export const useCreateThumbTemplate = () =>
+  useTemplatesMutation((input: ThumbTemplateInput) => http.post<ThumbTemplates>("/api/thumbs/templates", input));
+
+export const useUpdateThumbTemplate = () =>
+  useTemplatesMutation(({ id, ...input }: ThumbTemplateInput & { id: string }) =>
+    http.put<ThumbTemplates>(`/api/thumbs/templates/${encodeURIComponent(id)}`, input),
+  );
+
+export const useDeleteThumbTemplate = () =>
+  useTemplatesMutation((id: string) => http.del<ThumbTemplates>(`/api/thumbs/templates/${encodeURIComponent(id)}`));
+
+/** Шаблон за замовчуванням і перевірка напису Клодом у режимі «авто». */
+export const useConfigureThumbTemplates = () =>
+  useTemplatesMutation((patch: { defaultId?: string | null; claudeCheck?: boolean }) =>
+    http.patch<ThumbTemplates>("/api/thumbs/templates", patch),
+  );

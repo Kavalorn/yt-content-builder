@@ -5,28 +5,70 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Put,
   Query,
   UploadedFile,
   UseInterceptors,
 } from "@nestjs/common";
+import type { ThumbTemplates } from "@ycb/contracts";
 import { FileInterceptor } from "@nestjs/platform-express";
 import path from "node:path";
 import { bad } from "../../../../platform/http/errors";
 import { upload } from "../../../../platform/http/request";
 import { IMAGE_EXTS, IMAGE_MAX_BYTES } from "../../../../platform/upload";
 import { ImageLabService, type ImageLabInput } from "../../application/image-lab.service";
+import { ThumbTemplateService } from "../../application/thumb-template.service";
 import { ThumbRefDirectory } from "../../infrastructure/thumb-refs/thumb-ref.directory";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Відмова правил — 400 з їхнім текстом, а не 500. */
+const guarded = <T>(work: () => T): T => {
+  try {
+    return work();
+  } catch (error) {
+    throw bad(message(error));
+  }
+};
 
 @Controller("api/thumbs")
 export class ThumbsController {
   constructor(
     private readonly refs: ThumbRefDirectory,
     private readonly lab: ImageLabService,
+    private readonly templates: ThumbTemplateService,
   ) {}
+
+  // ── шаблони кроку мініатюри ──────────────────────────────────────────────
+
+  @Get("templates")
+  listTemplates(): ThumbTemplates {
+    return this.templates.state();
+  }
+
+  @Post("templates")
+  @HttpCode(200)
+  createTemplate(@Body() body: unknown): ThumbTemplates {
+    return guarded(() => this.templates.create(body));
+  }
+
+  @Put("templates/:id")
+  updateTemplate(@Param("id") id: string, @Body() body: unknown): ThumbTemplates {
+    return guarded(() => this.templates.update(id, body));
+  }
+
+  @Delete("templates/:id")
+  removeTemplate(@Param("id") id: string): ThumbTemplates {
+    return guarded(() => this.templates.remove(id));
+  }
+
+  /** Шаблон за замовчуванням і перевірка напису Клодом у режимі `авто`. */
+  @Patch("templates")
+  configureTemplates(@Body() body: { defaultId?: unknown; claudeCheck?: unknown }): ThumbTemplates {
+    return guarded(() => this.templates.configure(body ?? {}));
+  }
 
   @Get("refs")
   listRefs() {

@@ -36,6 +36,8 @@ import { ScriptMeter } from "./application/script/script-meter";
 import { ScriptWriter } from "./application/script/script-writer";
 import { SourceDownloader } from "./application/script/source-downloader";
 import { ThumbAutopilot } from "./application/thumb/thumb-autopilot";
+import { ThumbRecipe } from "./application/thumb/thumb-recipe";
+import { ThumbVariables } from "./application/thumb/thumb-variables";
 import { ThumbCritic } from "./application/thumb/thumb-critic";
 import { ThumbFiles } from "./application/thumb/thumb-files";
 import { JobViews } from "./application/views/job-views.service";
@@ -77,6 +79,8 @@ const PIPELINE = [
   ThumbFiles,
   ThumbCritic,
   ThumbAutopilot,
+  ThumbRecipe,
+  ThumbVariables,
 ];
 
 const APPLICATION = [

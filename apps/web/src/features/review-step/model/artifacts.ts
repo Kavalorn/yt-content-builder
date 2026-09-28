@@ -86,6 +86,18 @@ export type RenderArtifacts = {
 export type ThumbArtifacts = {
   /** Промпт, яким намальовано серію. */
   prompt?: string;
+  /** Серію намальовано за шаблоном: чим, з яким промптом і скільки коштувало. */
+  recipe?: {
+    id: string;
+    name: string;
+    model: string;
+    /** Промпт із підставленими змінними — рівно те, що бачила модель. */
+    prompt: string;
+    missing: string[];
+    unknown: string[];
+    refs: number;
+    spent: number;
+  };
   /** Два рядки тексту на кадрі — їх у режимі `авто` пише Клод. */
   top?: string;
   bottom?: string;

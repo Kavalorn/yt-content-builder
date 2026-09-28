@@ -138,6 +138,12 @@ import {
   TOTAL_DURATION as TR_TOTAL,
   sec as trSec,
 } from "./the-trick-that-let-ai-agents-bypass-a-re/timeline";
+import { Main as EmberMain } from "./ember-1/Main";
+import {
+  FPS as EM_FPS,
+  TOTAL_DURATION as EM_TOTAL,
+  sec as emSec,
+} from "./ember-1/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -419,6 +425,14 @@ export const RemotionRoot: React.FC = () => {
         component={TrickMain}
         durationInFrames={trSec(TR_TOTAL)}
         fps={TR_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Ember1"
+        component={EmberMain}
+        durationInFrames={emSec(EM_TOTAL)}
+        fps={EM_FPS}
         width={1920}
         height={1080}
       />

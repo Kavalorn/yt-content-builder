@@ -13,3 +13,4 @@ export * from "./models";
 export * from "./channel";
 export * from "./wire";
 export * from "./analytics";
+export * from "./thumb-templates";

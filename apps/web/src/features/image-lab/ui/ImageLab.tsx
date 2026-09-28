@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRightIcon, ExternalLinkIcon, RefreshCwIcon, StarIcon } from "lucide-react";
-import type { ImageModel, ImageShot } from "@/shared/api";
+import { ThumbTemplateText, type ImageModel, type ImageShot, type ThumbTemplate } from "@/shared/api";
 import { cn, fmt, useNow } from "@/shared/lib";
 import {
   Button,
@@ -35,10 +35,13 @@ import {
   type ParamValue,
 } from "../model/params";
 import { estimate, priceLine, shortPrice } from "../model/pricing";
+import { useJobValues } from "../model/use-job-values";
 import { ParamField, SizeField } from "./fields";
 import { RefPicker } from "./RefPicker";
 import { ShotGrid, shortModel, usd } from "./ShotGrid";
 import { ShotViewer } from "./ShotViewer";
+import { TemplateBar } from "./TemplateBar";
+import { JobPicker, VariableChips } from "./Variables";
 
 const DEFAULT_PROMPT =
   "cinematic YouTube thumbnail, a cracked graphics card on a dark workbench, " +
@@ -89,8 +92,28 @@ function useStoredRefs(key: string) {
       store(key, JSON.stringify(next));
       return next;
     });
-  return [refs, toggle] as const;
+  /** Увесь список разом — коли відкривають шаблон. */
+  const replace = (next: string[]) => {
+    setRefs(next);
+    store(key, JSON.stringify(next));
+  };
+  return [refs, toggle, replace] as const;
 }
+
+/** Параметри й опції з відкритого шаблону — ModelBench бере їх при першому малюванні. */
+type Seed = {
+  params: Record<string, ParamValue>;
+  options: Record<string, Record<string, unknown>>;
+  token: number;
+};
+
+/** `provider.options` шаблону → текстові поля постачальника: об'єкти — JSON-ом. */
+const extrasOf = (options: Record<string, Record<string, unknown>>): Record<string, string> =>
+  Object.fromEntries(
+    Object.values(options).flatMap((values) =>
+      Object.entries(values).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)]),
+    ),
+  );
 
 /** Які кадри показувати: цієї моделі, усіх моделей на поточному промпті чи всі. */
 type Scope = "model" | "prompt" | "all";
@@ -112,6 +135,13 @@ type Shared = {
   toggleRef: (path: string) => void;
   scope: Scope;
   setScope: (v: Scope) => void;
+  /** Відкритий шаблон кроку мініатюри. */
+  templateId: string | null;
+  loadTemplate: (template: ThumbTemplate | null) => void;
+  seed: Seed | null;
+  /** Задача, з якої беруться значення змінних. */
+  jobId: string | null;
+  setJobId: (id: string | null) => void;
 };
 
 /**
@@ -136,8 +166,24 @@ export function ImageLab() {
   const [prompt, setPrompt] = useStored("ycb.imageLab.prompt", DEFAULT_PROMPT);
   const [size, setSize] = useStored("ycb.imageLab.size", "");
   const [count, setCount] = useState(1);
-  const [refs, toggleRef] = useStoredRefs("ycb.imageLab.refs");
+  const [refs, toggleRef, replaceRefs] = useStoredRefs("ycb.imageLab.refs");
   const [scope, setScope] = useState<Scope>("model");
+  const [templateId, setTemplateId] = useStored("ycb.imageLab.template", "");
+  const [jobId, setJobId] = useStored("ycb.imageLab.job", "");
+  const [seed, setSeed] = useState<Seed | null>(null);
+
+  /** Шаблон розкладається в поля: модель, промпт, референси, розмір, параметри, кадри. */
+  const loadTemplate = (template: ThumbTemplate | null) => {
+    setTemplateId(template?.id ?? "");
+    if (!template) return;
+    const { size: templateSize, ...params } = template.params;
+    setPicked(template.model);
+    setPrompt(template.prompt);
+    setSize(typeof templateSize === "string" ? templateSize : "");
+    replaceRefs(template.refs);
+    setCount(template.count);
+    setSeed({ params, options: template.options, token: Date.now() });
+  };
 
   const models = catalog?.models ?? [];
   const selected = models.find((m) => m.id === picked) ?? null;
@@ -163,6 +209,11 @@ export function ImageLab() {
     toggleRef,
     scope,
     setScope,
+    templateId: templateId || null,
+    loadTemplate,
+    seed,
+    jobId: jobId || null,
+    setJobId: (id) => setJobId(id ?? ""),
   };
 
   return (
@@ -221,12 +272,15 @@ export function ImageLab() {
 
       {selected ? (
         <ModelBench
-          key={selected.id}
+          // Відкритий шаблон перемальовує поля моделі з його параметрами.
+          key={`${selected.id}:${seed?.token ?? 0}`}
           model={selected}
           models={models}
           hasKey={catalog?.hasKey ?? false}
           shared={shared}
         />
+      ) : picked ? (
+        <Note>Моделі «{picked}» немає в каталозі — виберіть іншу</Note>
       ) : (
         <Note>Виберіть модель зліва</Note>
       )}
@@ -300,11 +354,44 @@ function ModelBench({
   const start = useStartImageLab();
   const cancel = useCancelImageLab();
 
-  const [params, setParams] = useState<Record<string, ParamValue>>(() =>
-    initialParams(model.params),
+  // Відкритий шаблон переважує типові значення моделі: його й відкривали.
+  const [params, setParams] = useState<Record<string, ParamValue>>(() => ({
+    ...initialParams(model.params),
+    ...(shared.seed?.params ?? {}),
+  }));
+  const [extras, setExtras] = useState<Record<string, string>>(() =>
+    shared.seed ? extrasOf(shared.seed.options) : {},
   );
-  const [extras, setExtras] = useState<Record<string, string>>({});
   const [viewer, setViewer] = useState<{ list: "run" | "saved"; at: number } | null>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+
+  // Змінні шаблону: які вжито, з якої задачі значення й що з них вийде.
+  const used = ThumbTemplateText.used(prompt);
+  const unknownVars = ThumbTemplateText.unknown(prompt);
+  const job = useJobValues(used.length ? shared.jobId : null);
+  const rendered = job.values ? ThumbTemplateText.render(prompt, job.values) : null;
+  const varsProblem =
+    used.length === 0
+      ? null
+      : unknownVars.length
+        ? "невідомі змінні"
+        : !job.values || job.loading
+          ? "змінні: оберіть задачу"
+          : null;
+
+  /** `{{name}}` — туди, де курсор, а не в кінець: змінну ставлять посеред речення. */
+  const insertVariable = (name: string) => {
+    const el = promptRef.current;
+    const token = `{{${name}}}`;
+    if (!el) return setPrompt(`${prompt}${token}`);
+    const at = el.selectionStart ?? prompt.length;
+    const end = el.selectionEnd ?? at;
+    setPrompt(`${prompt.slice(0, at)}${token}${prompt.slice(end)}`);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(at + token.length, at + token.length);
+    });
+  };
 
   const running = lab?.running ?? false;
   const mine = lab?.model === model.id;
@@ -347,7 +434,13 @@ function ModelBench({
         ? `забагато: до ${limits.max}`
         : null;
   const canRun =
-    hasKey && !running && !start.isPending && !!prompt.trim() && !sizeBroken && !refProblem;
+    hasKey &&
+    !running &&
+    !start.isPending &&
+    !!prompt.trim() &&
+    !sizeBroken &&
+    !refProblem &&
+    !varsProblem;
 
   const set = (name: string, value: ParamValue | undefined) =>
     setParams(({ [name]: _old, ...rest }) =>
@@ -363,34 +456,61 @@ function ModelBench({
       params: sent,
       refs: sentRefs,
       options: providerOptions(model, extras),
+      ...(used.length && job.values && job.job ? { values: job.values, from: job.job.title } : {}),
     });
   };
+
+  /** Поточні поля як рецепт шаблону. */
+  const collect = () => ({
+    prompt,
+    model: model.id,
+    refs: sentRefs,
+    params: sent,
+    options: providerOptions(model, extras),
+    count,
+  });
 
   const busyWith = running && !mine ? models.find((m) => m.id === lab?.model) : null;
   const viewed = viewer?.list === "run" ? runShots : saved;
 
   return (
     <div className="grid gap-5">
+      <TemplateBar loadedId={shared.templateId} onLoad={shared.loadTemplate} collect={collect} />
+
       <ModelHeader model={model} />
 
       <div className="grid gap-4">
-        <Field
-          label="Промпт"
-          meta="Ctrl+Enter — згенерувати"
-          info="Спільний для всіх моделей — так їх і порівнюють. У «Кадрах» перемикач «цей промпт» показує, що з нього зробила кожна модель."
-        >
-          <Textarea
-            value={prompt}
-            rows={4}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                run();
-              }
-            }}
-          />
-        </Field>
+        <div className="grid gap-2">
+          <Field
+            label="Промпт"
+            meta="Ctrl+Enter — згенерувати"
+            info="Спільний для всіх моделей — так їх і порівнюють. У «Кадрах» перемикач «цей промпт» показує, що з нього зробила кожна модель."
+          >
+            <Textarea
+              ref={promptRef}
+              value={prompt}
+              rows={4}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  run();
+                }
+              }}
+            />
+          </Field>
+          <VariableChips used={used} unknown={unknownVars} onInsert={insertVariable} />
+          {used.length > 0 && (
+            <JobPicker
+              jobs={job.jobs}
+              jobId={shared.jobId}
+              onChange={shared.setJobId}
+              length={rendered && !job.loading ? rendered.text.length : null}
+              missing={rendered?.missing ?? []}
+              loading={job.loading}
+            />
+          )}
+        </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <SizeField size={size} target={target} broken={sizeBroken} onChange={setSize} />
@@ -475,6 +595,7 @@ function ModelBench({
                 {sentRefs.length ? `референсів: ${sentRefs.length}` : "без референсів"}
               </span>
             )}
+            {varsProblem && <span className="text-xs text-amber-500">{varsProblem}</span>}
             {!hasKey && (
               <span className="text-muted-foreground flex items-center gap-1 text-xs">
                 немає ключа OpenRouter

@@ -7,6 +7,7 @@ import { exists } from "../../../../../platform/files";
 import { ThumbGenerator, ThumbGeometry } from "../../../../media/public-api";
 import { ThumbAutopilot } from "../../thumb/thumb-autopilot";
 import { ThumbFiles, type ThumbPaths } from "../../thumb/thumb-files";
+import { ThumbRecipe } from "../../thumb/thumb-recipe";
 import { NeedsInput, PipelineStep, type StepContext } from "../pipeline-step";
 
 /** Імена, під якими картинку кладуть у теку руками, повз панель. */
@@ -14,10 +15,11 @@ const HAND_PLACED = /^(upload|manual)\.(png|jpe?g|webp)$/i;
 const MAX_BATCH = 24;
 
 /**
- * Крок 7: мініатюра. Серію кадрів малює Krea 2 Turbo за промптом людини —
- * літери вона вміє, але не щоразу, тож людина обирає з серії. Без промпта
- * крок чекає: вигадати напис за людину нема кому. `manual` — лише файл,
- * `авто` — промпт і приймання бере на себе модель.
+ * Крок 7: мініатюра. З шаблоном задачі кадри малює модель OpenRouter за його
+ * рецептом (`ThumbRecipe`). Без шаблону — як раніше: серію малює Krea 2 Turbo
+ * за промптом людини, літери вона вміє, але не щоразу, тож людина обирає з
+ * серії; без промпта крок чекає. `manual` — лише файл, `авто` без шаблону —
+ * промпт і приймання бере на себе Клод.
  */
 @Injectable()
 export class ThumbStep extends PipelineStep {
@@ -27,6 +29,7 @@ export class ThumbStep extends PipelineStep {
     private readonly files: ThumbFiles,
     private readonly generator: ThumbGenerator,
     private readonly autopilot: ThumbAutopilot,
+    private readonly recipe: ThumbRecipe,
   ) {
     super();
   }
@@ -42,6 +45,9 @@ export class ThumbStep extends PipelineStep {
     const paths = ThumbFiles.paths(ctx.app, slug);
 
     if (ctx.job.thumb_mode === "manual") return this.manual(ctx, paths);
+    // Шаблон задачі — кадри малює модель OpenRouter за його рецептом.
+    const template = this.recipe.resolve(ctx);
+    if (template) return this.recipe.run(ctx, paths, template);
     if (ctx.mode === "auto") return this.autopilot.run(ctx, paths);
     return this.series(ctx, paths);
   }

@@ -12,9 +12,15 @@ import {
   InfoTip,
   Input,
   Note,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Textarea,
 } from "@/shared/ui";
 import { LETTERS, letterOf } from "@/entities/ab-test";
+import { useThumbTemplates } from "@/entities/catalog";
 import { useApproveStep, useThumb, useUploadThumb } from "@/entities/job";
 import { artifactsOf, type ThumbArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
@@ -61,7 +67,12 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
   const byHand = job.thumb_mode === "manual";
 
   const [prompt, setPrompt] = useState(a.prompt ?? "");
-  const [count, setCount] = useState(6);
+  const { data: templates } = useThumbTemplates();
+  /** Шаблон задачі: з ним кадри малює модель OpenRouter, а не Krea за промптом. */
+  const templateId = job.state.thumbTemplate ?? null;
+  const template = templates?.templates.find((t) => t.id === templateId) ?? null;
+  // Кадр моделі OpenRouter — платний запит: і за замовчуванням їх стільки, скільки в шаблоні.
+  const [count, setCount] = useState(templateId ? (template?.count ?? 1) : 6);
   // Шлях до картинки сталий, а файл за ним підмінюється — без позначки браузер
   // показував би попередню. Сервер віддає час зміни файлу (`at`); своя мітка —
   // запас на мить, поки свіжа відповідь ще не приїхала.
@@ -280,9 +291,50 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
   return (
     <ActionPanel className="gap-4">
+      {/* Чим малювати: шаблон (модель OpenRouter за його рецептом) чи Krea за
+          промптом. Змінити можна й тут — скажімо, коли шаблон видалили. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1 text-sm font-medium">
+          Шаблон
+          <InfoTip>
+            З шаблоном кадри малює модель OpenRouter за його промптом зі змінними цієї задачі й
+            референсами — без Клода. Без шаблону — Krea 2 Turbo за промптом нижче.
+          </InfoTip>
+        </span>
+        <Select
+          value={templateId ?? KREA}
+          disabled={thumb.isPending}
+          onValueChange={(v) => thumb.mutate({ template: v === KREA ? null : v, action: "save" })}
+        >
+          <SelectTrigger className="h-8 max-w-64 min-w-48 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={KREA}>Krea — без шаблону</SelectItem>
+            {(templates?.templates ?? []).map((t) => (
+              <SelectItem key={t.id} value={t.id} hint={t.note}>
+                {t.name}
+              </SelectItem>
+            ))}
+            {/* Видалений шаблон лишається в задачі, доки не оберуть інший. */}
+            {templateId && !template && <SelectItem value={templateId}>видалений шаблон</SelectItem>}
+          </SelectContent>
+        </Select>
+        {templateId && template && (
+          <span className="text-muted-foreground font-mono text-xs">{template.model}</span>
+        )}
+      </div>
+
       {/* Слід автомата. Промпт і кадр обрала модель, і без цього рядка панель
           виглядала б так, ніби це зробила людина й забула, що саме. */}
-      {a.auto && (
+      {a.auto && a.recipe && (
+        <Note className="flex flex-wrap items-center gap-x-1">
+          Кадр обрав Клод — напис без помилок
+          {a.rounds ? ` · пачок: ${a.rounds}` : ""}
+          {a.verdict && <InfoTip label="Чому цей кадр">{a.verdict}</InfoTip>}
+        </Note>
+      )}
+      {a.auto && !a.recipe && (
         <Note className="flex flex-wrap items-center gap-x-1">
           Промпт і кадр обрав Клод
           {a.top && (
@@ -318,27 +370,35 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
           </Note>
         ))}
 
-      <Field
-        label="Промпт для Krea 2 Turbo"
-        info="Англійською, і напис на кадрі теж: кирилицю модель ламає майже завжди."
-      >
-        <Textarea
-          value={prompt}
-          rows={4}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder={'cracked GPU, teal rim light, bold text "LOCAL TTS BREAKS"'}
-        />
-      </Field>
+      {templateId ? (
+        <RecipeNote recipe={a.recipe} />
+      ) : (
+        <Field
+          label="Промпт для Krea 2 Turbo"
+          info="Англійською, і напис на кадрі теж: кирилицю модель ламає майже завжди."
+        >
+          <Textarea
+            value={prompt}
+            rows={4}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder={'cracked GPU, teal rim light, bold text "LOCAL TTS BREAKS"'}
+          />
+        </Field>
+      )}
 
       <Field
         label="Кадрів за прогін"
         className="w-40"
-        info="Приблизно хвилина на кадр, плюс півтори на завантаження ваг."
+        info={
+          templateId
+            ? "Кожен кадр — окремий платний запит до OpenRouter."
+            : "Приблизно хвилина на кадр, плюс півтори на завантаження ваг."
+        }
       >
         <Input
           type="number"
           min={1}
-          max={24}
+          max={templateId ? 8 : 24}
           value={count}
           onChange={(e) => setCount(Number(e.target.value))}
         />
@@ -346,19 +406,27 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
       <div className="flex flex-wrap gap-2">
         <Button
-          disabled={thumb.isPending || !prompt.trim()}
-          title="п'ять хвилин відеокарти — задача стане в чергу"
-          onClick={() => thumb.mutate({ prompt, count, action: "generate" })}
+          disabled={thumb.isPending || (!templateId && !prompt.trim()) || (Boolean(templateId) && !template)}
+          title={
+            templateId
+              ? "платні кадри OpenRouter — задача стане в чергу"
+              : "п'ять хвилин відеокарти — задача стане в чергу"
+          }
+          onClick={() =>
+            thumb.mutate(templateId ? { count, action: "generate" } : { prompt, count, action: "generate" })
+          }
         >
           {candidates.length > 0 ? "Згенерувати ще" : "Згенерувати"}
         </Button>
-        <Button
-          variant="outline"
-          disabled={thumb.isPending || !dirty}
-          onClick={() => thumb.mutate({ prompt, action: "save" })}
-        >
-          Зберегти промпт
-        </Button>
+        {!templateId && (
+          <Button
+            variant="outline"
+            disabled={thumb.isPending || !dirty}
+            onClick={() => thumb.mutate({ prompt, action: "save" })}
+          >
+            Зберегти промпт
+          </Button>
+        )}
         {candidates.length > 0 && (
           <Button
             variant="ghost"
@@ -371,7 +439,7 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         )}
       </div>
 
-      {dirty && candidates.length > 0 && (
+      {!templateId && dirty && candidates.length > 0 && (
         <Note>Промпт змінено — кадри нижче намальовані попереднім.</Note>
       )}
 
@@ -384,7 +452,7 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
       {candidates.length === 0 ? (
         <Note>
-          {queued ? "Промпт можна вписати вже зараз" : "Кадрів ще немає"}
+          {templateId ? "Кадрів ще немає" : queued ? "Промпт можна вписати вже зараз" : "Кадрів ще немає"}
         </Note>
       ) : (
         <div className="grid gap-4">
@@ -479,5 +547,39 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
       <ErrorNote error={thumb.error} />
       <ContinueBar jobId={job.id} step={step} />
     </ActionPanel>
+  );
+}
+
+/** Значення «без шаблону» в списку: Radix не приймає порожній рядок. */
+const KREA = "__krea";
+
+/**
+ * Що пішло моделі за шаблоном: промпт із підставленими змінними ховається за
+ * ⓘ (у ньому може бути весь сценарій), а порожні й невідомі змінні видно
+ * одразу — через них кадр і виходить не таким.
+ */
+function RecipeNote({ recipe }: { recipe: ThumbArtifacts["recipe"] }) {
+  if (!recipe) return <Note className="text-xs">Кадри намалює модель шаблону, коли крок дійде</Note>;
+  return (
+    <div className="grid gap-1 text-xs">
+      <span className="text-muted-foreground flex flex-wrap items-center gap-x-1">
+        «{recipe.name}» · {recipe.model}
+        {recipe.refs > 0 && ` · референсів ${recipe.refs}`}
+        {recipe.spent > 0 && ` · $${Number(recipe.spent.toFixed(4))}`}
+        <InfoTip label="Промпт, який бачила модель">
+          <pre className="max-h-80 overflow-y-auto font-mono text-xs whitespace-pre-wrap">{recipe.prompt}</pre>
+        </InfoTip>
+      </span>
+      {recipe.missing.length > 0 && (
+        <span className="text-amber-500">
+          порожні змінні: {recipe.missing.map((n) => `{{${n}}}`).join(", ")}
+        </span>
+      )}
+      {recipe.unknown.length > 0 && (
+        <span className="text-amber-500">
+          невідомі змінні: {recipe.unknown.map((n) => `{{${n}}}`).join(", ")}
+        </span>
+      )}
+    </div>
   );
 }

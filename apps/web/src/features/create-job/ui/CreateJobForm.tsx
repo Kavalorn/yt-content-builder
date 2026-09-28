@@ -1,3 +1,4 @@
+import { useState } from "react";
 import Link from "next/link";
 import { ImageIcon, MusicIcon } from "lucide-react";
 import type { MusicMode } from "@/shared/api";
@@ -19,7 +20,7 @@ import {
   SelectValue,
   Textarea,
 } from "@/shared/ui";
-import { useTrackPool, useVoices } from "@/entities/catalog";
+import { useThumbTemplates, useTrackPool, useVoices } from "@/entities/catalog";
 import { useCreateJob, useOpenJob } from "@/entities/job";
 import { ChannelLabel, useActiveChannel } from "@/entities/youtube";
 import { ProfileRows } from "@/entities/profile";
@@ -53,6 +54,9 @@ const MODE_OPTIONS = [
  * в редакторі, п'ять хвилин відеокарти на генерацію витрачати нема за що.
  */
 const MANUAL_MODE_OPTIONS = [...MODE_OPTIONS, { value: "manual", label: "вручну" }] as const;
+
+/** Значення «без шаблону» в списку: Radix не приймає порожній рядок. */
+const KREA = "__krea";
 
 type ManualChoice = (typeof MANUAL_MODE_OPTIONS)[number]["value"];
 
@@ -101,6 +105,13 @@ export function CreateJobForm() {
   // Мініатюра своєю картинкою: тут обіцяти нічого не треба — файл приносять уже
   // на кроці, коли видно, з чого його робити.
   const handThumb = draft.thumbMode === "manual";
+  /**
+   * Шаблон мініатюри цієї задачі. `undefined` — не чіпали: піде типовий зі
+   * сторінки мініатюр. У чернетку не пишеться — типовий міняють там, і стара
+   * чернетка не мусить його перебивати.
+   */
+  const [thumbTemplate, setThumbTemplate] = useState<string | null | undefined>(undefined);
+  const { data: templates } = useThumbTemplates();
   const script = draft.scriptText.trim();
   const blocks = manual ? blocksOf(draft.scriptText) : [];
   const longest = blocks.reduce((max, b) => Math.max(max, b.length), 0);
@@ -116,6 +127,8 @@ export function CreateJobForm() {
         scriptMode: draft.scriptMode,
         scriptText: manual ? script : "",
         thumbMode: draft.thumbMode,
+        // Не чіпали вибір — хай сервер візьме типовий на мить створення.
+        ...(!handThumb && thumbTemplate !== undefined ? { thumbTemplate } : {}),
         targetSec,
         voice,
         musicMode: draft.musicMode,
@@ -351,15 +364,39 @@ export function CreateJobForm() {
                 }}
               />
             ) : key === "thumb" ? (
-              <Segmented<ManualChoice>
-                value={handThumb ? "manual" : modeOf("thumb")}
-                options={MANUAL_MODE_OPTIONS}
-                onChange={(choice) => {
-                  if (choice === "manual") return draft.patch({ thumbMode: "manual" });
-                  draft.patch({ thumbMode: "krea" });
-                  draft.setStepMode("thumb", choice);
-                }}
-              />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {/* Чим малювати: шаблон за замовчуванням зі сторінки мініатюр,
+                    інший шаблон або Krea, як раніше. Своїй картинці — ні до чого. */}
+                {!handThumb && (
+                  <Select
+                    value={
+                      (thumbTemplate === undefined ? templates?.defaultId : thumbTemplate) ?? KREA
+                    }
+                    onValueChange={(v) => setThumbTemplate(v === KREA ? null : v)}
+                  >
+                    <SelectTrigger className="h-8 max-w-56 text-xs" title="шаблон мініатюри">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={KREA}>Krea — без шаблону</SelectItem>
+                      {(templates?.templates ?? []).map((t) => (
+                        <SelectItem key={t.id} value={t.id} hint={t.note}>
+                          {t.id === templates?.defaultId ? `★ ${t.name}` : t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                <Segmented<ManualChoice>
+                  value={handThumb ? "manual" : modeOf("thumb")}
+                  options={MANUAL_MODE_OPTIONS}
+                  onChange={(choice) => {
+                    if (choice === "manual") return draft.patch({ thumbMode: "manual" });
+                    draft.patch({ thumbMode: "krea" });
+                    draft.setStepMode("thumb", choice);
+                  }}
+                />
+              </div>
             ) : (
               <Segmented
                 value={modeOf(key)}

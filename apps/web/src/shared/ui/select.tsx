@@ -1,6 +1,6 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/shared/lib";
 
 const Select = (props: ComponentProps<typeof SelectPrimitive.Root>) => (
@@ -84,7 +84,16 @@ function SelectLabel({ className, ...props }: ComponentProps<typeof SelectPrimit
   );
 }
 
-function SelectItem({ className, children, ...props }: ComponentProps<typeof SelectPrimitive.Item>) {
+/**
+ * `hint` — рядок дрібним текстом під пунктом. Він поза `ItemText`, тож у
+ * закритому селекті видно лише сам пункт.
+ */
+function SelectItem({
+  className,
+  children,
+  hint,
+  ...props
+}: ComponentProps<typeof SelectPrimitive.Item> & { hint?: ReactNode }) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -99,7 +108,14 @@ function SelectItem({ className, children, ...props }: ComponentProps<typeof Sel
           <CheckIcon className="size-4" />
         </SelectPrimitive.ItemIndicator>
       </span>
-      <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      {hint ? (
+        <span className="grid min-w-0 gap-0.5">
+          <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+          <span className="text-muted-foreground line-clamp-2 max-w-80 text-xs">{hint}</span>
+        </span>
+      ) : (
+        <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      )}
     </SelectPrimitive.Item>
   );
 }

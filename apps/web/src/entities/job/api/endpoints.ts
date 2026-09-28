@@ -24,6 +24,8 @@ export type CreateJobInput = {
   scriptText?: string;
   /** `manual` — мініатюру принесе людина файлом, і крок не кличе модель. */
   thumbMode?: ThumbMode;
+  /** Шаблон мініатюри: не передано — типовий, `null` — без шаблону, на Krea. */
+  thumbTemplate?: string | null;
   targetSec: number;
   voice: string;
   musicMode: MusicMode;
@@ -56,6 +58,8 @@ export type ThumbInput = {
   test?: string[];
   /** Перемикання «малює модель» ↔ «своя картинка». Без нього режим не змінюється. */
   mode?: ThumbMode;
+  /** Шаблон мініатюри (id); `null` — без шаблону, на Krea. */
+  template?: string | null;
   action?: "save" | "generate" | "clear";
 };
 
