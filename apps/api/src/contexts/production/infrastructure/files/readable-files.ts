@@ -4,7 +4,7 @@ import { assetLibraryDir, musicProject, thumbRefsDir, ttsProject } from "../../.
 import { VideoAppDirectory } from "../video-apps/video-app.directory";
 
 /**
- * Теки, з яких `/api/file` погоджується щось віддати: аппи всіх каналів
+ * Теки, з яких `/api/file` погоджується щось віддати: теки всіх каналів
  * (рахуються щоразу — нову заводять у роботі), проєкти моделей, еталони мініатюр
  * і бібліотека наборів.
  */

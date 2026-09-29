@@ -1,24 +1,23 @@
 import { Body, Controller, Get, HttpCode, Post, Put, Req } from "@nestjs/common";
 import type { VideoAppsPayload } from "@ycb/contracts";
 import type { Request } from "express";
-import { APPS_DIR, appRel, videoAppAt, type VideoApp } from "../../../../platform/config";
+import { videoAppAt, type VideoApp } from "../../../../platform/config";
 import { bad } from "../../../../platform/http/errors";
 import { qs } from "../../../../platform/http/request";
-import { ChannelAdminService, ChannelCatalog } from "../../../publishing/public-api";
+import { ChannelCatalog } from "../../../publishing/public-api";
+import { ChannelApps } from "../../application/channel-apps.service";
 import { VideoAppDirectory } from "../../infrastructure/video-apps/video-app.directory";
 import { VideoAppInstaller } from "../../infrastructure/video-apps/video-app.installer";
-import { VideoAppScaffold } from "../../infrastructure/video-apps/video-app.scaffold";
 import { errorMessage } from "./http-failure";
 
-/** Відео-аппи: які є, заведення нової, залежності й конституція. */
+/** Теки каналів у відео-аппі: які є, заведення теки каналу, спільні залежності й конституція. */
 @Controller("api/apps")
 export class AppsController {
   constructor(
     private readonly apps: VideoAppDirectory,
     private readonly installer: VideoAppInstaller,
-    private readonly scaffold: VideoAppScaffold,
+    private readonly channelApps: ChannelApps,
     private readonly channels: ChannelCatalog,
-    private readonly admin: ChannelAdminService,
   ) {}
 
   @Get()
@@ -26,36 +25,29 @@ export class AppsController {
     return this.payload();
   }
 
-  /** З `channel` — одразу віддати аппу каналу. Залежності ставляться у фоні. */
+  /**
+   * Теку канал дістає, щойно його підключили; сюди — коли тоді не вийшло або
+   * канал підключено ще до того, як теки стали заводитись самі.
+   */
   @Post()
   @HttpCode(200)
-  async create(@Body() body: { name?: unknown; channel?: unknown; skills?: unknown } | undefined) {
-    const channelId = typeof body?.channel === "string" ? body.channel : null;
-    const channel = channelId ? this.channels.find(channelId) : null;
-    if (channelId && !channel) throw bad("такого каналу немає серед підключених", 404);
-
-    let rel: string;
+  create(@Body() body: { channel?: unknown } | undefined) {
+    const channelId = typeof body?.channel === "string" ? body.channel : "";
+    if (!this.channels.find(channelId)) throw bad("такого каналу немає серед підключених", 404);
+    let created: string;
     try {
-      const app = this.scaffold.create({
-        name: typeof body?.name === "string" ? body.name : "",
-        title: channel?.title ?? "",
-        niche: channel?.settings.niche ?? "",
-        skills: body?.skills !== false,
-      });
-      rel = app.rel;
-      if (channel) this.admin.setApp(channel.id, rel);
-      this.installer.install(app);
+      created = this.channelApps.ensure(channelId);
     } catch (error) {
       throw bad(errorMessage(error));
     }
-    return { created: rel, ...(await this.payload()) };
+    return { created, ...this.payload() };
   }
 
   /** Ще раз — після збою мережі чи руками видаленого node_modules. */
   @Post("install")
   @HttpCode(200)
-  install(@Body() body: { path?: unknown } | undefined) {
-    this.installer.install(this.app(body?.path));
+  install() {
+    this.installer.install();
     return this.payload();
   }
 
@@ -79,14 +71,12 @@ export class AppsController {
 
   private app(raw: unknown): VideoApp {
     const target = typeof raw === "string" ? raw : "";
-    const problem = target ? this.apps.problem(target) : "потрібен шлях до аппи";
+    const problem = target ? this.apps.problem(target) : "потрібен шлях до теки каналу";
     if (problem) throw bad(problem);
     return videoAppAt(target);
   }
 
-  private async payload(): Promise<VideoAppsPayload> {
-    const status = await this.channels.status();
-    const bindings = status.channels.map((c) => ({ id: c.id, title: c.title, app: c.app }));
-    return { apps: this.apps.list(bindings), dir: appRel(APPS_DIR) };
+  private payload(): VideoAppsPayload {
+    return this.apps.list(this.channelApps.bindings());
   }
 }

@@ -4,6 +4,7 @@ import path from "node:path";
 import { config, type VideoApp } from "../../../../platform/config";
 import { exists, readText } from "../../../../platform/files";
 import { sleep } from "../../../../platform/runtime";
+import { RemotionProject } from "./remotion-project";
 import { RemotionTemp } from "./remotion-temp";
 
 export type StudioStatus = { running: boolean; url: string; startedAt: number | null; app: string | null };
@@ -14,7 +15,8 @@ const STOP_TIMEOUT_MS = 15_000;
 /**
  * Remotion Studio — перегляд усього відео до рендеру, у iframe панелі.
  * Екземпляр один на сервер: другий з'їв би ядра рендера. Studio бачить лише
- * аппу, з якої піднятий, тож відео з іншої аппи перепідіймає його там.
+ * той канал, з чиєю точкою входу піднятий, тож відео іншого каналу
+ * перепідіймає його з його.
  */
 @Injectable()
 export class RemotionStudio implements OnApplicationShutdown {
@@ -69,8 +71,9 @@ export class RemotionStudio implements OnApplicationShutdown {
 
   /** Посилання віддаємо лише після збірки бандла — інакше людина дивиться в порожній iframe. */
   private async launch(app: VideoApp): Promise<string> {
-    const child = spawn(`npx remotion studio --port ${config.studio.port} --no-open`, {
-      cwd: app.root,
+    const { entry, publicDir } = RemotionProject.args(app);
+    const child = spawn(`npx remotion studio ${entry} ${publicDir} --port ${config.studio.port} --no-open`, {
+      cwd: RemotionProject.cwd,
       env: RemotionTemp.env(app),
       shell: true,
       windowsHide: true,

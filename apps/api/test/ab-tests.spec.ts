@@ -106,11 +106,11 @@ beforeAll(async () => {
   draw(files.liveC, ["-i", files.c, "-vf", "scale=320:180"]);
   draw(files.stranger, ["-f", "lavfi", "-i", "cellauto=size=320x180:rule=30"]);
 
-  // Аппа каналу — у тимчасовій теці: завантажені варіанти лягають у теку
+  // Тека каналу — у тимчасовій теці: завантажені варіанти лягають у теку
   // мініатюр задачі, і писати їх у справжню відео-аппу тест не має права.
-  appDir = path.join(process.env.YCB_APPS_DIR!, "video-abtest");
+  appDir = path.join(process.env.YCB_CHANNELS_DIR!, "abtest");
   mkdirSync(path.join(appDir, "src"), { recursive: true });
-  writeFileSync(path.join(appDir, "package.json"), "{}");
+  writeFileSync(path.join(appDir, "src", "index.ts"), "export {};");
   writeFileSync(path.join(appDir, "src", "Root.tsx"), "export {};");
 
   api = await startApi();

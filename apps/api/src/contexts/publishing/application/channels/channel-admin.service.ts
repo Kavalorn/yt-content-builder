@@ -58,10 +58,13 @@ export class ChannelAdminService {
     this.channels.writeSettings(row.id, checked.value);
   }
 
-  /** Уже заведені відео свою аппу не міняють: їхні файли лежать там, де робились. */
+  /**
+   * Теку каналу вписує виробництво, коли її заводить. Уже заведені відео свою
+   * теку не міняють: їхні файли лежать там, де робились.
+   */
   setApp(id: string, raw: unknown): void {
     const row = this.known(id);
-    if (raw !== null && typeof raw !== "string") throw new YouTubeError("аппа — це шлях");
+    if (raw !== null && typeof raw !== "string") throw new YouTubeError("тека — це шлях");
     const rel = (raw ?? "").trim();
     const problem = rel ? this.production.appProblem(rel) : null;
     if (problem) throw new YouTubeError(problem);

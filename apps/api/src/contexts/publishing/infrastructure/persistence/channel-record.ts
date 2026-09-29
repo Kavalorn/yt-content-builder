@@ -1,5 +1,5 @@
 import { DEFAULT_PUBLISH_TIMES, type ChannelSettings } from "@ycb/contracts";
-import { config } from "../../../../platform/config";
+import { config, defaultVideoApp } from "../../../../platform/config";
 import { ChannelSettingsRules, type StoredSettings } from "../../domain/channel-settings";
 import { ANALYTICS_SCOPE, MANAGE_SCOPE } from "../youtube/youtube.endpoints";
 import type { Tokens } from "../youtube/youtube.types";
@@ -54,9 +54,9 @@ export class ChannelRecord {
     return ChannelSettingsRules.effective(ChannelRecord.stored(row), ChannelRecord.configSettings());
   }
 
-  /** `null` у рядку — аппа з конфігу; порожній рядок — аппи ще немає. */
+  /** `null` у рядку — тека з конфігу; порожній рядок — теки ще немає. */
   static app(row: ChannelRow | null): { app: string | null; inherited: boolean } {
-    if (!row || row.videoApp === null) return { app: config.video.app, inherited: true };
+    if (!row || row.videoApp === null) return { app: defaultVideoApp.rel, inherited: true };
     return { app: row.videoApp.trim() || null, inherited: false };
   }
 

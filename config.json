@@ -16,7 +16,8 @@
     }
   },
   "video": {
-    "app": "apps/video-devlogic"
+    "root": "apps/video",
+    "channel": "devlogic"
   },
   "claude": {
     "bin": "claude",

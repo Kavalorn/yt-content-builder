@@ -15,7 +15,7 @@ export type CallContext = {
 
 export type CallOptions = {
   prompt: string;
-  /** Тека відео-аппи: її `CLAUDE.md` модель читає як конституцію. Типово — аппа з конфігу. */
+  /** Тека каналу у відео-аппі: її `CLAUDE.md` модель читає як конституцію. Типово — тека з конфігу. */
   cwd?: string;
   profile: ProfileKey;
   needs: Ability;

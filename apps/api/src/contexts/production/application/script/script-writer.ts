@@ -27,7 +27,7 @@ export class ScriptWriter {
       // Писати текст на диск і читати джерела — рівно це, і нічого більше.
       tools: "coding",
       web: true,
-      // З теки аппи каналу: там його конституція.
+      // З теки каналу: там його конституція.
       cwd: ctx.app.root,
       onTool: (name, input) => ScriptWriter.trace(ctx, reading, name, input),
       onToolResult: (name, input, result) => ScriptWriter.outcome(ctx, reading, byFile, name, input, result),

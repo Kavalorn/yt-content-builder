@@ -56,6 +56,11 @@ export class ChannelCatalog {
     return this.viewOf(this.channels.get(id));
   }
 
+  /** Чия тека котра — без походу по ключі, тож і без очікування. */
+  apps(): { id: string; title: string; app: string | null }[] {
+    return this.channels.list().map((row) => ({ id: row.id, title: row.title, app: ChannelRecord.app(row).app }));
+  }
+
   hasLive(): boolean {
     return this.channels.list().some((row) => ChannelRecord.usable(row));
   }
@@ -77,7 +82,7 @@ export class ChannelCatalog {
     return this.channels.get(id)?.id ?? this.channels.active()?.id ?? null;
   }
 
-  /** Своє в каналу задачі: мова й категорія, стиль підкладки, ніша, аппа. */
+  /** Своє в каналу задачі: мова й категорія, стиль підкладки, ніша, тека. */
   setup(channelId: string | null | undefined): ChannelSetup {
     const row = this.channels.ofJob(channelId);
     return {

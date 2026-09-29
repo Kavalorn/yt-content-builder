@@ -4,7 +4,7 @@ import { Injectable } from "@nestjs/common";
 import { config } from "../../../../../platform/config";
 import { exists, fileSize } from "../../../../../platform/files";
 import { run } from "../../../../../platform/process";
-import { RemotionStudio, RemotionTemp } from "../../../../media/public-api";
+import { RemotionProject, RemotionStudio, RemotionTemp } from "../../../../media/public-api";
 import { PipelineStep, type StepContext } from "../pipeline-step";
 
 const FRAME_PROGRESS = /(?:render|frame)\w*\D+(\d+)\s*\/\s*(\d+)/i;
@@ -46,11 +46,12 @@ export class RenderStep extends PipelineStep {
 
     const started = Date.now();
     const frames: Frames = { last: 0, total: 0 };
+    const { entry, publicDir } = RemotionProject.args(ctx.app);
     const res = await run(
       "npx",
-      ["remotion", "render", compositionId, outFile, "--concurrency", String(config.render.concurrency)],
+      ["remotion", "render", entry, compositionId, outFile, publicDir, "--concurrency", String(config.render.concurrency)],
       {
-        cwd: ctx.app.root,
+        cwd: RemotionProject.cwd,
         env: RemotionTemp.env(ctx.app),
         shell: true,
         signal: ctx.signal,

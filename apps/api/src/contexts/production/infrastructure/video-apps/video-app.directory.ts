@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
-import type { VideoAppInfo } from "@ycb/contracts";
-import { APPS_DIR, config, defaultVideoApp, videoAppAt, type VideoApp } from "../../../../platform/config";
+import type { VideoAppInfo, VideoAppsPayload } from "@ycb/contracts";
+import { appRel, CHANNELS_DIR, defaultVideoApp, VIDEO_ROOT, videoAppAt, type VideoApp } from "../../../../platform/config";
 import type { Job } from "../../domain/job";
 import { VideoAppRules, type AppKit } from "../../domain/video-app";
 import { VideoAppInstaller } from "./video-app.installer";
@@ -13,31 +13,28 @@ const CONSTITUTION_MAX = 200_000;
 export type AppBinding = { id: string; title: string; app: string | null };
 
 /**
- * Відео-аппи на диску: окремі Remotion-проєкти зі своїм стилем і
- * конституцією. Канал обирає свою; заведене відео пам'ятає, де його файли.
+ * Теки каналів у відео-аппі: у кожного каналу своя, зі своїм стилем і
+ * конституцією, а залежності й конфіг Remotion — спільні в корені. Заведене
+ * відео пам'ятає, у чиїй теці його файли.
  */
 @Injectable()
 export class VideoAppDirectory {
   constructor(private readonly installer: VideoAppInstaller) {}
 
   ofJob(job: Pick<Job, "video_app">): VideoApp {
-    return videoAppAt(job.video_app ?? config.video.app);
+    return job.video_app ? videoAppAt(job.video_app) : defaultVideoApp;
   }
 
   /**
-   * `null` — теку можна зробити аппою каналу. Лише сусідня `video-*` або
-   * аппа з конфігу: туди конвеєр пише сцени й рендер.
+   * `null` — тека годиться каналу. Лише тека в `channels/` відео-аппи або
+   * тека з конфігу: туди конвеєр пише сцени й рендер.
    */
   problem(target: string): string | null {
     const app = videoAppAt(target);
-    const allowed =
-      app.root === defaultVideoApp.root ||
-      (VideoAppDirectory.inside(APPS_DIR, app.root) &&
-        path.dirname(app.root) === APPS_DIR &&
-        path.basename(app.root).startsWith("video-"));
-    if (!allowed) return `аппа має бути текою video-* у ${APPS_DIR}`;
+    const allowed = app.root === defaultVideoApp.root || path.dirname(app.root) === CHANNELS_DIR;
+    if (!allowed) return `тека каналу має лежати в ${appRel(CHANNELS_DIR)}`;
     if (!existsSync(app.root)) return `теки ${app.rel} немає`;
-    if (!VideoAppDirectory.isRemotion(app)) return `${app.rel} не схожа на Remotion-проєкт: немає package.json або src/Root.tsx`;
+    if (!VideoAppDirectory.isChannel(app)) return `${app.rel} не схожа на теку каналу: немає src/index.ts або src/Root.tsx`;
     return null;
   }
 
@@ -46,13 +43,12 @@ export class VideoAppDirectory {
     const found = new Map<string, VideoApp>([[defaultVideoApp.root, defaultVideoApp]]);
     let names: string[] = [];
     try {
-      names = readdirSync(APPS_DIR);
+      names = readdirSync(CHANNELS_DIR);
     } catch {
-      // Теки немає — лишається аппа з конфігу.
+      // Теки немає — лишається тека з конфігу.
     }
     for (const name of names) {
-      if (!name.startsWith("video-")) continue;
-      const root = path.join(APPS_DIR, name);
+      const root = path.join(CHANNELS_DIR, name);
       if (VideoAppDirectory.isDir(root) && !found.has(root)) found.set(root, videoAppAt(root));
     }
     return [...found.values()].sort((a, b) => a.rel.localeCompare(b.rel));
@@ -63,15 +59,21 @@ export class VideoAppDirectory {
     return this.known().map((a) => a.root);
   }
 
-  /** Прив'язана аппа може лежати поза пошуком — тоді її однаково видно. */
-  list(bindings: AppBinding[]): VideoAppInfo[] {
+  /** Прив'язана тека може лежати поза пошуком — тоді її однаково видно. */
+  list(bindings: AppBinding[]): VideoAppsPayload {
     const apps = this.known();
     for (const binding of bindings) {
       if (!binding.app) continue;
       const app = videoAppAt(binding.app);
       if (!apps.some((a) => a.root === app.root)) apps.push(app);
     }
-    return apps.map((app) => this.info(app, bindings));
+    return {
+      apps: apps.map((app) => this.info(app, bindings)),
+      dir: appRel(CHANNELS_DIR),
+      root: appRel(VIDEO_ROOT),
+      installed: VideoAppDirectory.installed(),
+      install: this.installer.state(),
+    };
   }
 
   readConstitution(app: VideoApp): string {
@@ -89,7 +91,7 @@ export class VideoAppDirectory {
     writeFileSync(app.claudeMd, text);
   }
 
-  /** Форма композиції — з готового відео тієї ж аппи: приклад із чужої вчив би чужого стилю. */
+  /** Форма композиції — з готового відео того ж каналу: приклад із чужого вчив би чужого стилю. */
   kit(app: VideoApp): AppKit {
     let manifest: { example: string | null } = { example: null };
     try {
@@ -112,16 +114,13 @@ export class VideoAppDirectory {
 
   private info(app: VideoApp, bindings: AppBinding[]): VideoAppInfo {
     const exists = existsSync(app.root);
-    const remotion = exists && VideoAppDirectory.isRemotion(app);
-    const ready = remotion && VideoAppDirectory.installed(app);
-    const install = this.installer.state(app);
+    const channel = exists && VideoAppDirectory.isChannel(app);
+    const installing = this.installer.state().running;
     return {
       path: app.rel,
       name: path.basename(app.root),
       exists,
-      remotion,
-      installed: ready,
-      install,
+      remotion: channel,
       videos: VideoAppDirectory.compositions(app).length,
       constitution: existsSync(app.claudeMd),
       isDefault: app.root === defaultVideoApp.root,
@@ -130,13 +129,11 @@ export class VideoAppDirectory {
         .map(({ id, title }) => ({ id, title })),
       problem: !exists
         ? "теки немає"
-        : !remotion
-          ? "не схожа на Remotion-проєкт"
-          : install.running
+        : !channel
+          ? "не схожа на теку каналу"
+          : installing || VideoAppDirectory.installed()
             ? null
-            : !ready
-              ? "залежності не встановлено"
-              : null,
+            : "залежності не встановлено",
     };
   }
 
@@ -159,10 +156,10 @@ export class VideoAppDirectory {
   }
 
   /** `.package-lock.json` npm пише наприкінці вдалої установки: обірвана його не лишає. */
-  private static installed(app: VideoApp): boolean {
+  private static installed(): boolean {
     return (
-      existsSync(path.join(app.root, "node_modules", "@remotion", "cli", "package.json")) &&
-      existsSync(path.join(app.root, "node_modules", ".package-lock.json"))
+      existsSync(path.join(VIDEO_ROOT, "node_modules", "@remotion", "cli", "package.json")) &&
+      existsSync(path.join(VIDEO_ROOT, "node_modules", ".package-lock.json"))
     );
   }
 
@@ -190,8 +187,8 @@ export class VideoAppDirectory {
       .sort();
   }
 
-  private static isRemotion(app: VideoApp): boolean {
-    return existsSync(path.join(app.root, "package.json")) && existsSync(path.join(app.src, "Root.tsx"));
+  private static isChannel(app: VideoApp): boolean {
+    return existsSync(app.entry) && existsSync(path.join(app.src, "Root.tsx"));
   }
 
   private static isDir(root: string): boolean {
@@ -200,10 +197,5 @@ export class VideoAppDirectory {
     } catch {
       return false;
     }
-  }
-
-  private static inside(parent: string, child: string): boolean {
-    const rel = path.relative(parent, child);
-    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
   }
 }

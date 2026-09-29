@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { YouTubeChannel } from "@ycb/contracts";
 import { DomainEvents } from "../../../../platform/events/domain-events";
+import { ChannelConnected } from "../../domain/events/channel-connected";
 import { FirstChannelConnected } from "../../domain/events/first-channel-connected";
 import { ConsentFlow } from "../../infrastructure/google-auth/consent-flow";
 import { OAuthClientFiles } from "../../infrastructure/google-auth/oauth-client.files";
@@ -67,7 +68,8 @@ export class ChannelConnectionService {
 
   /**
    * Перший канал стає обраним і забирає задачі й розвідку, заведені без каналу.
-   * Другий і далі — ні: додати канал не те саме, що перейти на нього.
+   * Другий і далі — ні: додати канал не те саме, що перейти на нього. Теку у
+   * відео-аппі дістає кожен.
    */
   async connect(code: string, state: string | null): Promise<Connected> {
     const grant = await this.consent.exchange(code, state);
@@ -90,6 +92,8 @@ export class ChannelConnectionService {
     });
     this.channels.ensureActive(own.id);
     if (this.channels.list().length === 1) this.events.emit(new FirstChannelConnected(own.id));
+    // До читання каналу нижче: відповідь уже має показати його теку.
+    this.events.emit(new ChannelConnected(own.id));
 
     const meant = grant.meant ? this.channels.get(grant.meant) : null;
     const channel = this.catalog.channelOf(own.id);

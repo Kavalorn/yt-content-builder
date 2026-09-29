@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import type { AppInstall } from "@ycb/contracts";
-import type { VideoApp } from "../../../../platform/config";
+import { appRel, VIDEO_ROOT } from "../../../../platform/config";
 import { run } from "../../../../platform/process";
 
 /** Досить, щоб бачити рух і причину відмови. */
@@ -8,24 +8,25 @@ const LOG_LINES = 30;
 const INSTALL_TIMEOUT_MS = 30 * 60_000;
 
 /**
- * Залежності аппи — `npm install` у фоні: хвилини роботи й сотні мегабайтів.
+ * Залежності відео-аппи — `npm install` у фоні: хвилини роботи й сотні
+ * мегабайтів. Вони спільні для всіх каналів, тож і установка одна: на свіжій
+ * машині без `setup.ps1` чи після руками стертого `node_modules`.
  * `YCB_NO_INSTALL=1` — для тестів.
  */
 @Injectable()
 export class VideoAppInstaller {
   private readonly logger = new Logger("VideoApps");
-  private readonly installs = new Map<string, AppInstall>();
+  private current: AppInstall = VideoAppInstaller.idle();
 
-  state(app: VideoApp): AppInstall {
-    return this.installs.get(app.root) ?? VideoAppInstaller.idle();
+  state(): AppInstall {
+    return this.current;
   }
 
-  install(app: VideoApp): AppInstall {
-    const current = this.installs.get(app.root);
-    if (current?.running) return current;
+  install(): AppInstall {
+    if (this.current.running) return this.current;
 
     const state: AppInstall = { ...VideoAppInstaller.idle(), running: true, startedAt: Date.now() };
-    this.installs.set(app.root, state);
+    this.current = state;
     const keep = (line: string) => {
       const text = line.trim();
       if (!text) return;
@@ -39,8 +40,9 @@ export class VideoAppInstaller {
       return state;
     }
 
+    const rel = appRel(VIDEO_ROOT);
     void run("npm", ["install", "--no-audit", "--no-fund"], {
-      cwd: app.root,
+      cwd: VIDEO_ROOT,
       shell: true,
       timeoutMs: INSTALL_TIMEOUT_MS,
       onStdout: keep,
@@ -55,7 +57,7 @@ export class VideoAppInstaller {
       .finally(() => {
         state.running = false;
         state.finishedAt = Date.now();
-        this.logger.log(state.error ? `${app.rel}: ${state.error}` : `${app.rel}: залежності встановлено`);
+        this.logger.log(state.error ? `${rel}: ${state.error}` : `${rel}: залежності встановлено`);
       });
     return state;
   }

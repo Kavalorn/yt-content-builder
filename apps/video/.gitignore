@@ -3,14 +3,14 @@ dist
 .DS_Store
 .env
 
-# Дані каналу: їх пише конвеєр, у git вони не живуть. На свіжій машині ці теки
+# Дані каналів: їх пише конвеєр, у git вони не живуть. На свіжій машині ці теки
 # порожні — конвеєр наповнює їх сам, відео за відео.
 out
 build
 base_assets
-public/audio
-public/resources
-public/thumb
+channels/*/public/audio
+channels/*/public/resources
+channels/*/public/thumb
 
 # whisper.cpp binary + downloaded models, and generated caption timestamps
 whisper.cpp

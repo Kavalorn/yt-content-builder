@@ -9,11 +9,13 @@ import { SettingsModule } from "../settings/public-api";
 import { PublishActionsService } from "./application/actions/publish-actions.service";
 import { SceneActionsService } from "./application/actions/scene-actions.service";
 import { StepControlService } from "./application/actions/step-control.service";
+import { ChannelApps } from "./application/channel-apps.service";
 import { ThumbActionsService } from "./application/actions/thumb-actions.service";
 import { EstimateService } from "./application/estimate.service";
 import { JobNamingService } from "./application/job-naming.service";
 import { JobCreationService } from "./application/jobs/job-creation.service";
 import { JobNotesService } from "./application/jobs/job-notes.service";
+import { ChannelAppListener } from "./application/listeners/channel-app.listener";
 import { PIPELINE_STEPS, PipelineRunner } from "./application/pipeline/pipeline.runner";
 import { StepContextFactory } from "./application/pipeline/step-context.factory";
 import { AssetsStep } from "./application/pipeline/steps/assets.step";
@@ -84,6 +86,8 @@ const PIPELINE = [
 ];
 
 const APPLICATION = [
+  ChannelApps,
+  ChannelAppListener,
   JobNamingService,
   JobCreationService,
   JobNotesService,

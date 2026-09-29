@@ -927,7 +927,7 @@ Business Inquiries:
             "titleTest": [],
           },
           "channel": {
-            "app": "apps/video-devlogic",
+            "app": "apps/video/channels/devlogic",
             "appInherited": true,
             "canAnalyze": false,
             "canManage": true,
@@ -1357,7 +1357,7 @@ exports[`договір API > /api/jobs/job-rendered 1`] = `
       "thumb_mode": "model",
       "title": "17 000 токенів за секунду",
       "updated_at": 1773574200000,
-      "video_app": "apps/video-devlogic",
+      "video_app": "apps/video/channels/devlogic",
       "voice": "daniil",
     },
     "notes": [],
@@ -1500,7 +1500,7 @@ Business Inquiries:
             "titleTest": [],
           },
           "channel": {
-            "app": "apps/video-devlogic",
+            "app": "apps/video/channels/devlogic",
             "appInherited": true,
             "canAnalyze": false,
             "canManage": true,
@@ -2797,7 +2797,7 @@ exports[`договір API > /api/youtube 1`] = `
   "body": {
     "active": "UC-fixture-main",
     "channel": {
-      "app": "apps/video-devlogic",
+      "app": "apps/video/channels/devlogic",
       "appInherited": true,
       "canAnalyze": false,
       "canManage": true,
@@ -2847,7 +2847,7 @@ exports[`договір API > /api/youtube 1`] = `
     },
     "channels": [
       {
-        "app": "apps/video-devlogic",
+        "app": "apps/video/channels/devlogic",
         "appInherited": true,
         "canAnalyze": false,
         "canManage": true,

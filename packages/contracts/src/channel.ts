@@ -125,7 +125,7 @@ export type ChannelClient = {
   clientId: string | null;
 };
 
-/** Установка залежностей відео-аппи — `npm install`, що йде у фоні. */
+/** Установка залежностей відео-аппи — `npm install`, що йде у фоні; одна на всі канали. */
 export type AppInstall = {
   running: boolean;
   startedAt: number | null;
@@ -137,29 +137,26 @@ export type AppInstall = {
 };
 
 /**
- * Відео-аппа — Remotion-проєкт, у якому канал робить свої відео.
+ * Тека каналу у відео-аппі — там канал робить свої відео.
  *
- * Стиль, компоненти й конституція (`CLAUDE.md`) — свої в кожної. Канали можуть
- * і ділити одну аппу, якщо стиль у них один.
+ * Відео-аппа одна на всі канали, але все, крім залежностей, у кожного каналу
+ * своє: композиції, компоненти, `public/`, ассети й конституція (`CLAUDE.md`).
  */
 export type VideoAppInfo = {
-  /** Шлях від кореня монорепо: `apps/video-devlogic`. Він же ключ. */
+  /** Шлях від кореня монорепо: `apps/video/channels/devlogic`. Він же ключ. */
   path: string;
   /** Ім'я теки. */
   name: string;
   exists: boolean;
-  /** Схоже на Remotion-проєкт: є `package.json` і `src/Root.tsx`. */
+  /** Схоже на теку каналу: є `src/index.ts` і `src/Root.tsx`. */
   remotion: boolean;
-  /** Залежності стоять — без них не збереться ні кадр, ні рендер. */
-  installed: boolean;
-  install: AppInstall;
   /** Скільки композицій у ній уже є. */
   videos: number;
   /** Є конституція — `CLAUDE.md`. */
   constitution: boolean;
-  /** Аппа з `config.json`. */
+  /** Тека з `config.json`. */
   isDefault: boolean;
-  /** Канали, чиї нові відео робляться тут. */
+  /** Канал, чиї відео робляться тут. */
   channels: { id: string; title: string }[];
   /** Що з нею не так — словами. `null` — нічого. */
   problem: string | null;
@@ -167,8 +164,13 @@ export type VideoAppInfo = {
 
 export type VideoAppsPayload = {
   apps: VideoAppInfo[];
-  /** Куди кладуться нові аппи. */
+  /** Де лежать теки каналів: `apps/video/channels`. */
   dir: string;
+  /** Сама відео-аппа — спільні залежності й конфіг Remotion: `apps/video`. */
+  root: string;
+  /** Залежності стоять — без них не збереться ні кадр, ні рендер жодного каналу. */
+  installed: boolean;
+  install: AppInstall;
 };
 
 /** Що приходить у форму нового набору моделей і в його правку. */

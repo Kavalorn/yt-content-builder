@@ -108,14 +108,15 @@ export type Config = {
    */
   services: Record<ServiceName, ServiceConfig>;
   /**
-   * Відео-аппа за замовчуванням — Remotion-проєкт `apps/video-<канал>`. Шлях
-   * відносний рахується від кореня монорепо.
+   * Відео-аппа — один Remotion-проєкт на всі канали (`root`, від кореня
+   * монорепо): залежності й конфіг Remotion у неї спільні, а все інше в
+   * кожного каналу своє — тека `channels/<ім'я>` зі своїми композиціями,
+   * компонентами, `public/`, ассетами й конституцією.
    *
-   * Каналів кілька, і в кожного своя аппа: її обирають або заводять у
-   * налаштуваннях каналу. Звідси вона береться лише для того, що жило до
-   * цього, — каналу з часів, коли канал був один, і задач без каналу.
+   * Теку канал дістає, щойно його підключили. `channel` — тека каналу з
+   * часів, коли канал був один, і задач без каналу.
    */
-  video: { app: string };
+  video: { root: string; channel: string };
   claude: {
     bin: string;
     permissionMode: string;
@@ -449,7 +450,17 @@ export const DB_PATH = process.env.YCB_DB_PATH
   : path.join(REPO_ROOT, "yt-content-builder.sqlite");
 
 /**
- * Шляхи всередині відео-аппи, які потрібні майже кожному кроку.
+ * Відео-аппа — один Remotion-проєкт на всі канали: тут залежності,
+ * `remotion.config.ts`, лінт і `tsconfig`, спільні для всіх.
+ */
+export const VIDEO_ROOT = path.resolve(REPO_ROOT, config.video.root);
+
+/**
+ * Тека каналу у відео-аппі — шляхи, які потрібні майже кожному кроку.
+ *
+ * Своє в кожного каналу все, крім залежностей: композиції, `src/shared/`,
+ * `public/`, ассети, рендери й конституція. Сесії моделі працюють саме тут —
+ * і бачать лише `CLAUDE.md` свого каналу.
  *
  * `rel` — те, що записано в базі: шлях від кореня монорепо, а поза ним —
  * абсолютний. Відносний тому, що база переживає переїзд репозиторію в іншу
@@ -459,13 +470,16 @@ export type VideoApp = {
   rel: string;
   root: string;
   baseAssets: string;
+  publicDir: string;
   publicAudio: string;
   src: string;
+  /** Точка входу Remotion: у кожного каналу свій `Root.tsx`. */
+  entry: string;
   out: string;
   claudeMd: string;
 };
 
-/** Як шлях до аппи записується в базу. */
+/** Як шлях до теки каналу записується в базу. */
 export function appRel(target: string): string {
   const root = path.resolve(REPO_ROOT, target);
   const rel = path.relative(REPO_ROOT, root);
@@ -478,29 +492,31 @@ export function videoAppAt(target: string): VideoApp {
     rel: appRel(root),
     root,
     baseAssets: path.join(root, "base_assets"),
+    publicDir: path.join(root, "public"),
     publicAudio: path.join(root, "public", "audio"),
     src: path.join(root, "src"),
+    entry: path.join(root, "src", "index.ts"),
     out: path.join(root, "out"),
     claudeMd: path.join(root, "CLAUDE.md"),
   };
 }
 
 /**
- * Аппа з конфігу — для всього, що не належить жодному каналу: задач, заведених
+ * Тека з конфігу — для всього, що не належить жодному каналу: задач, заведених
  * до появи каналів, каналу з тих часів і бібліотечних інструментів сторінок
  * «Мініатюри» й «Музика».
  */
-export const defaultVideoApp = videoAppAt(config.video.app);
+export const defaultVideoApp = videoAppAt(path.join(VIDEO_ROOT, "channels", config.video.channel));
 
 /**
- * Де живуть відео-аппи: тут їх шукають і сюди кладуть нові.
+ * Де живуть теки каналів: тут їх шукають і сюди кладуть нові.
  *
- * `YCB_APPS_DIR` — для тестів: заведення аппи пише теки й файли, і робити це в
- * справжньому `apps/` означало б лишати там сміття після кожного прогону.
+ * `YCB_CHANNELS_DIR` — для тестів: заведення теки пише файли, і робити це в
+ * справжній відео-аппі означало б лишати там сміття після кожного прогону.
  */
-export const APPS_DIR = process.env.YCB_APPS_DIR
-  ? path.resolve(process.env.YCB_APPS_DIR)
-  : path.join(REPO_ROOT, "apps");
+export const CHANNELS_DIR = process.env.YCB_CHANNELS_DIR
+  ? path.resolve(process.env.YCB_CHANNELS_DIR)
+  : path.join(VIDEO_ROOT, "channels");
 
 /**
  * Тека секретів — поза git.
@@ -542,8 +558,12 @@ export function assertProjects(): string[] {
   const problems: string[] = [];
 
   const required: [string, string][] = [
-    [config.video.app, defaultVideoApp.root],
-    [`${config.video.app}/CLAUDE.md`, defaultVideoApp.claudeMd],
+    [
+      `${config.video.root}/node_modules (npm ci у ${config.video.root})`,
+      path.join(VIDEO_ROOT, "node_modules", "@remotion", "cli", "package.json"),
+    ],
+    [defaultVideoApp.rel, defaultVideoApp.root],
+    [`${defaultVideoApp.rel}/CLAUDE.md`, defaultVideoApp.claudeMd],
     ["apps/tts/.venv", path.join(REPO_ROOT, "apps", "tts", ".venv")],
     ["apps/music/.venv", path.join(REPO_ROOT, "apps", "music", ".venv")],
     [

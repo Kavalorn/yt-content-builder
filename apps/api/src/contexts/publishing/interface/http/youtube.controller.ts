@@ -116,8 +116,9 @@ export class YouTubeController {
   }
 
   /**
-   * Правка каналу: зробити обраним, задати пошту для опису, свої налаштування
-   * чи відео-аппу.
+   * Правка каналу: зробити обраним, задати пошту для опису чи свої
+   * налаштування. Теку у відео-аппі тут не міняють: вона своя в кожного каналу
+   * й заводиться сама.
    */
   @Patch("channels/:id")
   async patch(
@@ -128,13 +129,11 @@ export class YouTubeController {
           active?: boolean;
           contactEmail?: string | null;
           settings?: unknown;
-          app?: string | null;
         }
       | undefined,
   ) {
     try {
       if (body?.settings !== undefined) this.admin.setSettings(id, body.settings);
-      if (body?.app !== undefined) this.admin.setApp(id, body.app);
       if (body?.contactEmail !== undefined) this.admin.setContact(id, body.contactEmail);
       if (body?.active === true) this.admin.switchTo(id);
     } catch (error) {

@@ -242,7 +242,7 @@ function seedChannels(sqlite: Sqlite): void {
 
   /*
    * Запасний — такий, яким заводиться новий канал: зі своїми налаштуваннями,
-   * без аппи (порожній рядок) і з власним проєктом Google Cloud. Основний живе
+   * без теки (порожній рядок) і з власним проєктом Google Cloud. Основний живе
    * з часів одного каналу — усе в нього як у конфігу (NULL).
    */
   sqlite
@@ -256,8 +256,8 @@ function seedChannels(sqlite: Sqlite): void {
     .run();
 
   sqlite.prepare("UPDATE jobs SET channel_id = ? WHERE id = ?").run("UC-fixture-main", "job-rendered");
-  // Задача, заведена вже з аппою каналу: у договорі видно обидва випадки.
-  sqlite.prepare("UPDATE jobs SET video_app = ? WHERE id = ?").run("apps/video-devlogic", "job-rendered");
+  // Задача, заведена вже з текою каналу: у договорі видно обидва випадки.
+  sqlite.prepare("UPDATE jobs SET video_app = ? WHERE id = ?").run("apps/video/channels/devlogic", "job-rendered");
   sqlite
     .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('youtube_active_channel', ?)")
     .run("UC-fixture-main");

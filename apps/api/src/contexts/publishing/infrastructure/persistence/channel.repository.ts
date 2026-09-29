@@ -65,8 +65,8 @@ export class ChannelRepository {
 
   /**
    * Той самий канал оновлюється, а не заводиться вдруге; дата появи лишається
-   * першою. Новий канал одразу бере значення з конфігу у свій рядок, а аппу —
-   * лише перший на чистій базі: стиль чужого каналу в новому — те, від чого канали й розділяли.
+   * першою. Новий канал одразу бере значення з конфігу у свій рядок, а теку з
+   * конфігу — лише перший на чистій базі; решта дістають свою, щойно підключились.
    */
   saveGrant(grant: Grant): { added: boolean } {
     const known = this.get(grant.channel.id);
@@ -137,7 +137,7 @@ export class ChannelRepository {
     this.db.update(youtubeChannels).set(values).where(eq(youtubeChannels.id, id)).run();
   }
 
-  /** Порожній рядок — забрати аппу. */
+  /** Порожній рядок — забрати теку. */
   writeApp(id: string, rel: string): void {
     this.db.update(youtubeChannels).set({ videoApp: rel }).where(eq(youtubeChannels.id, id)).run();
   }

@@ -64,7 +64,7 @@ export class JobsController {
     return payload;
   }
 
-  /** Studio бачить лише ту аппу, з якої його підняли; інша аппа — перепідіймається. */
+  /** Studio бачить лише той канал, з чиєї теки його підняли; інший канал — перепідіймається. */
   @Post("jobs/:id/studio")
   @HttpCode(200)
   async openStudio(@Param("id") id: string) {

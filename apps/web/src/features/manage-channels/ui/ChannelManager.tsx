@@ -46,7 +46,7 @@ import { ChannelSettings } from "./ChannelSettings";
  * її не впишуть: пошта одного каналу в описах іншого — листи не тій людині.
  *
  * Під кожним каналом розгортаються його налаштування — усе, що колись було
- * одним рядком `config.json` на всіх: відео-аппа, мова, категорія,
+ * одним рядком `config.json` на всіх: тека у відео-аппі, мова, категорія,
  * приватність, стиль підкладки, ніша й проєкт Google Cloud із квотою.
  * Посилання `/settings?channel=<id>#channels` відкриває їх одразу.
  */
@@ -150,7 +150,7 @@ function summary(channel: YouTubeChannel): string {
   const language = YT_LANGUAGES.find((l) => l.id === channel.settings.language)?.title ?? channel.settings.language;
   const category =
     YT_CATEGORIES.find((c) => c.id === channel.settings.categoryId)?.title ?? `категорія ${channel.settings.categoryId}`;
-  const app = channel.app ? channel.app.split(/[\\/]/).pop() : "без аппи";
+  const app = channel.app ? `тека ${channel.app.split(/[\\/]/).pop()}` : "без теки";
   const project = channel.client.own ? `свій проєкт №${channel.client.project}` : "спільний проєкт";
   return [app, language.toLowerCase(), category, project].join(" · ");
 }
@@ -240,10 +240,6 @@ function ChannelRow({
 
       {channel.state === "broken" && channel.problem && (
         <Note className="text-warning text-xs">{channel.problem}</Note>
-      )}
-
-      {!channel.app && !open && (
-        <Note className="text-warning text-xs">Немає відео-аппи — нові відео не заводяться</Note>
       )}
 
       <div className="flex flex-wrap items-center gap-2">

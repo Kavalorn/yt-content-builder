@@ -45,4 +45,5 @@ export { AbTestRules } from "./domain/ab-test";
 export { Description, type Chapter } from "./domain/description";
 export { QUOTA_COSTS, QuotaDay, type QuotaOp } from "./domain/quota";
 export { ProductionGateway, type Narration } from "./application/ports/production.gateway";
+export { ChannelConnected } from "./domain/events/channel-connected";
 export { FirstChannelConnected } from "./domain/events/first-channel-connected";

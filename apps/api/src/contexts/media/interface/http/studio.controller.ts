@@ -2,7 +2,7 @@ import { Controller, Delete, Get } from "@nestjs/common";
 import { RemotionStudio, type StudioStatus } from "../../infrastructure/remotion/remotion-studio";
 
 /**
- * Підіймає Studio маршрут задачі (`POST /api/jobs/:id/studio`): яка аппа в
+ * Підіймає Studio маршрут задачі (`POST /api/jobs/:id/studio`): чия тека в
  * задачі, знає виробництво, а шлях із запиту означав би процес там, куди вкажуть.
  */
 @Controller("api/studio")

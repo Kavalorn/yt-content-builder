@@ -37,7 +37,7 @@ export class MetaController {
     private readonly settings: SettingsService,
   ) {}
 
-  /** Аппа каналу, що зникла чи не збирається, — теж проблема оточення: краще на старті, ніж на кроці сцен. */
+  /** Тека каналу, що зникла чи зламана, — теж проблема оточення: краще на старті, ніж на кроці сцен. */
   @All("health")
   async health() {
     const channels = (await this.channels.status()).channels;

@@ -6,6 +6,7 @@ import type { Job, MusicMode, ScriptMode, ThumbMode } from "../../domain/job";
 import { References } from "../../domain/refs";
 import { JobRepository } from "../../infrastructure/persistence/job.repository";
 import { VideoAppDirectory } from "../../infrastructure/video-apps/video-app.directory";
+import { ChannelApps } from "../channel-apps.service";
 import { ProfileChoices } from "../profiles/profile-choices.service";
 import { JobQueue } from "../queue/job-queue.service";
 import { JobRequestError } from "./job-request.error";
@@ -39,7 +40,7 @@ export type NewJobInput = {
 };
 
 /**
- * Нова задача — і одразу в чергу. Канал і його аппа фіксуються в мить
+ * Нова задача — і одразу в чергу. Канал і його тека фіксуються в мить
  * створення: сцени й рендер ляжуть саме туди, хай канал потім і переїде.
  */
 @Injectable()
@@ -48,6 +49,7 @@ export class JobCreationService {
     private readonly jobs: JobRepository,
     private readonly channels: ChannelCatalog,
     private readonly apps: VideoAppDirectory,
+    private readonly channelApps: ChannelApps,
     private readonly profiles: ProfileChoices,
     private readonly musicPool: MusicPoolService,
     private readonly queue: JobQueue,
@@ -118,20 +120,27 @@ export class JobCreationService {
 
   /**
    * Той канал, що бачила форма: між її відкриттям і кнопкою людина могла
-   * перемкнутись у сусідній вкладці. Каналу без аппи відео не заводимо.
+   * перемкнутись у сусідній вкладці. Каналу без теки вона заводиться тут же —
+   * чужої він не візьме.
    */
   private async channelFor(id: string | null | undefined) {
-    const channel = id ? this.channels.find(id) : (await this.channels.status()).channel;
-    if (id && !channel) throw new JobRequestError("такого каналу немає серед підключених");
-    if (channel && !channel.app) {
-      throw new JobRequestError(
-        `у каналу «${channel.title}» ще немає відео-аппи — оберіть або створіть її в налаштуваннях каналу`,
-        409,
-      );
-    }
-    const problem = channel?.app ? this.apps.problem(channel.app) : null;
-    if (problem) throw new JobRequestError(`відео-аппа каналу «${channel!.title}»: ${problem}`, 409);
+    const found = id ? this.channels.find(id) : (await this.channels.status()).channel;
+    if (id && !found) throw new JobRequestError("такого каналу немає серед підключених");
+    if (!found) return null;
+    const channel = found.app ? found : this.withApp(found.id, found.title);
+    const problem = channel.app ? this.apps.problem(channel.app) : null;
+    if (problem) throw new JobRequestError(`тека каналу «${channel.title}»: ${problem}`, 409);
     return channel;
+  }
+
+  private withApp(channelId: string, title: string) {
+    try {
+      this.channelApps.ensure(channelId);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new JobRequestError(`теку каналу «${title}» не заведено: ${why}`, 409);
+    }
+    return this.channels.find(channelId)!;
   }
 
   /** Ручний текст уже погоджений тим, хто його вставив: пауза «подивіться» показала б людині її ж абзаци. */

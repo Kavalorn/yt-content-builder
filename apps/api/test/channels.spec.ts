@@ -243,77 +243,69 @@ describe("другий канал", () => {
   });
 });
 
-// ── своя відео-аппа ─────────────────────────────────────────────────────────
+// ── своя тека у відео-аппі ──────────────────────────────────────────────────
 
-describe("своя відео-аппа", () => {
+describe("своя тека у відео-аппі", () => {
   const apps = async () => (await api.ask("/api/apps")).body as VideoAppsPayload;
+  /** Ручка обох підмінених каналів — `@handle`: з неї тека й зветься. */
+  const root = () => path.resolve(process.env.YCB_CHANNELS_DIR!, "handle");
   let created = "";
 
-  it("перший канал бере аппу з конфігу — вона і є його аппа", async () => {
+  it("перший канал бере теку з конфігу — вона і є його тека", async () => {
     const a = await channel(A);
-    expect(a?.app).toBe("apps/video-devlogic");
+    expect(a?.app).toBe("apps/video/channels/devlogic");
     expect(a?.appInherited).toBe(true);
   });
 
-  it("другий заводиться без аппи — і відео для нього не заводяться, доки її немає", async () => {
+  it("другий дістає свою теку, щойно його підключили, — порожню, без жодного компонента першого", async () => {
     const b = await channel(B);
-    expect(b?.app).toBe(null);
     expect(b?.appInherited).toBe(false);
+    created = b?.app ?? "";
+    expect(path.resolve(created)).toBe(root());
 
-    const res = await api.send("POST", "/api/jobs", { title: "рано", targetSec: 60, channel: B });
-    expect(res.status).toBe(409);
-    expect(JSON.stringify(res.body)).toContain("ще немає відео-аппи");
-  });
-
-  it("чужу теку аппою не зробити — лише video-* поруч або аппу з конфігу", async () => {
-    for (const target of ["apps/api", "..", "C:/Windows"]) {
-      const res = await api.send("PATCH", `/api/youtube/channels/${B}`, { app: target });
-      expect(res.status, target).toBe(400);
-    }
-    expect((await channel(B))?.app).toBe(null);
-  });
-
-  it("порожня аппа заводиться під канал — без жодного компонента першого", async () => {
-    const res = await api.send("POST", "/api/apps", { name: "second-brain", channel: B });
-    expect(res.status).toBe(200);
-    created = (res.body as { created: string }).created;
-    expect(path.basename(created)).toBe("video-second-brain");
-
-    const root = path.resolve(process.env.YCB_APPS_DIR!, "video-second-brain");
-    expect(existsSync(path.join(root, "src", "Root.tsx"))).toBe(true);
-    expect(existsSync(path.join(root, "package.json"))).toBe(true);
+    expect(existsSync(path.join(root(), "src", "Root.tsx"))).toBe(true);
+    expect(existsSync(path.join(root(), "src", "index.ts"))).toBe(true);
+    // Залежності спільні: свого package.json у теці каналу немає.
+    expect(existsSync(path.join(root(), "package.json"))).toBe(false);
     // Стиль першого каналу сюди не їде: спільних компонентів немає зовсім.
-    expect(readdirSync(path.join(root, "src", "shared"))).toEqual([]);
+    expect(readdirSync(path.join(root(), "src", "shared"))).toEqual([]);
 
-    const constitution = readFileSync(path.join(root, "CLAUDE.md"), "utf8");
+    const constitution = readFileSync(path.join(root(), "CLAUDE.md"), "utf8");
     expect(constitution).toContain("«Другий»");
     expect(constitution).not.toContain("{{");
     expect(constitution).not.toContain("#15F2D6");
+  });
 
-    const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { name: string };
-    expect(pkg.name).toBe("video-second-brain");
-
+  it("чужу теку каналу не підсунути — поле просто не приймається", async () => {
+    const res = await api.send("PATCH", `/api/youtube/channels/${B}`, { app: "apps/video/channels/devlogic" });
+    expect(res.status).toBe(200);
     expect((await channel(B))?.app).toBe(created);
   });
 
-  it("список апп знає, хто в якій робить відео, і що залежностей ще немає", async () => {
+  it("перепідключення лишає ту саму теку", async () => {
+    consentGives("second@example.com", { id: B, title: "Другий" });
+    expect((await consent({ channel: B })).status).toBe(200);
+    expect((await channel(B))?.app).toBe(created);
+  });
+
+  it("список знає, чия котра тека, і де спільні залежності", async () => {
     const list = await apps();
-    const mine = list.apps.find((a) => a.path === created);
-    expect(mine?.channels.map((c) => c.id)).toEqual([B]);
-    expect(mine?.installed).toBe(false);
-    // Установка в тестах вимкнена — але спроба була, і її видно.
-    expect(mine?.install.log.join(" ")).toContain("YCB_NO_INSTALL");
-
-    const base = list.apps.find((a) => a.isDefault);
-    expect(base?.channels.map((c) => c.id)).toEqual([A]);
+    expect(list.root).toBe("apps/video");
+    expect(list.apps.find((a) => a.path === created)?.channels.map((c) => c.id)).toEqual([B]);
+    expect(list.apps.find((a) => a.isDefault)?.channels.map((c) => c.id)).toEqual([A]);
   });
 
-  it("друга аппа з тим самим ім'ям не заводиться поверх першої", async () => {
-    const res = await api.send("POST", "/api/apps", { name: "second-brain" });
-    expect(res.status).toBe(400);
+  it("повторне «завести» віддає ту саму теку, а не другу", async () => {
+    const res = await api.send("POST", "/api/apps", { channel: B });
+    expect(res.status).toBe(200);
+    expect((res.body as { created: string }).created).toBe(created);
+    expect(readdirSync(process.env.YCB_CHANNELS_DIR!)).toEqual(["handle"]);
+
+    const stranger = await api.send("POST", "/api/apps", { channel: "UC-nobody" });
+    expect(stranger.status).toBe(404);
   });
 
-  it("конституцію аппи можна прочитати й переписати", async () => {
+  it("конституцію теки можна прочитати й переписати", async () => {
     const read = await api.ask(`/api/apps/constitution?path=${encodeURIComponent(created)}`);
     expect(read.status).toBe(200);
     const text = (read.body as { text: string }).text;
@@ -328,11 +320,17 @@ describe("своя відео-аппа", () => {
     expect(foreign.status).toBe(400);
   });
 
-  it("відео каналу записує аппу, у якій його робитимуть", async () => {
-    const res = await api.send("POST", "/api/jobs", { title: "в аппі другого", targetSec: 60, channel: B });
+  it("каналу без теки її заводить перше ж відео — і його ж, що лишилась на диску", async () => {
+    // Так живе канал, підключений до того, як теки стали заводитись самі.
+    api.sqlite.prepare("UPDATE youtube_channels SET video_app = '' WHERE id = ?").run(B);
+    expect((await channel(B))?.app).toBe(null);
+
+    const res = await api.send("POST", "/api/jobs", { title: "у теці другого", targetSec: 60, channel: B });
     expect(res.status).toBe(201);
     const job = (res.body as JobDetail).job;
     expect(job.video_app).toBe(created);
+    expect((await channel(B))?.app).toBe(created);
+    expect(readdirSync(process.env.YCB_CHANNELS_DIR!)).toEqual(["handle"]);
 
     // Прибираємо, щоб лічильники нижче рахували так, як і рахували.
     await api.send("DELETE", `/api/jobs/${job.id}`);

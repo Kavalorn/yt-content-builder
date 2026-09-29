@@ -35,7 +35,7 @@ export type NewJob = {
   modes: Record<StepKey, StepMode>;
   profiles?: ProfileOverrides;
   channelId?: string | null;
-  /** Порожньо — аппа з конфігу. */
+  /** Порожньо — тека з конфігу. */
   videoApp?: string | null;
 };
 

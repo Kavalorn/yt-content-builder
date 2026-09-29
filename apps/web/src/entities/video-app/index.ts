@@ -1,7 +1,7 @@
 export {
   useConstitution,
-  useCreateApp,
-  useInstallApp,
+  useEnsureChannelApp,
+  useInstallApps,
   useSaveConstitution,
   useVideoApps,
   type Constitution,

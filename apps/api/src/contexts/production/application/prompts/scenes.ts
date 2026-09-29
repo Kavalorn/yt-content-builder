@@ -2,9 +2,12 @@ import type { AssetTone, AssetTrigger } from "@ycb/contracts";
 import type { Dialect } from "../../../assistant/public-api";
 import type { Act } from "../../domain/parse/timings";
 import type { Cue } from "../../domain/parse/toon";
-import type { AppKit } from "../../domain/video-app";
+import { VideoAppRules, type AppKit } from "../../domain/video-app";
 
 /** Промпт єдиного виклику, який робить відео. */
+
+/** Лінт теки каналу — та сама команда, що її потім ганяє крок. */
+const LINT = VideoAppRules.LINT;
 
 export type SceneBrief = {
   title: string;
@@ -51,7 +54,7 @@ export type SceneFacts = {
   sharedApi: string;
   /** Що вже лежить у теці композиції від обірваної спроби. */
   leftovers: string[];
-  /** Що вже є в аппі: приклад композиції, стандартна обв'язка, компоненти з файлами. */
+  /** Що вже є в теці каналу: приклад композиції, стандартна обв'язка, компоненти з файлами. */
   kit: AppKit;
   /** Файли бібліотеки, які сервер підібрав за згадками й поклав у `public/`. */
   library: SceneAssetSet[];
@@ -430,7 +433,7 @@ export type FixRequest = {
   scenes: string[];
   /** Речення з таймінгами: у промпт піде лише названий акт. */
   sentences: Cue[];
-  /** Спільні компоненти аппи, що читають файли з диска, — на цьому відео вони впадуть. */
+  /** Спільні компоненти каналу, що читають файли з диска, — на цьому відео вони впадуть. */
   fileBound: string[];
   /** Файли бібліотеки, покладені для цього відео, — єдине, що можна брати з диска. */
   library: SceneAssetSet[];
@@ -532,7 +535,7 @@ ${SCREEN_TEXT}
 - Work act by act and finish each one before starting the next. Do not go back over an act
   you have already finished unless lint points at it.
 
-Finally, run \`npm run lint\` yourself and keep fixing until it passes. Fix the code, not
+Finally, run \`${LINT}\` yourself and keep fixing until it passes. Fix the code, not
 the types: no \`any\`, no ts-ignore, and do not delete a scene to make an error go away.
 The composition has to build — a still frame gets rendered from it the moment you finish.
 ${FINISHED}`;
@@ -553,7 +556,7 @@ ${facts.sharedApi}
 
     return `The Remotion composition in ${b.srcDir} does not build. Fix it.
 
-\`npm run lint\` (eslint + tsc over the whole repository) reports:
+\`${LINT}\` (eslint + tsc over this channel's folder) reports:
 """
 ${problem}
 """
@@ -581,7 +584,7 @@ ${SCREEN_TEXT}
 ${editing(d)}
 ${NO_STILLS}
 
-Finally run \`npm run lint\` and keep going until it passes. A still gets rendered from this
+Finally run \`${LINT}\` and keep going until it passes. A still gets rendered from this
 composition the second you stop.
 ${FINISHED}`;
   }
@@ -612,7 +615,7 @@ boundaries and ${b.toonPath} the sentence timings — open them only if the chan
 timing, and even then look only at the act you are changing. Both cover the whole video
 and are large.`;
 
-    return `The Remotion composition in ${b.srcDir} is finished and it builds: \`npm run lint\` passes
+    return `The Remotion composition in ${b.srcDir} is finished and it builds: \`${LINT}\` passes
 and a still frame has been rendered out of every act. Someone has now watched those frames
 and the preview, and asks for one thing to be changed.
 
@@ -667,8 +670,8 @@ ${SCREEN_TEXT}
 ${editing(d)}
 ${NO_STILLS}
 
-Then run \`npm run lint\` — once, when the edits are done, not after each one: it runs eslint
-and tsc over every video in the repository and takes minutes. Fix what it says about the files
+Then run \`${LINT}\` — once, when the edits are done, not after each one: it runs eslint
+and tsc over every video of this channel and takes minutes. Fix what it says about the files
 you touched and keep going until those are clean. If it complains about a file you never
 opened, that error was already there: leave it alone and name it in your final message. Stills
 get re-rendered from this composition the second you stop, and the person who asked is waiting

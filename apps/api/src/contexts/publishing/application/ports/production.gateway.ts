@@ -11,7 +11,7 @@ export abstract class ProductionGateway {
   abstract state(jobId: string): JobState;
   /** Скільки задач у кожного каналу; `null` — задачі без каналу. */
   abstract jobsPerChannel(): Map<string | null, number>;
-  /** `null` — аппою можна користуватись. */
+  /** `null` — текою каналу можна користуватись. */
   abstract appProblem(rel: string): string | null;
   abstract appRoot(job: Job): string;
   /** Справжня приватність відео — і в стан, і в артефакти кроку публікації. */

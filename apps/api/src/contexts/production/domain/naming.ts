@@ -5,7 +5,7 @@ export class VideoNaming {
     return `yt-video-${no}`;
   }
 
-  /** Тека ассетів відео — у тій аппі, де воно робиться. */
+  /** Тека ассетів відео — у теці того каналу, де воно робиться. */
   static assetsDir(app: { baseAssets: string }, no: number) {
     return path.join(app.baseAssets, VideoNaming.dirName(no));
   }

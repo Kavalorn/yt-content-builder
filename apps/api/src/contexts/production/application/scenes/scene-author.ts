@@ -95,7 +95,7 @@ export class SceneSession {
     const f = input as { file_path?: string; path?: string } | undefined;
     const file = f?.file_path ?? f?.path;
     if ((name === this.dialect.write || name === this.dialect.edit) && file) {
-      // Відносний шлях — від кореня аппи, а не від нашого.
+      // Відносний шлях — від теки каналу, а не від нашої.
       this.touched.add(path.resolve(this.ctx.app.root, file));
       this.ctx.log(`${name}: ${path.basename(file)}`, "debug");
     }

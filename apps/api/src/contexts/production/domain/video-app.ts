@@ -1,14 +1,14 @@
 /**
- * Відео-аппа: як її назвати і що про неї треба знати промпту сцен.
+ * Тека каналу у відео-аппі: як її назвати і що про неї треба знати промпту сцен.
  *
- * Тут лише правила — ні диска, ні процесів. Скільки в аппі композицій і чи
+ * Тут лише правила — ні диска, ні процесів. Скільки в теці композицій і чи
  * стоять залежності, з'ясовує шар застосунку.
  */
 
-/** Ім'я нової аппи — латиниця, цифри й дефіс: воно стає ім'ям теки й пакета. */
+/** Ім'я теки — латиниця, цифри й дефіс: воно стає частиною шляхів і команд. */
 const NAME = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 
-/** Що в аппі вже є з того, на що спирається промпт сцен. */
+/** Що в теці вже є з того, на що спирається промпт сцен. */
 export type AppKit = {
   example: string | null;
   plumbing: boolean;
@@ -20,36 +20,47 @@ const PLUMBING = ["BackgroundMusic.tsx", "Bg.tsx", "Overlay.tsx", "Scene.tsx", "
 
 export class VideoAppRules {
   /**
-   * Тека нової аппи: `video-<ім'я>`.
-   *
-   * Префікс — не прикраса: за ним аппи й шукаються серед сусідів у `apps/`, і
-   * за ним же видно, що ця тека — чиєсь відео, а не сервіс.
+   * Лінт теки каналу — з неї самої: eslint бере спільний конфіг відео-аппи,
+   * а tsc — `tsconfig.json` каналу, тож чужий канал сюди не потрапляє. `npm run
+   * lint` тут не годиться: без свого `package.json` npm піднявся б до спільного
+   * й перевіряв би всі канали разом.
    */
+  static readonly LINT = "npx eslint src && npx tsc";
+
+  /** Готове ім'я теки: регістр вирівнюється, решта — як є або відмова. */
   static folder(raw: string): { ok: true; folder: string } | { ok: false; error: string } {
-    const name = raw.trim().toLowerCase().replace(/^video-/, "");
+    const name = raw.trim().toLowerCase();
     if (!NAME.test(name)) {
       return {
         ok: false,
-        error: "ім'я аппи — від трьох латинських літер, цифр чи дефісів, без пробілів: наприклад, second-brain",
+        error: "ім'я теки — від трьох латинських літер, цифр чи дефісів, без пробілів: наприклад, second-brain",
       };
     }
-    return { ok: true, folder: `video-${name}` };
+    return { ok: true, folder: name };
   }
 
-  /** Підказка імені з назви чи @ручки каналу. Порожньо — нема з чого. */
-  static suggestName(title: string, handle: string | null): string {
-    const from = (handle ?? "").replace(/^@/, "") || title;
-    return from
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40)
-      .replace(/-+$/g, "");
+  /**
+   * Ім'я теки з @ручки чи назви каналу. Порожньо — нема з чого: кирилична
+   * назва без ручки латиниці не дає, і тоді теку зве id каналу.
+   */
+  static suggestName(title: string, handle: string | null, id: string): string {
+    const slug = (from: string) =>
+      from
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 40)
+        .replace(/-+$/g, "");
+    for (const from of [(handle ?? "").replace(/^@/, ""), title, id]) {
+      const name = slug(from);
+      if (NAME.test(name)) return name;
+    }
+    return "channel";
   }
 
   static readonly PLUMBING = PLUMBING;
 
-  /** Маніфест аппи. Чужі поля пропускаються: файл могли дописати руками. */
+  /** Маніфест теки. Чужі поля пропускаються: файл могли дописати руками. */
   static readManifest(raw: unknown): { example: string | null } {
     if (!raw || typeof raw !== "object") return { example: null };
     const example = (raw as { example?: unknown }).example;

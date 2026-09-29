@@ -51,7 +51,7 @@ export class CardSuggester {
       profile: "publish",
       needs: "text",
       tools: "none",
-      // CLAUDE.md аппи — пам'ять проєкту: картка пишеться під нішу каналу.
+      // CLAUDE.md теки каналу — пам'ять проєкту: картка пишеться під нішу каналу.
       cwd: this.production.appRoot(brief.job),
       timeoutMs: TIMEOUT_MS,
     });

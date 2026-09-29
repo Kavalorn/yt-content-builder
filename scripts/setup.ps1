@@ -35,7 +35,7 @@ Step "Перевіряю інструменти"
 Need git    "https://git-scm.com/download/win"
 Need bun    "powershell -c `"irm bun.sh/install.ps1 | iex`""
 Need node   "https://nodejs.org — на Node працює сервер даних (Nest) і збірка інтерфейсу"
-Need npm    "https://nodejs.org (Remotion у відео-аппах ставиться через npm)"
+Need npm    "https://nodejs.org (Remotion у відео-аппі ставиться через npm)"
 Need uv     "powershell -c `"irm https://astral.sh/uv/install.ps1 | iex`""
 Need ffmpeg "winget install -e --id Gyan.FFmpeg  (потрібен озвучці, музиці й рендеру)"
 
@@ -44,7 +44,7 @@ if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
     Write-Host "GPU: $driver"
     $major = [int](($driver -split "[.,]")[0])
     if ($major -lt 570) {
-        Write-Host "[УВАГА] Драйвер NVIDIA < 570: CUDA 12.8 (music, thumbs) не запуститься." -ForegroundColor Yellow
+        Write-Host "[УВАГА] Драйвер NVIDIA < 570: CUDA 12.8 (music) не запуститься." -ForegroundColor Yellow
     }
 } else {
     Write-Host "[УВАГА] nvidia-smi не знайдено — моделям потрібна відеокарта NVIDIA." -ForegroundColor Yellow
@@ -56,6 +56,11 @@ if (-not $env:UV_CACHE_DIR) {
     $env:UV_CACHE_DIR = Join-Path ([IO.Path]::GetPathRoot($Root)) "uv-cache"
     Write-Host "UV_CACHE_DIR = $env:UV_CACHE_DIR (задайте змінну оточення, щоб змінити)"
 }
+
+# Python пише в консоль UTF-8 сам, а у перенаправлений вивід (лог, CI) — кодовою
+# сторінкою системи, cp1252: перша ж кирилиця в повідомленні скрипта ваг валила
+# установку, хоч ваги вже лежали на місці. Сервер даних сервісам ставить те саме.
+$env:PYTHONIOENCODING = "utf-8"
 
 # ── код ──────────────────────────────────────────────────────────────────────
 Step "Підмодулі (ACE-Step 1.5)"
@@ -80,17 +85,17 @@ if (Wants "web") {
     }
     Write-Host "Node $node"
 
-    # Відео-аппи — на npm зі своїм package-lock, як і були: конвеєр кличе в них
-    # `npx remotion` і `npm run lint`, а bun кладе в node_modules/.bin свої
-    # обгортки, яких npx не бачить.
-    foreach ($video in Get-ChildItem (Join-Path $Root "apps") -Directory -Filter "video-*") {
-        Step "$($video.Name) — npm ci"
-        Push-Location $video.FullName
-        npm ci --no-audit --no-fund
-        $code = $LASTEXITCODE
-        Pop-Location
-        if ($code -ne 0) { exit $code }
-    }
+    # Відео-аппа — на npm зі своїм package-lock: конвеєр кличе в ній `npx
+    # remotion`, `npx eslint` і `npx tsc`, а bun кладе в node_modules/.bin свої
+    # обгортки, яких npx не бачить. Залежності одні на всі канали: теки каналів
+    # у `channels/` свого package.json не мають.
+    $video = Join-Path $Root $config.video.root
+    Step "$($config.video.root) — npm ci"
+    Push-Location $video
+    npm ci --no-audit --no-fund
+    $code = $LASTEXITCODE
+    Pop-Location
+    if ($code -ne 0) { exit $code }
 }
 
 # ── Python-сервіси ───────────────────────────────────────────────────────────

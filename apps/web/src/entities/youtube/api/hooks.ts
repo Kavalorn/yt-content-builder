@@ -117,23 +117,6 @@ export function useChannelSettings() {
   });
 }
 
-/**
- * Відео-аппа каналу: обрати наявну або (порожнім рядком) забрати.
- *
- * Список апп показує, хто в якій робить відео, — його теж перепитуємо.
- */
-export function useChannelApp() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, app }: { id: string; app: string }) =>
-      http.patch<YouTubeStatus>(`/api/youtube/channels/${id}`, { app }),
-    onSuccess: (status) => {
-      absorb(client)(status);
-      void client.invalidateQueries({ queryKey: qk.apps });
-    },
-  });
-}
-
 /** Що повертає сервер, записавши клієнт власного проєкту. Секрету тут немає й бути не може. */
 export type AddedClient = { clientId: string; project: string; url: string; redirectListed: boolean };
 

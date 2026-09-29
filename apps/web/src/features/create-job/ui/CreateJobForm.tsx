@@ -414,7 +414,7 @@ export function CreateJobForm() {
           <>
             Відео для каналу <ChannelLabel channel={channel} size="sm" />
             {channel.app && (
-              <span className="text-xs">· аппа {channel.app.split(/[\\/]/).pop()}</span>
+              <span className="text-xs">· тека {channel.app.split(/[\\/]/).pop()}</span>
             )}
             <InfoTip>Інший канал обирається перемикачем угорі.</InfoTip>
           </>
@@ -426,29 +426,13 @@ export function CreateJobForm() {
         )}
       </div>
 
-      {/*
-        Каналу без відео-аппи відео не заводиться: будувати його в стилі іншого
-        каналу — рівно те, заради чого канали й розділяли. Кажемо про це тут, до
-        кнопки, а не відмовою сервера після неї.
-      */}
-      {channel && !channel.app && (
-        <Note className="text-warning flex flex-wrap items-center gap-x-2 text-sm">
-          У «{channel.title}» немає відео-аппи
-          <Link className="text-primary underline" href={`/settings?channel=${channel.id}#channels`}>
-            завести
-          </Link>
-          <InfoTip>Remotion-проєкт, у якому робляться відео каналу. Нова — порожня: стиль складе перше відео.</InfoTip>
-        </Note>
-      )}
-
       <div className="flex items-center gap-2">
         <Button
           className="flex-1"
           disabled={
             create.isPending ||
             draft.title.trim().length === 0 ||
-            (manual && !script) ||
-            (channel !== null && !channel.app)
+            (manual && !script)
           }
           onClick={submit}
         >

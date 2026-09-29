@@ -1,7 +1,6 @@
 export {
   useActiveChannel,
   useAddClient,
-  useChannelApp,
   useChannelContact,
   useChannelSettings,
   useDisconnectChannel,

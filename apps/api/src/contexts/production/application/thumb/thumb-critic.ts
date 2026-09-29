@@ -3,7 +3,7 @@ import { ModelCallService, type CallContext } from "../../../assistant/public-ap
 import { ThumbConcepts, type ThumbVerdict } from "../../domain/thumb/thumb-concepts";
 import { ThumbPrompts, type JudgeBrief } from "../prompts/thumb";
 
-/** З теки аппи — щоб перед очима моделі була її конституція. */
+/** З теки каналу — щоб перед очима моделі була його конституція. */
 export type ThumbCallCtx = CallContext & { app: { root: string }; log: (message: string) => void };
 
 const TIMEOUT_MS = 600_000;
