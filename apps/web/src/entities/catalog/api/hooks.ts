@@ -1,11 +1,12 @@
 import { useEffect } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
 import type {
   ImageLab,
   ImageModels,
   ImageShot,
   MusicBench,
+  ThumbLibraryPlan,
   ThumbRef,
   ThumbTemplateInput,
   ThumbTemplates,
@@ -257,7 +258,30 @@ export type ImageLabInput = {
   values?: ThumbValues;
   /** Назва тієї задачі — для сайдкара кадру. */
   from?: string;
+  /** `false` — без файлів бібліотеки. */
+  library?: boolean;
 };
+
+export type LabLibraryInput = {
+  model: string;
+  prompt: string;
+  /** Скільки своїх референсів — бібліотека йде після них, у решту ліміту. */
+  refs: number;
+  values?: ThumbValues;
+};
+
+/**
+ * Що з бібліотеки піде з цим промптом — до прогону. Поки промпт правлять,
+ * видно попередню відповідь: плитки не блимають на кожну літеру.
+ */
+export function useLabLibrary(input: LabLibraryInput | null) {
+  return useQuery({
+    queryKey: qk.imageLabLibrary(input),
+    queryFn: () => http.post<ThumbLibraryPlan>("/api/thumbs/lab/library", input),
+    enabled: input !== null,
+    placeholderData: keepPreviousData,
+  });
+}
 
 export function useStartImageLab() {
   const client = useQueryClient();

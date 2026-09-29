@@ -4,7 +4,13 @@ import { Injectable } from "@nestjs/common";
 import { ThumbTemplateText, type ThumbTemplate, type ThumbValues } from "@ycb/contracts";
 import { config } from "../../../../platform/config";
 import { toThumbPng } from "../../../../platform/ffmpeg";
-import { ImageRecipeRunner, ThumbTemplateService } from "../../../library/public-api";
+import {
+  AssetLibraryService,
+  ImageRecipeRunner,
+  ThumbTemplateService,
+  type ThumbLibraryRefs,
+  type ThumbPlan,
+} from "../../../library/public-api";
 import { ThumbConcepts } from "../../domain/thumb/thumb-concepts";
 import { NeedsInput, type StepContext } from "../pipeline/pipeline-step";
 import { ThumbCritic } from "./thumb-critic";
@@ -24,6 +30,8 @@ export type RecipeArtifacts = {
   missing: string[];
   unknown: string[];
   refs: number;
+  /** Файли бібліотеки, що пішли референсами після шаблонних. */
+  library: string[];
   spent: number;
 };
 
@@ -32,7 +40,7 @@ export type RecipeArtifacts = {
  * OpenRouter разом із референсами — без Клода-перекладача.
  *
  * Кадри серії приводяться до 1280×720: YouTube приймає саме таку, а модель
- * віддає свій розмір. Далі — як у Krea: людина обирає з серії й догенеровує.
+ * віддає свій розмір. Людина обирає з серії й догенеровує.
  * У режимі `авто` береться перший кадр; якщо ввімкнено перевірку напису —
  * Клод дивиться на кадри й бере той, де текст без помилок, або просить ще
  * пачку. Сам промпт Клод не пише й не править.
@@ -45,15 +53,26 @@ export class ThumbRecipe {
     private readonly variables: ThumbVariables,
     private readonly critic: ThumbCritic,
     private readonly files: ThumbFiles,
+    private readonly assets: AssetLibraryService,
   ) {}
 
-  /** Шаблон задачі; `null` — задача без шаблону, на Krea. Видалений — пауза з поясненням. */
-  resolve(ctx: StepContext): ThumbTemplate | null {
+  /**
+   * Шаблон задачі, а без свого — шаблон за замовчуванням. Свій видалено чи
+   * шаблонів немає зовсім — пауза з поясненням: малювати нема чим.
+   */
+  resolve(ctx: StepContext): ThumbTemplate {
     const id = ctx.state.thumbTemplate;
-    if (!id) return null;
-    const template = this.templates.get(id);
-    if (!template) throw new NeedsInput("шаблон мініатюри цієї задачі видалено — оберіть інший у панелі кроку");
-    return template;
+    if (id) {
+      const own = this.templates.get(id);
+      if (!own) throw new NeedsInput("шаблон мініатюри цієї задачі видалено — оберіть інший у панелі кроку");
+      return own;
+    }
+    const fallback = this.templates.get(this.templates.defaultId());
+    if (!fallback) {
+      throw new NeedsInput("немає шаблону мініатюри — складіть його на сторінці «Мініатюри» або оберіть у панелі кроку");
+    }
+    ctx.log(`свого шаблону в задачі немає — беру типовий «${fallback.name}»`);
+    return fallback;
   }
 
   async run(ctx: StepContext, paths: ThumbPaths, template: ThumbTemplate): Promise<void> {
@@ -65,16 +84,21 @@ export class ThumbRecipe {
     if (rendered.missing.length) {
       ctx.log(`порожні змінні: ${rendered.missing.map((n) => `{{${n}}}`).join(", ")}`, "warn");
     }
-    ctx.log(`шаблон «${template.name}» → ${template.model}, промпт ${rendered.text.length} знаків`);
+    const lib = await this.library(ctx, template, values, rendered.text);
+    // Шаблон із референсами бібліотеки: модель, параметри й промпт судді — ті самі.
+    const drawn: ThumbTemplate = { ...template, refs: [...template.refs, ...lib.refs] };
+    const prompt = rendered.text + lib.note;
+    ctx.log(`шаблон «${template.name}» → ${template.model}, промпт ${prompt.length} знаків`);
 
     const recipe: RecipeArtifacts = {
       id: template.id,
       name: template.name,
       model: template.model,
-      prompt: rendered.text,
+      prompt,
       missing: rendered.missing,
       unknown: rendered.unknown,
-      refs: template.refs.length,
+      refs: drawn.refs.length,
+      library: lib.labels,
       spent: 0,
     };
     const count = Math.min(Math.max(ctx.state.thumbCount ?? template.count, 1), MAX_BATCH);
@@ -88,7 +112,7 @@ export class ThumbRecipe {
     let rounds: number | undefined;
 
     if (check) {
-      const found = await this.hunt(ctx, paths, template, recipe, values, count);
+      const found = await this.hunt(ctx, paths, drawn, recipe, values, count);
       candidates = found.candidates;
       verdict = found.verdict;
       rounds = found.rounds;
@@ -101,7 +125,7 @@ export class ThumbRecipe {
       }
       pick = candidates.indexOf(found.frame);
     } else {
-      const fresh = await this.batch(ctx, paths, template, recipe, count);
+      const fresh = await this.batch(ctx, paths, drawn, recipe, count);
       candidates = [...known, ...fresh];
       // Автомат бере свіжий перший; людина, що догенеровує, зберігає свій вибір.
       pick = auto || known.length === 0 ? known.length : Math.min(Math.max(ctx.state.thumbPick ?? 0, 0), candidates.length - 1);
@@ -123,6 +147,55 @@ export class ThumbRecipe {
     ctx.log(`кадрів у серії: ${candidates.length}; обрано ${pick + 1}${recipe.spent ? ` · $${recipe.spent.toFixed(4)}` : ""}`);
   }
 
+  /**
+   * Файли бібліотеки для кадру: з наборів, підкладених мініатюрі, чию назву
+   * знайдено в назві, описі, сценарії чи написі з промпту, — після референсів
+   * шаблону і скільки влізе в ліміт моделі. Пісочниця рахує так само.
+   */
+  private async library(
+    ctx: StepContext,
+    template: ThumbTemplate,
+    values: ThumbValues,
+    prompt: string,
+  ): Promise<ThumbLibraryRefs> {
+    const none = { refs: [], labels: [], note: "" };
+    let plan: ThumbPlan;
+    try {
+      plan = await this.assets.thumbPlan(
+        AssetLibraryService.thumbSources(
+          { title: ctx.job.title, description: ctx.job.description, script: values.scenario ?? "" },
+          prompt,
+        ),
+      );
+    } catch (error) {
+      ctx.log(`бібліотека не прочиталась: ${error instanceof Error ? error.message : String(error)}`, "warn");
+      return none;
+    }
+    if (plan.found === 0) {
+      ctx.log("бібліотека: у назві, описі, сценарії й написі нічого не знайшлось");
+      return none;
+    }
+
+    const cap = await this.runner.refCap(template.model);
+    const room = cap - template.refs.length;
+    if (room <= 0) {
+      ctx.log(
+        `${template.model} бере не більше ${cap} референсів, і шаблон займає всі — файли бібліотеки не йдуть (знайдено ${plan.found})`,
+        "warn",
+      );
+      return none;
+    }
+
+    const lib = await this.assets.thumbRefs(AssetLibraryService.fit(plan, room), template.refs.length, ctx.signal, (m) =>
+      ctx.log(m, "warn"),
+    );
+    if (lib.labels.length < plan.found) {
+      ctx.log(`у ліміт моделі не влізло ${plan.found - lib.labels.length} з ${plan.found} файлів бібліотеки`, "warn");
+    }
+    if (lib.labels.length) ctx.log(`бібліотека → референси: ${lib.labels.join(", ")}`);
+    return lib;
+  }
+
   /** Пачки, поки Клод не знайде кадру з чистим написом. Промпт він не чіпає. */
   private async hunt(
     ctx: StepContext,
@@ -139,7 +212,7 @@ export class ThumbRecipe {
       hook: "[the opening of the video script]",
     }).text;
     const [top, bottom] = ThumbConcepts.quotedLines(judged);
-    const total = config.thumb.auto.rounds;
+    const total = config.thumb.rounds;
 
     let candidates = ctx.state.thumbCandidates ?? [];
     let verdict = "";

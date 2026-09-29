@@ -10,6 +10,7 @@ import { SharedApiReader } from "../../infrastructure/remotion/shared-api.reader
 import { VideoAppDirectory } from "../../infrastructure/video-apps/video-app.directory";
 import type { StepContext } from "../pipeline/pipeline-step";
 import type { SceneBrief, SceneFacts } from "../prompts/scenes";
+import { SceneLibrary } from "./scene-library";
 
 const OUTRO_SEC = 7;
 
@@ -19,7 +20,10 @@ const OUTRO_SEC = 7;
  */
 @Injectable()
 export class SceneWorkspace {
-  constructor(private readonly apps: VideoAppDirectory) {}
+  constructor(
+    private readonly apps: VideoAppDirectory,
+    private readonly library: SceneLibrary,
+  ) {}
 
   brief(ctx: StepContext): SceneBrief {
     const videoNo = ctx.state.videoNo!;
@@ -59,9 +63,11 @@ export class SceneWorkspace {
       sharedApi: "",
       leftovers: await SceneWorkspace.leftovers(brief.srcDir),
       kit: this.apps.kit(ctx.app),
+      library: [],
     };
     if (await exists(brief.toonPath)) out.sentences = ToonFormat.parse(await readText(brief.toonPath)).sentences;
     if (out.sentences.length === 0) ctx.log(`не читаються таймінги ${brief.toonPath} — модель шукатиме їх сама`, "warn");
+    out.library = await this.library.stage(ctx, brief, out.sentences);
 
     out.sharedApi = await SharedApiReader.read(path.join(ctx.app.src, "shared"));
     if (!out.sharedApi) ctx.log("не зібрався довідник src/shared — модель читатиме файли сама", "warn");

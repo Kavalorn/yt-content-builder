@@ -5,6 +5,7 @@ import {
   type ImageModel,
   type ImageModels,
   type ImageShot,
+  type ThumbLibraryPlan,
   type ThumbValues,
 } from "@ycb/contracts";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -16,6 +17,7 @@ import { ModelFavorites } from "../domain/model-favorites";
 import type { Pixels } from "../domain/image-size";
 import type { CatalogModel } from "../infrastructure/openrouter/image-catalog.parser";
 import { OpenRouterImagesClient } from "../infrastructure/openrouter/openrouter-images.client";
+import { AssetLibraryService, type ThumbLibraryRefs, type ThumbPlan } from "./asset-library.service";
 import { ImageRequest, type ImageOptions, type ImageParams } from "./image-request";
 
 export type ImageLabInput = {
@@ -31,7 +33,12 @@ export type ImageLabInput = {
   values?: unknown;
   /** Назва задачі, з якої ці значення, — для сайдкара. */
   from?: unknown;
+  /** `false` — без файлів бібліотеки; інакше вони йдуть, як на кроці мініатюри. */
+  library?: unknown;
 };
+
+/** Що піде з бібліотеки — питають до прогону; `refs` — скільки своїх референсів. */
+export type ImageLabLibraryInput = Pick<ImageLabInput, "model" | "prompt" | "values"> & { refs?: unknown };
 
 type Run = {
   model: string;
@@ -40,6 +47,9 @@ type Run = {
   /** Той самий промпт із підставленими значеннями — його бачить модель. */
   sent: string;
   from: string | null;
+  /** Значення змінних — з них і з промпту шукаються назви файлів бібліотеки. */
+  values: ThumbValues;
+  library: boolean;
   params: ImageParams;
   refs: string[];
   options: ImageOptions;
@@ -49,6 +59,8 @@ type Run = {
 /** Каталог міняється раз на кілька днів — година в пам'яті нікого не підведе. */
 const CATALOG_TTL_MS = 60 * 60 * 1000;
 const MAX_COUNT = 8;
+/** Стеля Image API на референси в одному запиті. */
+const MAX_REFS = 16;
 const GALLERY_LIMIT = 120;
 
 /**
@@ -83,6 +95,7 @@ export class ImageLabService {
     private readonly client: OpenRouterImagesClient,
     private readonly keys: ProviderKeyStore,
     private readonly settings: SettingsService,
+    private readonly assets: AssetLibraryService,
   ) {}
 
   async models(force = false): Promise<ImageModels> {
@@ -123,6 +136,7 @@ export class ImageLabService {
     const prompt = (input.prompt ?? "").trim();
     if (!prompt) throw new Error("порожній промпт — моделі нема що малювати");
     const sent = ImageLabService.rendered(prompt, input.values);
+    const values = ImageLabService.values(input.values);
 
     const count = Math.min(Math.max(Math.round(Number(input.count) || 1), 1), MAX_COUNT);
     const { params, target } = ImageRequest.sized(ImageRequest.clean(input.params));
@@ -133,8 +147,42 @@ export class ImageLabService {
 
     this.run = { model, count, shots: [], spent: 0 };
     const signal = this.bench.begin({ done: 0, total: count, message: "чекаю першу картинку" });
-    void this.execute(key, { model, prompt, sent, from, params, refs, options, target }, count, signal);
+    const library = input.library !== false;
+    void this.execute(key, { model, prompt, sent, from, values, library, params, refs, options, target }, count, signal);
     return this.status();
+  }
+
+  /**
+   * Що з бібліотеки піде з цим промптом — ще до прогону, щоб було видно, чи
+   * логотипи справді поїдуть, а не намалює їх модель з пам'яті.
+   */
+  async libraryPreview(input: ImageLabLibraryInput): Promise<ThumbLibraryPlan> {
+    const model = (input.model ?? "").trim();
+    const prompt = (input.prompt ?? "").trim();
+    if (!model || !prompt) return { files: [], found: 0 };
+    const values = ImageLabService.values(input.values);
+    const own = Math.max(0, Math.round(Number(input.refs) || 0));
+    const plan = await this.libraryPlan(prompt, values);
+    const room = (await this.refCap(model)) - own;
+    return {
+      files: AssetLibraryService.fit(plan, room).sets.flatMap((set) =>
+        set.files.map((pick) => ({ set: set.name, label: pick.label, path: pick.file.path })),
+      ),
+      found: plan.found,
+    };
+  }
+
+  /**
+   * Скільки референсів модель бере за раз: межа з каталогу, а де її не
+   * названо — стеля API. Моделі в каталозі немає (не прийшов) — теж стеля:
+   * справжню межу, якщо що, назве OpenRouter.
+   */
+  async refCap(model: string): Promise<number> {
+    const found = (await this.models().catch(() => null))?.models.find((m) => m.id === model);
+    if (!found) return MAX_REFS;
+    const spec = found.params.input_references;
+    if (spec?.kind === "range") return Math.min(spec.max ?? MAX_REFS, MAX_REFS);
+    return found.inputModalities.includes("image") ? MAX_REFS : 0;
   }
 
   cancel(): ImageLab {
@@ -179,22 +227,72 @@ export class ImageLabService {
     const unknown = ThumbTemplateText.unknown(prompt);
     if (unknown.length) throw new Error(`невідомі змінні: ${unknown.map((n) => `{{${n}}}`).join(", ")}`);
     if (!raw || typeof raw !== "object") throw new Error("промпт зі змінними — виберіть задачу, з якої їх узяти");
+    return ThumbTemplateText.render(prompt, ImageLabService.values(raw)).text;
+  }
+
+  private static values(raw: unknown): ThumbValues {
     const values: ThumbValues = {};
+    if (!raw || typeof raw !== "object") return values;
     for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
       if (typeof value === "string") values[name as keyof ThumbValues] = value;
     }
-    return ThumbTemplateText.render(prompt, values).text;
+    return values;
+  }
+
+  /** Як на кроці мініатюри: назви шукаються в текстах задачі й у промпті з підставленими змінними. */
+  private libraryPlan(prompt: string, values: ThumbValues): Promise<ThumbPlan> {
+    const sent = ThumbTemplateText.render(prompt, values).text;
+    return this.assets.thumbPlan(
+      AssetLibraryService.thumbSources(
+        { title: values.title ?? "", description: values.description ?? "", script: values.scenario ?? "" },
+        sent,
+      ),
+    );
+  }
+
+  /** Файли бібліотеки для прогону — після своїх референсів, скільки влізе в ліміт моделі. */
+  private async library(run: Run, signal: AbortSignal): Promise<ThumbLibraryRefs> {
+    const none = { refs: [], labels: [], note: "" };
+    if (!run.library) return none;
+    let plan: ThumbPlan;
+    try {
+      plan = await this.libraryPlan(run.prompt, run.values);
+    } catch (error) {
+      this.bench.log(`бібліотека не прочиталась: ${error instanceof Error ? error.message : String(error)}`, "warn");
+      return none;
+    }
+    if (plan.found === 0) {
+      this.bench.log("бібліотека: нічого не знайшлось");
+      return none;
+    }
+    const cap = await this.refCap(run.model);
+    const room = cap - run.refs.length;
+    if (room <= 0) {
+      this.bench.log(`модель бере не більше ${cap} референсів — файли бібліотеки не йдуть (знайдено ${plan.found})`, "warn");
+      return none;
+    }
+    const lib = await this.assets.thumbRefs(AssetLibraryService.fit(plan, room), run.refs.length, signal, (m) =>
+      this.bench.log(m, "warn"),
+    );
+    if (lib.labels.length < plan.found) {
+      this.bench.log(`у ліміт моделі не влізло ${plan.found - lib.labels.length} з ${plan.found} файлів бібліотеки`, "warn");
+    }
+    if (lib.labels.length) this.bench.log(`бібліотека → референси: ${lib.labels.join(", ")}`);
+    return lib;
   }
 
   private async execute(key: string, run: Run, count: number, signal: AbortSignal): Promise<void> {
     const dir = path.join(ImageLabService.OUT_DIR, ImageRequest.folder(run.model));
     try {
       await mkdir(dir, { recursive: true });
-      const references = await Promise.all(run.refs.map((ref) => ImageRequest.inline(ref, signal)));
+      const lib = await this.library(run, signal);
+      const all = [...run.refs, ...lib.refs];
+      const prompt = run.sent + lib.note;
+      const references = await Promise.all(all.map((ref) => ImageRequest.inline(ref, signal)));
       // Що саме пішло моделі — у журнал: інакше «модель проігнорувала картинки» й
       // «картинок не було» виглядають однаково.
-      if (run.refs.length) {
-        this.bench.log(`референси: ${run.refs.map((ref, i) => `${i + 1}) ${path.basename(ref)}`).join(", ")}`);
+      if (all.length) {
+        this.bench.log(`референси: ${all.map((ref, i) => `${i + 1}) ${path.basename(ref)}`).join(", ")}`);
       }
       if (run.sent !== run.prompt) {
         this.bench.log(`змінні з задачі «${run.from ?? "?"}» — промпт ${run.sent.length} знаків`);
@@ -204,7 +302,7 @@ export class ImageLabService {
         const began = Date.now();
         const { images, cost, dropped } = await this.client.generate(
           key,
-          { model: run.model, prompt: run.sent, params: run.params, references, options: run.options },
+          { model: run.model, prompt, params: run.params, references, options: run.options },
           signal,
         );
         if (cost !== null) this.run.spent += cost;
@@ -225,6 +323,7 @@ export class ImageLabService {
             params: run.params,
             ...(Object.keys(run.options).length ? { options: run.options } : {}),
             ...(run.refs.length ? { refs: run.refs } : {}),
+            ...(lib.labels.length ? { library: lib.labels } : {}),
             ...(run.from && run.sent !== run.prompt ? { from: run.from } : {}),
             // Ціна — за запит, а не за кожну з картинок у ньому.
             cost: j === 0 ? cost : null,

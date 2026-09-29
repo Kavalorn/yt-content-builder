@@ -41,9 +41,8 @@ export type JobState = {
   scenesFixProfile?: { provider?: ProviderId; model: string; effort: string | null };
   /** Композицію прийнято як є: крок доведеться без жодного виклику моделі. */
   scenesAccepted?: boolean;
-  /** Шаблон мініатюри (id). Порожньо — кадри малює Krea за промптом людини чи Клода. */
+  /** Шаблон мініатюри (id). Порожньо — шаблон за замовчуванням. */
   thumbTemplate?: string | null;
-  thumbPrompt?: string;
   thumbPath?: string;
   thumbCandidates?: string[];
   thumbPick?: number;
@@ -524,6 +523,8 @@ export type ImageShot = {
   refs?: string[];
   /** Задача, з якої взято значення змінних шаблону (`prompt` лежить зі змінними). */
   from?: string;
+  /** Файли бібліотеки, що пішли референсами після `refs`, — їхні назви. */
+  library?: string[];
   /** Ціна запиту в доларах, якщо OpenRouter її назвав. */
   cost: number | null;
   createdAt: number;

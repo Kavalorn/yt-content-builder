@@ -138,6 +138,7 @@ export class ScenesStep extends PipelineStep {
         scenes: await this.workspace.sceneFiles(brief),
         sentences: facts.sentences,
         fileBound: facts.kit.fileBound,
+        library: facts.library,
       },
       wanted,
     );

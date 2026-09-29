@@ -1,11 +1,12 @@
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
-import { musicProject, thumbRefsDir, ttsProject } from "../../../../platform/config";
+import { assetLibraryDir, musicProject, thumbRefsDir, ttsProject } from "../../../../platform/config";
 import { VideoAppDirectory } from "../video-apps/video-app.directory";
 
 /**
  * Теки, з яких `/api/file` погоджується щось віддати: аппи всіх каналів
- * (рахуються щоразу — нову заводять у роботі), проєкти моделей і еталони мініатюр.
+ * (рахуються щоразу — нову заводять у роботі), проєкти моделей, еталони мініатюр
+ * і бібліотека наборів.
  */
 @Injectable()
 export class ReadableFiles {
@@ -17,7 +18,7 @@ export class ReadableFiles {
   }
 
   private roots(): string[] {
-    return [...this.apps.knownRoots(), ttsProject.root, musicProject.root, thumbRefsDir].map((p) =>
+    return [...this.apps.knownRoots(), ttsProject.root, musicProject.root, thumbRefsDir, assetLibraryDir].map((p) =>
       path.resolve(p).toLowerCase(),
     );
   }

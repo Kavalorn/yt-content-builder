@@ -64,7 +64,7 @@ export class ThumbTemplateService {
     return this.state();
   }
 
-  /** `null` — нові задачі без шаблону, тобто на Krea. */
+  /** `null` — типового немає: задача без свого шаблону на кроці спитає. */
   configure(patch: { defaultId?: unknown; claudeCheck?: unknown }): ThumbTemplates {
     if (patch.defaultId !== undefined) {
       const id = typeof patch.defaultId === "string" && patch.defaultId ? patch.defaultId : null;

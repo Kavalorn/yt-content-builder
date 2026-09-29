@@ -1,7 +1,7 @@
 import type { ImageShot } from "@ycb/contracts";
 import { open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { defaultVideoApp, thumbRefsDir } from "../../../platform/config";
+import { assetLibraryDir, defaultVideoApp, thumbRefsDir } from "../../../platform/config";
 import { fitCover, shrinkToJpeg } from "../../../platform/ffmpeg";
 import { ImageSize, type Pixels } from "../domain/image-size";
 
@@ -74,11 +74,14 @@ export class ImageRequest {
     throw new Error("розмір — ширина x висота, від 64 до 8192 пікселів");
   }
 
-  /** Референс — лише картинка з теки еталонів чи з кадрів пісочниці: інші файли машини сюди не їдуть. */
+  /**
+   * Референс — лише картинка з теки еталонів, кадрів пісочниці чи бібліотеки
+   * наборів: інші файли машини сюди не їдуть.
+   */
   static refs(raw: unknown): string[] {
     if (raw === undefined || raw === null) return [];
     if (!Array.isArray(raw)) throw new Error("референси — список шляхів");
-    const roots = [thumbRefsDir, ImageRequest.LAB_DIR];
+    const roots = [thumbRefsDir, ImageRequest.LAB_DIR, assetLibraryDir];
     const out: string[] = [];
     for (const item of raw) {
       if (typeof item !== "string" || !item.trim()) continue;
@@ -88,7 +91,7 @@ export class ImageRequest {
         return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
       });
       if (!inside || !REF_TYPES[path.extname(full).toLowerCase()]) {
-        throw new Error(`референс поза еталонами й кадрами пісочниці: ${path.basename(item)}`);
+        throw new Error(`референс поза еталонами, кадрами пісочниці й бібліотекою: ${path.basename(item)}`);
       }
       if (!out.includes(full)) out.push(full);
     }

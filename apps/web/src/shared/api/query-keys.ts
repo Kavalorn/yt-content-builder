@@ -14,6 +14,7 @@ export const qk = {
   bench: ["tracks", "bench"] as const,
 
   thumbRefs: ["thumbs", "refs"] as const,
+  assetSets: ["library", "sets"] as const,
   /** Шаблони кроку мініатюри: список, типовий, перевірка напису. */
   thumbTemplates: ["thumbs", "templates"] as const,
   /** Приладова панель справа: баланс OpenRouter і ліміти Claude. */
@@ -21,6 +22,7 @@ export const qk = {
   /** Пісочниця моделей картинок OpenRouter: каталог, прогін і збережені кадри. */
   imageModels: ["thumbs", "lab", "models"] as const,
   imageLab: ["thumbs", "lab", "run"] as const,
+  imageLabLibrary: (input: unknown) => ["thumbs", "lab", "library", input] as const,
   imageGalleries: ["thumbs", "lab", "gallery"] as const,
   imageGallery: (model: string | null) => ["thumbs", "lab", "gallery", model ?? "—"] as const,
   /** Пісочниця голосу OpenRouter: каталог, еталони каналу, прогін і записи. */

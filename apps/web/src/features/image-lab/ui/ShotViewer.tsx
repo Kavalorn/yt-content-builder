@@ -62,7 +62,13 @@ export function ShotViewer({
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="grid min-w-0 flex-1 gap-1 text-xs">
             <span className="text-muted-foreground font-mono tabular-nums">
-              {[`${at + 1} із ${shots.length}`, shot.model, dims(shot), shot.cost !== null ? `$${usd(shot.cost)}` : null]
+              {[
+                `${at + 1} із ${shots.length}`,
+                shot.model,
+                dims(shot),
+                shot.cost !== null ? `$${usd(shot.cost)}` : null,
+                shot.library?.length ? `бібліотека: ${shot.library.join(", ")}` : null,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </span>

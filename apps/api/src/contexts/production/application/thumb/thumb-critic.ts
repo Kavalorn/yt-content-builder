@@ -1,46 +1,20 @@
 import { Injectable } from "@nestjs/common";
 import { ModelCallService, type CallContext } from "../../../assistant/public-api";
-import type { ThumbRunCtx } from "../../../media/public-api";
-import { ThumbConcepts, type ThumbComposition, type ThumbVerdict } from "../../domain/thumb/thumb-concepts";
-import { ThumbPrompts, type JudgeBrief, type ThumbBrief } from "../prompts/thumb";
+import { ThumbConcepts, type ThumbVerdict } from "../../domain/thumb/thumb-concepts";
+import { ThumbPrompts, type JudgeBrief } from "../prompts/thumb";
 
 /** З теки аппи — щоб перед очима моделі була її конституція. */
-export type ThumbCallCtx = CallContext & ThumbRunCtx & { app: { root: string } };
+export type ThumbCallCtx = CallContext & { app: { root: string }; log: (message: string) => void };
 
 const TIMEOUT_MS = 600_000;
 
 /**
- * Модель за автора промпта мініатюри й за приймальника кадрів — для режиму
- * `авто`, де дивитись на кадр нема кому. Рядки напису повертаються окремо:
- * саме за ними кадр звіряють по літерах.
+ * Модель за приймальника кадрів — для режиму `авто` з перевіркою напису, де
+ * дивитись на кадр нема кому. Промпт шаблону вона не пише й не править.
  */
 @Injectable()
 export class ThumbCritic {
   constructor(private readonly calls: ModelCallService) {}
-
-  /** З `brief.fixed` (промпт написала людина) — лише варіанти, і порожньо — не помилка. */
-  async compose(ctx: ThumbCallCtx, brief: ThumbBrief): Promise<ThumbComposition[]> {
-    ctx.log(
-      brief.fixed
-        ? "Клод складає варіанти мініатюри для A/B-тесту"
-        : brief.concepts > 1
-          ? `Клод складає ${brief.concepts} концепти мініатюри — головний і для A/B-тесту`
-          : "Клод складає промпт мініатюри",
-    );
-
-    // Лише текст: картинок тут модель не відкриває — ні еталонів, ні кадрів.
-    const res = await this.calls.call(ctx, "thumb-compose", null, {
-      prompt: ThumbPrompts.compose(brief),
-      profile: "thumb",
-      needs: "text",
-      cwd: ctx.app.root,
-      timeoutMs: TIMEOUT_MS,
-    });
-
-    const concepts = ThumbConcepts.parse(res.result);
-    if (!concepts.length && !brief.fixed) throw new Error("Клод не віддав промпт мініатюри");
-    return concepts.slice(0, brief.fixed ? Math.max(0, brief.concepts - 1) : brief.concepts);
-  }
 
   /** Порожній `pick` означає рівно одне — цю пачку викидаємо. */
   async judge(ctx: ThumbCallCtx, brief: JudgeBrief): Promise<ThumbVerdict> {

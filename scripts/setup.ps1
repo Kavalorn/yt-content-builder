@@ -9,11 +9,11 @@
 # (services.*.data), і в кеш HuggingFace ($env:HF_HOME).
 #
 #   -SkipWeights   не качати ваги (лише код і оточення)
-#   -Only tts      лише одна аппа: tts | music | thumbs | web
+#   -Only tts      лише одна аппа: tts | music | web
 
 param(
     [switch]$SkipWeights,
-    [ValidateSet("", "tts", "music", "thumbs", "web")]
+    [ValidateSet("", "tts", "music", "web")]
     [string]$Only = ""
 )
 
@@ -94,7 +94,7 @@ if (Wants "web") {
 }
 
 # ── Python-сервіси ───────────────────────────────────────────────────────────
-foreach ($name in @("tts", "music", "thumbs")) {
+foreach ($name in @("tts", "music")) {
     if (-not (Wants $name)) { continue }
     $app = Join-Path $Root "apps\$name"
     $data = $config.services.$name.data
@@ -112,14 +112,6 @@ foreach ($name in @("tts", "music", "thumbs")) {
     Step "$name — ваги"
     switch ($name) {
         "tts"    { uv run --frozen --project $app tts-download }
-        "thumbs" {
-            # Ваги Krea закриті: потрібна прийнята ліцензія й логін у HuggingFace.
-            uv run --frozen --project $app thumbs-download
-            if ($LASTEXITCODE -ne 0) {
-                Write-Host "[УВАГА] Прийміть ліцензію на https://huggingface.co/krea/Krea-2-Turbo і виконайте:" -ForegroundColor Yellow
-                Write-Host "        uv run --project apps\thumbs hf auth login" -ForegroundColor Yellow
-            }
-        }
         "music"  { uv run --frozen --project $app music-download --data $data }
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

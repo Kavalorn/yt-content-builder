@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRightIcon, ExternalLinkIcon, RefreshCwIcon, StarIcon } from "lucide-react";
 import { ThumbTemplateText, type ImageModel, type ImageShot, type ThumbTemplate } from "@/shared/api";
 import {
@@ -32,6 +32,7 @@ import {
   useImageGallery,
   useImageLab,
   useImageModels,
+  useLabLibrary,
   useRefreshImageModels,
   useStartImageLab,
   useToggleImageFavorite,
@@ -49,6 +50,7 @@ import {
 import { estimate, priceKey, priceLine, shortPrice } from "../model/pricing";
 import { useJobValues } from "../model/use-job-values";
 import { ParamField, SizeField } from "./fields";
+import { LibraryRefs } from "./LibraryRefs";
 import { RefPicker } from "./RefPicker";
 import { ShotGrid, shortModel, usd } from "./ShotGrid";
 import { ShotViewer } from "./ShotViewer";
@@ -128,7 +130,20 @@ type Shared = {
   /** Задача, з якої беруться значення змінних. */
   jobId: string | null;
   setJobId: (id: string | null) => void;
+  /** Чи підкладати файли бібліотеки, як це робить крок мініатюри. */
+  library: boolean;
+  setLibrary: (on: boolean) => void;
 };
+
+/** Значення, що встоялось: запит іде, коли промпт перестали правити, а не на кожну літеру. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
 
 /**
  * Пісочниця моделей картинок OpenRouter.
@@ -158,6 +173,7 @@ export function ImageLab() {
   const [scope, setScope] = useState<Scope>("model");
   const [templateId, setTemplateId] = useStored("ycb.imageLab.template", "");
   const [jobId, setJobId] = useStored("ycb.imageLab.job", "");
+  const [library, setLibrary] = useStored("ycb.imageLab.library", "on");
   const [seed, setSeed] = useState<Seed | null>(null);
 
   /** Шаблон розкладається в поля: модель, промпт, референси, розмір, параметри, кадри. */
@@ -203,6 +219,8 @@ export function ImageLab() {
     seed,
     jobId: jobId || null,
     setJobId: (id) => setJobId(id ?? ""),
+    library: library !== "off",
+    setLibrary: (on) => setLibrary(on ? "on" : "off"),
   };
 
   return (
@@ -425,6 +443,17 @@ function ModelBench({
     gallery.filter((s) => s.model === model.id),
   );
 
+  // Що з бібліотеки піде разом зі своїми референсами — з тими самими значеннями змінних, що й прогін.
+  const runValues = used.length && job.values && job.job ? job.values : undefined;
+  const settledPrompt = useSettled(prompt.trim(), 400);
+  const libraryAsk =
+    shared.library && limits && settledPrompt
+      ? { model: model.id, prompt: settledPrompt, refs: sentRefs.length, values: runValues }
+      : null;
+  const libraryPlan = useLabLibrary(libraryAsk);
+  const libraryCount = libraryAsk ? (libraryPlan.data?.files.length ?? 0) : 0;
+  const refTotal = sentRefs.length + libraryCount;
+
   const refProblem = !limits
     ? null
     : sentRefs.length < limits.min
@@ -455,7 +484,8 @@ function ModelBench({
       params: sent,
       refs: sentRefs,
       options: providerOptions(model, extras),
-      ...(used.length && job.values && job.job ? { values: job.values, from: job.job.title } : {}),
+      ...(runValues && job.job ? { values: runValues, from: job.job.title } : {}),
+      library: shared.library,
     });
   };
 
@@ -540,6 +570,15 @@ function ModelBench({
         {limits && (
           <RefPicker limits={limits} refs={refs} problem={refProblem} onToggle={toggleRef} />
         )}
+        {limits && (
+          <LibraryRefs
+            on={shared.library}
+            onToggle={shared.setLibrary}
+            plan={libraryAsk ? libraryPlan.data : undefined}
+            first={sentRefs.length}
+            error={libraryPlan.error}
+          />
+        )}
 
         {extraKeys.length > 0 && (
           <details className="group rounded-md border px-3 py-2">
@@ -586,12 +625,10 @@ function ModelBench({
             {/* Що піде разом із промптом — видно там, де натискають, а не лише в блоці вище. */}
             {limits && (
               <span
-                className={cn(
-                  "text-xs",
-                  sentRefs.length ? "text-muted-foreground" : "text-amber-500",
-                )}
+                className={cn("text-xs", refTotal ? "text-muted-foreground" : "text-amber-500")}
               >
-                {sentRefs.length ? `референсів: ${sentRefs.length}` : "без референсів"}
+                {refTotal ? `референсів: ${refTotal}` : "без референсів"}
+                {libraryCount > 0 && ` · з бібліотеки ${libraryCount}`}
               </span>
             )}
             {varsProblem && <span className="text-xs text-amber-500">{varsProblem}</span>}

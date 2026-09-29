@@ -30,12 +30,12 @@ import { PurgeService } from "./application/purge.service";
 import { JobQueue } from "./application/queue/job-queue.service";
 import { SceneAuthor } from "./application/scenes/scene-author";
 import { SceneStills } from "./application/scenes/scene-stills";
+import { SceneLibrary } from "./application/scenes/scene-library";
 import { SceneWorkspace } from "./application/scenes/scene-workspace";
 import { ScriptEditService } from "./application/script/script-edit.service";
 import { ScriptMeter } from "./application/script/script-meter";
 import { ScriptWriter } from "./application/script/script-writer";
 import { SourceDownloader } from "./application/script/source-downloader";
-import { ThumbAutopilot } from "./application/thumb/thumb-autopilot";
 import { ThumbRecipe } from "./application/thumb/thumb-recipe";
 import { ThumbVariables } from "./application/thumb/thumb-variables";
 import { ThumbCritic } from "./application/thumb/thumb-critic";
@@ -74,11 +74,11 @@ const PIPELINE = [
   ScriptWriter,
   SourceDownloader,
   SceneWorkspace,
+  SceneLibrary,
   SceneAuthor,
   SceneStills,
   ThumbFiles,
   ThumbCritic,
-  ThumbAutopilot,
   ThumbRecipe,
   ThumbVariables,
 ];

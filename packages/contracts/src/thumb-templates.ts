@@ -37,7 +37,7 @@ export type ThumbTemplateInput = Omit<ThumbTemplate, "id" | "updatedAt">;
 
 export type ThumbTemplates = {
   templates: ThumbTemplate[];
-  /** Шаблон нових задач; `null` — нові задачі малює Krea, як раніше. */
+  /** Шаблон нових задач і задач без свого; `null` — не обрано, крок спитає. */
   defaultId: string | null;
   /** Режим `авто`: Клод перевіряє напис на кадрах. Типово вимкнено — іде перший кадр. */
   claudeCheck: boolean;

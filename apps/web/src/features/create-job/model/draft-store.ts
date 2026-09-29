@@ -67,7 +67,7 @@ const EMPTY: Draft = {
   refs: "",
   scriptMode: "write",
   scriptText: "",
-  thumbMode: "krea",
+  thumbMode: "model",
   minutes: 20,
   voice: null,
   musicMode: "pick",
@@ -116,7 +116,7 @@ function fromBody(body: unknown): Draft {
     refs: str("refs", ""),
     scriptText: str("scriptText", ""),
     scriptMode: raw.scriptMode === "manual" ? "manual" : "write",
-    thumbMode: raw.thumbMode === "manual" ? "manual" : "krea",
+    thumbMode: raw.thumbMode === "manual" ? "manual" : "model",
     minutes: typeof raw.minutes === "number" && raw.minutes > 0 ? raw.minutes : EMPTY.minutes,
     voice: typeof raw.voice === "string" ? raw.voice : null,
     musicMode: (["pick", "random", "generate"] as const).includes(raw.musicMode as MusicMode)

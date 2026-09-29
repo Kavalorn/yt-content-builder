@@ -4,10 +4,10 @@
 читав JSON-події з його stdout. Протокол подій лишився той самий — `log`,
 `progress`, `artifact`, `result`, `error`, — змінився лише транспорт: тепер це
 HTTP-відповідь `application/x-ndjson`, а процес живе довго й тримає модель у
-пам'яті між викликами. Саме заради цього все й переїхало: Krea вантажить ваги
-півтори хвилини, і платити їх за кожну серію кадрів — марнотратство.
+пам'яті між викликами. Саме заради цього все й переїхало: ваги вантажаться
+хвилинами, і платити їх за кожен виклик — марнотратство.
 
-    svc = Service("thumbs", load=load_model, unload=unload_model)
+    svc = Service("music", load=load_model, unload=unload_model)
 
     @svc.op("generate")
     def generate(body: dict) -> dict:

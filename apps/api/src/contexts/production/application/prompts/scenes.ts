@@ -1,3 +1,4 @@
+import type { AssetTone, AssetTrigger } from "@ycb/contracts";
 import type { Dialect } from "../../../assistant/public-api";
 import type { Act } from "../../domain/parse/timings";
 import type { Cue } from "../../domain/parse/toon";
@@ -25,6 +26,25 @@ export type SceneBrief = {
   outroSec: number;
 };
 
+/** Файл бібліотеки, уже покладений у `public/` відео. */
+export type SceneAsset = {
+  label: string;
+  /** Шлях для `staticFile()`. */
+  staticPath: string;
+  tone: AssetTone | null;
+  /** Секунди початку речень, де назву вимовлено. */
+  times: number[];
+};
+
+/** Набір бібліотеки, з якого цьому відео щось дісталось. */
+export type SceneAssetSet = {
+  name: string;
+  trigger: AssetTrigger;
+  /** Інструкція набору від власника каналу — дослівно. */
+  prompt: string;
+  files: SceneAsset[];
+};
+
 /** Те, що раніше модель добувала з диска сама. */
 export type SceneFacts = {
   sentences: Cue[];
@@ -33,6 +53,8 @@ export type SceneFacts = {
   leftovers: string[];
   /** Що вже є в аппі: приклад композиції, стандартна обв'язка, компоненти з файлами. */
   kit: AppKit;
+  /** Файли бібліотеки, які сервер підібрав за згадками й поклав у `public/`. */
+  library: SceneAssetSet[];
 };
 
 /** Акти списком — межі з реальної озвучки, щоб було видно, який де. */
@@ -138,6 +160,119 @@ overwrite a finished file just to write it your way — that work is paid for al
 /** «A, B and C» — так, як ці імена читались у промпті досі. */
 const listed = (names: string[]): string =>
   names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+/** Скільки моментів згадки називати на файл: далі — лише число. */
+const TIMES_MAX = 6;
+
+/** Що сказати про тон знаку. Світлий і кольоровий на темному тлі видно — про них мовчимо. */
+const TONE_NOTE: Partial<Record<AssetTone, string>> = {
+  dark:
+    "a dark mark: on the channel's dark background it disappears as it is — put it on a light " +
+    "plate or invert it (CSS filter: invert(1))",
+};
+
+const actAt = (acts: Act[], t: number): number | null =>
+  acts.find((a) => t >= a.start - 0.01 && t < a.end)?.id ?? null;
+
+function assetLine(f: SceneAsset, acts: Act[], withTimes: boolean): string {
+  const parts = [`${f.label} — staticFile("${f.staticPath}")`];
+  const tone = f.tone ? TONE_NOTE[f.tone] : undefined;
+  if (tone) parts.push(tone);
+  if (withTimes && f.times.length) {
+    const shown = f.times.slice(0, TIMES_MAX).map((t) => {
+      const act = actAt(acts, t);
+      return act === null ? `${t.toFixed(2)}s` : `${t.toFixed(2)}s (act ${act})`;
+    });
+    const more = f.times.length - shown.length;
+    parts.push(`said at ${shown.join(", ")}${more > 0 ? ` and ${more} more time${more === 1 ? "" : "s"}` : ""}`);
+  }
+  return `  ${parts.join(" · ")}`;
+}
+
+/**
+ * Набори бібліотеки: що в кожному, де файл лежить і коли його назву вимовлено.
+ * Інструкцію власника каналу — дослівно: вона може бути іншою мовою, і
+ * переказ загубив би саме те, що в ній важливо.
+ */
+function librarySets(sets: SceneAssetSet[], acts: Act[]): string {
+  return sets
+    .map((set) => {
+      const how =
+        set.trigger === "always"
+          ? "these files are for the whole video; use them wherever they fit."
+          : "each of these is named in the narration at the times listed. Put the file on screen " +
+            "when it is said — at least the first time, and again wherever the scene is about it. " +
+            "It belongs in the scene being built at that moment, next to what is being said, " +
+            "rather than in a scene of its own.";
+      const own = set.prompt
+        ? `\nThe channel owner's instructions for this set, verbatim — where they differ from the line above, they win:\n"""\n${set.prompt}\n"""`
+        : "";
+      return `«${set.name}» — ${how}${own}\n${set.files.map((f) => assetLine(f, acts, true)).join("\n")}`;
+    })
+    .join("\n\n");
+}
+
+/** Про файли з диска: або їх немає зовсім, або є рівно файли бібліотеки. */
+function assetsRule(b: SceneBrief, facts: SceneFacts, acts: Act[]): string {
+  const bound = facts.kit.fileBound;
+  if (facts.library.length === 0) {
+    return `This video has NO downloaded assets. There is no public/resources/${b.videoDir}/ folder and
+nothing will create one, so anything that loads a file off disk will fail at render${
+      bound.length
+        ? `:
+${listed(bound)} ${bound.length === 1 ? "reads" : "all read"} from public/resources/
+and ${bound.length === 1 ? "is" : "are"} therefore off limits here`
+        : ""
+    }. Everything on screen is drawn in code — type, shapes,
+SVG you write yourself, and the shared components that need no files. ${
+      facts.kit.plumbing
+        ? `The one exception is
+the channel mark inside Overlay, which lives in public/brand/ and is always there.`
+        : `The one exception is
+the channel's own brand files in public/brand/, if there are any.`
+    }`;
+  }
+
+  return `LIBRARY FILES. The pipeline matched these files from the channel's library against this
+video and copied them into public/resources/${b.videoDir}/ — they are on disk now. Load each
+one with staticFile() at exactly the path given.
+
+${librarySets(facts.library, acts)}
+
+Nothing else exists in public/resources/${b.videoDir}/ and nothing else will be added there, so
+any other file off disk fails at render${
+    bound.length
+      ? `. ${listed(bound)} ${bound.length === 1 ? "reads" : "all read"} from public/resources/:
+${bound.length === 1 ? "it is" : "they are"} usable only if the path ${bound.length === 1 ? "it builds" : "they build"} is exactly one of the files above`
+      : ""
+  }. Everything else on screen is drawn in code — type, shapes, SVG you write yourself, and the
+shared components that need no files. ${
+    facts.kit.plumbing
+      ? `The channel mark inside Overlay lives in public/brand/ and is always there too.`
+      : `The channel's own brand files in public/brand/, if there are any, are there too.`
+  }`;
+}
+
+/** Те саме правило для правки — коротше: набори вже показані в першому проході. */
+function fixAssetsRule(b: SceneBrief, req: FixRequest): string {
+  const bound = req.fileBound;
+  const files = req.library.flatMap((set) => set.files);
+  if (files.length === 0) {
+    return `- Nothing on screen may load a file off disk: there is no public/resources/${b.videoDir}/
+  folder${
+    bound.length ? `, so ${listed(bound)} ${bound.length === 1 ? "remains" : "remain"} off limits` : ""
+  }.
+  Everything is drawn in code.`;
+  }
+  return `- The only files on disk for this video are the library files copied into
+  public/resources/${b.videoDir}/. Load them with staticFile() at exactly these paths:
+${files.map((f) => `  ${assetLine(f, [], false)}`).join("\n")}
+  Nothing else may be loaded off disk${
+    bound.length
+      ? `; ${listed(bound)} ${bound.length === 1 ? "is" : "are"} usable only with one of these paths`
+      : ""
+  }. Everything else is drawn in code.`;
+}
 
 /** З чого модель бере форму композиції. */
 function exampleIntro(kit: AppKit): string {
@@ -297,6 +432,8 @@ export type FixRequest = {
   sentences: Cue[];
   /** Спільні компоненти аппи, що читають файли з диска, — на цьому відео вони впадуть. */
   fileBound: string[];
+  /** Файли бібліотеки, покладені для цього відео, — єдине, що можна брати з диска. */
+  library: SceneAssetSet[];
 };
 
 export class ScenesPrompts {
@@ -383,21 +520,7 @@ ${rootItem(b, facts.kit)}
    turn of every future video, so a page pasted into it today is paid for by every video
    after this one, forever. CLAUDE.md has no ВІДЕО section any more — do not recreate one.
 
-This video has NO downloaded assets. There is no public/resources/${b.videoDir}/ folder and
-nothing will create one, so anything that loads a file off disk will fail at render${
-    facts.kit.fileBound.length
-      ? `:
-${listed(facts.kit.fileBound)} ${facts.kit.fileBound.length === 1 ? "reads" : "all read"} from public/resources/
-and ${facts.kit.fileBound.length === 1 ? "is" : "are"} therefore off limits here`
-      : ""
-  }. Everything on screen is drawn in code — type, shapes,
-SVG you write yourself, and the shared components that need no files. ${
-    facts.kit.plumbing
-      ? `The one exception is
-the channel mark inside Overlay, which lives in public/brand/ and is always there.`
-      : `The one exception is
-the channel's own brand files in public/brand/, if there are any.`
-  }
+${assetsRule(b, facts, acts)}
 
 Rules for this pass:
 ${editing(d)}
@@ -534,13 +657,7 @@ Rules for this pass:
   still has to cover the whole timeline — every act plus the ${b.outroSec}s outro, no gaps
   and no overlaps. AUDIO_DURATION stays ${b.voiceSec.toFixed(2)} and OUTRO_DURATION stays
   ${b.outroSec}.
-- Nothing on screen may load a file off disk: there is no public/resources/${b.videoDir}/
-  folder${
-    req.fileBound.length
-      ? `, so ${listed(req.fileBound)} ${req.fileBound.length === 1 ? "remains" : "remain"} off limits`
-      : ""
-  }.
-  Everything is drawn in code.
+${fixAssetsRule(b, req)}
 - Before using anything from src/shared/, open that one file and read the actual signature.
 - Never silence an error instead of fixing it: no \`any\`, no ts-ignore, no eslint-disable,
   and never delete a scene to make an error go away.

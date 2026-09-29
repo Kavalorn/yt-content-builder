@@ -92,6 +92,13 @@
       "when": 1790900000000,
       "tag": "0012_interest_no_npm",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1791000000000,
+      "tag": "0013_thumb_model",
+      "breakpoints": true
     }
   ]
 }

@@ -91,7 +91,7 @@ export class PythonServiceClient {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
       signal,
-      // Node рве запит після п'яти хвилин тиші, а перший кадр Krea рахується вісім. Межу задає `timeoutMs`.
+      // Node рве запит після п'яти хвилин тиші, а завантаження ваг із першою генерацією мовчить довше. Межу задає `timeoutMs`.
       dispatcher: PATIENT,
     } as unknown as RequestInit);
 
@@ -155,7 +155,7 @@ export class PythonServiceClient {
     if (health?.pid) this.processes.killForeign(health.pid);
   }
 
-  /** Сусідні сервіси вивантажують моделі: Krea в NF4 і ACE-Step разом у вісім гігабайтів не влазять. */
+  /** Сусідні сервіси вивантажують моделі: Qwen3-TTS і ACE-Step разом у вісім гігабайтів не влазять. */
   private async acquireGpu(name: ServiceName, op: string, onEvent?: (e: PyEvent) => void): Promise<() => void> {
     const busy = this.gpu.holder();
     if (busy) onEvent?.({ event: "log", message: `чекаю на відеокарту — зараз на ній ${busy}`, level: "info" });

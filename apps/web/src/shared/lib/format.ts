@@ -76,6 +76,9 @@ export function span(sec: number): string {
 
 export const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} МБ`;
 
+/** Малі файли (знаки, іконки) — у кілобайтах: «0 МБ» про них нічого не каже. */
+export const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} КБ` : megabytes(bytes));
+
 export const time = (ts: number) => new Date(ts).toLocaleTimeString("uk-UA");
 
 /** `14:32` — час, до якого щось буде готове. Секунди в прогнозі — самообман. */

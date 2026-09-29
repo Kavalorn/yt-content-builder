@@ -15,3 +15,4 @@ export * from "./wire";
 export * from "./analytics";
 export * from "./thumb-templates";
 export * from "./voice-pricing";
+export * from "./asset-sets";

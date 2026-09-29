@@ -84,8 +84,6 @@ export type RenderArtifacts = {
 };
 
 export type ThumbArtifacts = {
-  /** Промпт, яким намальовано серію. */
-  prompt?: string;
   /** Серію намальовано за шаблоном: чим, з яким промптом і скільки коштувало. */
   recipe?: {
     id: string;
@@ -96,12 +94,11 @@ export type ThumbArtifacts = {
     missing: string[];
     unknown: string[];
     refs: number;
+    /** Файли бібліотеки, що пішли референсами; старі прогони цього поля не мають. */
+    library?: string[];
     spent: number;
   };
-  /** Два рядки тексту на кадрі — їх у режимі `авто` пише Клод. */
-  top?: string;
-  bottom?: string;
-  /** Крок пройшов у режимі `авто`: промпт і вибір кадру зробив Клод. */
+  /** Крок пройшов у режимі `авто` з перевіркою напису: кадр обрав Клод. */
   auto?: boolean;
   /** Чим Клод пояснив свій вибір. */
   verdict?: string;
@@ -112,15 +109,6 @@ export type ThumbArtifacts = {
   pick?: number;
   /** Кадри серії для A/B-тесту поруч з обраним — B і C. */
   test?: string[];
-  /** Режим `авто`: концепти B і C, які Клод склав для тесту, і що з них вийшло. */
-  concepts?: {
-    letter: string;
-    top: string;
-    bottom: string;
-    prompt: string;
-    frame: string | null;
-    verdict: string;
-  }[];
   path?: string | null;
   jpg?: string | null;
   /** Мініатюру вставили руками — згенерованих кадрів може й не бути. */

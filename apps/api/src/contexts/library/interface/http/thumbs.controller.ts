@@ -18,7 +18,7 @@ import path from "node:path";
 import { bad } from "../../../../platform/http/errors";
 import { upload } from "../../../../platform/http/request";
 import { IMAGE_EXTS, IMAGE_MAX_BYTES } from "../../../../platform/upload";
-import { ImageLabService, type ImageLabInput } from "../../application/image-lab.service";
+import { ImageLabService, type ImageLabInput, type ImageLabLibraryInput } from "../../application/image-lab.service";
 import { ThumbTemplateService } from "../../application/thumb-template.service";
 import { ThumbRefDirectory } from "../../infrastructure/thumb-refs/thumb-ref.directory";
 
@@ -126,6 +126,17 @@ export class ThumbsController {
   startLab(@Body() body: ImageLabInput) {
     try {
       return this.lab.start(body ?? {});
+    } catch (error) {
+      throw bad(message(error));
+    }
+  }
+
+  /** Що з бібліотеки піде з цим промптом — до прогону; нічого не малює й не коштує. */
+  @Post("lab/library")
+  @HttpCode(200)
+  async labLibrary(@Body() body: ImageLabLibraryInput) {
+    try {
+      return await this.lab.libraryPreview(body ?? {});
     } catch (error) {
       throw bad(message(error));
     }

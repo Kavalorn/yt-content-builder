@@ -51,12 +51,9 @@ const MODE_OPTIONS = [
  * словами про одне й те саме доводилось би звіряти між собою.
  *
  * Для мініатюри в цьому є ще й практичний сенс: коли обкладинка вже намальована
- * в редакторі, п'ять хвилин відеокарти на генерацію витрачати нема за що.
+ * в редакторі, платити за кадри моделі нема за що.
  */
 const MANUAL_MODE_OPTIONS = [...MODE_OPTIONS, { value: "manual", label: "вручну" }] as const;
-
-/** Значення «без шаблону» в списку: Radix не приймає порожній рядок. */
-const KREA = "__krea";
 
 type ManualChoice = (typeof MANUAL_MODE_OPTIONS)[number]["value"];
 
@@ -327,7 +324,7 @@ export function CreateJobForm() {
             <p>
               Ручний сценарій іде без підтвердження: крок лише кладе текст на диск і міряє довжину.
             </p>
-            <p>Ручна мініатюра — на кроці буде поле для картинки, відеокарта не працює.</p>
+            <p>Ручна мініатюра — на кроці буде поле для картинки, модель кадрів не малює.</p>
           </InfoTip>
         </div>
 
@@ -365,20 +362,18 @@ export function CreateJobForm() {
               />
             ) : key === "thumb" ? (
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {/* Чим малювати: шаблон за замовчуванням зі сторінки мініатюр,
-                    інший шаблон або Krea, як раніше. Своїй картинці — ні до чого. */}
+                {/* Чим малювати: шаблон за замовчуванням зі сторінки мініатюр чи
+                    інший. Своїй картинці — ні до чого. */}
                 {!handThumb && (
                   <Select
-                    value={
-                      (thumbTemplate === undefined ? templates?.defaultId : thumbTemplate) ?? KREA
-                    }
-                    onValueChange={(v) => setThumbTemplate(v === KREA ? null : v)}
+                    value={(thumbTemplate === undefined ? templates?.defaultId : thumbTemplate) ?? ""}
+                    disabled={!templates?.templates.length}
+                    onValueChange={(v) => setThumbTemplate(v)}
                   >
                     <SelectTrigger className="h-8 max-w-56 text-xs" title="шаблон мініатюри">
-                      <SelectValue />
+                      <SelectValue placeholder="немає шаблонів" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={KREA}>Krea — без шаблону</SelectItem>
                       {(templates?.templates ?? []).map((t) => (
                         <SelectItem key={t.id} value={t.id} hint={t.note}>
                           {t.id === templates?.defaultId ? `★ ${t.name}` : t.name}
@@ -392,7 +387,7 @@ export function CreateJobForm() {
                   options={MANUAL_MODE_OPTIONS}
                   onChange={(choice) => {
                     if (choice === "manual") return draft.patch({ thumbMode: "manual" });
-                    draft.patch({ thumbMode: "krea" });
+                    draft.patch({ thumbMode: "model" });
                     draft.setStepMode("thumb", choice);
                   }}
                 />

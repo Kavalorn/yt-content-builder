@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { ProviderKeyStore } from "../../assistant/public-api";
 import { OpenRouterImagesClient } from "../infrastructure/openrouter/openrouter-images.client";
+import { ImageLabService } from "./image-lab.service";
 import { ImageRequest, type ImageOptions, type ImageParams } from "./image-request";
 
 /** Що малювати: промпт уже з підставленими змінними. */
@@ -36,7 +37,13 @@ export class ImageRecipeRunner {
   constructor(
     private readonly client: OpenRouterImagesClient,
     private readonly keys: ProviderKeyStore,
+    private readonly lab: ImageLabService,
   ) {}
+
+  /** Скільки референсів модель бере за раз — так, як це читає пісочниця. */
+  refCap(model: string): Promise<number> {
+    return this.lab.refCap(model);
+  }
 
   async run(recipe: ImageRecipe, run: RecipeRun): Promise<{ frames: RecipeFrame[]; spent: number }> {
     const key = this.keys.get("openrouter");

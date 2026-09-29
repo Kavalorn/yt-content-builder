@@ -1,80 +1,59 @@
 import { describe, expect, it } from "vitest";
-import { ThumbPrompts, type ThumbBrief } from "../../application/prompts/thumb";
+import type { Dialect } from "../../../assistant/public-api";
+import { ThumbPrompts, type JudgeBrief } from "../../application/prompts/thumb";
 import { ThumbConcepts } from "./thumb-concepts";
 
 /**
- * Концепти мініатюри для A/B-тесту: що просимо в моделі й що приймаємо назад.
+ * Перевірка напису на кадрах: що просимо в Клода й що приймаємо назад.
  *
- * Відповідь моделі — вхід, який не контролюєш: просили три концепти, прийшов
- * один, або з обгорткою з тексту. Головне правило — концепт без промпта не
- * малюється, а менший набір не є помилкою: тест просто буде з меншим вибором.
+ * Відповідь моделі — вхід, який не контролюєш: обгортка з тексту, індекс поза
+ * пачкою, порожня причина. Головне правило — непевна відповідь означає «жоден
+ * не годиться», а не випадковий кадр.
  */
 
-const brief = (patch: Partial<ThumbBrief> = {}): ThumbBrief => ({
-  title: "Local TTS",
-  description: "",
-  excerpt: "",
-  width: 1280,
-  height: 720,
-  concepts: 1,
+const CLAUDE = { read: "Read" } as unknown as Dialect;
+
+const brief = (patch: Partial<JudgeBrief> = {}): JudgeBrief => ({
+  files: ["/out/a.png", "/out/b.png"],
+  top: "LOCAL TTS",
+  bottom: "Why it breaks",
+  prompt: 'dark frame, "LOCAL TTS", "Why it breaks"',
+  round: 1,
+  rounds: 3,
   ...patch,
 });
 
-describe("відповідь із концептами", () => {
-  it("один концепт — як було до тестів", () => {
-    const text = 'Ось: {"top": "LOCAL TTS", "bottom": "Why it breaks", "prompt": "dark frame"}';
-    expect(ThumbConcepts.parse(text)).toEqual([
-      { top: "LOCAL TTS", bottom: "Why it breaks", prompt: "dark frame" },
-    ]);
+describe("відповідь судді", () => {
+  it("індекс у межах пачки — кадр; причина — як є", () => {
+    expect(ThumbConcepts.verdict('Ось: {"pick": 1, "reason": "чисто"}', 2)).toEqual({ pick: 1, reason: "чисто" });
   });
 
-  it("кілька — у тому ж порядку, головний перший", () => {
-    const text = JSON.stringify({
-      concepts: [
-        { top: "A", bottom: "a", prompt: "first" },
-        { top: "B", bottom: "b", prompt: "second" },
-      ],
-    });
-    expect(ThumbConcepts.parse(text).map((c) => c.prompt)).toEqual(["first", "second"]);
-  });
-
-  it("концепт без промпта випадає, решта лишається", () => {
-    const text = JSON.stringify({
-      concepts: [{ top: "A", prompt: "  " }, "junk", { top: "B", prompt: "second" }],
-    });
-    expect(ThumbConcepts.parse(text)).toEqual([{ top: "B", bottom: "", prompt: "second" }]);
-  });
-
-  it("без JSON — порожньо, а не виняток", () => {
-    expect(ThumbConcepts.parse("не вийшло")).toEqual([]);
+  it("індекс поза пачкою чи без JSON — жоден кадр", () => {
+    expect(ThumbConcepts.verdict('{"pick": 5, "reason": "x"}', 2).pick).toBeNull();
+    expect(ThumbConcepts.verdict("не вийшло", 2)).toEqual({ pick: null, reason: "без пояснення" });
   });
 });
 
-describe("що просимо в моделі", () => {
-  it("один концепт — одна форма відповіді, без слова про тест", () => {
-    const text = ThumbPrompts.compose(brief());
-    expect(text).not.toContain("A/B test");
-    expect(text).toContain('{"top": "the top line"');
-    expect(text).not.toContain('"concepts"');
+describe("рядки напису з промпта шаблону", () => {
+  it("лише те, що в лапках і з латиницею", () => {
+    expect(ThumbConcepts.quotedLines('bold "LOCAL TTS" on top, "Why it breaks" below, "12"')).toEqual([
+      "LOCAL TTS",
+      "Why it breaks",
+    ]);
+  });
+});
+
+describe("що просимо в судді", () => {
+  it("звіряти з рядками, коли вони відомі", () => {
+    const text = ThumbPrompts.judge(brief(), CLAUDE);
+    expect(text).toContain('- top: "LOCAL TTS"');
+    expect(text).toContain("OPEN each of these frames with the Read tool");
+    expect(text).not.toContain("promptFix");
   });
 
-  it("картинок-еталонів модель не відкриває: стиль — шаблоном", () => {
-    const text = ThumbPrompts.compose(brief());
-    expect(text).not.toContain("OPEN these");
-    expect(text).not.toContain("style reference");
-    expect(text).toContain("THE CHANNEL STYLE");
-  });
-
-  it("три концепти — головний перший, решта різниться гачком", () => {
-    const text = ThumbPrompts.compose(brief({ concepts: 3 }));
-    expect(text).toContain("Write 3 concepts");
-    expect(text).toContain("differ from the");
-    expect(text).toContain('"concepts"');
-  });
-
-  it("промпт людини лишається головним — просимо лише варіанти до нього", () => {
-    const text = ThumbPrompts.compose(brief({ concepts: 3, fixed: 'teal GPU, "LOCAL TTS"' }));
-    expect(text).toContain('teal GPU, "LOCAL TTS"');
-    expect(text).toContain("Write 2 alternative concepts");
+  it("без рядків — перевірка правопису за самим промптом", () => {
+    const text = ThumbPrompts.judge(brief({ top: null, bottom: null }), CLAUDE);
+    expect(text).toContain("the prompt does not quote it");
+    expect(text).toContain("real words spelled");
   });
 });

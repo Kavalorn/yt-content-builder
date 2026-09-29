@@ -3,6 +3,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job, JobState } from "../../domain/job";
 import { NeedsInput, type StepContext } from "../pipeline/pipeline-step";
+import { AssetLibraryService } from "../../../library/public-api";
 import { ThumbRecipe } from "./thumb-recipe";
 
 // Кадр моделі → 1280×720 — це ffmpeg; тут важливо лише, що з чого робиться.
@@ -22,19 +23,43 @@ const TEMPLATE: ThumbTemplate = {
 };
 
 let stamp = 0;
+let cap = 16;
 const runner = {
   run: vi.fn(async (_recipe: unknown, run: { outDir: string; count: number }) => ({
     frames: Array.from({ length: run.count }, () => ({ file: `${run.outDir}/raw_${++stamp}_0.png`, cost: 0.02 })),
     spent: 0.02 * run.count,
   })),
+  refCap: vi.fn(async () => cap),
 };
 const critic = { judge: vi.fn() };
 const files = { promote: vi.fn(async (dir: string) => ({ png: `${dir}/thumb.png`, jpg: `${dir}/thumb.jpg` })) };
 const variables = { values: vi.fn(async () => ({ title: "AGENTS ESCAPED", scenario: "a very long script" })) };
 let claudeCheck = false;
-const templates = { get: (id: string) => (id === "t1" ? TEMPLATE : null), claudeCheck: () => claudeCheck };
+let defaultId: string | null = null;
+const templates = {
+  get: (id: string | null) => (id === "t1" ? TEMPLATE : null),
+  claudeCheck: () => claudeCheck,
+  defaultId: () => defaultId,
+};
 
-const recipe = new ThumbRecipe(templates as never, runner as never, variables as never, critic as never, files as never);
+let picked: unknown[] = [];
+// Справжні план і референси бібліотеки — підмінено лише те, що читає диск.
+const assets = Object.assign(Object.create(AssetLibraryService.prototype) as AssetLibraryService, {
+  pick: vi.fn(async () => picked),
+  // SVG іде растровою копією, растровий файл — як є.
+  raster: vi.fn(async (_set: string, file: { path: string }) =>
+    file.path.endsWith(".svg") ? `${file.path}.png` : file.path,
+  ),
+});
+
+const recipe = new ThumbRecipe(
+  templates as never,
+  runner as never,
+  variables as never,
+  critic as never,
+  files as never,
+  assets as never,
+);
 const PATHS = { outDir: "/out/thumbs/slug", png: "/out/thumbs/slug/thumb.png", jpg: "/out/thumbs/slug/thumb.jpg" };
 
 function context(mode: "auto" | "confirm", state: JobState = { thumbTemplate: "t1" }) {
@@ -61,6 +86,9 @@ function context(mode: "auto" | "confirm", state: JobState = { thumbTemplate: "t
 beforeEach(() => {
   vi.clearAllMocks();
   claudeCheck = false;
+  defaultId = null;
+  picked = [];
+  cap = 16;
 });
 
 describe("крок мініатюри за шаблоном", () => {
@@ -102,8 +130,8 @@ describe("крок мініатюри за шаблоном", () => {
   it("авто з перевіркою — Клод звіряє напис без сценарію й просить ще пачку, поки не знайде", async () => {
     claudeCheck = true;
     critic.judge
-      .mockResolvedValueOnce({ pick: null, reason: "BREKAS", promptFix: null })
-      .mockResolvedValueOnce({ pick: 0, reason: "чисто", promptFix: null });
+      .mockResolvedValueOnce({ pick: null, reason: "BREKAS" })
+      .mockResolvedValueOnce({ pick: 0, reason: "чисто" });
     const { ctx, seen } = context("auto");
     await recipe.run(ctx, PATHS, TEMPLATE);
 
@@ -116,9 +144,65 @@ describe("крок мініатюри за шаблоном", () => {
     expect(seen.artifacts).toMatchObject({ auto: true, verdict: "чисто", rounds: 2 });
   });
 
-  it("шаблон видалено — пауза з поясненням, а не Krea мовчки", () => {
+  it("файли бібліотеки — референсами після шаблонних; промпт каже, котра картинка що", async () => {
+    picked = [
+      {
+        id: "logos",
+        name: "Логотипи",
+        trigger: "mention",
+        prompt: "Put the logos small in a corner.",
+        files: [
+          { file: { name: "openai.svg", path: "/lib/logos/openai.svg" }, label: "OpenAI" },
+          { file: { name: "anthropic.png", path: "/lib/logos/anthropic.png" }, label: "Anthropic" },
+        ],
+      },
+    ];
+    const { ctx, seen } = context("confirm");
+    await recipe.run(ctx, PATHS, TEMPLATE);
+
+    const sent = runner.run.mock.calls[0]![0] as { refs: string[]; prompt: string };
+    expect(sent.refs).toEqual([...TEMPLATE.refs, "/lib/logos/openai.svg.png", "/lib/logos/anthropic.png"]);
+    expect(sent.prompt).toContain("image 2 — OpenAI; image 3 — Anthropic");
+    expect(sent.prompt).toContain("Put the logos small in a corner.");
+    expect(seen.artifacts?.recipe).toMatchObject({ refs: 3, library: ["OpenAI", "Anthropic"], prompt: sent.prompt });
+    // Бібліотеку шукали в назві, описі й сценарії задачі — і в написі з промпту, а не в усьому промпті.
+    expect(assets.pick).toHaveBeenCalledWith(
+      "thumb",
+      expect.objectContaining({ title: "Treasure Hunt", script: "a very long script\n\nAGENTS ESCAPED" }),
+    );
+  });
+
+  it("ліміт моделі: шаблон уже займає всі місця — бібліотека не йде, про це рядок у журналі", async () => {
+    cap = 1;
+    picked = [
+      {
+        id: "logos",
+        name: "Логотипи",
+        trigger: "mention",
+        prompt: "",
+        files: [{ file: { name: "openai.png", path: "/lib/logos/openai.png" }, label: "OpenAI" }],
+      },
+    ];
+    const { ctx } = context("confirm");
+    await recipe.run(ctx, PATHS, TEMPLATE);
+
+    const sent = runner.run.mock.calls[0]![0] as { refs: string[]; prompt: string };
+    expect(sent.refs).toEqual(TEMPLATE.refs);
+    expect(sent.prompt).not.toContain("channel library");
+    expect(ctx.log).toHaveBeenCalledWith(expect.stringContaining("шаблон займає всі"), "warn");
+  });
+
+  it("свій шаблон видалено — пауза з поясненням, а не чужий шаблон мовчки", () => {
+    defaultId = "t1";
     const { ctx } = context("confirm", { thumbTemplate: "gone" });
     expect(() => recipe.resolve(ctx)).toThrow(NeedsInput);
-    expect(recipe.resolve(context("confirm", {}).ctx)).toBeNull();
+  });
+
+  it("свого шаблону немає — типовий; немає й типового — пауза", () => {
+    const { ctx } = context("confirm", {});
+    expect(() => recipe.resolve(ctx)).toThrow(NeedsInput);
+    defaultId = "t1";
+    expect(recipe.resolve(ctx)).toBe(TEMPLATE);
+    expect(ctx.log).toHaveBeenCalledWith(expect.stringContaining("беру типовий «Gemini»"));
   });
 });

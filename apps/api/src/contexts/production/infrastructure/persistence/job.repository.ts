@@ -98,7 +98,7 @@ export class JobRepository {
           refsJson: JSON.stringify(input.refs ?? []),
           scriptMode: input.scriptMode ?? "write",
           scriptText: input.scriptText ?? "",
-          thumbMode: input.thumbMode ?? "krea",
+          thumbMode: input.thumbMode ?? "model",
           profilesJson: JSON.stringify(input.profiles ?? {}),
           channelId: input.channelId ?? null,
           videoApp: input.videoApp ?? null,

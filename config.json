@@ -13,11 +13,6 @@
       "port": 4332,
       "data": "F:\\projects\\Ace-Step1.5",
       "idleUnloadSec": 900
-    },
-    "thumbs": {
-      "port": 4333,
-      "data": "F:\\projects\\create-2-turbo",
-      "idleUnloadSec": 900
     }
   },
   "video": {
@@ -119,15 +114,11 @@
     "concurrency": 8
   },
   "thumb": {
-    "count": 6,
-    "width": 1280,
-    "height": 720,
-    "steps": 8,
-    "auto": {
-      "batch": 3,
-      "rounds": 3,
-      "refsDir": "thumb-refs"
-    }
+    "rounds": 3,
+    "refsDir": "thumb-refs"
+  },
+  "library": {
+    "dir": "library"
   },
   "youtube": {
     "credentialsFile": ".secrets/youtube-client.json",

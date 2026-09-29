@@ -90,7 +90,7 @@ export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 
 
-export type ServiceName = "tts" | "music" | "thumbs";
+export type ServiceName = "tts" | "music";
 
 export type ServiceConfig = {
   port: number;
@@ -187,48 +187,25 @@ export type Config = {
   };
   render: { concurrency: number };
   /**
-   * Мініатюра: серія кадрів від Krea 2 Turbo.
+   * Мініатюра: кадри малює модель OpenRouter за шаблоном зі сторінки «Мініатюри».
    *
-   * `count` — довжина серії за один прогін. Число тут не про красу, а про
-   * єдину слабку сторону моделі: літери вона малює добре, але не щоразу, і
-   * придатний напис виходить приблизно на кожному другому кадрі. Шість — це
-   * хвилин п'ять роботи й майже завжди хоч один кадр із чистим текстом.
+   * `rounds` — скільки пачок кадрів дозволено в режимі `авто` з перевіркою
+   * напису Клодом, поки крок не спиниться й не покличе людину. Межа потрібна
+   * тому, що кожна пачка — це платні кадри, а не безплатна спроба.
+   *
+   * `refsDir` — тека з еталонами мініатюр, референсами для моделей картинок.
+   * Клоду вони не йдуть. Відносний шлях рахується від кореня проєкту.
    */
   thumb: {
-    count: number;
-    width: number;
-    height: number;
-    steps: number;
-    /**
-     * Режим `авто`: мініатюру веде Клод — сам пише промпт, сам дивиться на
-     * кадри й вирішує, чи літери вийшли.
-     *
-     * `batch` — скільки кадрів за один запуск моделі. Не один, бо ваги
-     * вантажаться 85 секунд на кожен запуск процесу, а кадр у вже піднятій
-     * моделі коштує від сорока п'яти секунд: перевіряти по одному означало б
-     * платити за завантаження стільки ж разів, скільки за самі кадри.
-     *
-     * `rounds` — скільки таких пачок дозволено, поки крок не спиниться й не
-     * покличе людину. Межа потрібна саме тому, що кожна пачка — це хвилини
-     * відеокарти, а не безплатна спроба.
-     */
-    auto: {
-      batch: number;
-      rounds: number;
-      /**
-       * Тека з еталонами мініатюр — референси для моделей картинок у пісочниці.
-       * Клоду вони не йдуть. Ключ живе в `auto` з тих часів, коли йшли; шлях
-       * відносний рахується від кореня проєкту.
-       */
-      refsDir: string;
-      /**
-       * Скільки концептів мініатюри готує `авто`: головний і варіанти для
-       * A/B-тесту в YouTube Studio. Тест бере до трьох; один — без тесту.
-       * Кожен концепт — це ще пачка-дві кадрів відеокарти. Порожньо — три.
-       */
-      variants?: number;
-    };
+    rounds: number;
+    refsDir: string;
   };
+  /**
+   * Бібліотека наборів: теки файлів (логотипи, фото продуктів) з інструкцією,
+   * які кроки «Сцени» й «Мініатюра» беруть самі, коли відео про це говорить.
+   * Відносний шлях рахується від кореня проєкту; порожньо — `library`.
+   */
+  library?: { dir: string };
   /**
    * YouTube. Тут лише те, що не є секретом: сам client_secret лежить окремим
    * файлом поза git, бо цей конфіг у git якраз є.
@@ -541,13 +518,18 @@ export const ttsProject = {
   records: path.join(config.services.tts.data, "records"),
 };
 
-/** Кадри мініатюр пише сам сервіс у теку відео; своїх даних у нього — лише кеш. */
-export const thumbsProject = {
-  root: config.services.thumbs.data,
-};
+/** Еталони стилю каналу — референси для моделей картинок OpenRouter. */
+export const thumbRefsDir = path.resolve(REPO_ROOT, config.thumb.refsDir ?? "thumb-refs");
 
-/** Еталони стилю каналу — те, на що Клод дивиться перед написанням промпта. */
-export const thumbRefsDir = path.resolve(REPO_ROOT, config.thumb.auto?.refsDir ?? "thumb-refs");
+/**
+ * Бібліотека наборів — тека на набір.
+ *
+ * `YCB_LIBRARY_DIR` — для тестів: заведення набору пише теки й файли, і робити
+ * це в справжній бібліотеці означало б лишати там сміття після кожного прогону.
+ */
+export const assetLibraryDir = process.env.YCB_LIBRARY_DIR
+  ? path.resolve(process.env.YCB_LIBRARY_DIR)
+  : path.resolve(REPO_ROOT, config.library?.dir ?? "library");
 
 export const musicProject = {
   root: config.services.music.data,
@@ -564,7 +546,6 @@ export function assertProjects(): string[] {
     [`${config.video.app}/CLAUDE.md`, defaultVideoApp.claudeMd],
     ["apps/tts/.venv", path.join(REPO_ROOT, "apps", "tts", ".venv")],
     ["apps/music/.venv", path.join(REPO_ROOT, "apps", "music", ".venv")],
-    ["apps/thumbs/.venv", path.join(REPO_ROOT, "apps", "thumbs", ".venv")],
     [
       "apps/music/vendor/ACE-Step-1.5 (git submodule update --init)",
       path.join(REPO_ROOT, "apps", "music", "vendor", "ACE-Step-1.5", "acestep", "handler.py"),

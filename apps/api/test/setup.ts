@@ -60,6 +60,9 @@ process.env.YCB_NO_PIPELINE = "1";
  */
 process.env.YCB_APPS_DIR = path.join(dir, "apps");
 process.env.YCB_NO_INSTALL = "1";
+// Бібліотека наборів — з тієї ж причини: заведення набору пише теку, а файли в
+// ній підкладаються справжнім сценам і мініатюрам.
+process.env.YCB_LIBRARY_DIR = path.join(dir, "library");
 
 afterAll(() => {
   vi.useRealTimers();

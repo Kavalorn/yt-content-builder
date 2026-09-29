@@ -1,0 +1,65 @@
+{
+  "name": "Логотипи",
+  "trigger": "mention",
+  "scenes": {
+    "on": true,
+    "prompt": "Логотип з'являється поруч із назвою компанії чи моделі в ту мить, коли її вимовляють: невеликий, поруч із текстом, а не замість сцени. Коли в сцені порівнюються кілька компаній чи моделей — логотипи стоять у ряд над їхніми назвами. Кольори й форму знаку не змінюй — лише тло під ним, якщо знак темний."
+  },
+  "thumb": {
+    "on": true,
+    "prompt": "Put these logos into the frame exactly as they look in the reference images: do not redraw them, do not invent other logos, do not change their shape or colours. Keep them clearly visible but secondary to the two lines of text."
+  },
+  "aliases": {
+    "alibabadotcom.svg": [
+      "Alibaba",
+      "Alibaba Cloud"
+    ],
+    "githubcopilot.svg": [
+      "GitHub Copilot",
+      "Copilot"
+    ],
+    "googlechrome.svg": [
+      "Google Chrome",
+      "Chrome"
+    ],
+    "googlecolab.svg": [
+      "Google Colab",
+      "Colab"
+    ],
+    "googlegemini.svg": [
+      "Google Gemini",
+      "Gemini"
+    ],
+    "mistralai.svg": [
+      "Mistral AI",
+      "Mistral",
+      "Mixtral"
+    ],
+    "qwen.svg": [
+      "Qwen"
+    ],
+    "vuedotjs.svg": [
+      "Vue.js",
+      "Vue"
+    ],
+    "x.svg": [
+      "Twitter",
+      "X.com"
+    ],
+    "zedindustries.svg": [
+      "Zed Industries",
+      "Zed"
+    ],
+    "claude.svg": [
+      "Claude",
+      "Claude Code",
+      "Opus",
+      "Sonnet",
+      "Haiku",
+      "Anthropic"
+    ],
+    "angular-icon.svg": [
+      "angular"
+    ]
+  }
+}

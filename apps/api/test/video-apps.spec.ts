@@ -44,7 +44,7 @@ const acts = [
 const dialect = { read: "Read", write: "Write", edit: "Edit", bash: "Bash", web: "WebFetch" };
 
 const prompt = (kit: AppKit) =>
-  ScenesPrompts.compose(brief, acts, { sentences: [], sharedApi: "", leftovers: [], kit }, dialect);
+  ScenesPrompts.compose(brief, acts, { sentences: [], sharedApi: "", leftovers: [], kit, library: [] }, dialect);
 
 describe("промпт сцен бачить свою аппу", () => {
   it("перша аппа — приклад, фон і оверлей поіменно, компоненти з файлами під забороною", () => {

@@ -16,25 +16,24 @@ import { JournalService } from "../journal/journal.service";
 import { JobQueue } from "../queue/job-queue.service";
 import { ThumbFiles } from "../thumb/thumb-files";
 
-const PROMPT_MAX = 2000;
-const SERIES_MAX = 24;
+/** Стільки ж, скільки крок малює за прогін: кожен кадр — платний запит. */
+const SERIES_MAX = 8;
 const TEST_ROOM = AbTestRules.MAX_VARIANTS - 1;
 
 export type ThumbEdit = {
-  prompt?: string;
   count?: number;
   pick?: number;
   /** Кадри для A/B-тесту поруч з обраним — B і C, шляхами. */
   test?: string[];
   mode?: ThumbMode;
-  /** Шаблон мініатюри (id); `null` — без шаблону, на Krea. */
+  /** Шаблон мініатюри (id); `null` — без свого, крок візьме шаблон за замовчуванням. */
   template?: string | null;
   action?: "save" | "generate" | "clear";
 };
 
 /**
- * Правка мініатюри. Дій три, і ділить їх ціна: `save` — промпт, серія, вибір і
- * тест; `generate` — хвилини відеокарти, тож через чергу; `clear` — серія
+ * Правка мініатюри. Дій три, і ділить їх ціна: `save` — шаблон, серія, вибір і
+ * тест; `generate` — платні кадри моделі, тож через чергу; `clear` — серія
  * геть зі стану, файли лишаються. Своя картинка — окремими входами.
  */
 @Injectable()
@@ -55,7 +54,7 @@ export class ThumbActionsService {
     if (!this.steps.get(jobId, "thumb")) throw new JobRequestError("крок не заведено в цій задачі", 404);
 
     const action = body?.action ?? "save";
-    const mode: ThumbMode = body?.mode === "manual" || body?.mode === "krea" ? body.mode : job.thumb_mode;
+    const mode: ThumbMode = body?.mode === "manual" || body?.mode === "model" ? body.mode : job.thumb_mode;
     // Мовчки міняти режим під генерацією не можна: людина просила те, що просила.
     if (mode === "manual" && action === "generate") throw new JobRequestError("мініатюра в ручному режимі — моделі в ньому немає");
     if (action !== "save" && this.queue.isRunning(jobId)) {
@@ -73,9 +72,9 @@ export class ThumbActionsService {
     if (switched) this.switchMode(jobId, mode);
 
     if (action === "generate") {
-      // З шаблоном промпт несе він; без шаблону Krea без промпта малювати нема чого.
-      if (!next.thumbTemplate && !(next.thumbPrompt ?? "").trim()) {
-        throw new JobRequestError("порожній промпт — моделі нема що малювати");
+      // Малює лише шаблон — свій або за замовчуванням; без жодного малювати нема чим.
+      if (!this.templates.get(next.thumbTemplate ?? this.templates.defaultId())) {
+        throw new JobRequestError("немає шаблону мініатюри — складіть його на сторінці «Мініатюри»");
       }
       this.jobs.patchState(jobId, { thumbCustom: false });
       this.steps.resetFrom(jobId, "thumb");
@@ -157,7 +156,6 @@ export class ThumbActionsService {
     const fresh = this.jobs.state(jobId);
     this.steps.setArtifacts(jobId, "thumb", {
       ...ThumbActionsService.artifacts(step.artifacts_json),
-      prompt: fresh.thumbPrompt ?? "",
       candidates: fresh.thumbCandidates ?? [],
       pick: fresh.thumbPick ?? 0,
       test: fresh.thumbTest ?? [],
@@ -210,11 +208,6 @@ export class ThumbActionsService {
 
   private static patchOf(body: ThumbEdit, state: JobState, action: NonNullable<ThumbEdit["action"]>): JobState {
     const patch: JobState = {};
-    if (body.prompt !== undefined) {
-      const prompt = body.prompt.trim();
-      if (prompt.length > PROMPT_MAX) throw new JobRequestError(`промпт довший за ${PROMPT_MAX} символів`);
-      patch.thumbPrompt = prompt;
-    }
     if (body.count !== undefined) {
       if (!Number.isInteger(body.count) || body.count < 1 || body.count > SERIES_MAX) {
         throw new JobRequestError(`кадрів у серії має бути від 1 до ${SERIES_MAX}`);

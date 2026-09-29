@@ -4,6 +4,7 @@ export {
   useImageGallery,
   useImageLab,
   useImageModels,
+  useLabLibrary,
   useRefreshImageModels,
   useStartImageLab,
   useToggleImageFavorite,

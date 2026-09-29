@@ -27,7 +27,7 @@ export type NewJobInput = {
   thumbMode?: ThumbMode;
   /**
    * Шаблон мініатюри (id). Не передано — шаблон за замовчуванням; `null` чи
-   * порожньо — без шаблону, кадри малює Krea.
+   * порожньо — без свого: крок візьме той, що буде за замовчуванням тоді.
    */
   thumbTemplate?: string | null;
   modes?: Record<string, StepMode>;
@@ -79,7 +79,7 @@ export class JobCreationService {
     // Пул звіряється з каталогом: шлях далі піде просто в ffmpeg.
     const pool = await this.musicPool.known(input.musicTracks ?? this.musicPool.pool());
 
-    const thumbMode: ThumbMode = input.thumbMode === "manual" ? "manual" : "krea";
+    const thumbMode: ThumbMode = input.thumbMode === "manual" ? "manual" : "model";
     const thumbTemplate = thumbMode === "manual" ? null : this.thumbTemplate(input.thumbTemplate);
 
     const job = this.jobs.create({
@@ -108,7 +108,7 @@ export class JobCreationService {
     return job;
   }
 
-  /** Не передано — типовий; порожньо — без шаблону; невідомий — відмова, а не тиха Krea. */
+  /** Не передано — типовий; порожньо — без свого; невідомий — відмова, а не тихий чужий. */
   private thumbTemplate(raw: string | null | undefined): string | null {
     if (raw === undefined) return this.templates.defaultId();
     if (!raw) return null;

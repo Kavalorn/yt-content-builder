@@ -24,7 +24,7 @@ export type CreateJobInput = {
   scriptText?: string;
   /** `manual` — мініатюру принесе людина файлом, і крок не кличе модель. */
   thumbMode?: ThumbMode;
-  /** Шаблон мініатюри: не передано — типовий, `null` — без шаблону, на Krea. */
+  /** Шаблон мініатюри: не передано — типовий, `null` — без свого, крок візьме типовий. */
   thumbTemplate?: string | null;
   targetSec: number;
   voice: string;
@@ -49,8 +49,6 @@ export type ApproveInput = {
 
 /** Правка мініатюри: дешеві дії — на місці, дорогі — через чергу. */
 export type ThumbInput = {
-  /** Промпт для Krea — англійською, разом із написом на кадрі. */
-  prompt?: string;
   /** Скільки кадрів домалювати наступним прогоном. */
   count?: number;
   pick?: number;
@@ -58,7 +56,7 @@ export type ThumbInput = {
   test?: string[];
   /** Перемикання «малює модель» ↔ «своя картинка». Без нього режим не змінюється. */
   mode?: ThumbMode;
-  /** Шаблон мініатюри (id); `null` — без шаблону, на Krea. */
+  /** Шаблон мініатюри (id); `null` — без свого, крок візьме типовий. */
   template?: string | null;
   action?: "save" | "generate" | "clear";
 };
