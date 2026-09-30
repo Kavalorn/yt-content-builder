@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
 import { useActiveChannel } from "@/entities/youtube";
 import type {
-  CoverageStatus,
   NewsBoard,
   NewsSource,
   NewsSweepResult,
@@ -29,7 +28,6 @@ const useOwner = () => useActiveChannel().active;
 
 export type NewsFilters = {
   days?: number;
-  status?: CoverageStatus | "all";
   sourceId?: string | null;
   sort?: StorySort;
   /** Напрям. Не вказаний — природний для порядку. */
@@ -43,7 +41,6 @@ export type NewsFilters = {
 function toQuery(filters: NewsFilters): string {
   const params = new URLSearchParams();
   if (filters.days) params.set("days", String(filters.days));
-  if (filters.status) params.set("status", filters.status);
   if (filters.sourceId) params.set("source", filters.sourceId);
   if (filters.sort) params.set("sort", filters.sort);
   if (filters.dir) params.set("dir", filters.dir);

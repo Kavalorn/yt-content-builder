@@ -193,9 +193,24 @@ export type UsageWindowView = {
  * Ліміти Claude — останнє, що Claude Code повідомив у `rate_limit_event`
  * після відповіді моделі; окремого безкоштовного запиту про них у CLI немає.
  */
+/**
+ * Запити до безкоштовних моделей OpenRouter (`:free`) за сьогодні — лічильник
+ * самого OpenRouter. Ліміт — 50 на добу, а з поповненням від $10 — 1000.
+ */
+export type FreeRequests = { used: number; limit: number };
+
 export type UsagePanel = {
   /** `null` — ключа OpenRouter немає. */
-  openrouter: { balance: number; credits: number; today: number | null } | { error: string } | null;
+  openrouter:
+    | {
+        balance: number;
+        credits: number;
+        today: number | null;
+        /** `null` — OpenRouter лічильника не назвав. */
+        free: FreeRequests | null;
+      }
+    | { error: string }
+    | null;
   claude: {
     /** «Claude Pro» — з останньої звірки з Claude Code. */
     plan: string | null;

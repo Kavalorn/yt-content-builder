@@ -339,8 +339,8 @@ export const useUpdateThumbTemplate = () =>
 export const useDeleteThumbTemplate = () =>
   useTemplatesMutation((id: string) => http.del<ThumbTemplates>(`/api/thumbs/templates/${encodeURIComponent(id)}`));
 
-/** Шаблон за замовчуванням і перевірка напису Клодом у режимі «авто». */
+/** Шаблон за замовчуванням каналу (без `channel` — обраного) і перевірка напису Клодом у режимі «авто». */
 export const useConfigureThumbTemplates = () =>
-  useTemplatesMutation((patch: { defaultId?: string | null; claudeCheck?: boolean }) =>
+  useTemplatesMutation((patch: { channel?: string | null; defaultId?: string | null; claudeCheck?: boolean }) =>
     http.patch<ThumbTemplates>("/api/thumbs/templates", patch),
   );

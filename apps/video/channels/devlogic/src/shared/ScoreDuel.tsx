@@ -13,6 +13,8 @@ export type DuelEntry = {
   tag?: string;
   /** Frame the bar starts growing. */
   at?: number;
+  /** Drawn before the name — a brand mark. */
+  mark?: React.ReactNode;
 };
 
 export type DuelGap = {
@@ -232,10 +234,12 @@ export const ScoreDuel: React.FC<{
                   width: labelWidth,
                   paddingRight: 28,
                   display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
+                  alignItems: "center",
+                  gap: 18,
                 }}
               >
+                {e.mark}
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 <span
                   style={{
                     fontFamily: F.bold,
@@ -260,6 +264,7 @@ export const ScoreDuel: React.FC<{
                     {e.tag}
                   </span>
                 ) : null}
+                </div>
               </div>
 
               <div

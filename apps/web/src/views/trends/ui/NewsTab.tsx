@@ -25,21 +25,9 @@ import { useNewsFeed, useTrendsScreen } from "../model/screen";
 export function NewsTip() {
   return (
     <InfoTip>
-      <p>Свіжі новини з джерел ніші, про які ще ніхто з каналів не зняв.</p>
+      <p>Свіжі новини з джерел ніші.</p>
       <p>Вигляд, фільтри й сторінка запам'ятовуються.</p>
     </InfoTip>
-  );
-}
-
-/** Скільки тем вільні, а скільки вже розібрали, — у рядку шапки. */
-export function NewsStatus() {
-  const { data: board } = useNewsFeed();
-  if (!board) return null;
-  return (
-    <span className="text-muted-foreground text-xs">
-      {board.counts.open} вільних · {board.counts.starting} починають · {board.counts.covered}{" "}
-      зайнято
-    </span>
   );
 }
 

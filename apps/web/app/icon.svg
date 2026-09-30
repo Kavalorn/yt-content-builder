@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Мітка з шапки (shell.tsx) у тих самих пропорціях. Кольори вписані
+       числами: вкладка браузера не бачить CSS-змінних теми (primary, success). -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#15f2d6" />
+      <stop offset="1" stop-color="#0f8a83" />
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="6" fill="url(#g)" />
+  <path
+    transform="translate(10 9) scale(0.583333)"
+    d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"
+    fill="#0d1013"
+    stroke="#0d1013"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

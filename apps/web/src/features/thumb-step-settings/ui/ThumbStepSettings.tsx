@@ -1,4 +1,4 @@
-import { THUMB_VARIABLES } from "@/shared/api";
+import { THUMB_VARIABLES, defaultTemplateOf, type ThumbTemplate } from "@/shared/api";
 import {
   Checkbox,
   ErrorNote,
@@ -13,29 +13,56 @@ import {
   SelectValue,
 } from "@/shared/ui";
 import { useConfigureThumbTemplates, useThumbTemplates } from "@/entities/catalog";
+import { ChannelAvatar, useActiveChannel } from "@/entities/youtube";
+
+const NONE = "__none";
 
 /**
- * Налаштування кроку мініатюри: з яким шаблоном заводяться нові задачі й чи
- * перевіряє Клод напис у режимі «авто». Самі шаблони складають і пробують у
- * пісочниці нижче.
+ * Налаштування кроку мініатюри: з яким шаблоном заводяться нові задачі
+ * кожного каналу й чи перевіряє Клод напис у режимі «авто». Самі шаблони
+ * спільні — їх складають і пробують у пісочниці нижче, — а типовий у кожного
+ * каналу свій: у різних каналів різний вигляд мініатюр.
  */
 export function ThumbStepSettings() {
   const { data, isPending } = useThumbTemplates();
+  const { channels } = useActiveChannel();
   const configure = useConfigureThumbTemplates();
   const templates = data?.templates ?? [];
+  const disabled = isPending || configure.isPending || templates.length === 0;
+
+  const picker = (channel: string | null, className?: string) => (
+    <Select
+      value={defaultTemplateOf(data, channel) ?? NONE}
+      disabled={disabled}
+      onValueChange={(v) => configure.mutate({ channel, defaultId: v === NONE ? null : v })}
+    >
+      <SelectTrigger className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NONE}>не обрано</SelectItem>
+        {templates.map((t: ThumbTemplate) => (
+          <SelectItem key={t.id} value={t.id} hint={t.note}>
+            {t.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 
   return (
-    <div className="grid gap-4 sm:grid-cols-[minmax(0,320px)_minmax(0,1fr)] sm:items-end">
+    <div className="grid gap-4 sm:grid-cols-[minmax(0,420px)_minmax(0,1fr)] sm:items-end">
       <Field
         as="div"
         label="Шаблон за замовчуванням"
         info={
           <div className="grid gap-2">
             <p>
-              З ним заводяться нові задачі; у формі задачі його можна змінити. Задача без свого
-              шаблону бере цей, коли дійде до кроку. Кадр малює модель OpenRouter за промптом
-              шаблону й референсами, без Клода.
+              У кожного каналу свій. З ним заводяться нові задачі каналу; у формі задачі його можна
+              змінити. Задача без свого шаблону бере типовий свого каналу, коли дійде до кроку.
+              Каналу без типового — «не обрано»: крок спитає, а не візьме шаблон сусіда.
             </p>
+            <p>Кадр малює модель OpenRouter за промптом шаблону й референсами, без Клода.</p>
             <p>Змінні промпту підставляються з задачі:</p>
             <ul className="grid gap-0.5">
               {THUMB_VARIABLES.map((v) => (
@@ -47,22 +74,19 @@ export function ThumbStepSettings() {
           </div>
         }
       >
-        <Select
-          value={data?.defaultId ?? ""}
-          disabled={isPending || configure.isPending || templates.length === 0}
-          onValueChange={(v) => configure.mutate({ defaultId: v })}
-        >
-          <SelectTrigger>
-            <SelectValue placeholder="не обрано" />
-          </SelectTrigger>
-          <SelectContent>
-            {templates.map((t) => (
-              <SelectItem key={t.id} value={t.id} hint={t.note}>
-                {t.name}
-              </SelectItem>
+        {channels.length === 0 ? (
+          picker(null)
+        ) : (
+          <div className="grid gap-2">
+            {channels.map((channel) => (
+              <div key={channel.id} className="flex min-w-0 items-center gap-2">
+                <ChannelAvatar channel={channel} size="sm" />
+                <span className="min-w-0 flex-1 truncate text-sm">{channel.title}</span>
+                {picker(channel.id, "w-52 shrink-0")}
+              </div>
             ))}
-          </SelectContent>
-        </Select>
+          </div>
+        )}
       </Field>
 
       <div className="flex items-center gap-2 pb-2">

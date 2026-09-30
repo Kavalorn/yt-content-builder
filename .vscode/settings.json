@@ -1,0 +1,7 @@
+{
+  // Без цього VS Code бере yarn: поле "workspaces" у package.json він вважає
+  // ознакою yarn-монорепо і перевіряє yarn раніше за bun.lock.
+  // scriptRunner — чим запускати скрипти, packageManager — чим ставити пакети.
+  "npm.scriptRunner": "bun",
+  "npm.packageManager": "bun"
+}

@@ -20,6 +20,7 @@ import {
   ErrorNote,
   Field,
   InfoTip,
+  Label,
   Note,
   Segmented,
   Select,
@@ -732,6 +733,19 @@ function Published({ job, step }: { job: Job; step: Step }) {
           </div>
         </div>
       </div>
+
+      {/* Опис — той, що поїхав: пошта й розділи вписані в картку ще до вивантаження.
+          Правки після виходу робляться в Studio, тож тут він лише для читання. */}
+      {a.card?.description && (
+        <div className="grid gap-1.5">
+          <Label asChild>
+            <span>Опис</span>
+          </Label>
+          <div className="bg-sunken max-h-80 overflow-y-auto rounded-md border p-3 text-sm wrap-break-word whitespace-pre-wrap">
+            {a.card.description}
+          </div>
+        </div>
+      )}
 
       {a.scheduledAt &&
         (ahead(a.scheduledAt) ? (

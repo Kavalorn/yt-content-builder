@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from "react";
 import { UploadIcon } from "lucide-react";
 import type { Job, Step } from "@/shared/api";
-import { fileUrl } from "@/shared/api";
+import { defaultTemplateOf, fileUrl } from "@/shared/api";
 import { cn } from "@/shared/lib";
 import {
   ActionPanel,
@@ -20,6 +20,7 @@ import {
 } from "@/shared/ui";
 import { LETTERS, letterOf } from "@/entities/ab-test";
 import { useThumbTemplates } from "@/entities/catalog";
+import { useActiveChannel } from "@/entities/youtube";
 import { useApproveStep, useThumb, useUploadThumb } from "@/entities/job";
 import { artifactsOf, type ThumbArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
@@ -64,9 +65,12 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
   const byHand = job.thumb_mode === "manual";
 
   const { data: templates } = useThumbTemplates();
-  /** Свій шаблон задачі; без нього крок бере типовий. */
+  const { channels, active } = useActiveChannel();
+  /** Канал задачі — або обраний, якщо свого вже немає: так само шукає й сервер. */
+  const channel = channels.some((c) => c.id === job.channel_id) ? job.channel_id : active;
+  /** Свій шаблон задачі; без нього крок бере типовий її каналу. */
   const templateId = job.state.thumbTemplate ?? null;
-  const fallback = templates?.templates.find((t) => t.id === templates.defaultId) ?? null;
+  const fallback = templates?.templates.find((t) => t.id === defaultTemplateOf(templates, channel)) ?? null;
   const template = templateId ? (templates?.templates.find((t) => t.id === templateId) ?? null) : fallback;
   // Кадр моделі OpenRouter — платний запит: і за замовчуванням їх стільки, скільки в шаблоні.
   const [count, setCount] = useState(template?.count ?? 1);

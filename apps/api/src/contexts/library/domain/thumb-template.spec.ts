@@ -78,6 +78,7 @@ describe("ThumbTemplateRules", () => {
       params: { size: "1280x720" },
       options: { "black-forest-labs": { steps: 40 } },
       count: 8,
+      library: true,
     });
   });
 
@@ -102,5 +103,12 @@ describe("ThumbTemplateRules", () => {
     // Збережений до появи опису шаблон читається з порожнім.
     expect(parsed[0]!.note).toBe("");
     expect(ThumbTemplateRules.parse("не json")).toEqual([]);
+  });
+
+  it("«З бібліотеки»: знята зберігається, а старий шаблон без поля підкладає, як і підкладав", () => {
+    expect(ThumbTemplateRules.normalize({ ...good, library: false }).library).toBe(false);
+    expect(ThumbTemplateRules.normalize({ ...good, library: true }).library).toBe(true);
+    const { library: _old, ...legacy } = ThumbTemplateRules.normalize(good);
+    expect(ThumbTemplateRules.parse(JSON.stringify([{ ...legacy, id: "t1", updatedAt: 1 }]))[0]!.library).toBe(true);
   });
 });

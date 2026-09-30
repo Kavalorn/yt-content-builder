@@ -1,6 +1,6 @@
 "use client";
 
-import { CHARS_PER_SEC } from "@ycb/contracts";
+import { CHARS_PER_SEC, SCRIPT_BLOCK_SPLIT } from "@ycb/contracts";
 import { PencilIcon } from "lucide-react";
 import { Button, ErrorNote, InfoTip, Label, Note, Textarea } from "@/shared/ui";
 import { fmt } from "@/shared/lib";
@@ -12,7 +12,7 @@ const BLOCK_SPLIT_AT = 3150;
 /** Блоки тексту — так само, як їх ріже чанкер: межа — рядок `<--->`. */
 const blocksOf = (text: string) =>
   text
-    .split(/^[ \t]*<--->[ \t]*$/m)
+    .split(SCRIPT_BLOCK_SPLIT)
     .map((b) => b.trim())
     .filter(Boolean);
 

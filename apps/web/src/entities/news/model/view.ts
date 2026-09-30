@@ -27,13 +27,6 @@ export const STATUS_CLASS: Record<CoverageStatus, string> = {
   covered: "text-muted-foreground",
 };
 
-export const STATUS_FILTERS: { value: CoverageStatus | "all"; label: string }[] = [
-  { value: "open", label: "вільні" },
-  { value: "starting", label: "почали" },
-  { value: "covered", label: "зайняті" },
-  { value: "all", label: "усе" },
-];
-
 /**
  * Порядки стрічки. `dir` — природний напрям: з нього порядок починається, коли
  * його обирають; перемикач напряму лише перевертає.

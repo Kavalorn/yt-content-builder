@@ -144,6 +144,48 @@ import {
   TOTAL_DURATION as EM_TOTAL,
   sec as emSec,
 } from "./ember-1/timeline";
+import { Main as JevOrLayaMain } from "./jev-or-laya-which-one-to-use/Main";
+import {
+  FPS as JOL_FPS,
+  TOTAL_DURATION as JOL_TOTAL,
+  sec as jolSec,
+} from "./jev-or-laya-which-one-to-use/timeline";
+import { Main as SolMain } from "./gpt-6-1-sol-beats-gpt-6-sol-by-6-4-point/Main";
+import {
+  FPS as SOL_FPS,
+  TOTAL_DURATION as SOL_TOTAL,
+  sec as solSec,
+} from "./gpt-6-1-sol-beats-gpt-6-sol-by-6-4-point/timeline";
+import { Main as SpyingMain } from "./your-ai-chatbot-is-spying-on-you-a-priva/Main";
+import {
+  FPS as SPY_FPS,
+  TOTAL_DURATION as SPY_TOTAL,
+  sec as spySec,
+} from "./your-ai-chatbot-is-spying-on-you-a-priva/timeline";
+import { Main as JeevesMain } from "./this-open-source-model-fixes-jev-s-bigge/Main";
+import {
+  FPS as JVS_FPS,
+  TOTAL_DURATION as JVS_TOTAL,
+  sec as jvsSec,
+} from "./this-open-source-model-fixes-jev-s-bigge/timeline";
+import { Main as LivenerfMain } from "./livenerf-has-opus-5-5-been-nerfed-yet/Main";
+import {
+  FPS as LN_FPS,
+  TOTAL_DURATION as LN_TOTAL,
+  sec as lnSec,
+} from "./livenerf-has-opus-5-5-been-nerfed-yet/timeline";
+import { Main as HumanClicksMain } from "./why-this-ai-agent-s-clicks-look-human-an/Main";
+import {
+  FPS as HC_FPS,
+  TOTAL_DURATION as HC_TOTAL,
+  sec as hcSec,
+} from "./why-this-ai-agent-s-clicks-look-human-an/timeline";
+import { Main as SelfCopyMain } from "./why-ai-agents-are-copying-themselves-wit/Main";
+import {
+  FPS as SC_FPS,
+  TOTAL_DURATION as SC_TOTAL,
+  sec as scSec,
+} from "./why-ai-agents-are-copying-themselves-wit/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -433,6 +475,62 @@ export const RemotionRoot: React.FC = () => {
         component={EmberMain}
         durationInFrames={emSec(EM_TOTAL)}
         fps={EM_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="JevOrLayaWhichOneToUse"
+        component={JevOrLayaMain}
+        durationInFrames={jolSec(JOL_TOTAL)}
+        fps={JOL_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Gpt61SolBeatsGpt6SolBy64Point"
+        component={SolMain}
+        durationInFrames={solSec(SOL_TOTAL)}
+        fps={SOL_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="ThisOpenSourceModelFixesJevSBigge"
+        component={JeevesMain}
+        durationInFrames={jvsSec(JVS_TOTAL)}
+        fps={JVS_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="YourAiChatbotIsSpyingOnYouAPriva"
+        component={SpyingMain}
+        durationInFrames={spySec(SPY_TOTAL)}
+        fps={SPY_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="LivenerfHasOpus55BeenNerfedYet"
+        component={LivenerfMain}
+        durationInFrames={lnSec(LN_TOTAL)}
+        fps={LN_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="WhyThisAiAgentSClicksLookHumanAn"
+        component={HumanClicksMain}
+        durationInFrames={hcSec(HC_TOTAL)}
+        fps={HC_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="WhyAiAgentsAreCopyingThemselvesWit"
+        component={SelfCopyMain}
+        durationInFrames={scSec(SC_TOTAL)}
+        fps={SC_FPS}
         width={1920}
         height={1080}
       />

@@ -1,10 +1,12 @@
 /** Розбір `timeline.csv`, який пише qwen3-tts після склейки. */
 
-/** Межа блоку в сценарії. */
-const BLOCK_MARK = "<--->";
+import { SCRIPT_BLOCK_MARK, SCRIPT_BLOCK_SPLIT } from "@ycb/contracts";
 
-/** Рядок, у якому лише межа. */
-const BLOCK_SPLIT = /^[ \t]*<--->[ \t]*$/m;
+/** Межа блоку в сценарії. */
+const BLOCK_MARK = SCRIPT_BLOCK_MARK;
+
+/** Рядок, у якому лише межа; рисок може бути й більше — як у чанкері. */
+const BLOCK_SPLIT = SCRIPT_BLOCK_SPLIT;
 
 export type Act = { id: number; start: number; end: number; text: string };
 

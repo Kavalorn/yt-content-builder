@@ -73,8 +73,8 @@ export class ThumbActionsService {
 
     if (action === "generate") {
       // Малює лише шаблон — свій або за замовчуванням; без жодного малювати нема чим.
-      if (!this.templates.get(next.thumbTemplate ?? this.templates.defaultId())) {
-        throw new JobRequestError("немає шаблону мініатюри — складіть його на сторінці «Мініатюри»");
+      if (!this.templates.get(next.thumbTemplate ?? this.templates.defaultId(job.channel_id))) {
+        throw new JobRequestError("у каналу немає шаблону мініатюри — оберіть його тут або на сторінці «Мініатюри»");
       }
       this.jobs.patchState(jobId, { thumbCustom: false });
       this.steps.resetFrom(jobId, "thumb");

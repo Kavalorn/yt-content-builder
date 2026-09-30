@@ -10,6 +10,12 @@ import { C, EASE, F } from "./theme";
  * `dir` picks the video's own resource folder. Each video downloads the marks
  * it needs into its own folder with its own MANIFEST entry, so logos are never
  * copied between folders — the attribution has to travel with the file.
+ *
+ * `plate` puts a light tile under a dark mark (OpenAI, Anthropic): on the
+ * channel's slate a black mark simply vanishes. The owner's rule for brand
+ * marks is to change the ground under a mark, never its colour or shape, so
+ * this is a tile rather than `invert()`. The tile is `size` square and the
+ * mark sits inside it, so a plated logo takes the same room as a bare one.
  */
 export const Logo: React.FC<{
   name: string;
@@ -18,6 +24,7 @@ export const Logo: React.FC<{
   label?: string;
   mute?: number;
   dir?: string;
+  plate?: boolean;
   style?: React.CSSProperties;
 }> = ({
   name,
@@ -26,6 +33,7 @@ export const Logo: React.FC<{
   label,
   mute = 0,
   dir = "yt-video-2",
+  plate = false,
   style,
 }) => {
   const frame = useCurrentFrame();
@@ -47,14 +55,35 @@ export const Logo: React.FC<{
         ...style,
       }}
     >
-      <Img
-        src={staticFile(`resources/${dir}/logos/${name}.svg`)}
-        style={{
-          width: size,
-          height: size,
-          filter: `grayscale(${mute}) brightness(${1 - mute * 0.45})`,
-        }}
-      />
+      {plate ? (
+        <div
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size * 0.22,
+            background: "#F4F6F8",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            boxShadow: "0 6px 22px rgba(0,0,0,0.35)",
+            opacity: 1 - mute * 0.45,
+          }}
+        >
+          <Img
+            src={staticFile(`resources/${dir}/logos/${name}.svg`)}
+            style={{ width: size * 0.64, height: size * 0.64, filter: `grayscale(${mute})` }}
+          />
+        </div>
+      ) : (
+        <Img
+          src={staticFile(`resources/${dir}/logos/${name}.svg`)}
+          style={{
+            width: size,
+            height: size,
+            filter: `grayscale(${mute}) brightness(${1 - mute * 0.45})`,
+          }}
+        />
+      )}
       {label ? (
         <div
           style={{

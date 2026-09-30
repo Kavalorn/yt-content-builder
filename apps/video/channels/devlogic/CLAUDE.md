@@ -78,7 +78,7 @@
 | `src/shared/SourceFrame.tsx` | Рамка для чарта з першоджерела + постійний підпис джерела. `plate={false}` для темних |
 | `src/shared/TileField.tsx` | Поле плиток, де задана частка (`ratio`) перемикається у «провалено» |
 | `src/shared/PixelGrid.tsx` | Дані як самі пікселі, крізь які їх пронесли: бітова сітка, яку лінія-скан «проявляє» рядок за рядком (стеганографія, QR, кадровий буфер). Пропси `bits`/`density`, `scanAt` |
-| `src/shared/Icons.tsx` | Лінійні іконки: lock, shield, cpu, gpu, globe, bolt, mic, users, clock, sliders, sparkle, download, server, dollar, fingerprint, ear, layers, target, check, cross |
+| `src/shared/Icons.tsx` | Лінійні іконки: lock, shield, cpu, gpu, globe, bolt, mic, users, clock, sliders, sparkle, download, server, dollar, fingerprint, ear, layers, target, check, cross, cloud, bell, chat, file, link, eye, cookie, image, mail, phone, user |
 | `src/shared/DriftNeedle.tsx` | Голка, що йде геть від неонової нотки-репера, без жодних цифр |
 | `src/shared/PhotoPlate.tsx` | Фото на весь кадр + скрим + постійний кредит. Пропси `src`, `credit`, `focus`, `scrim`, `tint`, `delay` |
 | `src/shared/MemoryStack.tsx` | Бюджет памʼяті GPU однією доріжкою: сегменти, стеля картки. Пропси `display`, `schematic` |
@@ -118,5 +118,27 @@
 | `src/shared/ControlLoop.tsx` | Замкнений цикл: стадії, рейка вороття (`rateLabel`, `returnAt`) і бюджет часу одного такту (`budget`) — дедлайн видно, а не проголошено |
 | `src/shared/CostSheet.tsx` | Рахунок: рядки «за що і по чому», вага-смужка і рядок, який лишається на місці, але перестає коштувати (`zeroAt`/`zeroPrice`) |
 | `src/shared/ScatterFrontier.tsx` | Претенденти на площині «ціна × якість» із намальованою обвідною; осі підписані, але без чисел — для фронтирів, які джерело публікує, а не рахує |
+| `src/shared/Perimeter.tsx` | Межа «твоя мережа / хостинг»: дві території, лінія-рейка, картки по боках, пакети, що перетинають її або зупиняються (`blocked`) |
+| `src/shared/ContextWindow.tsx` | Довгий вхід як сторінки і вікно кожної моделі в справжній пропорції; `needle` — сторінка, що вирішує, і чи дістає до неї вікно |
+| `src/shared/CoverageGrid.tsx` | Поле кейсів: правильно / хибно / без відповіді — accuracy і coverage на одній картинці; `resolveAt` |
+| `src/shared/SubscribeCard.tsx` | Заклик підписатися: аватар каналу, курсор тисне кнопку, стан «Subscribed» + дзвіночок. `pressAt` |
+| `src/shared/MirrorFork.tsx` | Один потік, повністю скопійований кожному споживачу (дзеркало / shadow mode); `shadow` — пунктир, без права діяти |
+| `src/shared/LatencyTail.tsx` | Гістограма латентності з довгим хвостом: маркери average і p95, хвіст підсвічується на `tailAt` |
+| `src/shared/ChatUI.tsx` | Вікно чат-бота: сайдбар історії, розмова, поле вводу; `newTitle` — назва, яку пише сам застосунок; `url`, `shareAt`, `sidebar={0}` |
+| `src/shared/ConsentBanner.tsx` | Cookie-банер і один клік курсора: `choice` `accept`/`reject`, `pressAt` |
+| `src/shared/CanaryPings.tsx` | Пастка-токен (trap link, honeytoken) і кожне її відкриття: точки-джерела, лічильник, `groups` за регіонами, `strip` часу |
+| `src/shared/HashJoin.tsx` | Дві сторони хешують той самий вхід і отримують той самий дайджест — `matchAt` замикає збіг |
+| `src/shared/ServerSideRelay.tsx` | Серверний трекінг: прямі лінії ріже блокувальник (`blockAt`), маршрут через сервер сайту (`hops`, `relayAt`) його обходить |
+| `src/shared/IdBundle.tsx` | Пакет ідентифікаторів відправник → отримувач; `resetAt` міняє скидуваний ID, а запис отримувача звʼязує старий і новий |
+| `src/shared/ToggleRow.tsx` | Рядок налаштувань із перемикачем, що клацає на `flipAt`; `onColor` — колір стану «увімкнено» |
+| `src/shared/DailyRuns.tsx` | Розклад щоденних прогонів клітинками: `filled`/`missed`, фази-дужки (`phases` — baseline, вікна), `pins` над рядом (дата вердикту) |
+| `src/shared/IntervalPlot.tsx` | Зміни з довірчими інтервалами на знаковій осі з нулем (forest plot); `band` — зона «замало, щоб рахувалось», `verdict` на рядок |
+| `src/shared/PointerPath.tsx` | Курсор, що йде до цілі: `travel` — шлях із тиками `pointermove` і `wobble` руки, `teleport` — зʼявляється одразу в центрі (`crosshair`); `Cursor` — сама стрілка |
+| `src/shared/Keystrokes.tsx` | Текст у полі і клавіші за ним: `keys` — кожна клавіша вниз-вгору по черзі, `paste` — поле повне за один кадр, лічильник `keydown ×0` |
+| `src/shared/EventLog.tsx` | DOM-події, що приходять на сторінку рядок за рядком, з колонкою `isTrusted` (true/false); `eventBurst()` — серія однакових подій |
+| `src/shared/ReplicaHosts.tsx` | Процес як блок власних ваг і друга машина: шарди перелітають по одному, копія оживає на `bootAt`; `sourceDownAt`, `copyColor`, слоти під кожним хостом |
+| `src/shared/LogCorrelate.tsx` | Два незалежні журнали на одній осі часу, збіги міток зʼєднані лініями (`matches[].at`) — форензика «зіставили таймстемпи» |
+| `src/shared/RewardRoutes.tsx` | Reward hacking: старт, ціль, довгий чесний маршрут і коротка обхідна, імпульси винагороди (`rewardAt[]`), `struckAt`, тиск `pressure`→`pressureTo` |
+| `src/shared/FingerprintCard.tsx` | Відбиток браузера як поля (екран, шрифти, GPU, часовий пояс, мова), що мають узгоджуватись; `conflict` + `conflictAt`, `seed`, вердикт |
 
 Картка кожного відео — у `src/<slug>/VIDEO.md` поруч із його композицією, не тут.

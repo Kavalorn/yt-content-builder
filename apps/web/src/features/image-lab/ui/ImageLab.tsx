@@ -176,7 +176,7 @@ export function ImageLab() {
   const [library, setLibrary] = useStored("ycb.imageLab.library", "on");
   const [seed, setSeed] = useState<Seed | null>(null);
 
-  /** Шаблон розкладається в поля: модель, промпт, референси, розмір, параметри, кадри. */
+  /** Шаблон розкладається в поля: модель, промпт, референси, розмір, параметри, кадри, «З бібліотеки». */
   const loadTemplate = (template: ThumbTemplate | null) => {
     setTemplateId(template?.id ?? "");
     if (!template) return;
@@ -186,6 +186,7 @@ export function ImageLab() {
     setSize(typeof templateSize === "string" ? templateSize : "");
     replaceRefs(template.refs);
     setCount(template.count);
+    setLibrary(template.library ? "on" : "off");
     setSeed({ params, options: template.options, token: Date.now() });
   };
 
@@ -489,7 +490,7 @@ function ModelBench({
     });
   };
 
-  /** Поточні поля як рецепт шаблону. */
+  /** Поточні поля як рецепт шаблону — разом із «З бібліотеки»: крок бере її звідти. */
   const collect = () => ({
     prompt,
     model: model.id,
@@ -497,6 +498,7 @@ function ModelBench({
     params: sent,
     options: providerOptions(model, extras),
     count,
+    library: shared.library,
   });
 
   const busyWith = running && !mine ? models.find((m) => m.id === lab?.model) : null;

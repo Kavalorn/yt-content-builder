@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ImageIcon, MusicIcon } from "lucide-react";
-import type { MusicMode } from "@/shared/api";
+import { SCRIPT_BLOCK_SPLIT, defaultTemplateOf, type MusicMode } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
 import {
   Button,
@@ -60,14 +60,12 @@ type ManualChoice = (typeof MANUAL_MODE_OPTIONS)[number]["value"];
 /**
  * Блоки сценарію — те, що чанкер поріже на акти; межа — рядок `<--->`.
  *
- * Той самий рядок, що й у `src/parse/timings.ts`, і переписаний він тут
- * навмисно: інтерфейс збирається окремо від сервера й нічого з нього не
- * імпортує. Розійтись їм не можна — тоді форма рахувала б одні блоки, а
- * озвучка різала інші.
+ * Правило спільне з сервером і чанкером (`SCRIPT_BLOCK_SPLIT`): розійтись їм не
+ * можна — тоді форма рахувала б одні блоки, а озвучка різала інші.
  */
 const blocksOf = (text: string) =>
   text
-    .split(/^[ \t]*<--->[ \t]*$/m)
+    .split(SCRIPT_BLOCK_SPLIT)
     .map((b) => b.trim())
     .filter(Boolean);
 
@@ -362,11 +360,11 @@ export function CreateJobForm() {
               />
             ) : key === "thumb" ? (
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {/* Чим малювати: шаблон за замовчуванням зі сторінки мініатюр чи
-                    інший. Своїй картинці — ні до чого. */}
+                {/* Чим малювати: шаблон за замовчуванням каналу зі сторінки мініатюр
+                    чи інший. Своїй картинці — ні до чого. */}
                 {!handThumb && (
                   <Select
-                    value={(thumbTemplate === undefined ? templates?.defaultId : thumbTemplate) ?? ""}
+                    value={(thumbTemplate === undefined ? defaultTemplateOf(templates, channel?.id) : thumbTemplate) ?? ""}
                     disabled={!templates?.templates.length}
                     onValueChange={(v) => setThumbTemplate(v)}
                   >
@@ -376,7 +374,7 @@ export function CreateJobForm() {
                     <SelectContent>
                       {(templates?.templates ?? []).map((t) => (
                         <SelectItem key={t.id} value={t.id} hint={t.note}>
-                          {t.id === templates?.defaultId ? `★ ${t.name}` : t.name}
+                          {t.id === defaultTemplateOf(templates, channel?.id) ? `★ ${t.name}` : t.name}
                         </SelectItem>
                       ))}
                     </SelectContent>

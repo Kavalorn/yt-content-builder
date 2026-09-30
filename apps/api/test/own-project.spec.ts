@@ -158,4 +158,39 @@ describe("свій проєкт Google Cloud", () => {
     expect(existsSync(path.join(process.env.YCB_SECRETS_DIR!, "youtube-clients"))).toBe(true);
     expect(readdirSync(path.join(process.env.YCB_SECRETS_DIR!, "youtube-clients"))).toHaveLength(1);
   });
+
+  /*
+   * Новий канал через свій проєкт, а в Google обрали акаунт каналу, що вже є.
+   * Так людина бачила «Готово», вкладка закривалась, а нового каналу не було —
+   * і старий мовчки переїжджав на чужий проєкт.
+   */
+  it("новий канал через інший проєкт, а Google віддав підключений — старий лишається на своєму", async () => {
+    const other = { web: { ...clientFile.web, client_id: "666666666666-other.apps.googleusercontent.com" } };
+    const { body } = await api.send("POST", "/api/youtube/clients", { json: JSON.stringify(other) });
+    const state = new URL((body as { url: string }).url).searchParams.get("state");
+
+    google();
+    const res = await fetch(`${api.base}/api/youtube/callback?code=other-code&state=${state}`);
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("новий канал не додано");
+
+    const s = await status();
+    expect(s.channels).toHaveLength(1);
+    expect(s.channels[0]?.client.clientId).toBe(OWN_ID);
+  });
+
+  it("новий канал через той самий проєкт, а Google віддав підключений — згода оновлена, вкладка не закривається", async () => {
+    const { body } = await api.send("POST", "/api/youtube/auth", { channel: null, client: OWN_ID });
+    const state = new URL((body as { url: string }).url).searchParams.get("state");
+
+    google();
+    const res = await fetch(`${api.base}/api/youtube/callback?code=same-code&state=${state}`);
+    const page = await res.text();
+    expect(page).toContain("Нового каналу не додано");
+    expect(page).not.toContain("window.close");
+
+    const s = await status();
+    expect(s.channels).toHaveLength(1);
+    expect(s.channels[0]?.client.clientId).toBe(OWN_ID);
+  });
 });

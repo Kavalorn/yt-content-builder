@@ -104,11 +104,15 @@ def _section_re(marker: str) -> "re.Pattern":
     """Маркер секції — це окремий РЯДОК, порожні рядки навколо не обов'язкові.
 
     Раніше він шукався серед абзаців, тому `текст\\n---\\nтекст` не спрацьовував, а сам
-    `---` мовчки їхав у текст на озвучку. Довша риска («----») теж приймається: людина
-    пише розділювач на око, а не рахує символи.
+    `---` мовчки їхав у текст на озвучку. Довша риска теж приймається — і в «----»,
+    і в «<---->»: людина й модель пишуть розділювач на око, а не рахують символи.
+    Саме так «<---->» від моделі колись злив увесь сценарій в одну секцію, а сам
+    роздільник поїхав в озвучку як «< - >». Той самий допуск — у TypeScript
+    (`SCRIPT_BLOCK_SPLIT` у `packages/contracts`): блоки там мають збігатися з секціями тут.
     """
-    body = (re.escape(marker[0]) + "{" + str(len(marker)) + ",}"
-            if len(set(marker)) == 1 else re.escape(marker))
+    # Кожен повтор символу (риски) може бути довшим; решта — буква в букву.
+    body = "".join(re.escape(run[0]) + ("{" + str(len(run)) + ",}" if len(run) > 1 else "")
+                   for run in (m.group() for m in re.finditer(r"(.)\1*", marker)))
     return re.compile(rf"(?m)^[ \t]*{body}[ \t]*$")
 
 
@@ -203,7 +207,11 @@ def build_chunks(script: str, *, target_chars: int, max_chars: int, min_chars: i
         if len(groups) > 1:                     # надто короткий хвіст — до сусіда
             tail, prev = " ".join(groups[-1]), " ".join(groups[-2])
             if len(tail) < min_chars and len(prev) + len(tail) + 1 <= max_chars:
-                groups[-2] += groups.pop()
+                # Не `groups[-2] += groups.pop()`: індекс -2 береться ДО pop, а
+                # присвоєння — ПІСЛЯ, тож склеєна група лягала на чуже місце й
+                # дублювалась (а з двох груп — IndexError на присвоєнні).
+                last = groups.pop()
+                groups[-1].extend(last)
         pos = 0
         for g in groups:
             pos += len(g)

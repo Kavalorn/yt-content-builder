@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CheckIcon, SaveIcon, StarIcon, TrashIcon, XIcon } from "lucide-react";
-import type { ThumbTemplate, ThumbTemplateInput } from "@/shared/api";
+import { defaultTemplateOf, type ThumbTemplate, type ThumbTemplateInput } from "@/shared/api";
 import { cn } from "@/shared/lib";
 import {
   Button,
@@ -20,6 +20,7 @@ import {
   useThumbTemplates,
   useUpdateThumbTemplate,
 } from "@/entities/catalog";
+import { useActiveChannel } from "@/entities/youtube";
 
 const NONE = "__none";
 /** Як на сервері: довший опис той відхилить. */
@@ -30,6 +31,10 @@ const NOTE_MAX = 300;
  * пробують. Вибраний шаблон розкладається в поля (модель, промпт, референси,
  * розмір, параметри); «Зберегти» кладе поточні поля назад у нього, «Як
  * новий» — у новий шаблон.
+ *
+ * Зірочка — шаблон за замовчуванням обраного каналу: шаблони спільні, а
+ * типовий у кожного каналу свій. Інший канал — перемкнутись на нього в шапці
+ * або обрати на картці «Крок мініатюри».
  */
 export function TemplateBar({
   loadedId,
@@ -42,6 +47,8 @@ export function TemplateBar({
   collect: () => Omit<ThumbTemplateInput, "name" | "note">;
 }) {
   const { data } = useThumbTemplates();
+  const { channel } = useActiveChannel();
+  const defaultId = defaultTemplateOf(data, channel?.id);
   const create = useCreateThumbTemplate();
   const update = useUpdateThumbTemplate();
   const remove = useDeleteThumbTemplate();
@@ -55,7 +62,7 @@ export function TemplateBar({
 
   const templates = data?.templates ?? [];
   const loaded = templates.find((t) => t.id === loadedId) ?? null;
-  const isDefault = Boolean(loaded && data?.defaultId === loaded.id);
+  const isDefault = Boolean(loaded && defaultId === loaded.id);
   const busy = create.isPending || update.isPending || remove.isPending || configure.isPending;
   const note = draft && draft.of === (loaded?.id ?? null) ? draft.note : (loaded?.note ?? "");
 
@@ -89,8 +96,8 @@ export function TemplateBar({
           <InfoTip>
             Шаблон — рецепт кроку мініатюри: модель, промпт зі змінними, референси, розмір і
             параметри. Вибраний шаблон розкладається в поля нижче; «Зберегти» кладе поточні поля
-            назад у нього. Зірочка — шаблон за замовчуванням для нових задач. Опис — для себе,
-            моделі він не йде; у списках шаблонів він під назвою.
+            назад у нього. Зірочка — шаблон за замовчуванням для нових задач обраного каналу.
+            Опис — для себе, моделі він не йде; у списках шаблонів він під назвою.
           </InfoTip>
         </span>
         <Select
@@ -104,7 +111,7 @@ export function TemplateBar({
             <SelectItem value={NONE}>без шаблону</SelectItem>
             {templates.map((t) => (
               <SelectItem key={t.id} value={t.id} hint={t.note}>
-                {t.id === data?.defaultId ? `★ ${t.name}` : t.name}
+                {t.id === defaultId ? `★ ${t.name}` : t.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -127,8 +134,14 @@ export function TemplateBar({
               size="icon-sm"
               disabled={busy}
               aria-pressed={isDefault}
-              title={isDefault ? "шаблон за замовчуванням" : "зробити шаблоном за замовчуванням"}
-              onClick={() => configure.mutate({ defaultId: isDefault ? null : loaded.id })}
+              title={
+                channel
+                  ? `${isDefault ? "шаблон за замовчуванням" : "зробити шаблоном за замовчуванням"} каналу «${channel.title}»`
+                  : isDefault
+                    ? "шаблон за замовчуванням"
+                    : "зробити шаблоном за замовчуванням"
+              }
+              onClick={() => configure.mutate({ channel: channel?.id ?? null, defaultId: isDefault ? null : loaded.id })}
             >
               <StarIcon className={cn(isDefault && "fill-amber-400 text-amber-400")} />
             </Button>

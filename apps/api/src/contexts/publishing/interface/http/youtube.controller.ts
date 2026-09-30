@@ -2,7 +2,7 @@ import { All, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, 
 import type { Request, Response } from "express";
 import { ChannelAdminService } from "../../application/channels/channel-admin.service";
 import { ChannelCatalog } from "../../application/channels/channel-catalog.service";
-import { ChannelConnectionService } from "../../application/channels/channel-connection.service";
+import { ChannelConnectionService, PICK_ANOTHER } from "../../application/channels/channel-connection.service";
 import { YouTubeError } from "../../infrastructure/youtube/youtube.error";
 import { bad } from "../../../../platform/http/errors";
 import { authPage } from "./auth-page";
@@ -108,8 +108,11 @@ export class YouTubeController {
         : `Канал «${done.channel.title}» підключено знову${who}`;
       const note = done.instead
         ? `. Перепідключали «${done.instead}», але в Google обрали інший акаунт — «${done.instead}» досі без нової згоди.`
-        : "";
-      return page(head + note, !done.instead);
+        : done.already
+          ? `. Нового каналу не додано: це акаунт уже підключеного. ${PICK_ANOTHER}`
+          : "";
+      // Не закривається сама: людина мала побачити новий канал, а його немає.
+      return page(head + note, !done.instead && !done.already);
     } catch (err) {
       return page(message(err), false);
     }

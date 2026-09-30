@@ -3,7 +3,7 @@ import { ChartSplineIcon, NewspaperIcon, SquarePlayIcon, type LucideIcon } from 
 import { Tabs, useTabEnter } from "@/shared/ui";
 import { TABS, useTrendsScreen, type TrendsTab } from "../model/screen";
 import { InterestPanel, InterestStatus, InterestTip } from "./InterestTab";
-import { NewsPanel, NewsStatus, NewsTip } from "./NewsTab";
+import { NewsPanel, NewsTip } from "./NewsTab";
 import { VideosPanel, VideosStatus, VideosTip } from "./VideosTab";
 
 /**
@@ -40,9 +40,8 @@ const TIPS: Record<TrendsTab, () => ReactNode> = {
   news: NewsTip,
   interest: InterestTip,
 };
-const STATUSES: Record<TrendsTab, () => ReactNode> = {
+const STATUSES: Partial<Record<TrendsTab, () => ReactNode>> = {
   videos: VideosStatus,
-  news: NewsStatus,
   interest: InterestStatus,
 };
 
@@ -64,7 +63,7 @@ export function TrendsPage() {
 
         <Tabs id={id} value={tab} options={TAB_OPTIONS} onChange={setTab} label="Що дивитись" />
 
-        <Status />
+        {Status && <Status />}
       </div>
 
       {/* Ключ вкладкою — щоб вміст заїжджав заново на кожне перемикання. */}

@@ -82,7 +82,7 @@ export class JobCreationService {
     const pool = await this.musicPool.known(input.musicTracks ?? this.musicPool.pool());
 
     const thumbMode: ThumbMode = input.thumbMode === "manual" ? "manual" : "model";
-    const thumbTemplate = thumbMode === "manual" ? null : this.thumbTemplate(input.thumbTemplate);
+    const thumbTemplate = thumbMode === "manual" ? null : this.thumbTemplate(input.thumbTemplate, channel?.id ?? null);
 
     const job = this.jobs.create({
       id: crypto.randomUUID(),
@@ -110,9 +110,9 @@ export class JobCreationService {
     return job;
   }
 
-  /** Не передано — типовий; порожньо — без свого; невідомий — відмова, а не тихий чужий. */
-  private thumbTemplate(raw: string | null | undefined): string | null {
-    if (raw === undefined) return this.templates.defaultId();
+  /** Не передано — типовий каналу; порожньо — без свого; невідомий — відмова, а не тихий чужий. */
+  private thumbTemplate(raw: string | null | undefined, channel: string | null): string | null {
+    if (raw === undefined) return this.templates.defaultId(channel);
     if (!raw) return null;
     if (!this.templates.get(raw)) throw new JobRequestError("такого шаблону мініатюри немає — оновіть сторінку");
     return raw;

@@ -19,6 +19,7 @@ const TEMPLATE: ThumbTemplate = {
   params: { size: "1280x720" },
   options: {},
   count: 1,
+  library: true,
   updatedAt: 0,
 };
 
@@ -35,11 +36,12 @@ const critic = { judge: vi.fn() };
 const files = { promote: vi.fn(async (dir: string) => ({ png: `${dir}/thumb.png`, jpg: `${dir}/thumb.jpg` })) };
 const variables = { values: vi.fn(async () => ({ title: "AGENTS ESCAPED", scenario: "a very long script" })) };
 let claudeCheck = false;
-let defaultId: string | null = null;
+/** Канал → типовий шаблон; `""` — задача без каналу. */
+let defaults: Record<string, string> = {};
 const templates = {
   get: (id: string | null) => (id === "t1" ? TEMPLATE : null),
   claudeCheck: () => claudeCheck,
-  defaultId: () => defaultId,
+  defaultId: (channel: string | null | undefined) => defaults[channel ?? ""] ?? null,
 };
 
 let picked: unknown[] = [];
@@ -86,7 +88,7 @@ function context(mode: "auto" | "confirm", state: JobState = { thumbTemplate: "t
 beforeEach(() => {
   vi.clearAllMocks();
   claudeCheck = false;
-  defaultId = null;
+  defaults = {};
   picked = [];
   cap = 16;
 });
@@ -172,6 +174,27 @@ describe("крок мініатюри за шаблоном", () => {
     );
   });
 
+  it("«З бібліотеки» в шаблоні знято — лише його референси, бібліотеку навіть не шукають", async () => {
+    picked = [
+      {
+        id: "logos",
+        name: "Логотипи",
+        trigger: "mention",
+        prompt: "Put the logos small in a corner.",
+        files: [{ file: { name: "openai.png", path: "/lib/logos/openai.png" }, label: "OpenAI" }],
+      },
+    ];
+    const { ctx, seen } = context("confirm");
+    await recipe.run(ctx, PATHS, { ...TEMPLATE, library: false });
+
+    const sent = runner.run.mock.calls[0]![0] as { refs: string[]; prompt: string };
+    expect(sent.refs).toEqual(TEMPLATE.refs);
+    expect(sent.prompt).not.toContain("channel library");
+    expect(assets.pick).not.toHaveBeenCalled();
+    expect(seen.artifacts?.recipe).toMatchObject({ refs: 1, library: [] });
+    expect(ctx.log).toHaveBeenCalledWith(expect.stringContaining("«З бібліотеки» в шаблоні знято"));
+  });
+
   it("ліміт моделі: шаблон уже займає всі місця — бібліотека не йде, про це рядок у журналі", async () => {
     cap = 1;
     picked = [
@@ -193,7 +216,7 @@ describe("крок мініатюри за шаблоном", () => {
   });
 
   it("свій шаблон видалено — пауза з поясненням, а не чужий шаблон мовчки", () => {
-    defaultId = "t1";
+    defaults = { "": "t1" };
     const { ctx } = context("confirm", { thumbTemplate: "gone" });
     expect(() => recipe.resolve(ctx)).toThrow(NeedsInput);
   });
@@ -201,8 +224,17 @@ describe("крок мініатюри за шаблоном", () => {
   it("свого шаблону немає — типовий; немає й типового — пауза", () => {
     const { ctx } = context("confirm", {});
     expect(() => recipe.resolve(ctx)).toThrow(NeedsInput);
-    defaultId = "t1";
+    defaults = { "": "t1" };
     expect(recipe.resolve(ctx)).toBe(TEMPLATE);
     expect(ctx.log).toHaveBeenCalledWith(expect.stringContaining("беру типовий «Gemini»"));
+  });
+
+  it("типовий — каналу задачі: шаблон сусіднього каналу не береться", () => {
+    const { ctx } = context("confirm", {});
+    ctx.job = { ...ctx.job, channel_id: "UC-stoic" };
+    defaults = { "UC-dev": "t1" };
+    expect(() => recipe.resolve(ctx)).toThrow(NeedsInput);
+    defaults = { "UC-dev": "t1", "UC-stoic": "t1" };
+    expect(recipe.resolve(ctx)).toBe(TEMPLATE);
   });
 });

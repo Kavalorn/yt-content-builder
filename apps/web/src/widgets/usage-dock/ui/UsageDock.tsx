@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { ChevronRightIcon, GaugeIcon, PencilIcon, RefreshCwIcon, XIcon } from "lucide-react";
-import type { UsagePanel, UsageWindowView } from "@/shared/api";
+import type { FreeRequests, UsagePanel, UsageWindowView } from "@/shared/api";
 import { cn, fmt, useNow } from "@/shared/lib";
 import { Button, ErrorNote, InfoTip, Input } from "@/shared/ui";
 import { useRefreshClaudeUsage, useSetSubscriptionEnds, useUsagePanel } from "@/entities/usage";
 
 const OPEN_KEY = "ycb.usageDock.open";
-/** Від цієї ширини панель стає поряд зі сторінкою (1500 px), а не поверх неї. */
-const ROOMY = "(min-width: 1900px)";
+/** Від цієї ширини стовпчик (120 px від краю) вміщається в поле поряд зі сторінкою (1500 px). */
+const ROOMY = "(min-width: 1720px)";
 const DAY_MS = 86_400_000;
 
 /**
@@ -39,12 +39,16 @@ function useDockOpen() {
 }
 
 /**
- * Приладова панель справа, поза потоком сторінки: баланс OpenRouter, ліміти
- * підписки Claude (5 годин і тиждень) і дата кінця підписки.
+ * Приладова панель справа, поза потоком сторінки: баланс OpenRouter і його
+ * безкоштовні запити на сьогодні, ліміти підписки Claude (5 годин і тиждень) і
+ * дата кінця підписки.
  *
- * Прилипає до правого краю поверх усього. На широкому вікні стоїть у полі
- * поряд зі сторінкою; на вузькому згортається в язичок, щоб не закривати
- * вміст, і розгортається кліком.
+ * Прилипає до правого краю поверх усього — вузьким високим стовпчиком, а не
+ * широкою плиткою: верхній рядок сторінки тримає кнопки справа, і плитка
+ * лягала саме на них. На широкому вікні стовпчик стоїть у полі поряд зі
+ * сторінкою; на вузькому згортається в смужку й розгортається кліком. Смужка —
+ * ті самі три межі одна під одною: ліміти Claude, гроші й безкоштовні запити
+ * OpenRouter, — бо впертись можна в будь-яку з них.
  */
 export function UsageDock() {
   const { data } = useUsagePanel();
@@ -52,16 +56,41 @@ export function UsageDock() {
 
   if (open === null) return null;
   if (!open) {
-    const five = data?.claude.fiveHour;
+    const five = data?.claude.fiveHour ?? null;
+    const week = data?.claude.sevenDay ?? null;
+    const status = data?.claude.status;
+    const router = data?.openrouter && !("error" in data.openrouter) ? data.openrouter : null;
     return (
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="баланс і ліміти"
-        className="bg-card/90 hover:border-primary/50 fixed top-[76px] right-3 z-20 flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs shadow-lg backdrop-blur-md transition-colors"
+        title="Claude: 5 год · тиждень, OpenRouter: баланс і безкоштовні запити сьогодні — розгорнути"
+        className="bg-card/90 hover:border-primary/50 fixed top-[76px] right-2 z-20 flex flex-col items-center gap-1.5 rounded-xl border px-1.5 py-2 font-mono text-[11px] leading-none tabular-nums shadow-lg backdrop-blur-md transition-colors"
       >
-        <GaugeIcon className="text-primary size-4" />
-        {five && <span className={cn("font-mono tabular-nums", tone(five, data?.claude.status))}>{percent(five)}</span>}
+        <GaugeIcon className="text-primary size-4 shrink-0" />
+        {(five || week) && (
+          <>
+            <b className={cn("font-semibold", five ? tone(five, status) : "text-muted-foreground")}>
+              {five ? percent(five) : "—"}
+            </b>
+            <b className={cn("font-semibold", week ? tone(week, status) : "text-muted-foreground")}>
+              {week ? percent(week) : "—"}
+            </b>
+          </>
+        )}
+        {router && (
+          <>
+            <span className="bg-border h-px w-4" />
+            <span>{money(router.balance)}</span>
+          </>
+        )}
+        {router?.free && (
+          <>
+            <span className="bg-border h-px w-4" />
+            <b className={cn("font-semibold", level(share(router.free)))}>{router.free.used}</b>
+            <span className="text-muted-foreground">/{router.free.limit}</span>
+          </>
+        )}
       </button>
     );
   }
@@ -69,14 +98,15 @@ export function UsageDock() {
   return (
     <aside
       aria-label="Баланс і ліміти"
-      className="bg-card/90 fixed top-[76px] right-3 z-20 grid w-52 grid-cols-1 gap-3 rounded-2xl border p-3 text-xs shadow-lg backdrop-blur-md"
+      className="bg-card/90 fixed top-[76px] right-2 z-20 grid max-h-[calc(100dvh-88px)] w-28 grid-cols-1 content-start gap-3 overflow-y-auto rounded-xl border p-2.5 text-xs shadow-lg backdrop-blur-md"
     >
       <button
         type="button"
         onClick={() => setOpen(false)}
         title="згорнути"
-        className="text-muted-foreground hover:text-foreground absolute top-2 right-2 p-0.5"
+        className="text-muted-foreground hover:text-foreground -my-0.5 flex items-center justify-between"
       >
+        <GaugeIcon className="text-primary size-4" />
         <ChevronRightIcon className="size-4" />
       </button>
 
@@ -89,11 +119,16 @@ export function UsageDock() {
 
 function OpenRouterBlock({ value }: { value: UsagePanel["openrouter"] | undefined }) {
   return (
-    <div className="grid gap-0.5 pr-5">
+    <div className="grid gap-0.5">
       <div className="text-muted-foreground flex items-center gap-1">
         OpenRouter
-        <InfoTip>
-          Баланс рахунку: поповнено мінус витрачено. «Сьогодні» — витрати цього ключа з півночі UTC.
+        <InfoTip side="left">
+          <p>Баланс рахунку: поповнено мінус витрачено. «Сьогодні» — витрати цього ключа з півночі UTC.</p>
+          <p>
+            «Безкоштовні» — запити до моделей :free за сьогодні, лічильник самого OpenRouter. Ліміт — 50
+            на добу, з поповненням від $10 — 1000. Вичерпано — безкоштовні моделі відмовлятимуть до
+            нової доби.
+          </p>
         </InfoTip>
       </div>
       {value === undefined ? (
@@ -101,19 +136,42 @@ function OpenRouterBlock({ value }: { value: UsagePanel["openrouter"] | undefine
       ) : value === null ? (
         <span className="text-muted-foreground">немає ключа</span>
       ) : "error" in value ? (
-        <span className="text-destructive">{value.error}</span>
+        <span className="text-destructive wrap-break-word">{value.error}</span>
       ) : (
         <>
           <span className="font-mono text-lg leading-tight font-semibold tabular-nums">
             ${value.balance.toFixed(2)}
           </span>
           {value.today !== null && (
-            <span className="text-muted-foreground font-mono tabular-nums">
-              сьогодні ${value.today < 0.01 && value.today > 0 ? value.today.toFixed(3) : value.today.toFixed(2)}
+            <span className="text-muted-foreground">
+              сьогодні{" "}
+              <span className="font-mono tabular-nums">
+                ${value.today < 0.01 && value.today > 0 ? value.today.toFixed(3) : value.today.toFixed(2)}
+              </span>
             </span>
           )}
+          {value.free && <FreeRow free={value.free} />}
         </>
       )}
+    </div>
+  );
+}
+
+/** Безкоштовні запити OpenRouter за сьогодні — тією ж смужкою, що й ліміти Claude. */
+function FreeRow({ free }: { free: FreeRequests }) {
+  const ratio = share(free);
+  return (
+    <div className="mt-1.5 grid gap-1">
+      <span>безкоштовні</span>
+      <span className="text-muted-foreground font-mono tabular-nums">
+        <b className={cn("font-semibold", level(ratio))}>{free.used}</b> / {free.limit}
+      </span>
+      <div className="bg-secondary ring-border/70 h-1.5 overflow-hidden rounded-full ring-1 ring-inset">
+        <div
+          className={cn("h-full rounded-full transition-[width] duration-500", barLevel(ratio))}
+          style={{ width: `${Math.max(Math.round(ratio * 100), ratio > 0 ? 2 : 0)}%` }}
+        />
+      </div>
     </div>
   );
 }
@@ -128,7 +186,7 @@ function ClaudeBlock({ claude }: { claude: UsagePanel["claude"] }) {
     <div className="grid gap-2">
       <div className="text-muted-foreground flex items-center gap-1">
         {claude.plan ?? "Claude"}
-        <InfoTip>
+        <InfoTip side="left">
           Ліміти підписки приходять самі з кожним викликом Claude в роботі — тут останній знімок.
           Кнопка оновлення робить короткий виклик Haiku (кілька токенів підписки). Дату кінця
           підписки Claude Code не повідомляє — її вписують тут.
@@ -182,13 +240,13 @@ function WindowRow({
   const share = Math.round(window.utilization * 100);
   return (
     <div className="grid gap-1">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-baseline justify-between gap-1">
         <span>{label}</span>
-        <span className="text-muted-foreground font-mono tabular-nums">
-          <b className={cn("font-semibold", tone(window, status))}>{share}%</b>
-          {window.reset ? " · скинуто" : ` · до ${resets(window.resetsAt)}`}
-        </span>
+        <b className={cn("font-mono font-semibold tabular-nums", tone(window, status))}>{share}%</b>
       </div>
+      <span className="text-muted-foreground font-mono tabular-nums">
+        {window.reset ? "скинуто" : `до ${resets(window.resetsAt)}`}
+      </span>
       <div className="bg-secondary ring-border/70 h-1.5 overflow-hidden rounded-full ring-1 ring-inset">
         <div
           className={cn("h-full rounded-full transition-[width] duration-500", barTone(window, status))}
@@ -206,22 +264,28 @@ function SubscriptionRow({ ends, now }: { ends: string | null; now: number }) {
   if (editing || (!ends && set.isPending)) {
     return (
       <div className="grid gap-1">
-        <span className="text-muted-foreground">підписка до</span>
-        <div className="flex items-center gap-1">
-          <Input
-            type="date"
-            autoFocus
-            defaultValue={ends ?? ""}
-            className="h-7 px-2 text-xs"
-            onChange={(e) => {
-              if (!e.target.value) return;
-              set.mutate(e.target.value, { onSuccess: () => setEditing(false) });
-            }}
-          />
-          <Button variant="ghost" size="icon-sm" title="скасувати" onClick={() => setEditing(false)}>
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-muted-foreground">підписка до</span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-my-1 size-6"
+            title="скасувати"
+            onClick={() => setEditing(false)}
+          >
             <XIcon className="size-3.5" />
           </Button>
         </div>
+        <Input
+          type="date"
+          autoFocus
+          defaultValue={ends ?? ""}
+          className="h-7 px-1 text-xs"
+          onChange={(e) => {
+            if (!e.target.value) return;
+            set.mutate(e.target.value, { onSuccess: () => setEditing(false) });
+          }}
+        />
         <ErrorNote error={set.error} />
       </div>
     );
@@ -242,27 +306,25 @@ function SubscriptionRow({ ends, now }: { ends: string | null; now: number }) {
   const left = daysLeft(ends, now);
   return (
     <div className="grid gap-0.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-1">
         <span>підписка</span>
-        <span className="flex items-center gap-1">
-          <b
-            className={cn(
-              "font-mono font-semibold tabular-nums",
-              left <= 3 ? "text-amber-500" : "text-foreground",
-            )}
-          >
-            {left < 0 ? "минула" : `${left} дн`}
-          </b>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            title="змінити дату"
-            className="text-muted-foreground hover:text-foreground p-0.5"
-          >
-            <PencilIcon className="size-3" />
-          </button>
-        </span>
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          title="змінити дату"
+          className="text-muted-foreground hover:text-foreground p-0.5"
+        >
+          <PencilIcon className="size-3" />
+        </button>
       </div>
+      <b
+        className={cn(
+          "font-mono font-semibold tabular-nums",
+          left <= 3 ? "text-amber-500" : "text-foreground",
+        )}
+      >
+        {left < 0 ? "минула" : `${left} дн`}
+      </b>
       <span className="text-muted-foreground">
         до {fmt.day(new Date(`${ends}T00:00:00`).getTime())}
       </span>
@@ -270,24 +332,25 @@ function SubscriptionRow({ ends, now }: { ends: string | null; now: number }) {
   );
 }
 
-/** Колір частки: спокійно, увага, край. Відмова підписки — край, хоч би яка частка. */
+/** Колір частки: спокійно, увага, край. */
+const level = (ratio: number) =>
+  ratio >= 0.9 ? "text-destructive" : ratio >= 0.7 ? "text-amber-500" : "text-foreground";
+
+const barLevel = (ratio: number) => (ratio >= 0.9 ? "bg-destructive" : ratio >= 0.7 ? "bg-amber-500" : "bg-primary");
+
+/** Відмова підписки — край, хоч би яка частка. */
 const tone = (w: UsageWindowView, status: string | null | undefined) =>
-  status === "rejected" && !w.reset
-    ? "text-destructive"
-    : w.utilization >= 0.9
-      ? "text-destructive"
-      : w.utilization >= 0.7
-        ? "text-amber-500"
-        : "text-foreground";
+  status === "rejected" && !w.reset ? "text-destructive" : level(w.utilization);
 
 const barTone = (w: UsageWindowView, status: string | null) =>
-  (status === "rejected" && !w.reset) || w.utilization >= 0.9
-    ? "bg-destructive"
-    : w.utilization >= 0.7
-      ? "bg-amber-500"
-      : "bg-primary";
+  status === "rejected" && !w.reset ? "bg-destructive" : barLevel(w.utilization);
+
+const share = (free: FreeRequests) => Math.min(free.used / free.limit, 1);
 
 const percent = (w: UsageWindowView) => `${Math.round(w.utilization * 100)}%`;
+
+/** Баланс у смужку завширшки з шість знаків: від сотні доларів центи вже нічого не додають. */
+const money = (usd: number) => `$${usd >= 100 ? Math.round(usd) : usd.toFixed(2)}`;
 
 /** `пн, 03:00` — тижневе вікно скидається за кілька днів, і сама година без дня нічого не каже. */
 const weekday = (ts: number) =>

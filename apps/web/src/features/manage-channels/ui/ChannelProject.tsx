@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { ExternalLinkIcon } from "lucide-react";
 import type { YouTubeChannel, YouTubeStatus } from "@/shared/api";
 import {
   Button,
@@ -116,12 +117,31 @@ export function ChannelProject({ channel, consent }: { channel: YouTubeChannel; 
 }
 
 /**
+ * Сторінка консолі Google — у сусідній вкладці: діалог лишається відкритим.
+ * Консоль відкриває її в обраному вгорі проєкті, тому крок 1 і каже його перевірити.
+ */
+function Console({ path, children }: { path: string; children: ReactNode }) {
+  return (
+    <a
+      className="text-primary inline-flex items-center gap-1 hover:underline"
+      href={`https://console.cloud.google.com/${path}`}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {children}
+      <ExternalLinkIcon className="size-3" />
+    </a>
+  );
+}
+
+/**
  * Свій проєкт Google Cloud: як його завести і куди вставити файл.
  *
- * Кроки в консолі Google тут написано поіменно, бо помилитись у них легко, а
- * дізнаватись про помилку доводиться вже на сторінці згоди Google — словами
- * `redirect_uri_mismatch` чи `access_denied`. Без каналу — так додають новий
- * канал одразу через свій проєкт.
+ * Кроки в консолі Google тут написано поіменно, з посиланнями на саму сторінку
+ * кожного, бо помилитись у них легко, а дізнаватись про помилку доводиться вже
+ * на сторінці згоди Google — словами `redirect_uri_mismatch` чи `access_denied`.
+ * Що клацати всередині кроку — за ⓘ. Без каналу — так додають новий канал
+ * одразу через свій проєкт.
  */
 export function OwnProjectDialog({
   status,
@@ -161,7 +181,7 @@ export function OwnProjectDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !add.isPending && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {channel ? `Свій проєкт для «${channel.title}»` : "Новий канал через свій проєкт"}
@@ -169,22 +189,106 @@ export function OwnProjectDialog({
           <DialogDescription>Своя квота: шість вивантажень на добу лише для цього проєкту</DialogDescription>
         </DialogHeader>
 
-        <ol className="text-muted-foreground grid list-decimal gap-1.5 pl-5 text-sm">
-          <li>console.cloud.google.com → новий проєкт під акаунтом каналу</li>
-          <li>APIs &amp; Services → Library → YouTube Data API v3 → Enable</li>
+        <ol className="grid list-decimal gap-3 pl-5 text-sm">
           <li>
-            OAuth consent screen: External, у Test users — пошта каналу.
-            <InfoTip>
-              Або одразу In production — тоді згода не протухатиме за сім днів.
-            </InfoTip>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              Новий проєкт
+              <InfoTip>
+                <p>
+                  Назва будь-яка. Власником може бути будь-який акаунт Google — не обов&apos;язково
+                  той, де канал.
+                </p>
+                <p>
+                  Після створення перевірте, що вгорі консолі обрано саме його: наступні кроки йдуть
+                  в обраний проєкт.
+                </p>
+                <p>Квота — на проєкт: кілька каналів через один проєкт ділять шість вивантажень.</p>
+              </InfoTip>
+              <Console path="projectcreate">створити</Console>
+            </span>
           </li>
+
+          <li className="grid gap-1">
+            <span className="flex items-center gap-1">
+              Увімкнути API — у кожному Enable
+              <InfoTip>
+                <p>Data API — вивантаження й публікація: без нього канал не працює.</p>
+                <p>
+                  Analytics і Reporting — сторінка аналітики: час перегляду, утримання, покази й CTR
+                  мініатюр. Їх можна й пізніше — аналітика сама скаже, якого бракує.
+                </p>
+              </InfoTip>
+            </span>
+            <span className="flex flex-wrap gap-x-3 gap-y-1">
+              <Console path="apis/library/youtube.googleapis.com">YouTube Data API v3</Console>
+              <Console path="apis/library/youtubeanalytics.googleapis.com">YouTube Analytics API</Console>
+              <Console path="apis/library/youtubereporting.googleapis.com">YouTube Reporting API</Console>
+            </span>
+          </li>
+
           <li>
-            Credentials → OAuth client ID → Web, redirect URI:{" "}
-            <code className="text-foreground font-mono text-xs break-all select-all">
-              {status.redirectUri}
-            </code>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              Google Auth Platform → Get started, Audience — External
+              <InfoTip>
+                <p>
+                  App name — будь-яка, її видно на сторінці згоди. User support email і Contact
+                  information — ваша пошта. Далі погодитись із правилами й Create.
+                </p>
+                <p>Internal доступний лише організаціям Google Workspace.</p>
+              </InfoTip>
+              <Console path="auth/overview">відкрити</Console>
+            </span>
           </li>
-          <li>Download JSON — вставте сюди або оберіть файлом.</li>
+
+          <li>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              Test users —
+              {channel?.email ? <code className="font-mono text-xs">{channel.email}</code> : "пошта акаунта каналу"}
+              <InfoTip>
+                <p>
+                  У режимі Testing Google пускає лише акаунти з цього списку — інший дістане
+                  access_denied. І згода там живе сім днів.
+                </p>
+                <p>
+                  Щоб не перепідключати щотижня — Publish app → In production. Перевірка Google для
+                  себе не потрібна: сторінка згоди лише попередить, що застосунок неперевірений.
+                </p>
+              </InfoTip>
+              <Console path="auth/audience">Audience</Console>
+            </span>
+          </li>
+
+          <li className="grid gap-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              Clients → Create client → Web application
+              <Console path="auth/clients/create">створити клієнт</Console>
+            </span>
+            <span className="flex flex-wrap items-center gap-1">
+              Authorized redirect URIs:
+              <code className="font-mono text-xs break-all select-all">{status.redirectUri}</code>
+              <InfoTip>
+                <p>
+                  Символ у символ, як тут: той самий порт, http, без скісної риски в кінці. Інша
+                  адреса — і Google відповість redirect_uri_mismatch.
+                </p>
+                <p>Authorized JavaScript origins не потрібні.</p>
+                <p>Google попереджає: нові налаштування діють за 5 хвилин — кілька годин.</p>
+              </InfoTip>
+            </span>
+          </li>
+
+          <li>
+            <span className="flex items-center gap-1">
+              Download JSON — у вікні одразу після Create
+              <InfoTip>
+                <p>Секрет клієнта Google показує лише в цьому вікні.</p>
+                <p>
+                  Закрили, не завантаживши, — додайте клієнту новий секрет (Add secret) і вставте
+                  сюди {`{"client_id": "…", "client_secret": "…"}`}: цього досить.
+                </p>
+              </InfoTip>
+            </span>
+          </li>
         </ol>
 
         <div className="grid gap-1.5">
@@ -209,6 +313,36 @@ export function OwnProjectDialog({
             onChange={(e) => void pick(e.target.files?.[0])}
           />
         </div>
+
+        <span className="text-muted-foreground flex items-center gap-1 text-sm">
+          Далі — згода Google у сусідній вкладці
+          <InfoTip>
+            <p>
+              Оберіть акаунт, у якому канал{channel?.email ? ` — ${channel.email}` : ""}. На
+              «Google hasn&apos;t verified this app» — Continue або Advanced → Go to…: застосунок
+              ваш.
+            </p>
+            {!channel && (
+              <p>
+                Акаунт уже підключеного каналу нового не додасть — Google віддасть той самий канал.
+                Канал на бренд-акаунті обирають, коли Google запропонує вибір каналу.
+              </p>
+            )}
+            <p>
+              Лишіть усі галочки: без них канал підключиться з позначками «без переносу дати» чи «без
+              аналітики».
+            </p>
+            <p>
+              Ця сторінка підхопить згоду сама: канал з&apos;явиться в списку як «свій проєкт №…» і
+              дістане теку у відео-аппі. Обраним сам стає лише перший канал; той, що вже є в списку,
+              перейде на цей проєкт із тими самими відео.
+            </p>
+            <p>
+              access_denied — пошти немає в Test users. redirect_uri_mismatch — у клієнті не та
+              адреса повернення.
+            </p>
+          </InfoTip>
+        </span>
 
         {added && (
           <Note className="text-warning flex items-center gap-1 text-sm">

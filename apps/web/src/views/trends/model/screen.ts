@@ -33,7 +33,7 @@ type TrendsScreen = Saved & {
 const DEFAULTS: Saved = {
   tab: "videos",
   videos: { sort: "heat", shorts: "none" },
-  news: { status: "open", sort: "heat" },
+  news: { sort: "heat" },
 };
 
 /**

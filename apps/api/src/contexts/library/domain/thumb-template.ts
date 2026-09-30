@@ -17,7 +17,8 @@ const RESERVED = new Set(["model", "prompt", "n", "stream", "input_references", 
  */
 export class ThumbTemplateRules {
   static readonly KEY = "thumb.templates";
-  static readonly DEFAULT_KEY = "thumb.defaultTemplate";
+  /** Канал → id шаблону за замовчуванням. До 0015 був один на всіх — `thumb.defaultTemplate`. */
+  static readonly DEFAULTS_KEY = "thumb.defaultTemplates";
 
   static normalize(raw: unknown): ThumbTemplateInput {
     const r = (raw ?? {}) as Record<string, unknown>;
@@ -49,6 +50,8 @@ export class ThumbTemplateRules {
       params: ThumbTemplateRules.params(r.params),
       options: ThumbTemplateRules.options(r.options),
       count,
+      // Старі шаблони поля не мають — і бібліотеку підкладали завжди.
+      library: r.library !== false,
     };
   }
 
@@ -73,6 +76,22 @@ export class ThumbTemplateRules {
 
   static serialize(list: readonly ThumbTemplate[]): string {
     return JSON.stringify(list);
+  }
+
+  /** Канал → шаблон; криве й чуже відкидається, а не валить сторінку. */
+  static parseDefaults(raw: string | null): Record<string, string> {
+    if (!raw) return {};
+    try {
+      const map: unknown = JSON.parse(raw);
+      if (!map || typeof map !== "object" || Array.isArray(map)) return {};
+      return Object.fromEntries(
+        Object.entries(map as Record<string, unknown>).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "",
+        ),
+      );
+    } catch {
+      return {};
+    }
   }
 
   private static params(raw: unknown): Record<string, ThumbParamValue> {

@@ -64,9 +64,11 @@ export class ThumbsController {
     return guarded(() => this.templates.remove(id));
   }
 
-  /** Шаблон за замовчуванням і перевірка напису Клодом у режимі `авто`. */
+  /** Шаблон за замовчуванням каналу (без `channel` — обраного) і перевірка напису Клодом у режимі `авто`. */
   @Patch("templates")
-  configureTemplates(@Body() body: { defaultId?: unknown; claudeCheck?: unknown }): ThumbTemplates {
+  configureTemplates(
+    @Body() body: { channel?: unknown; defaultId?: unknown; claudeCheck?: unknown },
+  ): ThumbTemplates {
     return guarded(() => this.templates.configure(body ?? {}));
   }
 

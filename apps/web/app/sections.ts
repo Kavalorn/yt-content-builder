@@ -1,5 +1,6 @@
 import {
   AudioLinesIcon,
+  BoxesIcon,
   CalendarDaysIcon,
   ChartLineIcon,
   ImageIcon,
@@ -54,12 +55,24 @@ import {
  * Береться вона зі спільного місця, а не пишеться тут ще раз: складальник
  * ділить код за місцем виклику, і другий такий самий `import()` дав би другий
  * шматок — гріли б ми один, а вантажився б інший.
+ *
+ * `group` — розділ ховається в меню групи, а не стоїть у смузі сам. Порядок у
+ * списку від цього не міняється: перехід гортає за ним, і розділ із меню
+ * лишається там, де й був, — між сусідами, які стоять ліворуч і праворуч від
+ * кнопки групи.
  */
+export type SectionGroup = "resources";
+
+export const GROUPS: Record<SectionGroup, { label: string; icon: LucideIcon }> = {
+  resources: { label: "Ресурси", icon: BoxesIcon },
+};
+
 export const SECTIONS: {
   to: string;
   label: string;
   icon: LucideIcon;
   under?: string[];
+  group?: SectionGroup;
   load: () => Promise<unknown>;
 }[] = [
   {
@@ -84,10 +97,10 @@ export const SECTIONS: {
     under: ["/trends"],
     load: trendsScreen,
   },
-  { to: "/thumbs", label: "Мініатюри", icon: ImageIcon, load: thumbsScreen },
-  { to: "/library", label: "Бібліотека", icon: LibraryBigIcon, load: libraryScreen },
-  { to: "/music", label: "Музика", icon: MusicIcon, load: musicScreen },
-  { to: "/voice", label: "Голос", icon: AudioLinesIcon, load: voiceScreen },
+  { to: "/thumbs", label: "Мініатюри", icon: ImageIcon, group: "resources", load: thumbsScreen },
+  { to: "/library", label: "Бібліотека", icon: LibraryBigIcon, group: "resources", load: libraryScreen },
+  { to: "/music", label: "Музика", icon: MusicIcon, group: "resources", load: musicScreen },
+  { to: "/voice", label: "Голос", icon: AudioLinesIcon, group: "resources", load: voiceScreen },
   { to: "/settings", label: "Налаштування", icon: SettingsIcon, load: settingsScreen },
 ];
 

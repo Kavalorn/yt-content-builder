@@ -24,12 +24,11 @@ import {
   ToggleGroupItem,
 } from "@/shared/ui";
 import { cn, fmt, useNow } from "@/shared/lib";
-import type { NewsBoard as Board, CoverageStatus, StorySort } from "@/shared/api";
+import type { NewsBoard as Board, StorySort } from "@/shared/api";
 import {
   NEWS_PAGE_OPTIONS,
   NEWS_VIEWS,
   NEWS_WINDOWS,
-  STATUS_FILTERS,
   STORY_SORTS,
   storySortDir,
   useNewsPrefs,
@@ -42,12 +41,10 @@ import { StoryCard } from "./StoryCard";
 import { StoryTable } from "./StoryTable";
 
 /**
- * Стрічка джерел: те, про що ще ніхто не зняв.
+ * Стрічка джерел.
  *
- * Типовий фільтр — «вільні», і це позиція, а не зручність. Уся стрічка
- * будувалась заради одного питання, і показувати за замовчуванням усе підряд
- * означало б утопити відповідь у переказі сьогоднішнього Hacker News, який і
- * так відкритий у сусідній вкладці.
+ * Фільтра за покриттям («вільні / почали / зайняті») немає: звірка з назвами
+ * відео ніші надто груба, щоб на ній відсівати новини.
  *
  * Керування те саме, що й на дошці трендів: порядок із напрямом, фільтр за
  * джерелом, два види — список і щільний список. Сітки немає: вона існує заради
@@ -113,12 +110,6 @@ export function NewsFeed({
     <div className="grid gap-3">
 
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented
-          value={filters.status ?? "open"}
-          options={STATUS_FILTERS}
-          onChange={(status: CoverageStatus | "all") => onFilters({ status })}
-        />
-
         <span className="flex items-center gap-1">
           <Select value={sort} onValueChange={(key) => onSort(key as StorySort)}>
             <SelectTrigger size="sm" className="w-36" aria-label="Порядок">
@@ -233,7 +224,7 @@ export function NewsFeed({
             ))}
           </div>
         ) : !board || board.stories.length === 0 ? (
-          <Empty board={board} filters={filters} />
+          <Empty board={board} />
         ) : view === "dense" ? (
           <StoryTable
             stories={board.stories}
@@ -326,14 +317,8 @@ function Cards({
   );
 }
 
-/**
- * Порожньо тут означає різне, і найважливіший випадок — не «нічого немає».
- *
- * Стрічка без каналів ніші фізично не може сказати, чи зняли про тему відео:
- * порівнювати нема з чим, і всі новини виявляються «вільними». Це не помилка,
- * але й не правда, тож сказати про це треба вголос.
- */
-function Empty({ board, filters }: { board: Board | undefined; filters: NewsFilters }) {
+/** Порожньо тут означає різне: джерел немає, усі вимкнені чи обходу ще не було. */
+function Empty({ board }: { board: Board | undefined }) {
   if (!board) return <Note>стрічка не читається</Note>;
 
   // Джерела в кожного каналу свої, і в нового їх немає зовсім — це не те саме,
@@ -350,12 +335,5 @@ function Empty({ board, filters }: { board: Board | undefined; filters: NewsFilt
     return <Note>Джерела є, обходу ще не було. Натисніть «Перечитати».</Note>;
   }
 
-  return (
-    <Note>
-      Нічого немає
-      {filters.status === "open" &&
-        board.counts.covered > 0 &&
-        ` · зайняті теми (${board.counts.covered}) сховані фільтром`}
-    </Note>
-  );
+  return <Note>Нічого немає</Note>;
 }

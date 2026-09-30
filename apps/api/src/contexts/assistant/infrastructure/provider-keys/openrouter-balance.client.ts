@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import type { FreeRequests } from "@ycb/contracts";
 
 const BASE = "https://openrouter.ai/api/v1";
 const TIMEOUT_MS = 15_000;
@@ -12,12 +13,20 @@ export type OpenRouterBalance = {
   credits: number;
   /** Скільки цей ключ витратив сьогодні (UTC), якщо OpenRouter назвав. */
   today: number | null;
+  /** Запити до безкоштовних моделей за сьогодні; `null` — OpenRouter не назвав. */
+  free: FreeRequests | null;
+};
+
+type KeyInfo = {
+  usage_daily?: unknown;
+  free_model_daily_requests?: { used?: unknown; limit?: unknown };
 };
 
 /**
  * Баланс рахунку OpenRouter: `/credits` каже, скільки поповнено й витрачено на
- * всьому рахунку, `/key` — скільки цей ключ витратив за день. Обидва працюють
- * зі звичайним ключем і нічого не коштують.
+ * всьому рахунку, `/key` — скільки цей ключ витратив за день і скільки
+ * безкоштовних запитів уже з'їв. Обидва працюють зі звичайним ключем і нічого
+ * не коштують.
  */
 @Injectable()
 export class OpenRouterBalanceClient {
@@ -28,16 +37,29 @@ export class OpenRouterBalanceClient {
 
     const [credits, info] = await Promise.all([
       this.get<{ total_credits?: unknown; total_usage?: unknown }>("/credits", key),
-      this.get<{ usage_daily?: unknown }>("/key", key).catch(() => null),
+      this.get<KeyInfo>("/key", key).catch(() => null),
     ]);
     const total = Number(credits.total_credits);
     const spent = Number(credits.total_usage);
     if (!Number.isFinite(total) || !Number.isFinite(spent)) throw new Error("OpenRouter не назвав баланс");
 
     const today = Number(info?.usage_daily);
-    const value = { balance: total - spent, credits: total, today: Number.isFinite(today) ? today : null };
+    const value = {
+      balance: total - spent,
+      credits: total,
+      today: Number.isFinite(today) ? today : null,
+      free: OpenRouterBalanceClient.free(info),
+    };
     this.cache = { key, at: Date.now(), value };
     return value;
+  }
+
+  /** Лічильник без ліміту чи з кривими числами — не лічильник: краще нічого, ніж «0 із 0». */
+  static free(info: KeyInfo | null): FreeRequests | null {
+    const used = Number(info?.free_model_daily_requests?.used);
+    const limit = Number(info?.free_model_daily_requests?.limit);
+    if (!Number.isFinite(used) || !Number.isFinite(limit) || limit <= 0) return null;
+    return { used: Math.max(0, used), limit };
   }
 
   private async get<T>(path: string, key: string): Promise<T> {

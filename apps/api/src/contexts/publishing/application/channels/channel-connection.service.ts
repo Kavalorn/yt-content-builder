@@ -16,7 +16,13 @@ export type Connected = {
   added: boolean;
   /** Збирались перепідключити інший: у Google обрали не той акаунт. */
   instead: string | null;
+  /** Додавали новий, а Google віддав уже підключений — лише оновили його згоду. */
+  already: boolean;
 };
+
+/** Чому Google віддав не той канал — і як узяти потрібний. */
+export const PICK_ANOTHER =
+  "У Google оберіть акаунт, де потрібний канал, а якщо канал на бренд-акаунті — оберіть його, коли Google запропонує вибір каналу.";
 
 export type AddedClient = { clientId: string; project: string; url: string; redirectListed: boolean };
 
@@ -70,6 +76,10 @@ export class ChannelConnectionService {
    * Перший канал стає обраним і забирає задачі й розвідку, заведені без каналу.
    * Другий і далі — ні: додати канал не те саме, що перейти на нього. Теку у
    * відео-аппі дістає кожен.
+   *
+   * Додавали новий, а в Google обрали акаунт уже підключеного каналу — нового
+   * не буде. Якщо згода прийшла ще й через інший проєкт, її не записуємо: інакше
+   * «новий канал через свій проєкт» мовчки переводить на цей проєкт старий.
    */
   async connect(code: string, state: string | null): Promise<Connected> {
     const grant = await this.consent.exchange(code, state);
@@ -80,6 +90,13 @@ export class ChannelConnectionService {
     if (!own) {
       throw new YouTubeError(
         "у цього акаунта немає каналу YouTube — оберіть акаунт із каналом або заведіть канал у YouTube",
+      );
+    }
+
+    const known = this.channels.get(own.id);
+    if (!grant.meant && known && known.clientId !== grant.client) {
+      throw new YouTubeError(
+        `це вже підключений «${known.title}» — новий канал не додано, а «${known.title}» лишився на своєму проєкті. ${PICK_ANOTHER}`,
       );
     }
 
@@ -98,7 +115,12 @@ export class ChannelConnectionService {
     const meant = grant.meant ? this.channels.get(grant.meant) : null;
     const channel = this.catalog.channelOf(own.id);
     if (!channel) throw new YouTubeError("канал підключено, але прочитати його не вдалося");
-    return { channel, added, instead: meant && meant.id !== own.id ? meant.title : null };
+    return {
+      channel,
+      added,
+      instead: meant && meant.id !== own.id ? meant.title : null,
+      already: !added && !grant.meant,
+    };
   }
 
   private static json(raw: unknown): unknown {

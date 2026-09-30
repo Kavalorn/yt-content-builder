@@ -57,8 +57,9 @@ export class ThumbRecipe {
   ) {}
 
   /**
-   * Шаблон задачі, а без свого — шаблон за замовчуванням. Свій видалено чи
-   * шаблонів немає зовсім — пауза з поясненням: малювати нема чим.
+   * Шаблон задачі, а без свого — шаблон за замовчуванням її каналу. Свій
+   * видалено чи в каналу типового немає — пауза з поясненням: малювати нема
+   * чим, а шаблоном сусіднього каналу — не те, що просили.
    */
   resolve(ctx: StepContext): ThumbTemplate {
     const id = ctx.state.thumbTemplate;
@@ -67,9 +68,11 @@ export class ThumbRecipe {
       if (!own) throw new NeedsInput("шаблон мініатюри цієї задачі видалено — оберіть інший у панелі кроку");
       return own;
     }
-    const fallback = this.templates.get(this.templates.defaultId());
+    const fallback = this.templates.get(this.templates.defaultId(ctx.job.channel_id));
     if (!fallback) {
-      throw new NeedsInput("немає шаблону мініатюри — складіть його на сторінці «Мініатюри» або оберіть у панелі кроку");
+      throw new NeedsInput(
+        "у каналу немає шаблону мініатюри за замовчуванням — оберіть шаблон у панелі кроку або задайте каналу на сторінці «Мініатюри»",
+      );
     }
     ctx.log(`свого шаблону в задачі немає — беру типовий «${fallback.name}»`);
     return fallback;
@@ -84,7 +87,9 @@ export class ThumbRecipe {
     if (rendered.missing.length) {
       ctx.log(`порожні змінні: ${rendered.missing.map((n) => `{{${n}}}`).join(", ")}`, "warn");
     }
-    const lib = await this.library(ctx, template, values, rendered.text);
+    let lib: ThumbLibraryRefs = { refs: [], labels: [], note: "" };
+    if (template.library) lib = await this.library(ctx, template, values, rendered.text);
+    else ctx.log("«З бібліотеки» в шаблоні знято — лише його референси");
     // Шаблон із референсами бібліотеки: модель, параметри й промпт судді — ті самі.
     const drawn: ThumbTemplate = { ...template, refs: [...template.refs, ...lib.refs] };
     const prompt = rendered.text + lib.note;
@@ -150,7 +155,8 @@ export class ThumbRecipe {
   /**
    * Файли бібліотеки для кадру: з наборів, підкладених мініатюрі, чию назву
    * знайдено в назві, описі, сценарії чи написі з промпту, — після референсів
-   * шаблону і скільки влізе в ліміт моделі. Пісочниця рахує так само.
+   * шаблону і скільки влізе в ліміт моделі. Пісочниця рахує так само. Лише
+   * коли в шаблоні стоїть «З бібліотеки».
    */
   private async library(
     ctx: StepContext,

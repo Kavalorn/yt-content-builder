@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
+import { ChevronDownIcon } from "lucide-react";
 import { cn } from "@/shared/lib";
-import { SECTIONS, sectionOf, warmAll, warmSection } from "./sections";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/shared/ui";
+import { GROUPS, SECTIONS, sectionOf, warmAll, warmSection, type SectionGroup } from "./sections";
 
 /**
  * Смуга розділів у шапці.
@@ -55,6 +62,153 @@ function Aiming({ at, mark }: { at: number; mark: (i: number | null) => void }) 
   return null;
 }
 
+/** Однаковий вигляд пункту смуги — і посилання, і кнопки групи. */
+const itemClass = (lit: boolean) =>
+  cn(
+    "group relative flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors duration-200",
+    lit ? "text-primary" : "text-muted-foreground hover:text-foreground hover:bg-accent/60",
+  );
+
+/**
+ * Значок поточного розділу більший на десяту — рівно стільки, щоб різниця
+ * читалась боковим зором і не помічалась прямим.
+ */
+const iconClass = (lit: boolean) =>
+  cn(
+    "size-4 motion-safe:transition motion-safe:duration-200",
+    lit ? "scale-110" : "opacity-70 group-hover:opacity-100",
+  );
+
+/** Скільки меню чекає, поки курсор перейде з кнопки на список: між ними щілина. */
+const HOVER_CLOSE_MS = 150;
+
+/**
+ * Меню, відкрите наведенням, не забирає фокус собі: курсор, що пройшов над
+ * смугою, висмикував би його з поля, у якому саме друкують. Radix передає
+ * `onOpenAutoFocus` униз до `FocusScope`, але в типах меню його не оголошує —
+ * звідси обхід типу. Якщо Radix колись його перестане передавати, меню просто
+ * знову братиме фокус, як до цього.
+ */
+const KEEP_FOCUS = { onOpenAutoFocus: (e: Event) => e.preventDefault() } as object;
+
+/**
+ * Кнопка групи на місці її першого розділу; самі розділи — у меню під нею.
+ *
+ * Меню відкривається наведенням миші, а не лише клацанням: кнопка групи стоїть
+ * у смузі посилань, і там, де сусіди ведуть одним клацанням, тут інакше
+ * виходило два. Закривається, коли курсор пішов і з кнопки, і зі списку, — із
+ * затримкою на щілину між ними. Палець і клавіатура відкривають, як і раніше:
+ * дотик теж шле «наведення», і тоді те саме торкання одразу б меню й закрило.
+ * Меню не модальне: модальне глушить указівник поза собою, і повернення
+ * курсора на кнопку вже не почулося б.
+ *
+ * Для плашки кнопка і є кожним розділом групи: вона стоїть у смузі за всіх
+ * них, тож `anchor` записує її під номером кожного. Ціль переїзду пункт меню
+ * ставить сам, на вибір: `Aiming` тут не спрацює, бо меню закривається від
+ * того ж клацання й забирає посилання разом з його очікуванням.
+ */
+function GroupMenu({
+  group,
+  here,
+  lit,
+  aim,
+  anchor,
+}: {
+  group: SectionGroup;
+  here: number;
+  lit: boolean;
+  aim: (i: number) => void;
+  anchor: (el: HTMLElement | null, i: number) => void;
+}) {
+  const { label, icon: Icon } = GROUPS[group];
+  const members = SECTIONS.flatMap((s, i) => (s.group === group ? [{ ...s, i }] : []));
+
+  const [open, setOpen] = useState(false);
+  const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Відкрито наведенням: тоді меню не бере фокус, а закриваючись — не вертає його на кнопку. */
+  const [hovered, setHovered] = useState(false);
+
+  const hold = () => {
+    if (closing.current) clearTimeout(closing.current);
+    closing.current = null;
+  };
+  useEffect(() => hold, []);
+
+  const enter = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    hold();
+    if (!open) setHovered(true);
+    setOpen(true);
+  };
+  const leave = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    hold();
+    closing.current = setTimeout(() => setOpen(false), HOVER_CLOSE_MS);
+  };
+
+  return (
+    <DropdownMenu
+      modal={false}
+      open={open}
+      onOpenChange={(next) => {
+        hold();
+        // Клавіатура чи дотик: звичайне меню, з фокусом усередині.
+        if (next) setHovered(false);
+        setOpen(next);
+      }}
+    >
+      <DropdownMenuTrigger
+        ref={(el) => members.forEach(({ i }) => anchor(el, i))}
+        onPointerEnter={(e) => {
+          // Відкрите меню — майже напевно перехід у котрийсь із його розділів.
+          members.forEach(({ i }) => warmSection(i));
+          enter(e);
+        }}
+        onPointerLeave={leave}
+        // Клацання миші лише відкриває: меню вже відкрило наведення, і
+        // перемикач Radix закрив би його під курсором.
+        onPointerDown={(e) => {
+          if (e.pointerType !== "mouse" || e.button !== 0) return;
+          e.preventDefault();
+          hold();
+          setOpen(true);
+        }}
+        className={cn(itemClass(lit), !lit && "data-[state=open]:bg-accent/60 data-[state=open]:text-foreground")}
+      >
+        <Icon className={iconClass(lit)} />
+        {label}
+        <ChevronDownIcon className="size-3.5 opacity-60 motion-safe:transition-transform group-data-[state=open]:rotate-180" />
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent
+        align="start"
+        className="min-w-44"
+        onPointerEnter={enter}
+        onPointerLeave={leave}
+        {...(hovered ? KEEP_FOCUS : {})}
+        onCloseAutoFocus={(e) => {
+          if (hovered) e.preventDefault();
+        }}
+      >
+        {members.map(({ to, label: name, icon: ItemIcon, i }) => (
+          <DropdownMenuItem key={to} asChild onSelect={() => aim(i)}>
+            <Link
+              href={to}
+              onPointerEnter={() => warmSection(i)}
+              onFocus={() => warmSection(i)}
+              aria-current={here === i ? "page" : undefined}
+              className={cn(here === i && "text-primary")}
+            >
+              <ItemIcon />
+              {name}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function SectionNav() {
   const here = sectionOf(usePathname());
   const [aim, setAim] = useState<number | null>(null);
@@ -62,8 +216,13 @@ export function SectionNav() {
   /** Куди дивиться плашка: у пункт, який клацнули, поки він їде, — інакше в поточний. */
   const target = aim ?? here;
 
+  // Ціль, яку поставив пункт меню, знімає приїзд сторінки: сам він про приїзд
+  // уже не дізнається (див. `GroupMenu`).
+  useEffect(() => setAim(null), [here]);
+
   const strip = useRef<HTMLElement>(null);
-  const items = useRef<(HTMLAnchorElement | null)[]>([]);
+  /** Вузол у смузі для кожного розділу; для розділів групи — її кнопка. */
+  const items = useRef<(HTMLElement | null)[]>([]);
   const [box, setBox] = useState<Box | null>(null);
 
   useEffect(warmAll, []);
@@ -118,6 +277,23 @@ export function SectionNav() {
       )}
 
       {SECTIONS.map((item, i) => {
+        if (item.group) {
+          // Група стає на місце свого першого розділу; решта її розділів — у меню.
+          if (SECTIONS.findIndex((s) => s.group === item.group) !== i) return null;
+          return (
+            <GroupMenu
+              key={item.group}
+              group={item.group}
+              here={here}
+              lit={SECTIONS[target]?.group === item.group}
+              aim={setAim}
+              anchor={(el, at) => {
+                items.current[at] = el;
+              }}
+            />
+          );
+        }
+
         const Icon = item.icon;
         const lit = target === i;
 
@@ -140,22 +316,10 @@ export function SectionNav() {
             // Озвучують поточну сторінку, а не ту, що їде: сказати про перехід
             // наперед означало б збрехати, якщо він не станеться.
             aria-current={here === i ? "page" : undefined}
-            className={cn(
-              "group relative flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors duration-200",
-              lit ? "text-primary" : "text-muted-foreground hover:text-foreground hover:bg-accent/60",
-            )}
+            className={itemClass(lit)}
           >
             <Aiming at={i} mark={setAim} />
-            {/*
-              * Значок поточного розділу більший на десяту — рівно стільки, щоб
-              * різниця читалась боковим зором і не помічалась прямим.
-              */}
-            <Icon
-              className={cn(
-                "size-4 motion-safe:transition motion-safe:duration-200",
-                lit ? "scale-110" : "opacity-70 group-hover:opacity-100",
-              )}
-            />
+            <Icon className={iconClass(lit)} />
             {item.label}
           </Link>
         );

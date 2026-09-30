@@ -11,6 +11,8 @@
  * пісочниця — для прев'ю й пробного прогону, і розходитись їм нема права.
  */
 
+import { SCRIPT_BLOCK_SPLIT } from "./script";
+
 export type ThumbParamValue = string | number | boolean;
 
 export type ThumbTemplate = {
@@ -30,6 +32,12 @@ export type ThumbTemplate = {
   options: Record<string, Record<string, unknown>>;
   /** Скільки кадрів за прогін кроку — кожен окремий платний запит. */
   count: number;
+  /**
+   * Підкладати файли бібліотеки (логотипи тощо), чию назву знайдено в тексті
+   * задачі чи написі, — галочка «З бібліотеки» в пісочниці. Шаблони, збережені
+   * до неї, підкладали завжди, тож для них — так.
+   */
+  library: boolean;
   updatedAt: number;
 };
 
@@ -37,11 +45,19 @@ export type ThumbTemplateInput = Omit<ThumbTemplate, "id" | "updatedAt">;
 
 export type ThumbTemplates = {
   templates: ThumbTemplate[];
-  /** Шаблон нових задач і задач без свого; `null` — не обрано, крок спитає. */
-  defaultId: string | null;
+  /**
+   * Шаблон нових задач і задач без свого — у кожного каналу свій: канал →
+   * id шаблону. Каналу немає в списку — не обрано, крок спитає. Ключ `""` —
+   * коли каналів немає зовсім.
+   */
+  defaults: Record<string, string>;
   /** Режим `авто`: Клод перевіряє напис на кадрах. Типово вимкнено — іде перший кадр. */
   claudeCheck: boolean;
 };
+
+/** Шаблон за замовчуванням каналу; `null` — не обрано. */
+export const defaultTemplateOf = (state: ThumbTemplates | undefined, channel: string | null | undefined): string | null =>
+  state?.defaults[channel ?? ""] ?? null;
 
 /** Змінні шаблону — те, що є в задачі на момент кроку мініатюри. */
 export const THUMB_VARIABLES = [
@@ -63,8 +79,8 @@ export type ThumbSource = {
 
 const KNOWN = new Set<string>(THUMB_VARIABLES.map((v) => v.name));
 const PATTERN = /\{\{\s*([a-z_]+)\s*\}\}/gi;
-/** Роздільник блоків у файлі сценарію. */
-const BLOCK = /^\s*<--->\s*$/gm;
+/** Роздільник блоків у файлі сценарію — усі входження. */
+const BLOCK = new RegExp(SCRIPT_BLOCK_SPLIT.source, "gm");
 const HOOK_MAX = 600;
 
 export class ThumbTemplateText {
