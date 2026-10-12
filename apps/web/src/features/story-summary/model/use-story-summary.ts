@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { NewsStory } from "@/shared/api";
+import type { NewsStory, StorySummaryError } from "@/shared/api";
 import { useSummarizeStory } from "@/entities/news";
 import { useActiveChannel } from "@/entities/youtube";
 
@@ -11,6 +11,10 @@ import { useActiveChannel } from "@/entities/youtube";
  * зміст разом з оцінкою. Зміст є, а оцінки під цей канал немає (відкрили в
  * стрічці іншого каналу, переписали нішу) — лише оцінку, це дешево. Є все —
  * просто показуємо, моделі це нічого не коштує.
+ *
+ * Невдала спроба лежить на сервері, доки наступна не вдасться, — її видно й
+ * після перезавантаження. Картка з такою помилкою модель сама не кличе: інакше
+ * помилку не встигли б прочитати. Далі — кнопкою «ще раз».
  */
 export function useStorySummary(story: NewsStory) {
   const [open, setOpen] = useState(false);
@@ -24,6 +28,13 @@ export function useStorySummary(story: NewsStory) {
   const summary = digest?.summary ?? story.summary;
   const fit = digest ? digest.fit : story.fit;
   const fitNote = digest?.fitNote ?? (owner ? null : "каналу немає — оцінювати нема під що");
+  // Щойно отримана відмова свіжіша за збережену; щойно вдала спроба її знімає.
+  const error: StorySummaryError | null =
+    run.isPending || run.isSuccess
+      ? null
+      : run.error
+        ? { message: run.error.message, at: startedAt ?? 0 }
+        : story.summaryError;
 
   const start = (force: boolean) => {
     setStartedAt(Date.now());
@@ -37,7 +48,7 @@ export function useStorySummary(story: NewsStory) {
     fit,
     fitNote,
     busy: run.isPending,
-    error: run.error,
+    error,
     /** Коли почали складати — щоб показати, скільки вже триває. */
     startedAt,
     setView,
@@ -48,7 +59,7 @@ export function useStorySummary(story: NewsStory) {
         return;
       }
       const missing = !summary || (!fit && !fitNote);
-      if (missing && !run.isPending) start(false);
+      if (missing && !run.isPending && !error) start(false);
     },
     /** Дорахувати те, чого бракує, — після відмови. Готове не перескладається. */
     retry: () => start(false),

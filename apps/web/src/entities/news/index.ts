@@ -22,9 +22,6 @@ export {
 export {
   isHot,
   NEWS_WINDOWS,
-  STATUS_CLASS,
-  STATUS_LABEL,
-  STATUS_SHORT,
   STORY_SORTS,
   storySortDir,
   unitsOf,

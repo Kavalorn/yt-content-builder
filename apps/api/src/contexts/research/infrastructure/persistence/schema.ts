@@ -153,6 +153,17 @@ export const newsFits = sqliteTable("news_fits", {
 	primaryKey({ columns: [table.owner, table.storyId], name: "news_fits_owner_story_id_pk"})
 ]);
 
+/** Остання невдала спроба «коротко» — доки наступна не вдасться. */
+export const newsSummaryErrors = sqliteTable("news_summary_errors", {
+	owner: text().notNull(),
+	storyId: text("story_id").notNull().references(() => newsStories.id, { onDelete: "cascade" } ),
+	message: text().notNull(),
+	at: integer().notNull(),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.storyId], name: "news_summary_errors_owner_story_id_pk"})
+]);
+
 export const newsSweeps = sqliteTable("news_sweeps", {
 	id: integer().primaryKey({ autoIncrement: true }),
 	startedAt: integer("started_at").notNull(),

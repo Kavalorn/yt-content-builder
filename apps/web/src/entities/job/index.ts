@@ -31,6 +31,7 @@ export {
   useStopStep,
   useThumb,
   useUploadThumb,
+  useUploadThumbImage,
   useUploadThumbVariant,
 } from "./api/hooks";
 export { useOpenJob } from "./model/navigate";

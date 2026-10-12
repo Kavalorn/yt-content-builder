@@ -77,3 +77,28 @@ describe("промпт сцен і бібліотека", () => {
     expect(bare).toContain("there is no public/resources/yt-video-15/");
   });
 });
+
+describe("опис сцен від сценариста", () => {
+  const NOTES = "## Block 1 — Open A I just shipped it\nData: 2 models\n\n## Block 2 — And G P T six\nData: 3x faster";
+
+  it("є опис — він у промпті, і блок N — це акт N", () => {
+    const prompt = ScenesPrompts.compose(BRIEF, ACTS, { ...facts([]), notes: NOTES }, CLAUDE);
+    expect(prompt).toContain("SCENE NOTES from the scriptwriter");
+    expect(prompt).toContain("Block N is act N.");
+    expect(prompt).toContain(`"""\n${NOTES}\n"""`);
+    expect(prompt).toContain("the narration wins");
+  });
+
+  it("розділів не стільки, скільки актів, — зіставляти за початком, а не за номером", () => {
+    const one = "## Block 1 — Open A I just shipped it\nData: 2 models";
+    const prompt = ScenesPrompts.compose(BRIEF, ACTS, { ...facts([]), notes: one }, CLAUDE);
+    expect(prompt).toContain("The notes have 1 section for 2 acts");
+    expect(prompt).not.toContain("Block N is act N.");
+  });
+
+  it("опису немає — промпт той самий, що й до нього", () => {
+    const prompt = ScenesPrompts.compose(BRIEF, ACTS, facts([]), CLAUDE);
+    expect(prompt).not.toContain("SCENE NOTES");
+    expect(prompt).toBe(ScenesPrompts.compose(BRIEF, ACTS, { ...facts([]), notes: "" }, CLAUDE));
+  });
+});

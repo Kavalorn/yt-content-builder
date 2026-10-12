@@ -1,9 +1,10 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
-import { ThumbTemplateText, type ThumbTemplate, type ThumbValues } from "@ycb/contracts";
+import { ThumbTemplateText, type ThumbImage, type ThumbTemplate, type ThumbValues } from "@ycb/contracts";
 import { config } from "../../../../platform/config";
 import { toThumbPng } from "../../../../platform/ffmpeg";
+import { exists } from "../../../../platform/files";
 import {
   AssetLibraryService,
   ImageRecipeRunner,
@@ -11,6 +12,7 @@ import {
   type ThumbLibraryRefs,
   type ThumbPlan,
 } from "../../../library/public-api";
+import type { JobState } from "../../domain/job";
 import { ThumbConcepts } from "../../domain/thumb/thumb-concepts";
 import { NeedsInput, type StepContext } from "../pipeline/pipeline-step";
 import { ThumbCritic } from "./thumb-critic";
@@ -33,6 +35,15 @@ export type RecipeArtifacts = {
   /** Файли бібліотеки, що пішли референсами після шаблонних. */
   library: string[];
   spent: number;
+};
+
+/** Що людина дописала до промпту на кроці: свої картинки, свій напис і вільний текст. */
+export type ThumbAddendum = {
+  /** Хвіст промпту; порожньо — дописувати нічого. */
+  text: string;
+  top: string | null;
+  bottom: string | null;
+  extra: string;
 };
 
 /**
@@ -87,12 +98,22 @@ export class ThumbRecipe {
     if (rendered.missing.length) {
       ctx.log(`порожні змінні: ${rendered.missing.map((n) => `{{${n}}}`).join(", ")}`, "warn");
     }
+    const images = await this.images(ctx, template);
+    const addendum = ThumbRecipe.addendum(ctx.state, images, template.refs.length);
+    if (addendum.top || addendum.bottom) {
+      ctx.log(`свій напис: ${[addendum.top, addendum.bottom].filter(Boolean).map((line) => `«${line}»`).join(" / ")}`);
+    }
+    if (addendum.extra) ctx.log(`дописка до промпту: ${addendum.extra.length} знаків`);
     let lib: ThumbLibraryRefs = { refs: [], labels: [], note: "" };
-    if (template.library) lib = await this.library(ctx, template, values, rendered.text);
+    // Свій напис теж шукають у бібліотеці: логотип із нього має потрапити в кадр.
+    if (template.library) lib = await this.library(ctx, template, values, rendered.text + addendum.text, images.length);
     else ctx.log("«З бібліотеки» в шаблоні знято — лише його референси");
-    // Шаблон із референсами бібліотеки: модель, параметри й промпт судді — ті самі.
-    const drawn: ThumbTemplate = { ...template, refs: [...template.refs, ...lib.refs] };
-    const prompt = rendered.text + lib.note;
+    // Шаблон зі своїми картинками й бібліотекою: модель, параметри й промпт судді — ті самі.
+    const drawn: ThumbTemplate = {
+      ...template,
+      refs: [...template.refs, ...images.map((image) => image.path), ...lib.refs],
+    };
+    const prompt = rendered.text + lib.note + addendum.text;
     ctx.log(`шаблон «${template.name}» → ${template.model}, промпт ${prompt.length} знаків`);
 
     const recipe: RecipeArtifacts = {
@@ -117,7 +138,7 @@ export class ThumbRecipe {
     let rounds: number | undefined;
 
     if (check) {
-      const found = await this.hunt(ctx, paths, drawn, recipe, values, count);
+      const found = await this.hunt(ctx, paths, drawn, recipe, values, addendum, count);
       candidates = found.candidates;
       verdict = found.verdict;
       rounds = found.rounds;
@@ -153,16 +174,43 @@ export class ThumbRecipe {
   }
 
   /**
+   * Свої картинки задачі — одразу після референсів шаблону, раніше за
+   * бібліотеку: їх просила людина. Файлу, якого вже немає, і того, що не
+   * влазить у ліміт моделі, моделі не шлемо — і в промпті про них ні слова.
+   */
+  private async images(ctx: StepContext, template: ThumbTemplate): Promise<ThumbImage[]> {
+    const listed = ctx.state.thumbImages ?? [];
+    if (listed.length === 0) return [];
+    const present: ThumbImage[] = [];
+    for (const image of listed) {
+      if (await exists(image.path)) present.push(image);
+      else ctx.log(`своєї картинки вже немає на диску: ${path.basename(image.path)}`, "warn");
+    }
+    const cap = await this.runner.refCap(template.model);
+    const room = Math.max(cap - template.refs.length, 0);
+    if (present.length > room) {
+      ctx.log(`${template.model} бере не більше ${cap} референсів — своїх картинок не влізло ${present.length - room}`, "warn");
+    }
+    const taken = present.slice(0, room);
+    if (taken.length) {
+      const first = template.refs.length + 1;
+      ctx.log(`свої картинки → референси ${taken.length > 1 ? `${first}–${first + taken.length - 1}` : first}`);
+    }
+    return taken;
+  }
+
+  /**
    * Файли бібліотеки для кадру: з наборів, підкладених мініатюрі, чию назву
    * знайдено в назві, описі, сценарії чи написі з промпту, — після референсів
-   * шаблону і скільки влізе в ліміт моделі. Пісочниця рахує так само. Лише
-   * коли в шаблоні стоїть «З бібліотеки».
+   * шаблону й своїх картинок і скільки влізе в ліміт моделі. Пісочниця рахує
+   * так само. Лише коли в шаблоні стоїть «З бібліотеки».
    */
   private async library(
     ctx: StepContext,
     template: ThumbTemplate,
     values: ThumbValues,
     prompt: string,
+    own: number,
   ): Promise<ThumbLibraryRefs> {
     const none = { refs: [], labels: [], note: "" };
     let plan: ThumbPlan;
@@ -183,16 +231,17 @@ export class ThumbRecipe {
     }
 
     const cap = await this.runner.refCap(template.model);
-    const room = cap - template.refs.length;
+    const before = template.refs.length + own;
+    const room = cap - before;
     if (room <= 0) {
       ctx.log(
-        `${template.model} бере не більше ${cap} референсів, і шаблон займає всі — файли бібліотеки не йдуть (знайдено ${plan.found})`,
+        `${template.model} бере не більше ${cap} референсів, і шаблон${own ? " зі своїми картинками" : ""} займає всі — файли бібліотеки не йдуть (знайдено ${plan.found})`,
         "warn",
       );
       return none;
     }
 
-    const lib = await this.assets.thumbRefs(AssetLibraryService.fit(plan, room), template.refs.length, ctx.signal, (m) =>
+    const lib = await this.assets.thumbRefs(AssetLibraryService.fit(plan, room), before, ctx.signal, (m) =>
       ctx.log(m, "warn"),
     );
     if (lib.labels.length < plan.found) {
@@ -209,15 +258,20 @@ export class ThumbRecipe {
     template: ThumbTemplate,
     recipe: RecipeArtifacts,
     values: ThumbValues,
+    addendum: ThumbAddendum,
     count: number,
   ): Promise<{ candidates: string[]; frame: string | null; verdict: string; rounds: number }> {
     // Судді не потрібен увесь сценарій: йому звіряти напис, а не читати відео.
-    const judged = ThumbTemplateText.render(template.prompt, {
+    const rendered = ThumbTemplateText.render(template.prompt, {
       ...values,
       scenario: "[the video script]",
       hook: "[the opening of the video script]",
     }).text;
-    const [top, bottom] = ThumbConcepts.quotedLines(judged);
+    const judged = rendered + addendum.text;
+    // Свій рядок — еталон напевно; без нього — те, що шаблон узяв у лапки.
+    const [quotedTop, quotedBottom] = ThumbConcepts.quotedLines(rendered);
+    const top = addendum.top ?? quotedTop;
+    const bottom = addendum.bottom ?? quotedBottom;
     const total = config.thumb.rounds;
 
     let candidates = ctx.state.thumbCandidates ?? [];
@@ -244,6 +298,34 @@ export class ThumbRecipe {
     return { candidates, frame: null, verdict, rounds: total };
   }
 
+  /**
+   * Свої картинки, напис і дописка — у самий кінець, після змінних і
+   * бібліотеки: останнє слово за людиною. Картинка зветься номером, під яким
+   * її бачить модель (`first` — скільки референсів перед нею), бо інакше
+   * «логотип у кут» не було б до чого прикласти. Рядок напису прямо каже, що
+   * заміняє рядок шаблону, — шаблон міг попросити модель вигадати напис самій.
+   */
+  static addendum(state: JobState, images: ThumbImage[] = [], first = 0): ThumbAddendum {
+    const top = state.thumbTop?.trim() || null;
+    const bottom = state.thumbBottom?.trim() || null;
+    const extra = state.thumbExtra?.trim() ?? "";
+    const pictures = images.length
+      ? "Reference images added for this video, numbered in the order they are attached:\n" +
+        images.map((image, i) => `Image ${first + i + 1}: ${image.note.trim() || "an extra reference image."}`).join("\n")
+      : "";
+    const lines = [
+      top && `Top text, exactly as written (it replaces any top text described above): "${top}"`,
+      bottom && `Bottom text, exactly as written (it replaces any bottom text described above): "${bottom}"`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const text = [pictures, lines, extra]
+      .filter(Boolean)
+      .map((part) => `\n\n${part}`)
+      .join("");
+    return { text, top, bottom, extra };
+  }
+
   /** Кадри моделі → кадри серії 1280×720 у теці мініатюр задачі. */
   private async batch(
     ctx: StepContext,
@@ -254,7 +336,14 @@ export class ThumbRecipe {
   ): Promise<string[]> {
     ctx.progress({ done: 0, total: count, message: `малює ${template.model}` });
     const { frames, spent } = await this.runner.run(
-      { model: template.model, prompt: recipe.prompt, params: template.params, refs: template.refs, options: template.options },
+      {
+        model: template.model,
+        prompt: recipe.prompt,
+        params: template.params,
+        refs: template.refs,
+        options: template.options,
+        roots: [ThumbFiles.imagesDir(paths.outDir)],
+      },
       { outDir: paths.outDir, prefix: "raw", count, signal: ctx.signal, log: (m, level) => ctx.log(m, level) },
     );
     if (spent) {

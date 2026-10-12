@@ -1,18 +1,14 @@
-import { ExternalLinkIcon, FlameIcon, MessageSquareIcon, TrendingUpIcon } from "lucide-react";
-import { Badge, Button, Note } from "@/shared/ui";
+import { ExternalLinkIcon, MessageSquareIcon, TrendingUpIcon } from "lucide-react";
+import { Badge, Button } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
 import type { NewsStory } from "@/shared/api";
-import { isHot, STATUS_CLASS, STATUS_LABEL, unitsOf } from "@/entities/news";
+import { isHot, unitsOf } from "@/entities/news";
 import { PlanButton } from "@/features/plan-video";
 import { SummaryPreview, SummaryTrigger, useStorySummary } from "@/features/story-summary";
 import { HideButton, SourceButton, StoryMultiplier } from "./parts";
 
 /**
  * Одна новина як привід зняти відео — звичайний список.
- *
- * Перше, що читається в рядку, — не заголовок і не бали, а те, чи вже зняли.
- * Сама новина нічого не варта: її й так видно на Hacker News. Цінність
- * з'являється рівно тоді, коли поруч написано «ніхто ще не брався».
  *
  * Бали показані множником до типового для ЇЇ джерела, а не як є: 239 на
  * Lobsters і 1249 на Hacker News — це «вшестеро більше за звичайне» і «втричі»,
@@ -43,11 +39,6 @@ export function StoryCard({
         )}
       >
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline" className={STATUS_CLASS[story.status]}>
-            {story.status === "open" && <FlameIcon />}
-            {STATUS_LABEL[story.status]}
-          </Badge>
-
           <StoryMultiplier story={story} />
 
           {isHot(story) && (
@@ -93,28 +84,6 @@ export function StoryCard({
           {story.author && <span>{story.author}</span>}
         </div>
 
-        {story.covered.length > 0 && (
-          <div className="border-warning/30 grid gap-1 border-l-2 pl-2">
-            {story.covered.map((video) => (
-              <div key={video.id} className="text-xs">
-                <a
-                  href={video.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-muted-foreground hover:text-foreground hover:underline"
-                >
-                  {video.title}
-                </a>
-                <span className="text-muted-foreground">
-                  {" "}
-                  — {video.channelTitle}
-                  {story.leadDays !== null && `, через ${fmt.span(story.leadDays * 86_400)}`}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
         <div className="mt-0.5 flex flex-wrap items-center gap-2">
           <PlanButton title={story.title} source={story.url} />
 
@@ -132,10 +101,6 @@ export function StoryCard({
             <HideButton story={story} />
           </span>
         </div>
-
-        {story.status !== "open" && story.matched.length > 0 && (
-          <Note className="text-xs">зійшлося за словами: {story.matched.join(", ")}</Note>
-        )}
       </div>
     </SummaryPreview>
   );

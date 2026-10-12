@@ -2,6 +2,7 @@ import type { AssetTone, AssetTrigger } from "@ycb/contracts";
 import type { Dialect } from "../../../assistant/public-api";
 import type { Act } from "../../domain/parse/timings";
 import type { Cue } from "../../domain/parse/toon";
+import { ScriptFiles } from "../../domain/script-files";
 import { VideoAppRules, type AppKit } from "../../domain/video-app";
 
 /** Промпт єдиного виклику, який робить відео. */
@@ -58,6 +59,11 @@ export type SceneFacts = {
   kit: AppKit;
   /** Файли бібліотеки, які сервер підібрав за згадками й поклав у `public/`. */
   library: SceneAssetSet[];
+  /**
+   * Опис сцен, який модель сценарію написала разом із текстом. Порожньо — його
+   * немає (ручний сценарій, задача старша за опис), і сцени йдуть з начитки.
+   */
+  notes?: string;
 };
 
 /** Акти списком — межі з реальної озвучки, щоб було видно, який де. */
@@ -83,6 +89,33 @@ function narration(acts: Act[], sentences: Cue[]): string {
   });
 
   return blocks.join("\n\n");
+}
+
+/**
+ * Опис сцен від сценариста: що показати в кожному акті й на яких фактах.
+ * Модель сцен джерел не бачила — точні цифри, імена й цитати приходять звідси.
+ * Це план, а не наказ: начитка важить більше, а вигляд — з конституції.
+ */
+function notesBlock(notes: string | undefined, acts: Act[]): string {
+  if (!notes) return "";
+  const sections = ScriptFiles.sections(notes);
+  const match =
+    sections === acts.length
+      ? "Block N is act N."
+      : `The notes have ${sections} section${sections === 1 ? "" : "s"} for ${acts.length} acts — the audio chunker split or merged
+a block — so match each section to its act by the opening words it quotes, not by number.`;
+
+  return `SCENE NOTES from the scriptwriter, written together with the narration — one section
+per script block. ${match} The scriptwriter read the sources you have not seen, so the
+figures, names and quotes here are checked facts: build charts, labels and logos from them
+instead of guessing. The "Visual" lines are a plan for each act's picture, not a script —
+improve on them wherever a better idea serves the narration. Where a note disagrees with the
+narration, the narration wins: it is what is actually said. How things look still comes
+from CLAUDE.md.
+
+"""
+${notes}
+"""`;
 }
 
 /** Спільний для всіх трьох промптів блок про те, чим правити файли. */
@@ -494,6 +527,8 @@ fixed and you cannot move them:
 ${rows}
 
 ${narrationBlock}
+
+${notesBlock(facts.notes, acts)}
 
 ${sharedBlock}
 

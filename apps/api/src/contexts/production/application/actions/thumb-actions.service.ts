@@ -6,6 +6,7 @@ import { writeFile } from "../../../../platform/files";
 import { IMAGE_EXTS, IMAGE_MAX_BYTES, type Upload } from "../../../../platform/upload";
 import { ThumbTemplateService } from "../../../library/public-api";
 import { AbTestRules, CardRules } from "../../../publishing/public-api";
+import type { ThumbImage } from "@ycb/contracts";
 import type { Job, JobState, ThumbMode } from "../../domain/job";
 import { JobRepository } from "../../infrastructure/persistence/job.repository";
 import { JobStepRepository } from "../../infrastructure/persistence/job-step.repository";
@@ -19,6 +20,12 @@ import { ThumbFiles } from "../thumb/thumb-files";
 /** Стільки ж, скільки крок малює за прогін: кожен кадр — платний запит. */
 const SERIES_MAX = 8;
 const TEST_ROOM = AbTestRules.MAX_VARIANTS - 1;
+/** Рядок напису має читатись у стрічці; довше — уже абзац, а не напис. */
+const LINE_MAX = 100;
+const EXTRA_MAX = 2000;
+/** Своїх картинок на кадр: решту місць у ліміті моделі лишаємо шаблону й бібліотеці. */
+const IMAGES_MAX = 6;
+const IMAGE_NOTE_MAX = 500;
 
 export type ThumbEdit = {
   count?: number;
@@ -28,13 +35,24 @@ export type ThumbEdit = {
   mode?: ThumbMode;
   /** Шаблон мініатюри (id); `null` — без свого, крок візьме шаблон за замовчуванням. */
   template?: string | null;
+  /** Свій рядок напису; `null` чи порожньо — напис складає модель за шаблоном. */
+  top?: string | null;
+  bottom?: string | null;
+  /** Дописка в кінець промпту; порожньо — прибрати. */
+  extra?: string | null;
+  /** Свої картинки: примітки, порядок, прибрати. Нові — лише входом `image`. */
+  images?: ThumbImage[];
   action?: "save" | "generate" | "clear";
 };
 
 /**
- * Правка мініатюри. Дій три, і ділить їх ціна: `save` — шаблон, серія, вибір і
- * тест; `generate` — платні кадри моделі, тож через чергу; `clear` — серія
- * геть зі стану, файли лишаються. Своя картинка — окремими входами.
+ * Правка мініатюри. Дій три, і ділить їх ціна: `save` — шаблон, напис,
+ * дописка, свої картинки, серія, вибір і тест; `generate` — платні кадри моделі, тож через
+ * чергу; `clear` — серія геть зі стану, файли лишаються. Своя картинка —
+ * окремими входами.
+ *
+ * З ручного режиму генерують, називаючи режим `model` у тому ж запиті: крок
+ * перемикається на модель, бо інакше намальоване не було б кому обирати.
  */
 @Injectable()
 export class ThumbActionsService {
@@ -67,15 +85,17 @@ export class ThumbActionsService {
       if (body.template && !this.templates.get(body.template)) throw new JobRequestError("такого шаблону мініатюри немає");
       patch.thumbTemplate = body.template || null;
     }
+    // Малює лише шаблон — свій або за замовчуванням; без жодного малювати нема
+    // чим. Перевірка до запису: відмова не має лишити крок перемкнутим на модель.
+    const own = "thumbTemplate" in patch ? patch.thumbTemplate : state.thumbTemplate;
+    if (action === "generate" && !this.templates.get(own ?? this.templates.defaultId(job.channel_id))) {
+      throw new JobRequestError("у каналу немає шаблону мініатюри — оберіть його тут або на сторінці «Мініатюри»");
+    }
     const next = this.jobs.patchState(jobId, patch);
     const switched = mode !== job.thumb_mode;
     if (switched) this.switchMode(jobId, mode);
 
     if (action === "generate") {
-      // Малює лише шаблон — свій або за замовчуванням; без жодного малювати нема чим.
-      if (!this.templates.get(next.thumbTemplate ?? this.templates.defaultId(job.channel_id))) {
-        throw new JobRequestError("у каналу немає шаблону мініатюри — оберіть його тут або на сторінці «Мініатюри»");
-      }
       this.jobs.patchState(jobId, { thumbCustom: false });
       this.steps.resetFrom(jobId, "thumb");
       this.queue.enqueue(jobId);
@@ -148,6 +168,29 @@ export class ThumbActionsService {
     this.journal.stateChanged(jobId);
   }
 
+  /**
+   * Своя картинка для кадру — референсом поруч із шаблонними. Крок від цього
+   * не рухається: картинка діє з наступного прогону.
+   */
+  async uploadImage(jobId: string, file: Upload | null): Promise<void> {
+    const job = this.known(jobId);
+    const slug = this.naming.ensureSlug(job);
+    ThumbActionsService.assertImageRoom(this.jobs.state(jobId));
+    const ext = ThumbActionsService.checkUpload(file);
+
+    const dir = ThumbFiles.imagesDir(ThumbFiles.paths(this.apps.ofJob(job), slug).outDir);
+    const target = path.join(dir, `${randomUUID().slice(0, 8)}${ext}`);
+    await ThumbActionsService.guard(async () => {
+      await mkdir(dir, { recursive: true });
+      await writeFile(target, file!.bytes);
+    });
+
+    // Поки файл писався, могла доїхати інша — місце перевіряється ще раз.
+    const images = ThumbActionsService.assertImageRoom(this.jobs.state(jobId));
+    this.jobs.patchState(jobId, { thumbImages: [...images, { path: target, note: "" }] });
+    this.journal.stateChanged(jobId);
+  }
+
   /** Панель малює артефакти кроку, а не стан, — після кожної правки мініатюри їх оновлюємо разом. */
   refreshArtifacts(jobId: string): void {
     const step = this.steps.get(jobId, "thumb");
@@ -214,6 +257,10 @@ export class ThumbActionsService {
       }
       patch.thumbCount = body.count;
     }
+    if (body.top !== undefined) patch.thumbTop = ThumbActionsService.lineOf(body.top, "верхній рядок");
+    if (body.bottom !== undefined) patch.thumbBottom = ThumbActionsService.lineOf(body.bottom, "нижній рядок");
+    if (body.extra !== undefined) patch.thumbExtra = ThumbActionsService.textOf(body.extra, EXTRA_MAX, "дописка до промпту");
+    if (body.images !== undefined) patch.thumbImages = ThumbActionsService.imagesOf(body.images, state);
     if (body.pick !== undefined) {
       const total = state.thumbCandidates?.length ?? 0;
       if (!Number.isInteger(body.pick) || body.pick < 0 || body.pick >= total) throw new JobRequestError("немає такого кандидата");
@@ -246,6 +293,26 @@ export class ThumbActionsService {
     return patch;
   }
 
+  /** Лише вже завантажені: новий шлях сюди не пролізе, файл кладе тільки `uploadImage`. */
+  private static imagesOf(raw: unknown, state: JobState): ThumbImage[] | undefined {
+    if (!Array.isArray(raw)) throw new JobRequestError("свої картинки — список {path, note}");
+    const known = new Set((state.thumbImages ?? []).map((image) => image.path));
+    const out: ThumbImage[] = [];
+    for (const item of raw as unknown[]) {
+      const { path: file, note } = (item ?? {}) as Partial<ThumbImage>;
+      if (typeof file !== "string" || !known.has(file)) throw new JobRequestError("такої картинки в задачі немає");
+      if (out.some((image) => image.path === file)) continue;
+      out.push({ path: file, note: ThumbActionsService.textOf(note ?? "", IMAGE_NOTE_MAX, "примітка до картинки") ?? "" });
+    }
+    return out.length ? out : undefined;
+  }
+
+  private static assertImageRoom(state: JobState): ThumbImage[] {
+    const images = state.thumbImages ?? [];
+    if (images.length >= IMAGES_MAX) throw new JobRequestError(`своїх картинок — не більше ${IMAGES_MAX}`, 409);
+    return images;
+  }
+
   /** Лише з серії чи вже завантажених варіантів: шлях — це файл на диску. */
   private static testOf(raw: unknown, state: JobState, main: string | null): string[] {
     if (!Array.isArray(raw) || raw.some((file) => typeof file !== "string")) {
@@ -259,6 +326,20 @@ export class ThumbActionsService {
     if (main && picked.includes(main)) throw new JobRequestError("обраний кадр і так іде в тест — як A");
     if (picked.length > TEST_ROOM) throw new JobRequestError(`поруч з обраним тест бере не більше ${TEST_ROOM} кадрів`);
     return picked;
+  }
+
+  /** Порожньо — прибрати з задачі: `undefined` не доживає до JSON стану. */
+  private static textOf(raw: unknown, max: number, what: string): string | undefined {
+    if (raw === null) return undefined;
+    if (typeof raw !== "string") throw new JobRequestError(`${what} — це текст`);
+    const text = raw.trim();
+    if (text.length > max) throw new JobRequestError(`${what} довший за ${max} знаків`);
+    return text || undefined;
+  }
+
+  /** Рядок напису — один рядок: переноси й подвійні пробіли моделі нічого не кажуть. */
+  private static lineOf(raw: unknown, what: string): string | undefined {
+    return ThumbActionsService.textOf(typeof raw === "string" ? raw.replace(/\s+/g, " ") : raw, LINE_MAX, what);
   }
 
   private static checkUpload(file: Upload | null): string {

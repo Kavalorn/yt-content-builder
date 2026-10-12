@@ -52,68 +52,75 @@ describe("відповідь моделі — у назви", () => {
   it("лише рядки списку: без вступу, нумерації, лапок, жирного й приміток про довжину", () => {
     const raw = `Ось десять варіантів:
 
-1. "Запустив Qwen на ноутбуці без відеокарти"
-2) **Qwen проти Llama: хто швидший на CPU** (41 символ)
-3. «Я витратив 40 годин на локальний TTS»
-- Скільки VRAM насправді треба для 70B [38]`;
+1. "I ran Qwen on a laptop with no GPU"
+2) **Qwen vs Llama: which is faster on a CPU** (41 символ)
+3. «I spent 40 hours on local TTS»
+- How much VRAM 70B really needs [38]`;
     expect(parseTitles(raw)).toEqual([
-      "Запустив Qwen на ноутбуці без відеокарти",
-      "Qwen проти Llama: хто швидший на CPU",
-      "Я витратив 40 годин на локальний TTS",
-      "Скільки VRAM насправді треба для 70B",
+      "I ran Qwen on a laptop with no GPU",
+      "Qwen vs Llama: which is faster on a CPU",
+      "I spent 40 hours on local TTS",
+      "How much VRAM 70B really needs",
     ]);
   });
 
   it("повтори, задовгі й уже запропоновані — геть; не більше десяти", () => {
-    const long = "а".repeat(TitleIdeaRules.TITLE_MAX + 1);
+    const long = "a".repeat(TitleIdeaRules.TITLE_MAX + 1);
     const raw = [
-      "1. Робоча назва відео",
-      "2. Нова назва",
-      "3. нова назва!",
+      "1. Working title of the video",
+      "2. A new title",
+      "3. a new title!",
       `4. ${long}`,
-      ...Array.from({ length: 12 }, (_, i) => `${i + 5}. Варіант ${i}`),
+      ...Array.from({ length: 12 }, (_, i) => `${i + 5}. Option ${i}`),
     ].join("\n");
-    const titles = parseTitles(raw, ["Робоча назва відео"]);
-    expect(titles[0]).toBe("Нова назва");
+    const titles = parseTitles(raw, ["Working title of the video"]);
+    expect(titles[0]).toBe("A new title");
     expect(titles).not.toContain(long);
     expect(titles).toHaveLength(TitleIdeaRules.IDEAS);
   });
 
+  it("назва не англійською — геть разом зі своїм кутом; латинка з діакритикою — англійська", () => {
+    const raw = "1. Запустив Qwen на ноутбуці\nANGLE: кут української\n2. Kokoro vs XTTS: café-grade TTS\nANGLE: кут англійської";
+    expect(TitleIdeaRules.parse(raw)).toEqual([{ title: "Kokoro vs XTTS: café-grade TTS", angle: "кут англійської" }]);
+    expect(TitleIdeaRules.english("Qwen 3.5 — 2× faster")).toBe(true);
+    expect(TitleIdeaRules.english("Qwen проти Llama")).toBe(false);
+  });
+
   it("у коді-блоці — так само", () => {
-    expect(parseTitles("```\n1. Перша\n2. Друга\n```")).toEqual(["Перша", "Друга"]);
+    expect(parseTitles("```\n1. First\n2. Second\n```")).toEqual(["First", "Second"]);
   });
 });
 
 describe("кут до кожної назви", () => {
   it("рядок під назвою — у будь-якому вигляді, яким його пише модель", () => {
-    const raw = `1. Запустив Qwen на ноутбуці без відеокарти
+    const raw = `1. I ran Qwen on a laptop with no GPU
 ANGLE: Особистий тест: Qwen 7B на ноутбуці без GPU — швидкість і що ламається.
-2. Qwen проти Llama на CPU
+2. Qwen vs Llama on a CPU
    **ANGLE:** «Порівняння двох моделей на одному ноутбуці.»
-3. Я витратив 40 годин на локальний TTS
+3. I spent 40 hours on local TTS
 - Кут: Розбір помилок, яких можна уникнути.
-4. Скільки VRAM треба для 70B — ANGLE: Цифри з трьох відеокарт.
-5. Назва без кута`;
+4. How much VRAM 70B needs — ANGLE: Цифри з трьох відеокарт.
+5. A title without an angle`;
     expect(TitleIdeaRules.parse(raw)).toEqual([
-      { title: "Запустив Qwen на ноутбуці без відеокарти", angle: "Особистий тест: Qwen 7B на ноутбуці без GPU — швидкість і що ламається." },
-      { title: "Qwen проти Llama на CPU", angle: "Порівняння двох моделей на одному ноутбуці." },
-      { title: "Я витратив 40 годин на локальний TTS", angle: "Розбір помилок, яких можна уникнути." },
-      { title: "Скільки VRAM треба для 70B", angle: "Цифри з трьох відеокарт." },
-      { title: "Назва без кута", angle: "" },
+      { title: "I ran Qwen on a laptop with no GPU", angle: "Особистий тест: Qwen 7B на ноутбуці без GPU — швидкість і що ламається." },
+      { title: "Qwen vs Llama on a CPU", angle: "Порівняння двох моделей на одному ноутбуці." },
+      { title: "I spent 40 hours on local TTS", angle: "Розбір помилок, яких можна уникнути." },
+      { title: "How much VRAM 70B needs", angle: "Цифри з трьох відеокарт." },
+      { title: "A title without an angle", angle: "" },
     ]);
   });
 
   it("відкинута назва забирає свій кут із собою — він не чіпляється до попередньої", () => {
-    const raw = `1. Своя назва\nANGLE: кут своєї\n2. Нова\nANGLE: кут нової`;
-    expect(TitleIdeaRules.parse(raw, ["Своя назва"])).toEqual([{ title: "Нова", angle: "кут нової" }]);
+    const raw = `1. My own title\nANGLE: кут своєї\n2. New one\nANGLE: кут нової`;
+    expect(TitleIdeaRules.parse(raw, ["My own title"])).toEqual([{ title: "New one", angle: "кут нової" }]);
 
-    const twice = `1. Перша\nANGLE: перший кут\nANGLE: зайвий другий`;
-    expect(TitleIdeaRules.parse(twice)).toEqual([{ title: "Перша", angle: "перший кут" }]);
+    const twice = `1. First\nANGLE: перший кут\nANGLE: зайвий другий`;
+    expect(TitleIdeaRules.parse(twice)).toEqual([{ title: "First", angle: "перший кут" }]);
   });
 
   it("задовгий кут — обрізаний по реченню", () => {
     const sentence = "Речення про те, що саме покаже відео і чому це важливо глядачеві. ";
-    const [idea] = TitleIdeaRules.parse(`1. Назва\nANGLE: ${sentence.repeat(20)}`);
+    const [idea] = TitleIdeaRules.parse(`1. A title\nANGLE: ${sentence.repeat(20)}`);
     expect(idea!.angle.length).toBeLessThanOrEqual(TitleIdeaRules.ANGLE_MAX);
     expect(idea!.angle.endsWith("глядачеві.")).toBe(true);
   });
@@ -157,9 +164,10 @@ describe("промпт назв", () => {
     expect(prompt).not.toContain("<narration>");
   });
 
-  it("з назви: без референсів, та сама обіцянка — гостріший гачок", () => {
+  it("з назви: без референсів, та сама обіцянка — гостріший гачок; назви — англійською, хоч робоча й українська", () => {
     const prompt = TitleIdeaRules.prompt(brief({}));
     expect(prompt).toContain("Working title: Локальний TTS для оповідань");
+    expect(prompt).toContain("- Language: English, always");
     expect(prompt).toContain("more clickable");
     expect(prompt).not.toContain("<references>");
   });

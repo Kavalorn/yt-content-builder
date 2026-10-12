@@ -1,29 +1,14 @@
 import { useState, type DragEvent } from "react";
 import { UploadIcon } from "lucide-react";
 import type { Job, Step } from "@/shared/api";
-import { defaultTemplateOf, fileUrl } from "@/shared/api";
+import { fileUrl } from "@/shared/api";
 import { cn } from "@/shared/lib";
-import {
-  ActionPanel,
-  Badge,
-  Button,
-  ErrorNote,
-  Field,
-  InfoTip,
-  Input,
-  Note,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shared/ui";
+import { ActionPanel, Badge, Button, ErrorNote, InfoTip, Note } from "@/shared/ui";
 import { LETTERS, letterOf } from "@/entities/ab-test";
-import { useThumbTemplates } from "@/entities/catalog";
-import { useActiveChannel } from "@/entities/youtube";
 import { useApproveStep, useThumb, useUploadThumb } from "@/entities/job";
 import { artifactsOf, type ThumbArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
+import { ThumbGenerate } from "./ThumbGenerate";
 import { ThumbVariants } from "./ThumbVariants";
 
 /**
@@ -37,10 +22,12 @@ import { ThumbVariants } from "./ThumbVariants";
  *
  * «Згенерувати» дописує серію новими кадрами того самого шаблону — це
  * найчастіша дія, бо шаблон зазвичай хороший, а от напис не вийшов. Шаблон
- * міняють рідше, і тоді просто обирають інший у списку.
+ * міняють рідше, і тоді просто обирають інший у списку. Напис, що не дається
+ * моделі, можна задати самому — верхнім і нижнім рядком (`ThumbGenerate`).
  *
- * `manual` — картинку дає людина, і тоді тут немає жодної кнопки, за якою
- * стоять платні кадри: тільки поле для файлу.
+ * `manual` — картинку дає людина: головне тут поле для файлу. Платні кадри
+ * лише за явною кнопкою «Згенерувати моделлю», і вона ж перемикає крок на
+ * модель — обирати з серії можна тільки там.
  *
  * У режимі `авто` з перевіркою напису цю панель відкривають уже після роботи:
  * кадр обрав Клод, а зверху стоїть рядок про те, чому саме цей. Усі поля
@@ -63,17 +50,6 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
   const upload = useUploadThumb(job.id);
   const approve = useApproveStep(job.id);
   const byHand = job.thumb_mode === "manual";
-
-  const { data: templates } = useThumbTemplates();
-  const { channels, active } = useActiveChannel();
-  /** Канал задачі — або обраний, якщо свого вже немає: так само шукає й сервер. */
-  const channel = channels.some((c) => c.id === job.channel_id) ? job.channel_id : active;
-  /** Свій шаблон задачі; без нього крок бере типовий її каналу. */
-  const templateId = job.state.thumbTemplate ?? null;
-  const fallback = templates?.templates.find((t) => t.id === defaultTemplateOf(templates, channel)) ?? null;
-  const template = templateId ? (templates?.templates.find((t) => t.id === templateId) ?? null) : fallback;
-  // Кадр моделі OpenRouter — платний запит: і за замовчуванням їх стільки, скільки в шаблоні.
-  const [count, setCount] = useState(template?.count ?? 1);
   // Шлях до картинки сталий, а файл за ним підмінюється — без позначки браузер
   // показував би попередню. Сервер віддає час зміни файлу (`at`); своя мітка —
   // запас на мить, поки свіжа відповідь ще не приїхала.
@@ -250,7 +226,8 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         <Note className="flex items-center gap-1">
           Ручний режим — крок бере ваш файл
           <InfoTip>
-            Модель мініатюру не чіпає. Повернути генерацію можна перемикачем у рядку кроку.
+            Модель мініатюру не чіпає. Повернути генерацію можна перемикачем у рядку кроку або
+            кнопкою «Згенерувати моделлю» нижче — вона перемкне крок на модель.
           </InfoTip>
         </Note>
 
@@ -281,6 +258,8 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
         {jpeg}
 
+        <ThumbGenerate job={job} byHand className="border-t pt-4" />
+
         {resumeBar}
 
         <ErrorNote error={thumb.error} />
@@ -291,74 +270,19 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
 
   return (
     <ActionPanel className="gap-4">
-      {/* Чим малювати: свій шаблон задачі чи типовий. Змінити можна й тут —
-          скажімо, коли шаблон видалили. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex items-center gap-1 text-sm font-medium">
-          Шаблон
-          <InfoTip>
-            Кадри малює модель OpenRouter за промптом шаблону зі змінними цієї задачі й
-            референсами — без Клода. «Типовий» — той, що обрано на сторінці «Мініатюри», коли крок
-            дійде.
-          </InfoTip>
-        </span>
-        <Select
-          value={templateId ?? DEFAULT}
-          disabled={thumb.isPending}
-          onValueChange={(v) => thumb.mutate({ template: v === DEFAULT ? null : v, action: "save" })}
-        >
-          <SelectTrigger className="h-8 max-w-64 min-w-48 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={DEFAULT}>{fallback ? `типовий · ${fallback.name}` : "типовий — не обрано"}</SelectItem>
-            {(templates?.templates ?? []).map((t) => (
-              <SelectItem key={t.id} value={t.id} hint={t.note}>
-                {t.name}
-              </SelectItem>
-            ))}
-            {/* Видалений шаблон лишається в задачі, доки не оберуть інший. */}
-            {templateId && !template && <SelectItem value={templateId}>видалений шаблон</SelectItem>}
-          </SelectContent>
-        </Select>
-        {template && <span className="text-muted-foreground font-mono text-xs">{template.model}</span>}
-      </div>
-
-      {/* Слід автомата. Кадр обрала модель, і без цього рядка панель виглядала б
-          так, ніби це зробила людина й забула, чому саме. */}
-      {a.auto && (
-        <Note className="flex flex-wrap items-center gap-x-1">
-          Кадр обрав Клод — напис без помилок
-          {a.rounds ? ` · пачок: ${a.rounds}` : ""}
-          {a.verdict && <InfoTip label="Чому цей кадр">{a.verdict}</InfoTip>}
-        </Note>
-      )}
-
-      <RecipeNote recipe={a.recipe} />
-
-      <Field label="Кадрів за прогін" className="w-40" info="Кожен кадр — окремий платний запит до OpenRouter.">
-        <Input type="number" min={1} max={8} value={count} onChange={(e) => setCount(Number(e.target.value))} />
-      </Field>
-
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={thumb.isPending || !template}
-          title={template ? "платні кадри OpenRouter — задача стане в чергу" : "немає шаблону — оберіть його вище"}
-          onClick={() => thumb.mutate({ count, action: "generate" })}
-        >
-          {candidates.length > 0 ? "Згенерувати ще" : "Згенерувати"}
-        </Button>
-        {candidates.length > 0 && (
-          <Button
-            variant="ghost"
-            disabled={thumb.isPending}
-            title="прибирає кадри зі списку; самі файли лишаються на диску"
-            onClick={() => thumb.mutate({ action: "clear" })}
-          >
-            Очистити серію
-          </Button>
+      <ThumbGenerate job={job} series={candidates.length}>
+        {/* Слід автомата. Кадр обрала модель, і без цього рядка панель виглядала б
+            так, ніби це зробила людина й забула, чому саме. */}
+        {a.auto && (
+          <Note className="flex flex-wrap items-center gap-x-1">
+            Кадр обрав Клод — напис без помилок
+            {a.rounds ? ` · пачок: ${a.rounds}` : ""}
+            {a.verdict && <InfoTip label="Чому цей кадр">{a.verdict}</InfoTip>}
+          </Note>
         )}
-      </div>
+
+        <RecipeNote recipe={a.recipe} />
+      </ThumbGenerate>
 
       {a.custom && preview && (
         <div className="grid gap-1.5">
@@ -464,9 +388,6 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
     </ActionPanel>
   );
 }
-
-/** Значення «типовий шаблон» у списку: Radix не приймає порожній рядок. */
-const DEFAULT = "__default";
 
 /**
  * Що пішло моделі за шаблоном: промпт із підставленими змінними ховається за

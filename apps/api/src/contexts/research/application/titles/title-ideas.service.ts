@@ -1,34 +1,23 @@
 import { Injectable } from "@nestjs/common";
-import type { TitleIdeas, TitleIdeasRef } from "@ycb/contracts";
-import { TitleIdeaRules, type ReadRef, type TitleBasis } from "../../domain/titles/ideas";
+import type { TitleIdeas } from "@ycb/contracts";
+import { TitleIdeaRules } from "../../domain/titles/ideas";
 import { ChannelProfileService } from "../channel-profile.service";
 import { ResearchError } from "../research.error";
 import { TextModelService } from "../text-model/text-model.service";
 import { TrendBoardService } from "../trends/trend-board.service";
-import { ReferenceReader } from "./reference.reader";
+import { lines, TitleMaterialReader, type TitleMaterialInput } from "./title-material";
 
 /** Скільки вже запропонованих назв передавати, щоб «ще» не повторювалось. */
 const AVOID_MAX = 40;
 
-export type TitleIdeasInput = {
+export type TitleIdeasInput = TitleMaterialInput & {
   owner: string;
-  title?: unknown;
-  description?: unknown;
-  /** Рядки поля «Референси» — масивом або одним текстом. */
-  refs?: unknown;
-  /** Текст озвучки, коли його принесли готовим. */
-  script?: unknown;
   provider?: unknown;
   model?: unknown;
   confirmPaid?: unknown;
   /** Уже запропоновані назви. */
   avoid?: unknown;
 };
-
-const text = (value: unknown, max: number): string => (typeof value === "string" ? value.trim().slice(0, max) : "");
-
-const lines = (value: unknown): unknown[] =>
-  Array.isArray(value) ? value : typeof value === "string" ? value.split(/\r?\n/) : [];
 
 /**
  * Десять назв для нового відео — і кут до кожної: бриф, з якого пишеться
@@ -39,31 +28,27 @@ const lines = (value: unknown): unknown[] =>
 export class TitleIdeasService {
   constructor(
     private readonly models: TextModelService,
-    private readonly references: ReferenceReader,
+    private readonly material: TitleMaterialReader,
     private readonly profiles: ChannelProfileService,
     private readonly trends: TrendBoardService,
   ) {}
 
   async ideas(input: TitleIdeasInput): Promise<TitleIdeas> {
-    const title = text(input.title, 300);
-    const description = text(input.description, 4000);
-    const script = text(input.script, 200_000);
-    const refs = TitleIdeaRules.refLines(lines(input.refs));
+    const fields = TitleMaterialReader.fields(input);
+    const { title, description, script, research, refs } = fields;
     const avoid = lines(input.avoid)
       .filter((t): t is string => typeof t === "string" && t.trim().length > 0)
       .slice(-AVOID_MAX);
 
-    if (!title && !description && !script && refs.length === 0) {
-      throw new ResearchError("напишіть назву або додайте референси — нема з чого складати");
+    if (!title && !description && !script && !research && refs.length === 0) {
+      throw new ResearchError("напишіть назву, додайте дослідження чи референси — нема з чого складати");
     }
 
     const choice = this.models.parse(input);
     this.models.assertReady(choice.provider);
     const { known } = await this.models.check(choice, input.confirmPaid, "назв");
 
-    // Готовий текст точніший за будь-які джерела: відео вже написане.
-    const sources = script ? [] : await Promise.all(refs.map((line) => this.references.read(line)));
-    const basis = TitleIdeasService.basisOf(script, sources);
+    const { sources, basis } = await this.material.read(fields);
     if (basis === "title" && !title && !description) {
       throw new ResearchError("жодного референсу не вдалося прочитати, а назви й опису ще немає — нема з чого складати", 502);
     }
@@ -75,6 +60,7 @@ export class TitleIdeasService {
       description,
       refs: sources,
       script,
+      research,
       channel: this.profiles.basics(input.owner),
       hits: input.owner ? this.trends.nicheHits(input.owner) : [],
       avoid,
@@ -87,24 +73,17 @@ export class TitleIdeasService {
       TitleIdeaRules.withAngles(basis) ? idea : { ...idea, angle: "" },
     );
     if (ideas.length < Math.min(3, TitleIdeaRules.IDEAS)) {
-      throw new ResearchError("модель відповіла не списком назв — спробуйте ще раз або іншою моделлю", 502);
+      throw new ResearchError("модель відповіла не списком англійських назв — спробуйте ще раз або іншою моделлю", 502);
     }
 
     return {
       ideas,
       basis,
-      refs: sources.flatMap((r): TitleIdeasRef[] =>
-        r.url ? [{ url: r.url, read: !r.failed, headline: r.headline, why: r.failed }] : [],
-      ),
+      refs: TitleMaterialReader.refStatus(sources),
       provider: choice.provider,
       model: choice.model,
       modelTitle: known.title,
       durationMs: Date.now() - started,
     };
-  }
-
-  private static basisOf(script: string, sources: ReadRef[]): TitleBasis {
-    if (script) return "script";
-    return sources.some(TitleIdeaRules.refUseful) ? "refs" : "title";
   }
 }

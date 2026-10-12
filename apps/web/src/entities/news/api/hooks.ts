@@ -20,8 +20,8 @@ import type {
  * випередження щось корисне. Обхід джерел при цьому нічого не коштує — це не
  * Data API.
  *
- * Стрічка — обраного каналу: свої джерела, своє приховане, а «чи вже зняли»
- * звіряється з його конкурентами. Канал — у ключі кешу й у кожному запиті.
+ * Стрічка — обраного каналу: свої джерела, своє приховане. Канал — у ключі
+ * кешу й у кожному запиті.
  */
 
 const useOwner = () => useActiveChannel().active;
@@ -168,7 +168,8 @@ export function useSummarizeStory() {
   return useMutation({
     mutationFn: ({ id, force }: { id: string; force?: boolean }) =>
       http.post<StoryDigest>(`/api/news/stories/${encodeURIComponent(id)}/summary`, { force, owner }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["news"] }),
+    // І після відмови: сервер зберіг помилку, стрічка має її знати.
+    onSettled: () => void client.invalidateQueries({ queryKey: ["news"] }),
   });
 }
 

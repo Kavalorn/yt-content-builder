@@ -18,7 +18,9 @@ import { ResearchOrphans } from "./application/research-orphans.service";
 import { SourceTextReader } from "./application/sources/source-text.reader";
 import { TextModelService } from "./application/text-model/text-model.service";
 import { ReferenceReader } from "./application/titles/reference.reader";
+import { TitleCheckService } from "./application/titles/title-check.service";
 import { TitleIdeasService } from "./application/titles/title-ideas.service";
+import { TitleMaterialReader } from "./application/titles/title-material";
 import { ChannelDiscoveryService } from "./application/trends/channel-discovery.service";
 import { DiscoveredChannels } from "./application/trends/discovered-channels";
 import { TrendBoardService } from "./application/trends/trend-board.service";
@@ -82,7 +84,9 @@ import { ResearchOwner } from "./interface/http/research-owner";
     StorySummaryService,
     NewsBoardService,
     ReferenceReader,
+    TitleMaterialReader,
     TitleIdeasService,
+    TitleCheckService,
     InterestRepository,
     WikipediaSource,
     HackerNewsSource,

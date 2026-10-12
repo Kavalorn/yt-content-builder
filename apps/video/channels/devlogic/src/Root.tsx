@@ -186,6 +186,42 @@ import {
   TOTAL_DURATION as SC_TOTAL,
   sec as scSec,
 } from "./why-ai-agents-are-copying-themselves-wit/timeline";
+import { Main as LocalMathMain } from "./the-only-three-times-local-ai-actually-m/Main";
+import {
+  FPS as LM_FPS,
+  TOTAL_DURATION as LM_TOTAL,
+  sec as lmSec,
+} from "./the-only-three-times-local-ai-actually-m/timeline";
+import { Main as Pi10Main } from "./pi-1-0-what-s-actually-new-in-the-minima/Main";
+import {
+  FPS as PI_FPS,
+  TOTAL_DURATION as PI_TOTAL,
+  sec as piSec,
+} from "./pi-1-0-what-s-actually-new-in-the-minima/timeline";
+import { Main as WhistleMain } from "./a-speech-model-that-fits-in-16-9-mb-and/Main";
+import {
+  FPS as WH_FPS,
+  TOTAL_DURATION as WH_TOTAL,
+  sec as whSec,
+} from "./a-speech-model-that-fits-in-16-9-mb-and/timeline";
+import { Main as LearnToCodeMain } from "./should-you-still-learn-to-code-a-cs-prof/Main";
+import {
+  FPS as LC_FPS,
+  TOTAL_DURATION as LC_TOTAL,
+  sec as lcSec,
+} from "./should-you-still-learn-to-code-a-cs-prof/timeline";
+import { Main as DecisionOneMain } from "./microsoft-decision-1-vs-gpt-6-sol-same-q/Main";
+import {
+  FPS as MD_FPS,
+  TOTAL_DURATION as MD_TOTAL,
+  sec as mdSec,
+} from "./microsoft-decision-1-vs-gpt-6-sol-same-q/timeline";
+import { Main as KarpathyGapMain } from "./karpathy-the-ai-understanding-gap-is-get/Main";
+import {
+  FPS as KG_FPS,
+  TOTAL_DURATION as KG_TOTAL,
+  sec as kgSec,
+} from "./karpathy-the-ai-understanding-gap-is-get/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -531,6 +567,54 @@ export const RemotionRoot: React.FC = () => {
         component={SelfCopyMain}
         durationInFrames={scSec(SC_TOTAL)}
         fps={SC_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TheOnlyThreeTimesLocalAiActuallyM"
+        component={LocalMathMain}
+        durationInFrames={lmSec(LM_TOTAL)}
+        fps={LM_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Pi10WhatSActuallyNewInTheMinima"
+        component={Pi10Main}
+        durationInFrames={piSec(PI_TOTAL)}
+        fps={PI_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="ASpeechModelThatFitsIn169MbAnd"
+        component={WhistleMain}
+        durationInFrames={whSec(WH_TOTAL)}
+        fps={WH_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="ShouldYouStillLearnToCodeACsProf"
+        component={LearnToCodeMain}
+        durationInFrames={lcSec(LC_TOTAL)}
+        fps={LC_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="MicrosoftDecision1VsGpt6SolSameQ"
+        component={DecisionOneMain}
+        durationInFrames={mdSec(MD_TOTAL)}
+        fps={MD_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="KarpathyTheAiUnderstandingGapIsGet"
+        component={KarpathyGapMain}
+        durationInFrames={kgSec(KG_TOTAL)}
+        fps={KG_FPS}
         width={1920}
         height={1080}
       />

@@ -1,31 +1,4 @@
-import type { CoverageStatus, NewsStory, SortDir, StorySort } from "@/shared/api";
-
-/**
- * Як показувати покриття.
- *
- * Це головна колонка стрічки, і слова тут важливіші за колір: «ніхто ще не
- * брався» — це заклик, а «вже знімають» — попередження, що ви другий. Тому
- * підписи прямі, без евфемізмів.
- */
-
-export const STATUS_LABEL: Record<CoverageStatus, string> = {
-  open: "ніхто ще не брався",
-  starting: "вже знімають",
-  covered: "тема відпрацьована",
-};
-
-/** Те саме одним словом — для щільного списку, де на підпис є стовпчик завширшки зі слово. */
-export const STATUS_SHORT: Record<CoverageStatus, string> = {
-  open: "вільна",
-  starting: "почали",
-  covered: "зайнята",
-};
-
-export const STATUS_CLASS: Record<CoverageStatus, string> = {
-  open: "bg-success/15 text-success border-success/30",
-  starting: "bg-warning/15 text-warning border-warning/30",
-  covered: "text-muted-foreground",
-};
+import type { NewsStory, SortDir, StorySort } from "@/shared/api";
 
 /**
  * Порядки стрічки. `dir` — природний напрям: з нього порядок починається, коли

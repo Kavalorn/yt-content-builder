@@ -1,15 +1,16 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
 import { exists, readText, writeFile } from "../../../../../platform/files";
 import { VideoNaming } from "../../../domain/naming";
 import { ScriptSources } from "../../../domain/parse/sources";
 import { Timeline } from "../../../domain/parse/timings";
-import { References, type Reference, type RefReading } from "../../../domain/refs";
+import { References, type Reference } from "../../../domain/refs";
+import { ScriptFiles } from "../../../domain/script-files";
 import { JobNamingService } from "../../job-naming.service";
-import type { ScriptBrief } from "../../prompts/script";
+import type { ResearchFile, ScriptBrief } from "../../prompts/script";
 import { ScriptMeter, type PlanCheck } from "../../script/script-meter";
-import { ScriptWriter } from "../../script/script-writer";
+import { ScriptWriter, type ScriptReading } from "../../script/script-writer";
 import { SourceDownloader } from "../../script/source-downloader";
 import { PipelineStep, type StepContext } from "../pipeline-step";
 
@@ -21,6 +22,10 @@ const STRAY_RULE = /^[ \t]*-{2,}[ \t]*$/gm;
  * Крок 1: текст для озвучки — один виклик моделі. Довжину міряє той самий
  * чанкер, що різатиме текст на озвучку; промах не переписується сам — рішення
  * за людиною. У ручному режимі текст приходить готовим і лише міряється.
+ *
+ * Тим самим викликом модель пише й опис сцен — що показувати в кожному блоці й
+ * на яких фактах. Він необов'язковий: у ручному режимі його немає, і сцени тоді
+ * будуються з самої начитки, як і раніше.
  */
 @Injectable()
 export class ScriptStep extends PipelineStep {
@@ -52,13 +57,15 @@ export class ScriptStep extends PipelineStep {
     }
 
     const refs = References.fromJson(ctx.job.refs_json);
+    const assetsDir = VideoNaming.assetsDir(ctx.app, videoNo);
     const brief: ScriptBrief = {
       title: ctx.job.title,
       description: ctx.job.description,
       targetSec: ctx.job.target_sec,
       videoDir: VideoNaming.dirName(videoNo),
-      assetsDir: VideoNaming.assetsDir(ctx.app, videoNo),
+      assetsDir,
       refs,
+      sceneNotesPath: path.join(assetsDir, ScriptFiles.SCENE_NOTES),
     };
     const scriptPath = path.join(brief.assetsDir, "script-en.md");
     const project = VideoNaming.dirName(videoNo);
@@ -77,6 +84,7 @@ export class ScriptStep extends PipelineStep {
 
     const blocks = await this.meter.blocks(scriptPath);
     ScriptStep.warnAboutBlocks(ctx, blocks);
+    const notes = await ScriptStep.sceneNotes(ctx, brief.sceneNotesPath, blocks.length, manual);
 
     ctx.patch({ scriptPath, scriptChars: check.chars, scriptBlocks: blocks.length, estimatedSec: check.estimatedSec });
     const outcome = References.outcome(refs, reading);
@@ -95,20 +103,51 @@ export class ScriptStep extends PipelineStep {
       estimatedSec: Math.round(check.estimatedSec),
       targetSec: ctx.job.target_sec,
       blockChars: blocks.map((x) => x.length),
+      research: brief.research ? { name: brief.research.name, chars: brief.research.chars, read: reading.research } : undefined,
+      sceneNotesPath: notes ? brief.sceneNotesPath : undefined,
+      sceneNotesSections: notes?.sections,
     });
     ctx.progress({ done: 2, total: 2, message: "готово" });
   }
 
-  private async writeWithModel(ctx: StepContext, brief: ScriptBrief, refs: Reference[]): Promise<RefReading> {
+  private async writeWithModel(ctx: StepContext, brief: ScriptBrief, refs: Reference[]): Promise<ScriptReading> {
+    brief.research = await ScriptStep.layResearch(ctx, brief.assetsDir);
     if (refs.length > 0) {
       ctx.log(`джерел: ${refs.length}`);
       brief.sources = await this.downloader.download(ctx, refs, path.join(brief.assetsDir, "sources"));
     }
+    // Опис минулого прогону — геть: не напише модель новий — сцени не підуть за старим текстом.
+    await rm(brief.sceneNotesPath, { force: true });
     return this.writer.write(ctx, brief);
   }
 
+  /** Звіт дослідження — на диск, щоразу з бази: модель читає його інструментом, як і джерела. */
+  private static async layResearch(ctx: StepContext, dir: string): Promise<ResearchFile | null> {
+    const text = ctx.job.research_doc_text?.trim();
+    if (!text) return null;
+    const name = ctx.job.research_doc_name?.trim() || "дослідження";
+    const file = path.join(dir, ScriptFiles.RESEARCH);
+    await writeFile(file, ScriptFiles.research(name, text));
+    ctx.log(`дослідження «${name}»: ${text.length} знаків → ${file}`);
+    return { file, chars: text.length, name };
+  }
+
+  /** Опис сцен необов'язковий: немає файлу — сцени будуються з самої начитки. */
+  private static async sceneNotes(ctx: StepContext, file: string, blocks: number, manual: boolean) {
+    if (!(await exists(file))) {
+      if (!manual) ctx.log("модель не написала опис сцен — сцени будуватимуться з самого тексту", "warn");
+      return null;
+    }
+    const sections = ScriptFiles.sections(await readText(file));
+    ctx.log(`опис сцен: ${sections} розділ(ів) → ${file}`);
+    if (sections !== blocks) {
+      ctx.log(`розділів в описі сцен ${sections}, а блоків ${blocks} — сцени зіставлять їх за початком блоку`, "warn");
+    }
+    return { sections };
+  }
+
   /** Файл на диску головніший за копію з форми: між прогонами його правлять руками. */
-  private async layManual(ctx: StepContext, scriptPath: string): Promise<RefReading> {
+  private async layManual(ctx: StepContext, scriptPath: string): Promise<ScriptReading> {
     ctx.progress({ done: 0, total: 2, message: "кладу текст" });
     const text = ctx.job.script_text.trim();
     const onDisk = (await exists(scriptPath)) ? (await readText(scriptPath)).trim() : "";
@@ -120,7 +159,7 @@ export class ScriptStep extends PipelineStep {
       await writeFile(scriptPath, `${text}\n`);
       ctx.log(`текст із форми: ${text.length} символів → ${scriptPath}`);
     }
-    return { opened: [], read: [], failed: new Map() };
+    return { opened: [], read: [], failed: new Map(), research: false };
   }
 
   /**

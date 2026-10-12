@@ -69,9 +69,10 @@ const summarize = async (id: string, owner: string, body: object = {}) => {
   return { status: res.status, digest: res.body as StoryDigest };
 };
 
-const fitOn = async (owner: string, id: string) =>
-  ((await api.ask(`/api/news?owner=${owner}&status=all`)).body as NewsBoard).stories.find((s) => s.id === id)?.fit ??
-  null;
+const storyOn = async (owner: string, id: string) =>
+  ((await api.ask(`/api/news?owner=${owner}`)).body as NewsBoard).stories.find((s) => s.id === id)!;
+
+const fitOn = async (owner: string, id: string) => (await storyOn(owner, id)).fit ?? null;
 
 beforeAll(async () => {
   api = await startApi((sqlite) => {
@@ -200,5 +201,22 @@ describe("оцінка під канал", () => {
     expect(pageHits).toBe(1);
     // Оцінка другого каналу своя й лишається, як була.
     expect(await fitOn(FOOD, "hn:1")).toMatchObject({ score: 3 });
+  });
+});
+
+describe("невдала спроба", () => {
+  it("помилка лягає в стрічку каналу, що просив, і лежить, доки наступна спроба не вдасться", async () => {
+    claude.run.mockRejectedValueOnce(new Error("ліміт вичерпано до 15:00"));
+    const failed = await summarize("hn:2", AI);
+    expect(failed.status).toBeGreaterThanOrEqual(400);
+
+    const story = await storyOn(AI, "hn:2");
+    expect(story.summaryError?.message).toContain("ліміт вичерпано до 15:00");
+    expect(story.summaryError?.at).toBe(FROZEN.getTime());
+    // Інший канал цієї спроби не робив.
+    expect((await storyOn(FOOD, "hn:2")).summaryError).toBeNull();
+
+    expect((await summarize("hn:2", AI)).status).toBe(200);
+    expect((await storyOn(AI, "hn:2")).summaryError).toBeNull();
   });
 });

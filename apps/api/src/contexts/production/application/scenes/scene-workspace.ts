@@ -6,6 +6,7 @@ import { exists, readText } from "../../../../platform/files";
 import { VideoNaming } from "../../domain/naming";
 import { Timeline, type Act } from "../../domain/parse/timings";
 import { ToonFormat } from "../../domain/parse/toon";
+import { ScriptFiles } from "../../domain/script-files";
 import { SharedApiReader } from "../../infrastructure/remotion/shared-api.reader";
 import { VideoAppDirectory } from "../../infrastructure/video-apps/video-app.directory";
 import type { StepContext } from "../pipeline/pipeline-step";
@@ -68,10 +69,23 @@ export class SceneWorkspace {
     if (await exists(brief.toonPath)) out.sentences = ToonFormat.parse(await readText(brief.toonPath)).sentences;
     if (out.sentences.length === 0) ctx.log(`не читаються таймінги ${brief.toonPath} — модель шукатиме їх сама`, "warn");
     out.library = await this.library.stage(ctx, brief, out.sentences);
+    out.notes = await SceneWorkspace.notes(brief, ctx);
 
     out.sharedApi = await SharedApiReader.read(path.join(ctx.app.src, "shared"));
     if (!out.sharedApi) ctx.log("не зібрався довідник src/shared — модель читатиме файли сама", "warn");
     return out;
+  }
+
+  /** Опис сцен від сценариста. Немає файлу — порожньо: сцени будуються з самої начитки. */
+  private static async notes(brief: SceneBrief, ctx: StepContext): Promise<string> {
+    const file = path.join(brief.assetsDir, ScriptFiles.SCENE_NOTES);
+    if (!(await exists(file))) return "";
+    const notes = (await readText(file)).trim();
+    if (!notes) return "";
+    ctx.log(`опис сцен від сценариста: ${ScriptFiles.sections(notes)} розділ(ів)`);
+    if (notes.length <= ScriptFiles.NOTES_MAX) return notes;
+    ctx.log(`опис сцен задовгий (${notes.length} знаків) — моделі піде перші ${ScriptFiles.NOTES_MAX}`, "warn");
+    return `${notes.slice(0, ScriptFiles.NOTES_MAX)}\n[…]`;
   }
 
   /** Імена файлів сцен у порядку актів — щоб модель не витрачала ходи на пошук. */

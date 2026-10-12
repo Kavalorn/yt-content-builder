@@ -13,6 +13,8 @@ export type ImageRecipe = {
   params: Record<string, unknown>;
   refs: string[];
   options: unknown;
+  /** Ще теки, з яких можна брати референси, — свої картинки задачі. */
+  roots?: string[];
 };
 
 export type RecipeFrame = { file: string; cost: number | null; width?: number; height?: number };
@@ -53,7 +55,7 @@ export class ImageRecipeRunner {
     const sized = ImageRequest.sized(ImageRequest.clean(recipe.params));
     const target = sized.target;
     let params = sized.params;
-    const refs = ImageRequest.refs(recipe.refs);
+    const refs = ImageRequest.refs(recipe.refs, recipe.roots);
     const options: ImageOptions = ImageRequest.options(recipe.options);
 
     await mkdir(run.outDir, { recursive: true });

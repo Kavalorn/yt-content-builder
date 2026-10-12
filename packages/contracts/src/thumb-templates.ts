@@ -55,6 +55,16 @@ export type ThumbTemplates = {
   claudeCheck: boolean;
 };
 
+/**
+ * Своя картинка задачі для кадру — логотип, фото, скриншот — і що з нею
+ * робити. Іде моделі референсом одразу після референсів шаблону, а примітка —
+ * у промпт рядком «Image N: …».
+ */
+export type ThumbImage = {
+  path: string;
+  note: string;
+};
+
 /** Шаблон за замовчуванням каналу; `null` — не обрано. */
 export const defaultTemplateOf = (state: ThumbTemplates | undefined, channel: string | null | undefined): string | null =>
   state?.defaults[channel ?? ""] ?? null;

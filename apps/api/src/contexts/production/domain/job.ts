@@ -1,4 +1,4 @@
-import type { JobStatus, MusicMode, ScriptMode, StepStatus, ThumbMode } from "@ycb/contracts";
+import type { JobStatus, MusicMode, ScriptMode, StepStatus, ThumbImage, ThumbMode } from "@ycb/contracts";
 import type { Profile, ProfileKey, ProviderId, StepKey, StepMode } from "../../../platform/config";
 
 export type { JobStatus, MusicMode, ScriptMode, StepStatus, ThumbMode } from "@ycb/contracts";
@@ -49,6 +49,19 @@ export type JobState = {
   thumbTemplate?: string | null;
   /** Скільки кадрів домалювати наступним прогоном. Порожньо — число з шаблону. */
   thumbCount?: number;
+  /**
+   * Свій напис — верхній і нижній рядок дослівно. Порожньо — напис складає
+   * модель за шаблоном. Рядок іде в кінець промпту й заміняє рядок шаблону.
+   */
+  thumbTop?: string;
+  thumbBottom?: string;
+  /** Дописка людини в самий кінець промпту — діє на кожен наступний прогін. */
+  thumbExtra?: string;
+  /**
+   * Свої картинки для кадру й що з кожною робити. Лежать у `refs/` теки
+   * мініатюр задачі; моделі йдуть одразу після референсів шаблону.
+   */
+  thumbImages?: ThumbImage[];
   /** Уся серія, найстарші кадри перші. */
   thumbCandidates?: string[];
   thumbPick?: number;
@@ -111,6 +124,10 @@ export type Job = {
   script_mode: ScriptMode;
   /** Текст, вставлений людиною при створенні. Порожньо — його пише модель. */
   script_text: string;
+  /** Ім'я файлу звіту дослідження, з яким завели задачу. */
+  research_doc_name: string;
+  /** Текст того звіту — на ньому модель пише сценарій. Порожньо — звіту немає. */
+  research_doc_text: string;
   /** Хто робить мініатюру: модель OpenRouter за шаблоном чи людина своїм файлом. */
   thumb_mode: ThumbMode;
   /** Наперед відібрані треки (JSON-масив шляхів) — з них крок бере сам. */

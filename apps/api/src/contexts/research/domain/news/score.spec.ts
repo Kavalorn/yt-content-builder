@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { StoryScoring } from "./score";
-import { NewsCoverage } from "./match";
 import type { Source, Story } from "./types";
 
 /**
- * Стрічка новин вирішує дві речі: що помітно й чи про це вже зняли.
- *
- * Перше — та сама думка, що й у трендах, лише з поправкою на час життя: новина
- * гасне за півтори доби, відео — за тиждень. Друге — здогад за рідкісними
- * словами; він навмисно грубий, тож перевіряється саме його межа.
+ * Стрічка новин вирішує, що помітно: та сама думка, що й у трендах, лише з
+ * поправкою на час життя — новина гасне за півтори доби, відео — за тиждень.
  */
 
 const HOUR = 3_600_000;
@@ -194,104 +190,5 @@ describe("зірки GitHub", () => {
     expect(StoryScoring.sourceBase(stored, NOW, "github")).toEqual({ median: 450, sample: 8 });
     // Бали HN не старіють: там типове — з усього збереженого, як і було.
     expect(StoryScoring.sourceBase(stored, NOW, "hn").sample).toBe(18);
-  });
-});
-
-describe("чи вже зняли про це відео", () => {
-  /*
-   * Корпус — це все, що ми бачили: і новини, і назви відео ніші. Слово
-   * вважається промовистим, якщо трапляється рідше, ніж у двадцятій частині
-   * назв, але не рідше трьох разів (на малому корпусі частка нічого не
-   * означає). Тому «claude» тут навмисно в половині назв.
-   */
-  const corpus = [
-    "Claude пише код",
-    "Claude і робота з файлами",
-    "Claude проти конкурентів",
-    "Claude у терміналі",
-    "Огляд тижня в ШІ",
-    "Що нового в моделях",
-    "Локальні моделі на одній відеокарті",
-    "Чому інференс такий дорогий",
-  ];
-
-  it("часте слово ніші не рахується за збіг", () => {
-    const lex = NewsCoverage.lexicon(corpus);
-
-    // «claude» у кожному другому матеріалі — за ним збіг нічого не означає.
-    expect(NewsCoverage.rareTokens("Claude і новий чип Cerebras", lex)).not.toContain("claude");
-    expect(NewsCoverage.rareTokens("Claude і новий чип Cerebras", lex)).toContain("cerebras");
-  });
-
-  it("знаходить відео за рідкісним словом і міряє випередження", () => {
-    const lex = NewsCoverage.lexicon(corpus);
-    const published = NOW - 5 * DAY;
-
-    const found = NewsCoverage.coverage(
-      { title: "Cerebras показав 17 000 токенів за секунду", publishedAt: published },
-      [
-        {
-          id: "v1",
-          title: "Cerebras: що це означає",
-          url: "https://youtu.be/v1",
-          channelTitle: "Канал",
-          publishedAt: published + 2 * DAY,
-        },
-      ],
-      lex,
-    );
-
-    expect(found.videos.map((v) => v.id)).toEqual(["v1"]);
-    expect(found.matched).toContain("cerebras");
-    expect(found.leadDays).toBe(2);
-  });
-
-  it("відео, зняте задовго до новини, не може бути про неї", () => {
-    const lex = NewsCoverage.lexicon(corpus);
-    const published = NOW - DAY;
-
-    const found = NewsCoverage.coverage(
-      { title: "Cerebras показав 17 000 токенів за секунду", publishedAt: published },
-      [
-        {
-          id: "early",
-          title: "Cerebras: старий огляд",
-          url: "https://youtu.be/early",
-          channelTitle: "Канал",
-          publishedAt: published - 3 * DAY,
-        },
-      ],
-      lex,
-    );
-
-    expect(found.videos).toEqual([]);
-    expect(found.leadDays).toBeNull();
-  });
-
-  it("ролик того ж ранку зараховується — подія сталася раніше за новину", () => {
-    const lex = NewsCoverage.lexicon(corpus);
-    const published = NOW - DAY;
-
-    const found = NewsCoverage.coverage(
-      { title: "Cerebras показав 17 000 токенів за секунду", publishedAt: published },
-      [
-        {
-          id: "same-day",
-          title: "Cerebras: перші цифри",
-          url: "https://youtu.be/same-day",
-          channelTitle: "Канал",
-          publishedAt: published - 6 * HOUR,
-        },
-      ],
-      lex,
-    );
-
-    expect(found.videos.map((v) => v.id)).toEqual(["same-day"]);
-  });
-
-  it("порожнє поле, початок і зайнята тема — три різні стани", () => {
-    expect(NewsCoverage.statusOf(0)).toBe("open");
-    expect(NewsCoverage.statusOf(2)).toBe("starting");
-    expect(NewsCoverage.statusOf(3)).toBe("covered");
   });
 });

@@ -2,7 +2,7 @@ import type { ProfileChoice } from "@/entities/profile";
 import { CHARS_PER_SEC } from "@ycb/contracts";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { MusicMode, ScriptMode, StepKey, StepMode, ThumbMode } from "@/shared/api";
+import type { MusicMode, ResearchDocText, ScriptMode, StepKey, StepMode, ThumbMode } from "@/shared/api";
 
 /**
  * Чернетка нового відео.
@@ -48,6 +48,12 @@ export type Draft = {
   scriptMode: ScriptMode;
   /** Готовий текст для ручного режиму. В інших режимах не йде на сервер. */
   scriptText: string;
+  /**
+   * Звіт дослідження — текст файлу, який сервер дістав із Word чи PDF. З нього
+   * складаються назви з кутом, і на ньому пишеться сценарій. У ручному режимі
+   * не йде на сервер, як і опис.
+   */
+  research: ResearchDocText | null;
   /** `manual` — мініатюру принесуть файлом уже на кроці, без моделі. */
   thumbMode: ThumbMode;
   minutes: number;
@@ -67,6 +73,7 @@ const EMPTY: Draft = {
   refs: "",
   scriptMode: "write",
   scriptText: "",
+  research: null,
   thumbMode: "model",
   minutes: 20,
   voice: null,
@@ -93,9 +100,23 @@ type DraftStore = Draft & {
  */
 const TYPED: (keyof Draft)[] = ["title", "description", "refs", "scriptText"];
 
-/** Чи є у формі бодай щось написане руками. */
+/** Чи є у формі бодай щось написане руками — або принесений звіт. */
 export const draftFilled = (d: Draft): boolean =>
-  TYPED.some((key) => String(d[key] ?? "").trim().length > 0);
+  TYPED.some((key) => String(d[key] ?? "").trim().length > 0) || d.research !== null;
+
+/** Звіт зі збереженої чернетки — лише якщо в ньому є текст. */
+function researchOf(raw: unknown): ResearchDocText | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<ResearchDocText>;
+  if (typeof r.text !== "string" || !r.text.trim()) return null;
+  return {
+    name: typeof r.name === "string" ? r.name : "дослідження",
+    text: r.text,
+    kind: r.kind === "docx" || r.kind === "pdf" ? r.kind : "text",
+    title: typeof r.title === "string" ? r.title : null,
+    clipped: r.clipped === true,
+  };
+}
 
 /**
  * Збережене тіло — назад у форму.
@@ -115,6 +136,7 @@ function fromBody(body: unknown): Draft {
     description: str("description", ""),
     refs: str("refs", ""),
     scriptText: str("scriptText", ""),
+    research: researchOf(raw.research),
     scriptMode: raw.scriptMode === "manual" ? "manual" : "write",
     thumbMode: raw.thumbMode === "manual" ? "manual" : "model",
     minutes: typeof raw.minutes === "number" && raw.minutes > 0 ? raw.minutes : EMPTY.minutes,

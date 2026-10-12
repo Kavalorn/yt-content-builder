@@ -59,3 +59,21 @@ export type ThumbMode = "model" | "manual";
  * Номер наскрізний, а не всередині смуги.
  */
 export type QueueSlot = { lane: Lane; place: number };
+
+/**
+ * Звіт дослідження, з якого робиться відео: текст файлу, який людина поклала у
+ * форму нового відео (Word чи PDF із Gemini Deep Research, або .md). З нього
+ * складаються назви з кутом, і на його фактах пишеться сценарій.
+ *
+ * Живе текстом, а не файлом: моделям потрібні слова, а не верстка.
+ */
+export type ResearchDoc = { name: string; text: string };
+
+/** Що сервер дістав із файлу — `POST /api/documents/text`. */
+export type ResearchDocText = ResearchDoc & {
+  kind: "docx" | "pdf" | "text";
+  /** Назва з властивостей файлу чи його перший рядок; `null` — немає. */
+  title: string | null;
+  /** Текст довший за межу — кінець обрізано. */
+  clipped: boolean;
+};

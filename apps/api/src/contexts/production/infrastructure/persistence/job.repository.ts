@@ -31,6 +31,8 @@ export type NewJob = {
   scriptMode?: ScriptMode;
   /** Потрібен лише в ручному режимі. */
   scriptText?: string;
+  /** Звіт дослідження; у ручному режимі не потрібен. */
+  researchDoc?: { name: string; text: string } | null;
   thumbMode?: ThumbMode;
   modes: Record<StepKey, StepMode>;
   profiles?: ProfileOverrides;
@@ -98,6 +100,8 @@ export class JobRepository {
           refsJson: JSON.stringify(input.refs ?? []),
           scriptMode: input.scriptMode ?? "write",
           scriptText: input.scriptText ?? "",
+          researchDocName: input.researchDoc?.name ?? "",
+          researchDocText: input.researchDoc?.text ?? "",
           thumbMode: input.thumbMode ?? "model",
           profilesJson: JSON.stringify(input.profiles ?? {}),
           channelId: input.channelId ?? null,
@@ -303,6 +307,8 @@ export class JobRepository {
       refs_json: r.refsJson,
       script_mode: r.scriptMode as ScriptMode,
       script_text: r.scriptText,
+      research_doc_name: r.researchDocName,
+      research_doc_text: r.researchDocText,
       thumb_mode: r.thumbMode as ThumbMode,
       channel_id: r.channelId,
       video_app: r.videoApp,

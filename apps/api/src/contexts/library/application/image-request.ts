@@ -76,12 +76,13 @@ export class ImageRequest {
 
   /**
    * Референс — лише картинка з теки еталонів, кадрів пісочниці чи бібліотеки
-   * наборів: інші файли машини сюди не їдуть.
+   * наборів: інші файли машини сюди не їдуть. `extra` — теки, які називає сам
+   * сервер (свої картинки задачі), а не шлях, що прийшов зі збереженого шаблону.
    */
-  static refs(raw: unknown): string[] {
+  static refs(raw: unknown, extra: string[] = []): string[] {
     if (raw === undefined || raw === null) return [];
     if (!Array.isArray(raw)) throw new Error("референси — список шляхів");
-    const roots = [thumbRefsDir, ImageRequest.LAB_DIR, assetLibraryDir];
+    const roots = [thumbRefsDir, ImageRequest.LAB_DIR, assetLibraryDir, ...extra];
     const out: string[] = [];
     for (const item of raw) {
       if (typeof item !== "string" || !item.trim()) continue;

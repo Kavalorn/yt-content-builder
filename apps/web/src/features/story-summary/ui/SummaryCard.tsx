@@ -8,7 +8,7 @@ import {
   RefreshCwIcon,
 } from "lucide-react";
 import { Button, ErrorNote, InfoTip, Note, Skeleton } from "@/shared/ui";
-import { cn, useNow } from "@/shared/lib";
+import { cn, fmt, useNow } from "@/shared/lib";
 import type { StoryFit } from "@/shared/api";
 import { useSummaryModel } from "@/entities/news";
 import { ModelPicker, type ProfileChoice } from "@/entities/profile";
@@ -79,12 +79,19 @@ export function SummaryCard({
 
       {busy && <Progress state={state} />}
 
+      {/* Помилка лежить, доки наступна спроба не вдасться, — тому з часом:
+          видно, чи це щойно, чи ще вчора. */}
       {error && !busy && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-destructive text-xs">{error.message}</span>
-          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={state.retry}>
-            ще раз
-          </Button>
+        <div className="grid gap-1">
+          <p className="text-destructive text-xs leading-snug break-words whitespace-pre-wrap">
+            {error.message}
+          </p>
+          <div className="flex items-center gap-2">
+            {error.at > 0 && <span className="text-muted-foreground text-xs">{fmt.stamp(error.at)}</span>}
+            <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={state.retry}>
+              ще раз
+            </Button>
+          </div>
         </div>
       )}
 

@@ -20,7 +20,20 @@ const REF_CHARS = 6_000;
 /** Текст озвучки, коли його принесли готовим. */
 const SCRIPT_CHARS = 14_000;
 
-export type TitleBasis = "refs" | "script" | "title";
+/**
+ * Звіт дослідження в промпті. Найцінніше в звіті — на початку: підсумок і
+ * головні знахідки; хвіст — подробиці й список джерел, назві вони не потрібні.
+ */
+const RESEARCH_CHARS = 30_000;
+
+/** Заголовок списку джерел наприкінці звіту — далі для назви нічого немає. */
+const WORKS_CITED =
+  /^#{0,6}\s*(?:works cited|references|sources|bibliography|цитовані джерела|використані джерела|джерела|література)\s*:?\s*$/im;
+
+export type TitleBasis = "research" | "refs" | "script" | "title";
+
+/** Звіт дослідження, з якого робиться відео: ім'я файлу й текст. */
+export type ResearchText = { name: string; text: string };
 
 /** Рядок поля «Референси»: посилання з приміткою або сама примітка. */
 export type RefLine = {
@@ -65,6 +78,7 @@ export type TitleBrief = {
   description: string;
   refs: ReadRef[];
   script: string;
+  research?: ResearchText | null;
   channel: { title: string; niche: string; own: string[] } | null;
   hits: NicheHit[];
   /** Уже запропоноване — друге «ще» не має його повторювати. */
@@ -78,7 +92,7 @@ function channelBlock(c: NonNullable<TitleBrief["channel"]>): string {
   if (c.niche.trim()) lines.push(`Its topic, in the owner's words: ${c.niche.trim()}`);
   if (c.own.length) {
     lines.push(
-      `Its latest video titles — they show the channel's language and voice:\n${c.own.map((t) => `- ${t}`).join("\n")}`,
+      `Its latest video titles — they show the channel's voice:\n${c.own.map((t) => `- ${t}`).join("\n")}`,
     );
   }
   return `<channel>\n${lines.join("\n")}\n</channel>`;
@@ -112,7 +126,23 @@ function refsBlock(refs: ReadRef[]): string {
   return `<references>\n${parts.join("\n\n")}\n</references>`;
 }
 
+/** Звіт — без списку джерел у хвості: назві з нього брати нічого. */
+function researchBlock(r: ResearchText): string {
+  const cited = WORKS_CITED.exec(r.text);
+  const body = cited && cited.index > r.text.length / 3 ? r.text.slice(0, cited.index) : r.text;
+  return `<research>
+A research report the author prepared for this video ("${r.name}"):
+"""
+${NewsSummaryRules.clip(body.trim(), RESEARCH_CHARS)}
+"""
+</research>`;
+}
+
 const TASK: Record<TitleBasis, string> = {
+  research: `The video will be built from the research report above. Write ${IDEAS} titles for it.
+- A report covers a whole field; a video tells one story. Each title picks one story the report really supports — a finding, a number, a comparison, a surprise, a mistake to avoid — and promises exactly that.
+- Spread the ${IDEAS} titles over different stories and formats, not ${IDEAS} rewordings of the report's summary.
+- The report's own title and headings are a source, not our title: do not reuse them word for word.`,
   refs: `The video will be built from the references above. Write ${IDEAS} titles for it.
 - Each title promises something the references really contain: a concrete finding, number, comparison, name, result.
 - A reference's own headline is a source, not our title: do not reuse it word for word.`,
@@ -130,7 +160,13 @@ function angleRules(b: TitleBrief): string {
 - on its own line, starting with "ANGLE:";
 - 1-3 sentences, at most 350 characters, in ${b.description.trim() ? "the language of the author's brief" : "Ukrainian"};
 - what the video covers and shows, what the viewer walks away with, and the stance or format — a personal test, a head-to-head comparison, a breakdown of mistakes, a step-by-step;
-- ${b.basis === "refs" ? "only what the references really contain, with their concrete names and numbers" : "only what the idea contains: no invented facts, numbers or products"};
+- ${
+    b.basis === "research"
+      ? "only what the research report really contains, with its concrete names and numbers"
+      : b.basis === "refs"
+        ? "only what the references really contain, with their concrete names and numbers"
+        : "only what the idea contains: no invented facts, numbers or products"
+  };
 - if the author's brief asks for something, keep it and sharpen it toward this title — do not drop it.`;
 }
 
@@ -145,6 +181,9 @@ const QUOTES: [string, string][] = [
 ];
 
 const normal = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Літера не латинкою: кирилиця й будь-що, чим англійську назву не пишуть. */
+const NOT_LATIN = /(?!\p{Script=Latin})\p{L}/u;
 
 /** Один рядок відповіді — у назву, без нумерації, лапок і приміток. */
 function cleanTitle(raw: string): string {
@@ -224,11 +263,10 @@ export class TitleIdeaRules {
       b.channel ? channelBlock(b.channel) : "",
       b.hits.length ? hitsBlock(b.hits) : "",
       `<video>\n${video.join("\n")}\n</video>`,
-      b.basis === "refs" ? refsBlock(b.refs) : "",
-      b.basis === "script" ? `<narration>\n${NewsSummaryRules.clip(b.script, SCRIPT_CHARS)}\n</narration>` : "",
+      ...TitleIdeaRules.material(b),
       TASK[b.basis],
       `Rules for every title:
-- Language: the language of the channel's own titles; without them — the language of the working title or the brief.
+- Language: English, always — whatever language the channel's titles, the working title, the brief or the material are in. A title in any other language is useless here.
 - Aim for 40-70 characters so it is not cut off in search; never over ${TITLE_MAX}.
 - Every title needs a hook, and the ${IDEAS} titles use different ones — a concrete number, a contrast or "vs", a surprising result, a mistake to avoid, a question the video answers, a personal test, a clear before/after. Not ${IDEAS} rewordings of one.
 - Honest: the video must be able to deliver exactly what the title promises. No invented numbers, no fake shock words ("shocking", "you won't believe"), no words in ALL CAPS except established acronyms, no emoji, no hashtags.
@@ -244,6 +282,25 @@ ANGLE: <its angle>`
         : `Reply with exactly ${IDEAS} lines, numbered "1." to "${IDEAS}.", one title per line — no quotes, no comments, nothing else.`,
     ];
     return blocks.filter(Boolean).join("\n\n");
+  }
+
+  /**
+   * Назва — англійською, завжди: відео англомовні, і назва іншою мовою тут ні
+   * до чого, хоч би якою мовою були робоча назва, бриф чи звіт. Промпт про це
+   * каже, а розбір відкидає те, що модель усе ж написала інакше.
+   */
+  static english(title: string): boolean {
+    return !NOT_LATIN.test(title);
+  }
+
+  /** Матеріал відео в промпті — той самий для назв і для оцінки назви. */
+  static material(b: Pick<TitleBrief, "basis" | "refs" | "script" | "research">): string[] {
+    return [
+      b.basis === "research" && b.research ? researchBlock(b.research) : "",
+      // До звіту референси — додатком, коли вони є.
+      b.basis === "refs" || (b.basis === "research" && b.refs.length > 0) ? refsBlock(b.refs) : "",
+      b.basis === "script" ? `<narration>\n${NewsSummaryRules.clip(b.script, SCRIPT_CHARS)}\n</narration>` : "",
+    ];
   }
 
   /**
@@ -277,7 +334,7 @@ ANGLE: <its angle>`
       const inline = ANGLE_INLINE.exec(match[1]!);
       const title = cleanTitle(inline ? inline[1]! : match[1]!);
       const key = normal(title);
-      if (!key || title.length > TITLE_MAX || seen.has(key)) {
+      if (!key || title.length > TITLE_MAX || seen.has(key) || !TitleIdeaRules.english(title)) {
         current = null;
         continue;
       }

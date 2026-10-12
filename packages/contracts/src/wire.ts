@@ -20,6 +20,7 @@ import type {
 } from "./job";
 import type { Lane, StepKey, StepMode } from "./steps";
 import type { ChannelClient, ChannelSettingKey, ChannelSettings, Privacy } from "./channel";
+import type { ThumbImage } from "./thumb-templates";
 
 export type JobState = {
   videoNo?: number;
@@ -43,6 +44,13 @@ export type JobState = {
   scenesAccepted?: boolean;
   /** Шаблон мініатюри (id). Порожньо — шаблон за замовчуванням. */
   thumbTemplate?: string | null;
+  /** Свій напис мініатюри — дослівно. Порожньо — напис за шаблоном. */
+  thumbTop?: string;
+  thumbBottom?: string;
+  /** Дописка в кінець промпту мініатюри. */
+  thumbExtra?: string;
+  /** Свої картинки для кадру — референсами після шаблонних. */
+  thumbImages?: ThumbImage[];
   thumbPath?: string;
   thumbCandidates?: string[];
   thumbPick?: number;
@@ -1012,8 +1020,6 @@ export type TopicMark = InterestMomentum & {
 
 // ── стрічка джерел ──────────────────────────────────────────────────────────
 
-/** Чи вже взявся хтось у ніші за цю тему. */
-export type CoverageStatus = "open" | "starting" | "covered";
 export type StorySort =
   | "heat"
   | "outlier"
@@ -1022,16 +1028,6 @@ export type StorySort =
   | "comments"
   | "fresh"
   | "source";
-
-export type CoveringVideo = {
-  id: string;
-  title: string;
-  url: string;
-  channelTitle: string;
-  publishedAt: number;
-  /** Слова, за якими новина зійшлася з відео. */
-  shared: string[];
-};
 
 export type NewsStory = {
   id: string;
@@ -1057,11 +1053,6 @@ export type NewsStory = {
   growth: number | null;
   rising: number | null;
   heat: number;
-  covered: CoveringVideo[];
-  status: CoverageStatus;
-  matched: string[];
-  /** За скільки днів новина випередила перше відео про неї. */
-  leadDays: number | null;
   /** Короткий зміст, якщо його вже складали; `null` — ще ні. */
   summary: StorySummary | null;
   /**
@@ -1069,6 +1060,14 @@ export type NewsStory = {
    * оцінено або оцінено з іншою нішею, ніж тепер.
    */
   fit: StoryFit | null;
+  /** Остання невдала спроба «коротко» зі стрічки цього каналу; `null` — не було або вже вдалось. */
+  summaryError: StorySummaryError | null;
+};
+
+/** Невдала спроба «коротко»: що відповів сервер чи модель і коли. Лежить, доки наступна не вдасться. */
+export type StorySummaryError = {
+  message: string;
+  at: number;
 };
 
 /**
@@ -1136,10 +1135,10 @@ export type SummaryModel = {
 };
 
 /**
- * З чого складено назви: з референсів, з готового тексту озвучки чи — коли
- * нічого з того немає — з самої робочої назви.
+ * З чого складено назви: зі звіту дослідження, з референсів, з готового тексту
+ * озвучки чи — коли нічого з того немає — з самої робочої назви.
  */
-export type TitleIdeasBasis = "refs" | "script" | "title";
+export type TitleIdeasBasis = "research" | "refs" | "script" | "title";
 
 /** Референс, як його побачив сервер: прочитано чи ні, і чому. */
 export type TitleIdeasRef = {
@@ -1163,6 +1162,29 @@ export type TitleIdeas = {
   ideas: TitleIdea[];
   basis: TitleIdeasBasis;
   /** Лише рядки з посиланнями; рядки-примітки тут не показуються. */
+  refs: TitleIdeasRef[];
+  provider: ProviderId;
+  model: string;
+  modelTitle: string;
+  durationMs: number;
+};
+
+/**
+ * Оцінка назви з кутом — з кнопки біля поля «Назва»: чи напишеться з
+ * матеріалу форми змістовний сценарій, що виконає їхню обіцянку.
+ */
+export type TitleCheck = {
+  /** 1–10. */
+  score: number;
+  /** Одне речення — чому така оцінка. */
+  verdict: string;
+  /** Обіцянки, за якими в матеріалі є факти. */
+  has: string[];
+  /** Обіцянки без фактів у матеріалі або прогалини на таку довжину. */
+  missing: string[];
+  /** Як підсилити назву чи кут; порожньо — нічого міняти не треба. */
+  fix: string;
+  basis: TitleIdeasBasis;
   refs: TitleIdeasRef[];
   provider: ProviderId;
   model: string;
@@ -1208,14 +1230,10 @@ export type NewsBoard = {
     last: NewsSweepRow | null;
     nextAt: number | null;
   };
-  window: { days: number; videoDays: number };
-  counts: { open: number; starting: number; covered: number; hidden: number };
+  window: { days: number };
+  counts: { hidden: number };
   /** Де ми в стрічці: скільки пропущено, скільки на сторінці, скільки всього пройшло фільтри. */
   page: { offset: number; limit: number; total: number };
-  /** Виміряне випередження стрічки над відео — не обіцяне, а з власних даних. */
-  lead: { medianDays: number | null; samples: number };
-  /** Скільки каналів у ніші. Без них колонка «чи зняли» нічого не означає. */
-  channels: number;
 };
 
 export type NewsSweepResult = {

@@ -27,6 +27,9 @@ export const jobs = sqliteTable("jobs", {
 	refsJson: text("refs_json").default("[]").notNull(),
 	scriptMode: text("script_mode").default("write").notNull(),
 	scriptText: text("script_text").default("").notNull(),
+	/** Звіт дослідження, з якого пишеться сценарій: ім'я файлу й текст. Порожньо — звіту немає. */
+	researchDocName: text("research_doc_name").default("").notNull(),
+	researchDocText: text("research_doc_text").default("").notNull(),
 	thumbMode: text("thumb_mode").default("design").notNull(),
 	/**
 	 * Канал, для якого відео, — id каналу YouTube, без зовнішнього ключа. Канал

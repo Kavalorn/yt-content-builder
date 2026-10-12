@@ -29,6 +29,7 @@ import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
 import { useDeleteDraft, useSaveDraft } from "../api/drafts";
 import { draftFilled, draftTargetSec, useDraft } from "../model/draft-store";
 import { useAngleInDescription } from "../model/use-title-ideas";
+import { ResearchField } from "./ResearchField";
 import { TitleField } from "./TitleField";
 
 const MUSIC_OPTIONS: { value: MusicMode; label: string }[] = [
@@ -121,6 +122,8 @@ export function CreateJobForm() {
         refs: manual ? [] : draft.refs.split("\n"),
         scriptMode: draft.scriptMode,
         scriptText: manual ? script : "",
+        researchDoc:
+          manual || !draft.research ? null : { name: draft.research.name, text: draft.research.text },
         thumbMode: draft.thumbMode,
         // Не чіпали вибір — хай сервер візьме типовий на мить створення.
         ...(!handThumb && thumbTemplate !== undefined ? { thumbTemplate } : {}),
@@ -196,6 +199,8 @@ export function CreateJobForm() {
           найдовший блок — {longest} симв., чанкер поділить його навпіл
         </Note>
       )}
+
+      <ResearchField />
 
       <Field
         label="Опис"

@@ -22,6 +22,11 @@ export class ThumbFiles {
     return { outDir, png: path.join(outDir, "thumb.png"), jpg: path.join(outDir, "thumb.jpg") };
   }
 
+  /** Свої картинки для кадру — окремою текою: лише її крок дозволяє моделі поруч з еталонами. */
+  static imagesDir(outDir: string): string {
+    return path.join(outDir, "refs");
+  }
+
   /** Обраний кадр серії стає мініатюрою. */
   async promote(outDir: string, candidate: string, signal?: AbortSignal): Promise<MainThumb> {
     const png = path.join(outDir, "thumb.png");

@@ -4,15 +4,16 @@ import { and, eq, inArray } from "drizzle-orm";
 import { DATABASE, type Database } from "../../../../platform/database/database.module";
 import { SettingsService } from "../../../settings/public-api";
 import { NewsSummaryRules, type SummaryChoice } from "../../domain/news/summary";
-import { newsFits, newsSummaries } from "../persistence/schema";
+import { newsFits, newsSummaries, newsSummaryErrors } from "../persistence/schema";
 
 export type SummaryRow = typeof newsSummaries.$inferSelect;
 export type FitRow = typeof newsFits.$inferSelect;
+export type SummaryErrorRow = typeof newsSummaryErrors.$inferSelect;
 
 /** Одна модель на всю програму: переказ статті не залежить від каналу. */
 const MODEL_KEY = "news_summary_model";
 
-/** Короткі змісти новин, оцінки «під канал» і вибір моделі, якою їх складати. */
+/** Короткі змісти новин, оцінки «під канал», невдалі спроби й вибір моделі, якою їх складати. */
 @Injectable()
 export class NewsSummaryRepository {
   constructor(
@@ -61,6 +62,32 @@ export class NewsSummaryRepository {
       .insert(newsFits)
       .values(row)
       .onConflictDoUpdate({ target: [newsFits.owner, newsFits.storyId], set: rest })
+      .run();
+  }
+
+  errors(owner: string, storyIds: string[]): SummaryErrorRow[] {
+    if (!storyIds.length) return [];
+    return this.db
+      .select()
+      .from(newsSummaryErrors)
+      .where(and(eq(newsSummaryErrors.owner, owner), inArray(newsSummaryErrors.storyId, storyIds)))
+      .all();
+  }
+
+  /** Лише остання: попередня нічого вже не пояснює. */
+  saveError(row: SummaryErrorRow) {
+    const { owner, storyId, ...rest } = row;
+    this.db
+      .insert(newsSummaryErrors)
+      .values(row)
+      .onConflictDoUpdate({ target: [newsSummaryErrors.owner, newsSummaryErrors.storyId], set: rest })
+      .run();
+  }
+
+  clearError(owner: string, storyId: string) {
+    this.db
+      .delete(newsSummaryErrors)
+      .where(and(eq(newsSummaryErrors.owner, owner), eq(newsSummaryErrors.storyId, storyId)))
       .run();
   }
 

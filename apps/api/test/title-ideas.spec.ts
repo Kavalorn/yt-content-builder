@@ -72,7 +72,7 @@ function sites() {
 
 const TEN = Array.from(
   { length: 10 },
-  (_, i) => `${i + 1}. Варіант назви номер ${i + 1}\nANGLE: Кут номер ${i + 1}: що саме покаже відео.`,
+  (_, i) => `${i + 1}. Title idea number ${i + 1}\nANGLE: Кут номер ${i + 1}: що саме покаже відео.`,
 ).join("\n");
 
 const answer = (result: string) => ({
@@ -158,7 +158,7 @@ describe("назви з референсів", () => {
     expect(body.basis).toBe("refs");
     expect(body.ideas).toHaveLength(10);
     // Кожна назва — з кутом, з якого писатиметься сценарій.
-    expect(body.ideas[0]).toEqual({ title: "Варіант назви номер 1", angle: "Кут номер 1: що саме покаже відео." });
+    expect(body.ideas[0]).toEqual({ title: "Title idea number 1", angle: "Кут номер 1: що саме покаже відео." });
     expect(body).toMatchObject({ provider: "anthropic", model: "sonnet", modelTitle: expect.stringMatching(/Sonnet/) });
     // Рядок без посилання — матеріал для моделі, але не рядок статусу.
     expect(body.refs).toEqual([
@@ -193,12 +193,22 @@ describe("назви з референсів", () => {
     expect(prompt).toContain("only what the references really contain");
   });
 
-  it("назву референсу й робочу назву модель повторила — вони не пропозиція", async () => {
+  it("назву референсу й робочу назву модель повторила — вони не пропозиція; не англійською — теж", async () => {
     claude.run.mockResolvedValue(
-      answer(`1. I tried every local TTS\n2. Локальний TTS для оповідань\n3. Перша нова\n4. Друга нова\n5. Третя нова`),
+      answer(
+        `1. I tried every local TTS\n2. Local TTS for storytelling\n3. Локальний TTS для оповідань\n4. First new one\n5. Second new one\n6. Third new one`,
+      ),
     );
-    const res = await ideas({ title: "Локальний TTS для оповідань", refs: [WATCH] });
-    expect((res.body as TitleIdeas).ideas.map((i) => i.title)).toEqual(["Перша нова", "Друга нова", "Третя нова"]);
+    const res = await ideas({ title: "Local TTS for storytelling", refs: [WATCH] });
+    expect((res.body as TitleIdeas).ideas.map((i) => i.title)).toEqual(["First new one", "Second new one", "Third new one"]);
+    expect(call().prompt).toContain("- Language: English, always");
+  });
+
+  it("модель склала назви не англійською — відмова словами, а не українські назви", async () => {
+    claude.run.mockResolvedValue(answer(`1. Перша назва\n2. Друга назва\n3. Третя назва\n4. Четверта назва`));
+    const res = await ideas({ title: "Локальний TTS для оповідань" });
+    expect(res.status).toBe(502);
+    expect((res.body as { error: string }).error).toContain("не списком англійських назв");
   });
 
   it("жоден референс не прочитався — гачковіші варіанти самої назви", async () => {
@@ -289,5 +299,103 @@ describe("модель", () => {
       expect((nokey.body as { error: string }).error).toMatch(/немає ключа OpenRouter/);
     }
     expect(claude.run).not.toHaveBeenCalled();
+  });
+});
+
+describe("назви з дослідження", () => {
+  const REPORT = {
+    name: "Local TTS.docx",
+    text: [
+      "# Local TTS in 2026",
+      "XTTS v3 needs 6 GB of VRAM and reads a 20-minute story in 90 seconds.",
+      "Kokoro runs on a CPU and loses only on emotional prosody.",
+      "## Works cited",
+      "1. Secret benchmark tail, https://tail.example/never-in-prompt",
+    ].join("\n\n"),
+  };
+
+  it("звіт — основа: назви з кутом, без хвоста «Works cited», навіть без робочої назви", async () => {
+    const res = await ideas({ research: REPORT });
+    expect(res.status).toBe(200);
+    const body = res.body as TitleIdeas;
+    expect(body.basis).toBe("research");
+    expect(body.ideas[0]).toEqual({ title: "Title idea number 1", angle: "Кут номер 1: що саме покаже відео." });
+    expect(asked).toEqual([]);
+
+    const prompt = call().prompt;
+    expect(prompt).toContain('A research report the author prepared for this video ("Local TTS.docx")');
+    expect(prompt).toContain("Kokoro runs on a CPU and loses only on emotional prosody.");
+    expect(prompt).not.toContain("tail.example");
+    expect(prompt).toContain("Each title picks one story the report really supports");
+    expect(prompt).toContain("only what the research report really contains");
+    expect(prompt).not.toContain("<references>");
+  });
+
+  it("звіт і референси — разом: референси читаються й ідуть додатком", async () => {
+    const res = await ideas({ research: REPORT, refs: ["https://blog.example/tts — цифри по VRAM"] });
+    const body = res.body as TitleIdeas;
+    expect(body.basis).toBe("research");
+    expect(body.refs).toEqual([{ url: "https://blog.example/tts", read: true, headline: "XTTS v3 benchmark", why: null }]);
+    const prompt = call().prompt;
+    expect(prompt).toContain("<research>");
+    expect(prompt).toContain("<references>");
+    expect(prompt).toContain("The author's note: цифри по VRAM");
+  });
+
+  it("готовий текст озвучки важить більше за звіт", async () => {
+    const res = await ideas({ research: REPORT, script: "The narration is already written. ".repeat(10) });
+    expect((res.body as TitleIdeas).basis).toBe("script");
+    expect(call().prompt).not.toContain("<research>");
+  });
+});
+
+describe("оцінка назви", () => {
+  const REPORT = { name: "Local TTS.docx", text: "XTTS v3 needs 6 GB of VRAM. Kokoro runs on a CPU." };
+  const check = (body: object) => api.send("POST", "/api/titles/check", { owner: AI, ...SONNET, ...body });
+
+  it("той самий матеріал і модель, що в «10 назв»: оцінка з поясненням", async () => {
+    claude.run.mockResolvedValue(
+      answer("SCORE: 6\nVERDICT: Звіт про VRAM, а назва обіцяє швидкість.\nHAS: 6 ГБ VRAM у XTTS v3\nMISSING: замірів швидкості немає\nFIX: «Kokoro vs XTTS: VRAM, not speed»"),
+    );
+    const res = await check({
+      title: "Kokoro is 5x faster than XTTS",
+      description: "Особистий тест швидкості",
+      research: REPORT,
+      refs: ["https://blog.example/tts"],
+      targetSec: 600,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      score: 6,
+      verdict: "Звіт про VRAM, а назва обіцяє швидкість.",
+      has: ["6 ГБ VRAM у XTTS v3"],
+      missing: ["замірів швидкості немає"],
+      fix: "«Kokoro vs XTTS: VRAM, not speed»",
+      basis: "research",
+      refs: [{ url: "https://blog.example/tts", read: true, headline: "XTTS v3 benchmark", why: null }],
+      provider: "anthropic",
+      model: "sonnet",
+    });
+
+    const opts = call();
+    expect(opts.tools).toEqual([]);
+    expect(opts.settings).toEqual({ alwaysThinkingEnabled: false });
+    expect(opts.prompt).toContain("Title: Kokoro is 5x faster than XTTS");
+    expect(opts.prompt).toContain("Особистий тест швидкості");
+    expect(opts.prompt).toContain("Kokoro runs on a CPU.");
+    expect(opts.prompt).toContain("XTTS v3 needs 6 GB of VRAM and reads a 20-minute story");
+    expect(opts.prompt).toContain("Target length: 10 minutes");
+  });
+
+  it("без назви — відмова без виклику; модель без оцінки — 502", async () => {
+    const empty = await check({ title: "  ", research: REPORT });
+    expect(empty.status).toBe(400);
+    expect((empty.body as { error: string }).error).toContain("спершу назва");
+    expect(claude.run).not.toHaveBeenCalled();
+
+    claude.run.mockResolvedValue(answer("Назва гарна, пишіть."));
+    const vague = await check({ title: "Local TTS" });
+    expect(vague.status).toBe(502);
+    expect((vague.body as { error: string }).error).toContain("не поставила оцінку");
   });
 });

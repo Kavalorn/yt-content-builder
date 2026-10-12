@@ -2,7 +2,7 @@
 
 import { CHARS_PER_SEC, SCRIPT_BLOCK_SPLIT } from "@ycb/contracts";
 import { PencilIcon } from "lucide-react";
-import { Button, ErrorNote, InfoTip, Label, Note, Textarea } from "@/shared/ui";
+import { Button, CopyButton, ErrorNote, InfoTip, Label, Note, Textarea } from "@/shared/ui";
 import { fmt } from "@/shared/lib";
 import { useEditScript } from "@/entities/job";
 
@@ -50,25 +50,28 @@ export function ScriptEditor({
   if (draft === null) {
     return (
       <div className="grid gap-1.5">
-        {editable && (
-          <div className="flex items-center gap-1">
-            <Label asChild>
-              <span>Текст</span>
-            </Label>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="ml-auto h-7 gap-1 px-2 text-xs"
-              onClick={() => {
-                save.reset();
-                onDraft(text.replace(/\n$/, ""));
-              }}
-            >
-              <PencilIcon className="size-3" />
-              Правити
-            </Button>
-          </div>
-        )}
+        <div className="flex items-center gap-1">
+          <Label asChild>
+            <span>Текст</span>
+          </Label>
+          <span className="ml-auto flex items-center gap-1">
+            <CopyButton value={text} label="скопіювати сценарій" />
+            {editable && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs"
+                onClick={() => {
+                  save.reset();
+                  onDraft(text.replace(/\n$/, ""));
+                }}
+              >
+                <PencilIcon className="size-3" />
+                Правити
+              </Button>
+            )}
+          </span>
+        </div>
         <pre className="bg-sunken max-h-96 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">
           {text}
         </pre>

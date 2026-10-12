@@ -33,6 +33,14 @@ export type ScriptArtifacts = {
   chunks?: number;
   estimatedSec?: number;
   targetSec?: number;
+  /** Звіт дослідження, з яким завели задачу, — і чи модель відкрила його файл. */
+  research?: { name: string; chars: number; read: boolean };
+  /**
+   * Опис сцен, який модель написала разом із текстом: що показати в кожному
+   * блоці й на яких фактах. Немає — сцени будуються з самої начитки.
+   */
+  sceneNotesPath?: string;
+  sceneNotesSections?: number;
 };
 
 export type VoiceArtifacts = {

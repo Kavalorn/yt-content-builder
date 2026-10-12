@@ -2,18 +2,22 @@
 
 import { useState } from "react";
 import { create } from "zustand";
-import type { ModelInfo, TitleIdea, TitleIdeas, TitleIdeasBasis } from "@/shared/api";
+import type { ModelInfo, TitleIdea, TitleIdeas } from "@/shared/api";
 import { defaultChoice, useDefaults } from "@/entities/settings";
 import { useActiveChannel } from "@/entities/youtube";
 import { useTitleIdeasRequest } from "../api/title-ideas";
 import { useDraft } from "./draft-store";
+import { titleMaterial } from "./title-material";
 
 /**
  * Кнопка «10 назв» біля поля «Назва».
  *
- * З чого складати, вирішує форма, а не людина: є референси — з них; текст
- * озвучки принесли готовим — з нього; нічого з того — гачковіші варіанти самої
- * назви.
+ * З чого складати, вирішує форма, а не людина: текст озвучки принесли готовим —
+ * з нього; є звіт дослідження — з нього (референси — додатком); є референси —
+ * з них; нічого з того — гачковіші варіанти самої назви.
+ *
+ * Складаються лише кнопкою: покладений звіт сам нічого не запускає — людина
+ * може ще дописати референси чи кут, а виклик моделі коштує.
  *
  * Назва приходить разом із кутом, і вибирають їх разом: назва — у поле, кут — в
  * «Опис». Сценарій пишеться з опису, і без цього він тримався б старого брифу,
@@ -67,21 +71,7 @@ export function useTitleIdeas() {
   /** Платна модель чекає на «так» — і тоді ж піде запит. */
   const [ask, setAsk] = useState<{ model: ModelInfo; again: boolean } | null>(null);
 
-  const manual = draft.scriptMode === "manual";
-  const title = draft.title.trim();
-  const description = manual ? "" : draft.description.trim();
-  const refs = manual ? [] : draft.refs.split("\n").filter((line) => line.trim());
-  const script = manual ? draft.scriptText.trim() : "";
-
-  const basis: TitleIdeasBasis | null = script
-    ? "script"
-    : refs.length > 0
-      ? "refs"
-      : title || description
-        ? "title"
-        : null;
-
-  const material = JSON.stringify([refs, script]);
+  const { manual, description, refs, script, research, basis, key: material } = titleMaterial(draft);
   const ideas = made?.pool ?? [];
   const fresh =
     made !== null &&
@@ -105,6 +95,7 @@ export function useTitleIdeas() {
         description: base.description,
         refs,
         script,
+        research,
         provider: choice.provider,
         model: choice.model,
         confirmPaid,

@@ -152,6 +152,15 @@ export function useUploadThumb(jobId: string) {
   });
 }
 
+/** Своя картинка для кадру: модель отримає її референсом. */
+export function useUploadThumbImage(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => jobApi.uploadThumbImage(jobId, file),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
 /** Своя картинка як варіант B чи C для A/B-тесту. */
 export function useUploadThumbVariant(jobId: string) {
   const client = useQueryClient();

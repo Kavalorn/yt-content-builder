@@ -8,9 +8,11 @@ import type {
   MusicMode,
   PurgePlan,
   PurgeResult,
+  ResearchDoc,
   ScriptMode,
   StepKey,
   StepMode,
+  ThumbImage,
   ThumbMode,
 } from "@/shared/api";
 
@@ -22,6 +24,8 @@ export type CreateJobInput = {
   /** `manual` — текст уже написаний, і тоді `scriptText` обов'язковий. */
   scriptMode?: ScriptMode;
   scriptText?: string;
+  /** Звіт дослідження: сценарій пишеться на його фактах. У ручному режимі — `null`. */
+  researchDoc?: ResearchDoc | null;
   /** `manual` — мініатюру принесе людина файлом, і крок не кличе модель. */
   thumbMode?: ThumbMode;
   /** Шаблон мініатюри: не передано — типовий, `null` — без свого, крок візьме типовий. */
@@ -58,6 +62,13 @@ export type ThumbInput = {
   mode?: ThumbMode;
   /** Шаблон мініатюри (id); `null` — без свого, крок візьме типовий. */
   template?: string | null;
+  /** Свій рядок напису; `null` — напис складає модель за шаблоном. */
+  top?: string | null;
+  bottom?: string | null;
+  /** Дописка в кінець промпту; порожньо — прибрати. */
+  extra?: string;
+  /** Свої картинки: примітки, порядок, прибрати. Нові — `uploadThumbImage`. */
+  images?: ThumbImage[];
   action?: "save" | "generate" | "clear";
 };
 
@@ -171,6 +182,9 @@ export const jobApi = {
   /** Своя картинка як варіант B чи C для A/B-тесту — поруч із головною. */
   uploadThumbVariant: (id: string, file: File) =>
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/variant`, file),
+  /** Своя картинка для кадру — референсом моделі після шаблонних. */
+  uploadThumbImage: (id: string, file: File) =>
+    http.upload<JobDetail>(`/api/jobs/${id}/thumb/image`, file),
   publish: (id: string, input: PublishInput) =>
     http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
   ab: (id: string, input: AbInput) => http.post<JobDetail>(`/api/jobs/${id}/ab`, input),

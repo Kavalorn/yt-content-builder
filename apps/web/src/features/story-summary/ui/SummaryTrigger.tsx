@@ -11,6 +11,9 @@ import type { StorySummaryState } from "../model/use-story-summary";
  * дізнатись «пасує чи ні», не треба. Тло кнопки — рівень оцінки, а число —
  * звичайним чорнилом: колір тут підказка, а не зміст.
  *
+ * Невдала спроба фарбує сувій червоним — і так лишається, доки наступна не
+ * вдасться: що саме пішло не так, видно в картці.
+ *
  * Без підпису — у щільних місцях, де поруч лише значки.
  */
 export function SummaryTrigger({
@@ -22,12 +25,15 @@ export function SummaryTrigger({
   label?: boolean;
   className?: string;
 }) {
-  const { fit, summary, busy } = state;
+  const { fit, summary, busy, error } = state;
   const level = fit ? fitLevel(fit.score) : null;
+  const failed = Boolean(error) && !busy;
 
   const hint = busy
     ? "складаю зміст…"
-    : fit && level
+    : failed
+      ? `не вдалось: ${error!.message} — відкрити`
+      : fit && level
       ? `під канал: ${fit.score} з ${FIT_MAX} — ${FIT_LABEL[level]}. Відкрити зміст`
       : summary
         ? "відкрити короткий зміст"
@@ -47,7 +53,11 @@ export function SummaryTrigger({
         aria-label={hint}
         title={hint}
       >
-        {busy ? <LoaderIcon className="animate-spin" /> : <ScrollTextIcon />}
+        {busy ? (
+          <LoaderIcon className="animate-spin" />
+        ) : (
+          <ScrollTextIcon className={cn(failed && "text-destructive")} />
+        )}
         {fit && <span className="font-mono text-xs tabular-nums">{fit.score}</span>}
         {label && <span>коротко</span>}
       </Button>

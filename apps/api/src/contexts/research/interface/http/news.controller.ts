@@ -24,7 +24,6 @@ export class NewsController {
     private readonly summaryModel: SummaryModelService,
   ) {}
 
-  /** Головна колонка — не сама новина, а те, чи встиг хтось у ніші каналу зняти про неї відео. */
   @All()
   board(@Req() req: Request) {
     const params = qs(req);
@@ -34,13 +33,11 @@ export class NewsController {
       const value = Number(raw);
       return Number.isFinite(value) ? value : undefined;
     };
-    const status = params.get("status");
     const sort = params.get("sort");
     const dir = params.get("dir");
 
     return this.boards.board(this.owners.of(params.get("owner")), {
       days: number("days"),
-      status: status === "open" || status === "starting" || status === "covered" || status === "all" ? status : undefined,
       sourceId: params.get("source") ?? undefined,
       sort: StoryScoring.isStorySort(sort) ? sort : undefined,
       dir: dir === "asc" || dir === "desc" ? dir : undefined,

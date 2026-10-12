@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, InfoTip, Note, TabPanel } from "@/shared/ui";
-import { NewsFeed, NewsLead, NewsSources } from "@/widgets/news-feed";
+import { NewsFeed, NewsSources } from "@/widgets/news-feed";
 import { useNewsFeed, useTrendsScreen } from "../model/screen";
 
 /**
@@ -12,13 +12,8 @@ import { useNewsFeed, useTrendsScreen } from "../model/screen";
  * MIT, добірка, роздум. Тобто випередження існує, але приблизно для половини
  * тем, і обіцяти більше немає підстав.
  *
- * Через це головна колонка тут — не новина, а те, чи вже зняли про неї відео.
- * Сама новина цінності не має: вона й так відкрита в сусідній вкладці. Цінність
- * у поєднанні «багато уваги» + «ніхто ще не брався».
- *
- * Число випередження праворуч — виміряне, а не обіцяне. Ми знаємо, коли
- * побачили новину, і бачимо, коли вийшло перше відео про неї; за місяць
- * спостережень там буде правда саме про вашу нішу.
+ * Звірки «чи вже зняли про це відео» тут немає: вона шукала збіг рідкісних
+ * слів у назвах відео ніші й виявилась марною — прибрана 2026-10-10.
  */
 
 /** Що це за стрічка — ⓘ біля заголовка. */
@@ -61,23 +56,14 @@ export function NewsPanel({ id }: { id: string }) {
         updating={isPlaceholderData}
       />
 
-      <div className="grid gap-5">
-        <Card>
-          <CardHeader>
-            <CardTitle>Джерела</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {board ? <NewsSources board={board} /> : <Note>читаю список…</Note>}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Скільки фори це дає</CardTitle>
-          </CardHeader>
-          <CardContent>{board ? <NewsLead board={board} /> : <Note>рахую…</Note>}</CardContent>
-        </Card>
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Джерела</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {board ? <NewsSources board={board} /> : <Note>читаю список…</Note>}
+        </CardContent>
+      </Card>
     </TabPanel>
   );
 }

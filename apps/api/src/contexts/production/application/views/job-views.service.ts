@@ -34,8 +34,9 @@ export class JobViews {
     if (!job) return null;
     const steps = this.steps.list(id);
     const state = this.jobs.state(id);
-    // Ручний сценарій не віддається: десятки кілобайт у кожній відповіді, а показується файл із диска.
-    const { script_text: _text, ...card } = job;
+    // Ручний сценарій і звіт дослідження не віддаються: десятки кілобайт у кожній
+    // відповіді, а показується файл із диска — те, що з ними зробив крок сценарію.
+    const { script_text: _text, research_doc_name: _doc, research_doc_text: _docText, ...card } = job;
 
     return {
       job: { ...card, state, refs: References.fromJson(job.refs_json) },

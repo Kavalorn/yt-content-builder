@@ -1,7 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { ArrowDownIcon, ArrowUpIcon, TrendingUpIcon } from "lucide-react";
 import {
-  Badge,
   Table,
   TableBody,
   TableCell,
@@ -11,29 +10,15 @@ import {
 } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
 import type { NewsSource, NewsStory, SortDir, StorySort } from "@/shared/api";
-import {
-  isHot,
-  STATUS_CLASS,
-  STATUS_LABEL,
-  STATUS_SHORT,
-  STORY_SORTS,
-  unitsOf,
-} from "@/entities/news";
+import { isHot, STORY_SORTS, unitsOf } from "@/entities/news";
 import { SummaryPreview, useStorySummary } from "@/features/story-summary";
 import { bySource, SourceButton, SourceGroupTitle, StoryActions, StoryMultiplier } from "./parts";
-
-const STATUS_DOT: Record<NewsStory["status"], string> = {
-  open: "bg-success",
-  starting: "bg-warning",
-  covered: "bg-muted-foreground/40",
-};
 
 /**
  * Щільний список новин — таблицею.
  *
- * Перший стовпець — чи вже зняли, як і в звичайному списку: заради цього
- * стрічка й існує. Решта — числа, кожне у своєму стовпці, і заголовок стовпця
- * сам сортує: клацнули — відсортувало, клацнули вдруге — перевернуло.
+ * Числа — кожне у своєму стовпці, і заголовок стовпця сам сортує: клацнули —
+ * відсортувало, клацнули вдруге — перевернуло.
  *
  * Які стовпці видно, вирішує ширина самої стрічки, а не вікна: поруч із нею
  * стоїть колонка джерел. Те, що не влізло, переїжджає другим рядком під
@@ -110,9 +95,6 @@ export function StoryTable({
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="w-0 @max-xl:px-1">
-              <span className="@max-xl:sr-only">Чи зняли</span>
-            </TableHead>
             <TableHead>Новина</TableHead>
             <SortHead sortKey="source" {...head} className="hidden text-left @2xl:table-cell">
               Джерело
@@ -143,7 +125,7 @@ export function StoryTable({
             <Fragment key={`${group.id}-${i}`}>
               {group.id && (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={9} className="bg-sunken/60 py-1.5">
+                  <TableCell colSpan={8} className="bg-sunken/60 py-1.5">
                     <SourceGroupTitle
                       id={group.id}
                       title={group.title}
@@ -165,33 +147,11 @@ export function StoryTable({
 }
 
 function Row({ story, onSource }: { story: NewsStory; onSource: (sourceId: string) => void }) {
-  // Хто вже зняв — у підказці до статусу: назва відео й канал. Самі відео
-  // лежать у звичайному списку; тут на них місця немає.
-  const covered = story.covered.map((v) => `${v.title} — ${v.channelTitle}`).join("\n");
-  const status = covered ? `${STATUS_LABEL[story.status]}:\n${covered}` : STATUS_LABEL[story.status];
   const summary = useStorySummary(story);
 
   return (
     <SummaryPreview state={summary} side="right">
       <TableRow className={cn(story.hidden && "opacity-50", summary.open && "bg-accent/40")}>
-        {/* На вузькій стрічці статус — крапкою того ж кольору: слово забрало б
-            у заголовка ті кілька літер, які там ще лишаються. */}
-        <TableCell className="py-1.5 @max-xl:px-1">
-          <Badge
-            variant="outline"
-            className={cn("px-1.5 py-0 @max-xl:hidden", STATUS_CLASS[story.status])}
-            title={status}
-          >
-            {STATUS_SHORT[story.status]}
-          </Badge>
-          <span
-            className={cn("hidden size-2.5 rounded-full @max-xl:block", STATUS_DOT[story.status])}
-            title={status}
-            role="img"
-            aria-label={STATUS_SHORT[story.status]}
-          />
-        </TableCell>
-
         {/* `max-w-0` при `w-full` — єдиний спосіб дати клітинці таблиці обрізати
             текст, а не розпирати собою всю таблицю. На вузькій стрічці заголовку
             лишається кілька слів у рядок, тож там він займає два. */}

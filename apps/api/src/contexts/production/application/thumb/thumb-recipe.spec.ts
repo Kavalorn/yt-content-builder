@@ -8,6 +8,11 @@ import { ThumbRecipe } from "./thumb-recipe";
 
 // Кадр моделі → 1280×720 — це ffmpeg; тут важливо лише, що з чого робиться.
 vi.mock("../../../../platform/ffmpeg", () => ({ toThumbPng: vi.fn(async () => {}) }));
+// Свої картинки задачі лежать на диску; «gone» — та, що зникла.
+vi.mock("../../../../platform/files", async (original) => ({
+  ...(await original<typeof import("../../../../platform/files")>()),
+  exists: vi.fn(async (file: string) => !file.includes("gone")),
+}));
 
 const TEMPLATE: ThumbTemplate = {
   id: "t1",
@@ -172,6 +177,101 @@ describe("крок мініатюри за шаблоном", () => {
       "thumb",
       expect.objectContaining({ title: "Treasure Hunt", script: "a very long script\n\nAGENTS ESCAPED" }),
     );
+  });
+
+  it("свій напис і дописка — у самий кінець промпту, після бібліотеки; напис шукають і в бібліотеці", async () => {
+    picked = [
+      {
+        id: "logos",
+        name: "Логотипи",
+        trigger: "mention",
+        prompt: "",
+        files: [{ file: { name: "openai.png", path: "/lib/logos/openai.png" }, label: "OpenAI" }],
+      },
+    ];
+    const { ctx, seen } = context("confirm", { thumbTemplate: "t1", thumbTop: "OPENAI LOST", thumbExtra: "No robots." });
+    await recipe.run(ctx, PATHS, TEMPLATE);
+
+    const sent = runner.run.mock.calls[0]![0] as { prompt: string };
+    expect(sent.prompt).toMatch(/channel library[\s\S]*\n\nTop text, exactly as written[^\n]*"OPENAI LOST"\n\nNo robots\.$/);
+    expect(sent.prompt).not.toContain("Bottom text");
+    expect(seen.artifacts?.recipe).toMatchObject({ prompt: sent.prompt });
+    expect(assets.pick).toHaveBeenCalledWith("thumb", expect.objectContaining({ script: expect.stringContaining("OPENAI LOST") }));
+  });
+
+  it("свої картинки — референсами одразу після шаблонних, раніше за бібліотеку; промпт каже, що з якою робити", async () => {
+    picked = [
+      {
+        id: "logos",
+        name: "Логотипи",
+        trigger: "mention",
+        prompt: "",
+        files: [{ file: { name: "openai.png", path: "/lib/logos/openai.png" }, label: "OpenAI" }],
+      },
+    ];
+    const own = path.join(PATHS.outDir, "refs");
+    const { ctx } = context("confirm", {
+      thumbTemplate: "t1",
+      thumbImages: [
+        { path: path.join(own, "a.png"), note: "Put this logo in the corner." },
+        { path: path.join(own, "gone.png"), note: "lost" },
+        { path: path.join(own, "b.jpg"), note: "" },
+      ],
+    });
+    await recipe.run(ctx, PATHS, TEMPLATE);
+
+    const sent = runner.run.mock.calls[0]![0] as { refs: string[]; prompt: string; roots: string[] };
+    expect(sent.refs).toEqual([...TEMPLATE.refs, path.join(own, "a.png"), path.join(own, "b.jpg"), "/lib/logos/openai.png"]);
+    expect(sent.roots).toEqual([own]);
+    expect(sent.prompt).toContain("image 4 — OpenAI");
+    expect(sent.prompt).toContain("\nImage 2: Put this logo in the corner.\nImage 3: an extra reference image.");
+    expect(sent.prompt).not.toContain("lost");
+    expect(ctx.log).toHaveBeenCalledWith(expect.stringContaining("gone.png"), "warn");
+  });
+
+  it("ліміт моделі: свої картинки займають місця раніше за бібліотеку, зайві не йдуть і в промпті не згадуються", async () => {
+    cap = 2;
+    picked = [
+      {
+        id: "logos",
+        name: "Логотипи",
+        trigger: "mention",
+        prompt: "",
+        files: [{ file: { name: "openai.png", path: "/lib/logos/openai.png" }, label: "OpenAI" }],
+      },
+    ];
+    const own = path.join(PATHS.outDir, "refs");
+    const { ctx } = context("confirm", {
+      thumbTemplate: "t1",
+      thumbImages: [
+        { path: path.join(own, "a.png"), note: "first" },
+        { path: path.join(own, "b.png"), note: "second" },
+      ],
+    });
+    await recipe.run(ctx, PATHS, TEMPLATE);
+
+    const sent = runner.run.mock.calls[0]![0] as { refs: string[]; prompt: string };
+    expect(sent.refs).toEqual([...TEMPLATE.refs, path.join(own, "a.png")]);
+    expect(sent.prompt).toContain("Image 2: first");
+    expect(sent.prompt).not.toContain("second");
+    expect(ctx.log).toHaveBeenCalledWith(expect.stringContaining("не влізло 1"), "warn");
+    expect(ctx.log).toHaveBeenCalledWith(expect.stringContaining("шаблон зі своїми картинками займає всі"), "warn");
+  });
+
+  it("без свого напису й дописки промпт — рівно шаблон", () => {
+    expect(ThumbRecipe.addendum({ thumbTop: "  ", thumbExtra: "" }).text).toBe("");
+  });
+
+  it("суддя звіряє свій рядок, а рядок шаблону — лише там, де свого немає", async () => {
+    claudeCheck = true;
+    critic.judge.mockResolvedValueOnce({ pick: 0, reason: "чисто" });
+    const { ctx } = context("auto", { thumbTemplate: "t1", thumbBottom: "AND NOBODY NOTICED" });
+    await recipe.run(ctx, PATHS, TEMPLATE);
+
+    const brief = critic.judge.mock.calls[0]![1] as { prompt: string; top: string | null; bottom: string | null };
+    expect(brief.top).toBe("AGENTS ESCAPED");
+    expect(brief.bottom).toBe("AND NOBODY NOTICED");
+    expect(brief.prompt).toContain('Bottom text, exactly as written (it replaces any bottom text described above): "AND NOBODY NOTICED"');
   });
 
   it("«З бібліотеки» в шаблоні знято — лише його референси, бібліотеку навіть не шукають", async () => {

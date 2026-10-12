@@ -18,11 +18,13 @@ import {
 import { PaidConfirm } from "@/entities/profile";
 import { useDraft } from "../model/draft-store";
 import { useTitleIdeas, type TitleIdeasState } from "../model/use-title-ideas";
+import { TitleCheckButton } from "./TitleCheck";
 
 /** Після стількох знаків YouTube обрізає назву в пошуку й у рекомендаціях. */
 const VISIBLE = 70;
 
 const TRIGGER: Record<TitleIdeasBasis, string> = {
+  research: "назви з дослідження",
   refs: "назви з референсів",
   script: "назви з тексту",
   title: "гачковіші назви",
@@ -49,22 +51,34 @@ export function TitleField() {
             info={
               <>
                 <p>
-                  Кнопка праворуч пропонує 10 назв. Є референси — з них: сервер читає сторінки й відео,
-                  а модель обіцяє в назві лише те, що там справді є. Немає — гачковіші варіанти вашої
-                  назви. У ручному режимі — з тексту озвучки.
+                  Кнопка праворуч пропонує 10 назв. Є дослідження — з нього: кожна назва бере з звіту
+                  одну історію. Є референси — з них: сервер читає сторінки й відео, а модель обіцяє в
+                  назві лише те, що там справді є. Немає нічого — гачковіші варіанти вашої назви. У
+                  ручному режимі — з тексту озвучки.
                 </p>
                 <p>
                   До кожної назви — кут: про що відео і як воно виконує обіцянку назви. Вибрали назву —
                   кут лягає в «Опис», і сценарій пишеться саме під неї.
                 </p>
                 <p>
-                  Мову й голос модель бере з назв вашого каналу, а приклади гачків — з відео ніші, що
-                  набрали в рази більше за звичне. Модель — та, що нижче в «Моделях» стоїть на «Опис
+                  Назви — завжди англійською, хоч би якою мовою були робоча назва, опис чи звіт. Голос
+                  модель бере з назв вашого каналу, а приклади гачків — з відео ніші, що набрали в рази
+                  більше за звичне. Модель — та, що нижче в «Моделях» стоїть на «Опис
                   для YouTube».
+                </p>
+                <p>
+                  «Оцінити» ставить назві з кутом бал від 1 до 10: чи напишеться з того ж матеріалу
+                  змістовний сценарій, що дасть рівно обіцяне. Оцінка стоїть на кнопці, доки назва, кут і
+                  матеріал ті самі.
                 </p>
               </>
             }
-            meta={<Trigger ideas={ideas} />}
+            meta={
+              <span className="flex items-center gap-1">
+                <TitleCheckButton />
+                <Trigger ideas={ideas} />
+              </span>
+            }
           >
             <Input
               value={draft.title}
@@ -92,7 +106,7 @@ export function TitleField() {
 }
 
 function Trigger({ ideas }: { ideas: TitleIdeasState }) {
-  const hint = ideas.basis ? undefined : "напишіть назву або додайте референси";
+  const hint = ideas.basis ? undefined : "напишіть назву, додайте дослідження чи референси";
   return (
     <PopoverTrigger asChild>
       <Button
@@ -197,20 +211,30 @@ function Header({ ideas }: { ideas: TitleIdeasState }) {
   let what: string;
   if (ideas.busy) {
     const seconds = ideas.startedAt ? Math.max(0, Math.round((now - ideas.startedAt) / 1000)) : 0;
-    const doing = ideas.basis === "refs" ? "читаю референси й складаю назви" : "складаю назви";
+    const doing =
+      ideas.basis === "research"
+        ? "читаю дослідження й складаю назви"
+        : ideas.basis === "refs"
+          ? "читаю референси й складаю назви"
+          : "складаю назви";
     what = `${doing} · ${seconds} с`;
   } else if (result) {
     const read = result.refs.filter((r) => r.read).length;
+    const count = result.refs.length ? `прочитано ${read} з ${result.refs.length}` : "";
     what =
-      result.basis === "refs"
-        ? result.refs.length
-          ? `з референсів · прочитано ${read} з ${result.refs.length}`
-          : "з референсів"
-        : result.basis === "script"
-          ? "з тексту озвучки"
-          : result.refs.length
-            ? "референси не прочитались — варіанти вашої назви"
-            : "гачковіші варіанти вашої назви";
+      result.basis === "research"
+        ? count
+          ? `з дослідження · референсів ${count}`
+          : "з дослідження"
+        : result.basis === "refs"
+          ? count
+            ? `з референсів · ${count}`
+            : "з референсів"
+          : result.basis === "script"
+            ? "з тексту озвучки"
+            : result.refs.length
+              ? "референси не прочитались — варіанти вашої назви"
+              : "гачковіші варіанти вашої назви";
   } else {
     what = "назви для відео";
   }

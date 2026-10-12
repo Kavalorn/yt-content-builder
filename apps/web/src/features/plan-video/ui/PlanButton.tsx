@@ -58,7 +58,8 @@ export function PlanButton({
       form.title === placed.title &&
       form.refs === placed.refs &&
       !form.description.trim() &&
-      !form.scriptText.trim();
+      !form.scriptText.trim() &&
+      !form.research;
 
     if (draftFilled(form) && !untouched) {
       try {
@@ -73,7 +74,7 @@ export function PlanButton({
     // Чиститься лише написане. Голос, тривалість і моделі — це звички, а не
     // зміст старої теми, і вибирати їх заново заради нової нема за що.
     const refs = source ?? "";
-    form.patch({ savedId: null, title, refs, description: "", scriptText: "" });
+    form.patch({ savedId: null, title, refs, description: "", scriptText: "", research: null });
     placed = { title, refs };
     router.push("/new");
   };

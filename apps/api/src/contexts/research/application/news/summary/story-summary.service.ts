@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { StoryDigest, StoryFit, StorySummary } from "@ycb/contracts";
+import type { StoryDigest, StoryFit, StorySummary, StorySummaryError } from "@ycb/contracts";
 import { NewsSummaryRules, type ChannelProfile } from "../../../domain/news/summary";
 import { NewsRepository, type StoryRow } from "../../../infrastructure/news/news.repository";
 import {
@@ -25,6 +25,10 @@ type Channel = { owner: string; profile: ChannelProfile | null; note: string | n
  * Короткий зміст новини й те, наскільки вона пасує каналу. Зміст спільний для
  * всіх наших каналів, оцінка — своя: готовий зміст для іншого каналу лише
  * оцінюється, статтю вдруге не читаємо.
+ *
+ * Невдала спроба лишає по собі помилку — у каналу, зі стрічки якого просили,
+ * — і вона лежить, доки наступна спроба не вдасться: її видно й після того,
+ * як рядок стрічки зник з екрана.
  */
 @Injectable()
 export class StorySummaryService {
@@ -45,6 +49,10 @@ export class StorySummaryService {
     return new Map(this.summaries.summaries(storyIds).map((row) => [row.storyId, StoryDigests.summary(row)]));
   }
 
+  errorsOf(owner: string, storyIds: string[]): Map<string, StorySummaryError> {
+    return new Map(this.summaries.errors(owner, storyIds).map((row) => [row.storyId, { message: row.message, at: row.at }]));
+  }
+
   /** Лише оцінки з нинішньою нішею каналу. */
   fitsOf(owner: string, storyIds: string[]): Map<string, StoryFit> {
     const { profile } = this.profiles.profile(owner);
@@ -62,7 +70,10 @@ export class StorySummaryService {
     const channel: Channel = { owner, ...this.profiles.profile(owner) };
 
     const ready = opts.force ? null : this.readyDigest(id, channel);
-    if (ready) return Promise.resolve(ready);
+    if (ready) {
+      this.summaries.clearError(owner, id);
+      return Promise.resolve(ready);
+    }
 
     const key = `${owner}\n${id}`;
     const pending = this.running.get(key);
@@ -74,9 +85,26 @@ export class StorySummaryService {
         const summary = opts.force ? null : this.summaries.summary(id);
         return summary ? this.rate(story, summary, channel) : this.compose(story, channel);
       })
+      .then(
+        (digest) => {
+          this.summaries.clearError(owner, id);
+          return digest;
+        },
+        (error: unknown) => {
+          this.keepError(owner, id, error);
+          throw error;
+        },
+      )
       .finally(() => this.running.delete(key));
     this.running.set(key, job);
     return job;
+  }
+
+  /** Поки модель думала, стрічка могла новину прибрати — тоді й помилці ніде лежати. */
+  private keepError(owner: string, storyId: string, error: unknown): void {
+    if (!this.news.story(storyId)) return;
+    const message = error instanceof Error ? error.message : String(error);
+    this.summaries.saveError({ owner, storyId, message, at: Date.now() });
   }
 
   private readyDigest(id: string, channel: Channel): StoryDigest | null {

@@ -37,6 +37,14 @@ export class ThumbController {
     return this.act(jobId, () => this.thumbs.uploadVariant(jobId, upload(file)));
   }
 
+  /** Своя картинка для кадру — референсом моделі; що з нею робити, пишуть приміткою. */
+  @Post("image")
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor("file"))
+  async uploadImage(@Param("id") jobId: string, @UploadedFile() file?: Express.Multer.File) {
+    return this.act(jobId, () => this.thumbs.uploadImage(jobId, upload(file)));
+  }
+
   private async act(jobId: string, action: () => Promise<void>) {
     try {
       await action();

@@ -52,6 +52,7 @@ import { PreviewCache } from "./infrastructure/previews/preview.cache";
 import { RemotionCli } from "./infrastructure/remotion/remotion-cli";
 import { VideoAppScaffold } from "./infrastructure/video-apps/video-app.scaffold";
 import { AppsController } from "./interface/http/apps.controller";
+import { DocumentsController } from "./interface/http/documents.controller";
 import { DraftsController } from "./interface/http/drafts.controller";
 import { FilesController } from "./interface/http/files.controller";
 import { JobEventsController } from "./interface/http/job-events.controller";
@@ -131,6 +132,7 @@ const INFRASTRUCTURE = [
     ThumbController,
     PublishController,
     DraftsController,
+    DocumentsController,
     MetaController,
     FilesController,
     AppsController,

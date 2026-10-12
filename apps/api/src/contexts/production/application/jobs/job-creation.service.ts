@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { appRel, config, STEP_KEYS, type StepMode } from "../../../../platform/config";
+import { DOCUMENT_MAX_CHARS } from "../../../../platform/documents/document-text";
 import { MusicPoolService, ThumbTemplateService } from "../../../library/public-api";
 import { ChannelCatalog } from "../../../publishing/public-api";
 import type { Job, MusicMode, ScriptMode, ThumbMode } from "../../domain/job";
@@ -13,6 +14,10 @@ import { JobRequestError } from "./job-request.error";
 
 const MIN_TARGET_SEC = 30;
 
+/** Текст звіту приходить таким, яким його дістав сервер, — з запасом на позначку обрізаного. */
+const RESEARCH_MAX_CHARS = DOCUMENT_MAX_CHARS + 1_000;
+const RESEARCH_NAME_MAX = 200;
+
 export type NewJobInput = {
   title?: string;
   description?: string;
@@ -25,6 +30,11 @@ export type NewJobInput = {
   refs?: string[];
   scriptMode?: ScriptMode;
   scriptText?: string;
+  /**
+   * Звіт дослідження — текст, який форма отримала з файлу (`POST /api/documents/text`).
+   * Сценарій пишеться на його фактах. У ручному режимі не потрібен.
+   */
+  researchDoc?: { name?: unknown; text?: unknown } | null;
   thumbMode?: ThumbMode;
   /**
    * Шаблон мініатюри (id). Не передано — шаблон за замовчуванням; `null` чи
@@ -74,6 +84,9 @@ export class JobCreationService {
     const scriptText = (input.scriptText ?? "").trim();
     if (scriptMode === "manual" && !scriptText) throw new JobRequestError("у ручному режимі потрібен текст сценарію");
 
+    // Звіт, як і джерела, — матеріал для моделі: ручному тексту він ні до чого.
+    const researchDoc = scriptMode === "manual" ? null : JobCreationService.researchDoc(input.researchDoc);
+
     // Одруківка в посиланні має спинити створення, а не тихо зникнути.
     const refs = References.parse(input.refs);
     if (!refs.ok) throw new JobRequestError(refs.error);
@@ -97,6 +110,7 @@ export class JobCreationService {
       refs: scriptMode === "manual" ? [] : refs.value,
       scriptMode,
       scriptText,
+      researchDoc,
       // Мініатюру вручну обіцяти нема чим: файл приносять уже на кроці.
       thumbMode,
       modes: JobCreationService.modes(input.modes, scriptMode),
@@ -108,6 +122,18 @@ export class JobCreationService {
     if (thumbTemplate) this.jobs.patchState(job.id, { thumbTemplate });
     this.queue.enqueue(job.id);
     return job;
+  }
+
+  /** Без тексту звіту немає; задовгий — відмова, а не тихо обрізаний. */
+  private static researchDoc(raw: NewJobInput["researchDoc"]): { name: string; text: string } | null {
+    if (!raw || typeof raw !== "object") return null;
+    const text = typeof raw.text === "string" ? raw.text.trim() : "";
+    if (!text) return null;
+    if (text.length > RESEARCH_MAX_CHARS) {
+      throw new JobRequestError(`звіт дослідження задовгий: ${text.length} символів, межа — ${DOCUMENT_MAX_CHARS}`);
+    }
+    const name = typeof raw.name === "string" ? raw.name.trim().slice(0, RESEARCH_NAME_MAX) : "";
+    return { name: name || "дослідження", text };
   }
 
   /** Не передано — типовий каналу; порожньо — без свого; невідомий — відмова, а не тихий чужий. */

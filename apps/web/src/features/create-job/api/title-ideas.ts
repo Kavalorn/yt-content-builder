@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { http } from "@/shared/api";
-import type { ProviderId, TitleIdeas } from "@/shared/api";
+import type { ProviderId, ResearchDoc, TitleIdeas } from "@/shared/api";
 
 /** Те, що зараз у формі, — і модель «Опису для YouTube» з неї ж. */
 export type TitleIdeasRequest = {
@@ -10,6 +10,8 @@ export type TitleIdeasRequest = {
   refs: string[];
   /** Лише в ручному режимі: там відео вже написане. */
   script: string;
+  /** Звіт дослідження; у ручному режимі — `null`. */
+  research: ResearchDoc | null;
   provider: ProviderId;
   model: string;
   confirmPaid: boolean;

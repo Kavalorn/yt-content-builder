@@ -140,5 +140,35 @@
 | `src/shared/LogCorrelate.tsx` | Два незалежні журнали на одній осі часу, збіги міток зʼєднані лініями (`matches[].at`) — форензика «зіставили таймстемпи» |
 | `src/shared/RewardRoutes.tsx` | Reward hacking: старт, ціль, довгий чесний маршрут і коротка обхідна, імпульси винагороди (`rewardAt[]`), `struckAt`, тиск `pressure`→`pressureTo` |
 | `src/shared/FingerprintCard.tsx` | Відбиток браузера як поля (екран, шрифти, GPU, часовий пояс, мова), що мають узгоджуватись; `conflict` + `conflictAt`, `seed`, вердикт |
+| `src/shared/BreakEven.tsx` | «Купити чи орендувати» як накопичені витрати: сходинка upfront + нахил; точка беззбитковості рахується сама, `cross.missLabel` — коли лінії не зустрічаються |
+| `src/shared/TokenMeter.tsx` | Оплата за використання як труба: токени тонуються на лічильнику, рахунок іде за потоком; `phases[]`, `metered: false` прибирає лічильник |
+| `src/shared/PhoneFrame.tsx` | Телефон, намальований кодом (корпус, острівець камери, екран); `children` — вміст екрана, `lit` — світіння |
+| `src/shared/IdeaWall.tsx` | Ідеї, кинуті об стіну: `keep[]` прилипають і світяться, решта падає в купу на підлозі (`throwAt`, `keepAt`, `fallAt`) |
+| `src/shared/BalanceScale.tsx` | Терези з двома шальками: тягарці-чипи, коромисло осідає пружиною на `tiltAt` (`tilt` −1…1), `verdict` |
+| `src/shared/RoundTrips.tsx` | Діаграма послідовності «модель ↔ інструменти»: `sequential` — пара стрілок на виклик, `batched` — один скрипт туди, один результат назад; лічильник ходів |
+| `src/shared/ContextBudget.tsx` | Контекстне вікно як смуга-бюджет: сегменти `tool`/`stub`/`system`/`chat` дописуються по черзі, `brackets`, `marker` («first message»), живий відсоток |
+| `src/shared/CacheTTL.tsx` | Кеш із терміном життя на осі часу: запити зверху, смуга warm/cold, hit або «full price»; `warms` + `warmAt` — keep-alive, що перевертає промах |
+| `src/shared/Transcript.tsx` | Транскрипт агентної сесії рядками з ролями (system/user/assistant/tool), `pinned`, `tag`, `highlight` — системне повідомлення посеред розмови |
+| `src/shared/AgentTui.tsx` | Термінальний агент як TUI у вікні терміналу: `themeAt` — з монохрому в акцентну тему, `fullAt` — з inline у full-screen |
+| `src/shared/WinBoard.tsx` | Плитки бенчмарків, кожна перефарбовується в колір переможця на `at`, без цифр; `tally` — рахунок «a — b», `winner: null` — ще не оголошено |
+| `src/shared/Spectrogram.tsx` | Спектрограма «час × частота»: `sweepAt` нарізає кадри, `focus` — один кадр, `band` + `bandLabels` — смуга, яку модель лишає |
+| `src/shared/PaddedInput.tsx` | Реальний вхід проти фіксованого вікна: доріжки з кліпом і заштрихованим `padded`-хвостом, `result` (латентність) у кінці доріжки |
+| `src/shared/StrideStack.tsx` | Послідовність, що коротшає стадія за стадією (stride / pooling): ряди однакової ширини, клітинки рідшають, `opLabel` між рядами |
+| `src/shared/GhostEditor.tsx` | Редактор коду з AI-підказкою сірим текстом перед кареткою: `ghost` + `ghostAt`, `rejectAt` (відхилено) / `acceptAt`, рядки людини друкуються (`lines[].at`), `caretTag` |
+| `src/shared/RepeatRuns.tsx` | Той самий вхід через той самий рушій N разів: однакові силуети виходу (детермінізм) чи різні (`varied`) |
+| `src/shared/CycleWave.tsx` | Буми й спади без чисел: `now` у западині, майбутнє пунктиром і `futureLabel` (ринок праці, хайп-цикли) |
+| `src/shared/ComplexityShell.tsx` | Суттєва складність як ядро і випадкова як штриховані шматки навколо: `mode` `shed` (опадає) / `grow` (наростає) |
+| `src/shared/DepthSelect.tsx` | `DepthSelect` — фіксована секція поруч із секцією, де глибину обирають (`steps`, `min`, `lockAt`); `BlockColumn` — стовпчик блоків із `lit` |
+| `src/shared/DecisionCard.tsx` | Відповідь моделі рішень: запит, фіксоване меню опцій, ймовірність на кожній за один прохід (`scoreAt`), вибір (`pickAt`), `compact` |
+| `src/shared/SortBins.tsx` | Класифікація в закритий набір: елемент зверху, чіп з упевненістю летить у свій кошик, лічильники; `locked`/`lockAt`, `count` циклить `items` |
+| `src/shared/LatencyChain.tsx` | Послідовні виклики, кожен додає ту саму затримку, і смуга накопиченої суми; `ghosts` — той самий ланцюг знову і знову |
+| `src/shared/RaceLanes.tsx` | Латентність як перегони: доріжки стартують разом, кожна фінішує за `time × unitFrames`, повільна видимо ще біжить |
+| `src/shared/ConfidenceRouter.tsx` | Вісь упевненості 0–100% з порогами-зонами дій (діяти / чекати / людині); рішення падають у свою зону (`cases[].at`) |
+| `src/shared/Funnel.tsx` | Воронка шарів населення: `curveFrom`→`curve` (звуження), `flow`+`survive` (частинки), `focus`, `bracket`, `fog`, `marker` (один або кілька «you are here»), `pull` (нижні шари відʼїжджають) |
+| `src/shared/PeopleGrid.tsx` | `PeopleGrid` — населення людськими гліфами (100 = відсотки), групи фарбуються по черзі з легендою; `PersonGlyph` — сам гліф |
+| `src/shared/JaggedProfile.tsx` | Скайлайн здібностей по галузях без чисел: `even` — лінія «рівномірно розумний», `peakAt` світить піки, решта сіріє |
+| `src/shared/AgentSwarm.tsx` | Рій агентів: хмара вузлів із дротами до сусідів, мерехтіння й імпульси; `core` — спільна задача в центрі |
+| `src/shared/GateSequence.tsx` | Натовп іде крізь ряд дверей і рідшає: `pass` на кожних, ті, хто не пройшов, лишаються купою перед дверима |
+| `src/shared/SocialPost.tsx` | Пост у соцмережі: автор, хендл, дата, текст або плейсхолдер-рядки (`lines`), `quoted` — вкладений пост, `tag` |
 
 Картка кожного відео — у `src/<slug>/VIDEO.md` поруч із його композицією, не тут.
