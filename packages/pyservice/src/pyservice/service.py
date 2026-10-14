@@ -43,6 +43,20 @@ class _Job:
 _current: _Job | None = None
 
 
+def _console(stream: Any, text: str) -> None:
+    """Консоль сервісу — лише копія журналу, і валити задачу вона не має права.
+
+    Сервіс переживає оркестратор, що його підняв (вікно закрили, сервер упав), а
+    новий оркестратор знаходить його на порту. Читача труби вже нема, і на Windows
+    запис у неї кидає `OSError: [Errno 22] Invalid argument` — так падала озвучка.
+    """
+    try:
+        stream.write(text)
+        stream.flush()
+    except (OSError, ValueError):
+        pass
+
+
 def emit(event: str, **fields: Any) -> None:
     """Подія поточної задачі. Поза задачею — просто рядок у консоль сервісу."""
     payload = {"event": event, **fields}
@@ -50,8 +64,7 @@ def emit(event: str, **fields: Any) -> None:
     if job is None:
         # `log` сам друкує себе людською мовою; решта подій поза задачею — рідкість.
         if event != "log":
-            _real_stdout.write(json.dumps(payload, ensure_ascii=False, default=str) + "\n")
-            _real_stdout.flush()
+            _console(_real_stdout, json.dumps(payload, ensure_ascii=False, default=str) + "\n")
         return
     job.put(payload)
 
@@ -60,8 +73,7 @@ def log(message: str, level: str = "info") -> None:
     emit("log", message=message, level=level)
     # Консоль сервісу — теж журнал: коли щось піде не так без оркестратора,
     # дивитимуться саме туди.
-    _real_stdout.write(f"[{level}] {message}\n")
-    _real_stdout.flush()
+    _console(_real_stdout, f"[{level}] {message}\n")
 
 
 def check_cancel() -> None:
@@ -246,7 +258,7 @@ class Service:
             message = f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
             job.put({"event": "error", "message": message})
             tb = traceback.format_exc()
-            _real_stderr.write(tb)
+            _console(_real_stderr, tb)
             for line in tb.rstrip().split("\n"):
                 job.put({"event": "line", "stream": "stderr", "text": line})
         finally:

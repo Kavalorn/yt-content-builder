@@ -170,5 +170,14 @@
 | `src/shared/AgentSwarm.tsx` | Рій агентів: хмара вузлів із дротами до сусідів, мерехтіння й імпульси; `core` — спільна задача в центрі |
 | `src/shared/GateSequence.tsx` | Натовп іде крізь ряд дверей і рідшає: `pass` на кожних, ті, хто не пройшов, лишаються купою перед дверима |
 | `src/shared/SocialPost.tsx` | Пост у соцмережі: автор, хендл, дата, текст або плейсхолдер-рядки (`lines`), `quoted` — вкладений пост, `tag` |
+| `src/shared/StackRebuild.tsx` | Стек шарів, що падає і відбудовується знизу вгору: `collapseAt`, `rebuildAt`/`rebuildEvery`, `oldTag`/`newTag` |
+| `src/shared/TierBoard.tsx` | Тір-лист рядами: `struckAt` закреслює рядок («не це»), `litAt` світить, `occupants` (логотипи) сідають у рядок, `claimed` — пунктир |
+| `src/shared/EnduranceTrack.tsx` | Довга дистанція колами: бігуни з `dropAt` сходять і лишаються на місці, `claimed` — пунктир, `cycle` — з чого складається коло, `marks` (fail/check/pass) |
+| `src/shared/AccessMap.tsx` | Моделі зліва, шляхи доступу (API, застосунок, підписка) справа, дріт на кожну реальну пару; `locked` на дроті, `focus` + `focusLabel` |
+| `src/shared/TrendLift.tsx` | Серія над трендом іншої: тренд еталона продовжено пунктиром, розрив на `gapX`, осі без чисел; `xNote`/`yNote` — штампи на осях, `pin` |
+| `src/shared/ProcessList.tsx` | Таблиця процесів як у `ps`: PID, команда, TTY, uptime, стан; рядки `restartAt` (годинник з нуля), `stopAt`, `killAt`, `note`; `rate` — секунд на кадр |
+| `src/shared/PollSchedule.tsx` | Періодична задача на осі часу в масштабі: запуск, перший прогін через `first`, далі кожні `every`; плейхед `sweepAt`, `hit` — прогін, що щось знайшов |
+| `src/shared/GraceDrain.tsx` | Робота в процесі, вікно grace під нею (`budget` с за `drainOver` кадрів) і kill: смуга зупиняється, решта заштрихована «unfinished» |
+| `src/shared/CopyDrift.tsx` | Дві копії одного артефакту (встановлена / приватна): спершу `=`, потім лише копія йде по `bumps` і стає `≠`; `{v}` у шляху, `size` |
 
 Картка кожного відео — у `src/<slug>/VIDEO.md` поруч із його композицією, не тут.

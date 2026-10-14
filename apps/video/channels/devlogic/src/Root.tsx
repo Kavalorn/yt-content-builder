@@ -222,6 +222,18 @@ import {
   TOTAL_DURATION as KG_TOTAL,
   sec as kgSec,
 } from "./karpathy-the-ai-understanding-gap-is-get/timeline";
+import { Main as MuseWonderMain } from "./muse-wonder-full-meta-s-answer-to-gpt-an/Main";
+import {
+  FPS as MW_FPS,
+  TOTAL_DURATION as MW_TOTAL,
+  sec as mwSec,
+} from "./muse-wonder-full-meta-s-answer-to-gpt-an/timeline";
+import { Main as CodexUpdaterMain } from "./why-codex-cli-updates-itself-without-ask/Main";
+import {
+  FPS as CU_FPS,
+  TOTAL_DURATION as CU_TOTAL,
+  sec as cuSec,
+} from "./why-codex-cli-updates-itself-without-ask/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -615,6 +627,22 @@ export const RemotionRoot: React.FC = () => {
         component={KarpathyGapMain}
         durationInFrames={kgSec(KG_TOTAL)}
         fps={KG_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="MuseWonderFullMetaSAnswerToGptAn"
+        component={MuseWonderMain}
+        durationInFrames={mwSec(MW_TOTAL)}
+        fps={MW_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="WhyCodexCliUpdatesItselfWithoutAsk"
+        component={CodexUpdaterMain}
+        durationInFrames={cuSec(CU_TOTAL)}
+        fps={CU_FPS}
         width={1920}
         height={1080}
       />
