@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import type { LiveCall } from "@ycb/contracts";
 import type { StepKey } from "../../../../platform/config";
 import type { ModelProgress } from "../../domain/progress/model-progress";
@@ -6,6 +7,8 @@ import { ProviderFault } from "../../domain/provider/provider-fault";
 import { TalkLine } from "../../domain/talk-line";
 import type { AssistantPreferences } from "../preferences/assistant-preferences";
 import type { LiveCallRegistry } from "./live-call.registry";
+
+const LOGGER = new Logger("Models");
 
 export type CallReportStart = {
   jobId: string | null;
@@ -19,7 +22,8 @@ export type CallReportStart = {
 
 /**
  * Що видно про один виклик ззовні: живий знімок, паузи перед повтором і
- * проговорене моделлю. Без задачі показувати нікому — тоді звіт мовчить.
+ * проговорене моделлю. Без задачі показувати нікому — тоді звіт мовчить, і
+ * лише паузи перед повтором лягають у лог.
  */
 export class CallReport {
   private readonly jobId: string | null;
@@ -63,14 +67,14 @@ export class CallReport {
   }
 
   retrying(attempt: number, of: number, delayMs: number, error: string): void {
-    if (!this.jobId) return;
     const fault = ProviderFault.explain(error);
-    this.journal.log(
-      this.jobId,
-      this.start.stepKey,
-      `${this.start.provider} відмовив: ${fault.text}. Чекаю ${CallReport.formatWait(delayMs)}, спроба ${attempt} зі ${of}`,
-      "warn",
-    );
+    const line = `${this.start.provider} відмовив: ${fault.text}. Чекаю ${CallReport.formatWait(delayMs)}, спроба ${attempt} зі ${of}`;
+    // Без задачі журналу немає — але паузи коротких кнопок (зміст новини) мусять лишити слід хоч у лозі.
+    if (!this.jobId) {
+      LOGGER.warn(`${this.start.label}: ${line}`);
+      return;
+    }
+    this.journal.log(this.jobId, this.start.stepKey, line, "warn");
     const now = Date.now();
     Object.assign(this.live, {
       phase: "waiting",

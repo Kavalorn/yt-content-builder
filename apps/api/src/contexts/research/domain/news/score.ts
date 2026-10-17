@@ -64,9 +64,16 @@ const STORY_SORTS = [
   "comments",
   "fresh",
   "source",
+  "fit",
 ] as const;
 
 export type StorySort = (typeof STORY_SORTS)[number];
+
+/** Один щабель порядку. Без напряму — природний для ключа. */
+export type StoryOrder = { key: StorySort; dir?: SortDir };
+
+/** Оцінка під канал — з бази, а не з самої новини: у кожного каналу своя. */
+export type FitScores = ReadonlyMap<string, number>;
 
 /** Природний напрям: числа — більші спершу, джерела — за абеткою. */
 const STORY_DIR: Record<StorySort, SortDir> = {
@@ -77,10 +84,11 @@ const STORY_DIR: Record<StorySort, SortDir> = {
   comments: "desc",
   fresh: "desc",
   source: "asc",
+  fit: "desc",
 };
 
 /** Число, за яким шикуємо. `null` — його немає: у звичайного RSS немає ні балів, ні коментарів. */
-const measure: Record<Exclude<StorySort, "source">, (s: ScoredStory) => number | null> = {
+const measure: Record<Exclude<StorySort, "source" | "fit">, (s: ScoredStory) => number | null> = {
   heat: (s) => s.heat,
   outlier: (s) => s.outlier,
   growth: (s) => s.growth,
@@ -167,35 +175,67 @@ export class StoryScoring {
 
   static readonly STORY_DIR = STORY_DIR;
 
-  /** Порядок стрічки. */
-  static sort<T extends ScoredStory>(
-    stories: T[],
-    key: StorySort,
-    dir: SortDir = STORY_DIR[key],
-  ): T[] {
-    const sign = dir === "asc" ? 1 : -1;
-    const tie = (a: ScoredStory, b: ScoredStory) => b.heat - a.heat || b.publishedAt - a.publishedAt;
+  /** Порядок стрічки одним ключем. */
+  static sort<T extends ScoredStory>(stories: T[], key: StorySort, dir?: SortDir, fits?: FitScores): T[] {
+    return StoryScoring.order(stories, [{ key, dir }], fits);
+  }
 
+  /**
+   * Порядок стрічки ланцюжком: перший щабель головний, кожен наступний
+   * розставляє лише тих, хто в попередніх зрівнявся. Неперервні числа
+   * зрівнюються рідко, тож щаблі після них майже нічого не міняють; сенс
+   * ланцюжка — після дискретних: джерела чи оцінки.
+   *
+   * Наприкінці завжди помітність і свіжість: порядок не має залежати від того,
+   * як новини лежали в базі.
+   */
+  static order<T extends ScoredStory>(stories: T[], chain: StoryOrder[], fits: FitScores = new Map()): T[] {
+    const steps: StoryOrder[] = chain.length > 0 ? [...chain] : [{ key: "heat" }];
+    // «За джерелом» без уточнення — у групі найбільший множник спершу.
+    if (steps.at(-1)!.key === "source") steps.push({ key: "outlier" });
+
+    const compare = steps.map((step) => StoryScoring.comparator(step.key, step.dir ?? STORY_DIR[step.key], fits));
+    const tie = (a: ScoredStory, b: ScoredStory) => b.heat - a.heat || b.publishedAt - a.publishedAt;
+    return [...stories].sort((a, b) => {
+      for (const by of compare) {
+        const result = by(a, b);
+        if (result !== 0) return result;
+      }
+      return tie(a, b);
+    });
+  }
+
+  /**
+   * Ланцюжок з рядка запиту: `sort=fit,heat&dir=desc,asc`. Напрями — за
+   * місцем; бракує чи чужий — природний. Повтор ключа не рахується.
+   */
+  static parseOrder(sort: string | null, dir: string | null): StoryOrder[] {
+    const dirs = (dir ?? "").split(",");
+    const chain: StoryOrder[] = [];
+    (sort ?? "").split(",").forEach((raw, i) => {
+      const key = raw.trim();
+      if (!StoryScoring.isStorySort(key) || chain.some((step) => step.key === key)) return;
+      const way = dirs[i]?.trim();
+      chain.push({ key, dir: way === "asc" || way === "desc" ? way : undefined });
+    });
+    return chain;
+  }
+
+  /** Без значення — у кінці, хоч би куди дивився напрям: у звичайного RSS балів немає взагалі. */
+  private static comparator(key: StorySort, dir: SortDir, fits: FitScores) {
+    const sign = dir === "asc" ? 1 : -1;
     if (key === "source") {
-      const outlier = (s: ScoredStory) => s.outlier ?? -1;
-      return [...stories].sort(
-        (a, b) =>
-          sign * a.sourceTitle.localeCompare(b.sourceTitle, "uk", { sensitivity: "base" }) ||
-          a.sourceId.localeCompare(b.sourceId) ||
-          outlier(b) - outlier(a) ||
-          tie(a, b),
-      );
+      return (a: ScoredStory, b: ScoredStory) =>
+        sign * a.sourceTitle.localeCompare(b.sourceTitle, "uk", { sensitivity: "base" }) ||
+        a.sourceId.localeCompare(b.sourceId);
     }
 
-    const value = measure[key];
-    return [...stories].sort((a, b) => {
+    const value = key === "fit" ? (s: ScoredStory) => fits.get(s.id) ?? null : measure[key];
+    return (a: ScoredStory, b: ScoredStory) => {
       const x = value(a);
       const y = value(b);
-      if (x === null || y === null) {
-        if (x === y) return tie(a, b);
-        return x === null ? 1 : -1;
-      }
-      return sign * (x - y) || tie(a, b);
-    });
+      if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+      return sign * (x - y);
+    };
   }
 }

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ClaudeCatalogState, ProfilesPayload } from "@ycb/contracts";
+import type { ClaudeCatalogState, ClaudeLoginState, ProfilesPayload } from "@ycb/contracts";
 import { startApi, type Api } from "./harness";
 
 /**
@@ -59,6 +59,22 @@ describe("моделі підписки Claude", () => {
     expect(body.note).toContain("вимкнене");
     expect(body.updating).toBe(false);
     expect(body.lastUpdate).toBeNull();
+  });
+
+  it("вхід в акаунт — теж: `claude auth login` не запускається, і код без входу не приймається", async () => {
+    const idle = (await api.ask("/api/models/claude/login")).body as ClaudeLoginState;
+    expect(idle).toEqual({ phase: "idle", url: null, note: null, problem: null });
+
+    const started = (await api.send("POST", "/api/models/claude/login")).body as ClaudeLoginState;
+    expect(started.phase).toBe("failed");
+    expect(started.note).toContain("вимкнений");
+    expect(started.url).toBeNull();
+
+    const code = await api.send("POST", "/api/models/claude/login/code", { code: "abc#def" });
+    expect(code.status).toBe(400);
+
+    const cancelled = (await api.send("DELETE", "/api/models/claude/login")).body as ClaudeLoginState;
+    expect(cancelled.phase).toBe("failed");
   });
 
   it("самостійне оновлення вимикається й пам'ятається", async () => {

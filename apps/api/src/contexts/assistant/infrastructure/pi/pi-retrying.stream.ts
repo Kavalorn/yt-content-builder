@@ -6,6 +6,9 @@ type StreamFn = Pi["models"]["streamSimple"];
 
 export type OnRetry = (attempt: number, maxRetries: number, delayMs: number, error: string) => void;
 
+/** Названа провайдером пауза — до межі вікна; трохи зверху, щоб не влучити в саму межу. */
+const HINT_MARGIN_MS = 500;
+
 class Aborted extends Error {}
 
 /**
@@ -14,6 +17,11 @@ class Aborted extends Error {}
  * Що ретраїти і скільки чекати — вирішує сам pi (`isRetryableAssistantError`,
  * `retryDelayMs`): заминку перечікуємо, вичерпану квоту — ні. Повторюється
  * один запит до моделі, а не хід агента: інструменти вдруге не запускаються.
+ *
+ * Виняток — відмова, у якій провайдер сам назвав паузу («try again in 6s»):
+ * її перечікуємо рівно стільки, навіть якщо pi вважає її квотою. Groq на
+ * ліміті токенів за хвилину дописує посилання на `settings/billing`, і pi за
+ * цим словом валив кожен такий виклик з першого разу.
  *
  * Терпіння міряється простоєм поспіль на весь виклик, а не спробами на хід:
  * агентний крок — це десятки ходів, і кожен починав би відлік заново.
@@ -84,17 +92,26 @@ export class PiRetryingStream {
       message.stopReason === "error" &&
       attempt < this.policy.maxRetries &&
       this.stalledMs < this.policy.maxStallMs &&
-      this.pi.ai.isRetryableAssistantError(message)
+      (this.pi.ai.isRetryableAssistantError(message) || this.hintedWait(message.errorMessage ?? "") !== null)
     );
   }
 
   /**
    * Подвоєння знімає навантаження, яке створюємо ми. Спільний пул наповнюють
    * чужі люди, а відкривається він на секунди — там пауза впирається у свою стелю.
+   * Назвав провайдер паузу сам — чекаємо її, а не вгадуємо.
    */
   private delayFor(attempt: number, error: string): number {
+    const hinted = this.hintedWait(error);
+    if (hinted !== null) return hinted + HINT_MARGIN_MS;
     const full = this.pi.ai.retryDelayMs(this.policy, attempt);
     return ProviderFault.isSharedPool(error) ? Math.min(full, this.policy.sharedPoolDelayMs) : full;
+  }
+
+  /** Пауза довша за стелю — це вже не заминка, а добовий ліміт: її не перечікуємо. */
+  private hintedWait(error: string): number | null {
+    const hint = ProviderFault.waitHint(error);
+    return hint !== null && hint <= this.policy.maxAgentDelayMs ? hint : null;
   }
 
   private sleep(ms: number): Promise<void> {

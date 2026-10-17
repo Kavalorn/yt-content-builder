@@ -14,6 +14,7 @@ import type {
   StepMode,
   ThumbImage,
   ThumbMode,
+  VoiceChunk,
 } from "@/shared/api";
 
 export type CreateJobInput = {
@@ -42,6 +43,8 @@ export type CreateJobInput = {
    * й кнопкою людина могла перемкнутись у сусідній вкладці.
    */
   channel?: string | null;
+  /** Мілісекунди Unix: стати в чергу не одразу, а тоді. Без нього — одразу. */
+  startAt?: number;
 };
 
 export type ApproveInput = {
@@ -189,6 +192,10 @@ export const jobApi = {
     http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
   ab: (id: string, input: AbInput) => http.post<JobDetail>(`/api/jobs/${id}/ab`, input),
   retry: (id: string, step: StepKey) => http.post<JobDetail>(`/api/jobs/${id}/retry`, { step }),
+  /** Чанки озвучки: межі у склейці, текст, оцінка QC. */
+  voiceChunks: (id: string) => http.get<VoiceChunk[]>(`/api/jobs/${id}/voice/chunks`),
+  /** Новий дубль одного чанка — задача стає в чергу з кроку озвучки. */
+  regenChunk: (id: string, chunk: number) => http.post<JobDetail>(`/api/jobs/${id}/voice/chunks/${chunk}`),
   /** Сценарій, виправлений у картці, — у файл і на замір чанкером. */
   editScript: (id: string, text: string) => http.put<JobDetail>(`/api/jobs/${id}/script`, { text }),
   /** Замітка: сам текст або текст із картинками. */

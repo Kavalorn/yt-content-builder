@@ -6,11 +6,10 @@ import type {
   NewsSource,
   NewsSweepResult,
   ProviderId,
-  SortDir,
   StoryDigest,
-  StorySort,
   SummaryModel,
 } from "@/shared/api";
+import type { FitFilter, StoryOrder } from "../model/view";
 
 /**
  * Стрічка джерел.
@@ -27,23 +26,34 @@ import type {
 const useOwner = () => useActiveChannel().active;
 
 export type NewsFilters = {
+  /** Нуль — увесь час: усе, що ще лежить у базі. */
   days?: number;
   sourceId?: string | null;
-  sort?: StorySort;
-  /** Напрям. Не вказаний — природний для порядку. */
-  dir?: SortDir;
+  /** Підрядок у назві статті. */
+  q?: string;
+  /** Ланцюжок порядків: перший поставлений головний. Порожній — помітне. */
+  order?: StoryOrder[];
+  /** Оцінка під канал: від числа й вище або лише ще не оцінені. */
+  fit?: FitFilter | null;
   withHidden?: boolean;
   limit?: number;
   /** Скільки новин пропустити — тобто на якій ми сторінці. */
   offset?: number;
 };
 
-function toQuery(filters: NewsFilters): string {
+/** Рядок запиту стрічки — він же й те, чим одна її сторінка відрізняється від іншої. */
+export function newsQuery(filters: NewsFilters): string {
   const params = new URLSearchParams();
-  if (filters.days) params.set("days", String(filters.days));
+  // Нуль — теж вікно: увесь час.
+  if (filters.days !== undefined) params.set("days", String(filters.days));
   if (filters.sourceId) params.set("source", filters.sourceId);
-  if (filters.sort) params.set("sort", filters.sort);
-  if (filters.dir) params.set("dir", filters.dir);
+  if (filters.q?.trim()) params.set("q", filters.q.trim());
+  // Ланцюжком: `sort=fit,heat&dir=desc,asc` — напрям за місцем.
+  if (filters.order?.length) {
+    params.set("sort", filters.order.map((o) => o.sort).join(","));
+    params.set("dir", filters.order.map((o) => o.dir).join(","));
+  }
+  if (filters.fit !== undefined && filters.fit !== null) params.set("fit", String(filters.fit));
   if (filters.withHidden) params.set("hidden", "1");
   if (filters.limit !== undefined) params.set("limit", String(filters.limit));
   if (filters.offset) params.set("offset", String(filters.offset));
@@ -52,7 +62,7 @@ function toQuery(filters: NewsFilters): string {
 
 export function useNewsBoard(filters: NewsFilters = {}) {
   const { active: owner, ready } = useActiveChannel();
-  const query = [toQuery(filters), owner ? `owner=${encodeURIComponent(owner)}` : ""]
+  const query = [newsQuery(filters), owner ? `owner=${encodeURIComponent(owner)}` : ""]
     .filter(Boolean)
     .join("&");
 
@@ -156,18 +166,24 @@ export function useCopyNews() {
 }
 
 /**
- * Короткий зміст новини й оцінка під обраний канал.
+ * Короткий зміст новини й оцінка під канал `owner`.
  *
  * Запит висить, поки все складається: сторінка статті й виклик моделі — це
  * секунди, а на зайнятій безкоштовній моделі й хвилини. Готове лягає в базу
- * й приїжджає разом зі стрічкою, тож після нього стрічку перепитуємо.
+ * й приїжджає разом зі стрічкою, тож після нього стрічку перепитують.
  */
+export const summarizeStory = (id: string, opts: { owner: string | null; force?: boolean }) =>
+  http.post<StoryDigest>(`/api/news/stories/${encodeURIComponent(id)}/summary`, {
+    force: opts.force,
+    owner: opts.owner,
+  });
+
+/** Зміст однієї новини під обраний канал — кнопкою в її рядку. */
 export function useSummarizeStory() {
   const client = useQueryClient();
   const owner = useOwner();
   return useMutation({
-    mutationFn: ({ id, force }: { id: string; force?: boolean }) =>
-      http.post<StoryDigest>(`/api/news/stories/${encodeURIComponent(id)}/summary`, { force, owner }),
+    mutationFn: ({ id, force }: { id: string; force?: boolean }) => summarizeStory(id, { owner, force }),
     // І після відмови: сервер зберіг помилку, стрічка має її знати.
     onSettled: () => void client.invalidateQueries({ queryKey: ["news"] }),
   });

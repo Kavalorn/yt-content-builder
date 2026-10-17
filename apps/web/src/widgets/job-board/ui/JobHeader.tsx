@@ -37,6 +37,9 @@ export function JobHeader({
           <Stat label="витрачено">{fmt.money(job.cost_usd)}</Stat>
           {left ? <Stat label="лишилось">~{fmt.span(left)}</Stat> : null}
           {place ? <Stat label="черга">{place}</Stat> : null}
+          {job.status === "scheduled" && job.state.startAt ? (
+            <Stat label="старт">{fmt.stamp(job.state.startAt)}</Stat>
+          ) : null}
         </Stats>
       </div>
       <JobControls job={job} />

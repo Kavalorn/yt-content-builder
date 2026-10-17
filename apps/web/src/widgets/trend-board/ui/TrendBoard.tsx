@@ -12,6 +12,8 @@ import {
   InfoTip,
   Note,
   Pager,
+  SearchInput,
+  SearchMiss,
   Segmented,
   Select,
   SelectContent,
@@ -50,12 +52,6 @@ import { TrendTile } from "./TrendTile";
  * Сортує сервер, а не сторінка: дошка гортається сторінками, і відсортувати
  * лише видиму означало б показати найкраще з двадцяти, а не з усіх.
  */
-
-const SHORTS: { value: "none" | "all" | "only"; label: string }[] = [
-  { value: "none", label: "без шортсів" },
-  { value: "all", label: "усе" },
-  { value: "only", label: "тільки шортси" },
-];
 
 const VIEW_LABELS: Record<TrendView, { label: string; icon: typeof ListIcon }> = {
   list: { label: "Список", icon: ListIcon },
@@ -119,7 +115,6 @@ export function TrendBoard({
 
   return (
     <div className="grid gap-3">
-
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-1">
           <Select value={sort} onValueChange={(key) => onSort(key as TrendSort)}>
@@ -161,11 +156,6 @@ export function TrendBoard({
           options={WINDOWS}
           onChange={(days) => onFilters({ days: Number(days) })}
         />
-        <Segmented
-          value={filters.shorts ?? "none"}
-          options={SHORTS}
-          onChange={(shorts) => onFilters({ shorts })}
-        />
 
         {board && board.channels.length > 1 && (
           <Select
@@ -174,7 +164,7 @@ export function TrendBoard({
           >
             <SelectTrigger
               size="sm"
-              className="w-44"
+              className="w-40"
               aria-label="Канал"
               title={board.channels.find((c) => c.id === filters.channelId)?.title}
             >
@@ -191,30 +181,38 @@ export function TrendBoard({
           </Select>
         )}
 
-        <ToggleGroup
-          type="single"
-          size="sm"
-          value={view}
-          onValueChange={(next) => next && setView(next as TrendView)}
-          className="ml-auto"
-          aria-label="Вигляд"
-        >
-          {VIEWS.map((v) => {
-            const { label, icon: Icon } = VIEW_LABELS[v];
-            return (
-              <ToggleGroupItem key={v} value={v} aria-label={label} title={label}>
-                <Icon />
-              </ToggleGroupItem>
-            );
-          })}
-        </ToggleGroup>
+        <div className="ml-auto flex items-center gap-2">
+          <SearchInput
+            value={filters.q ?? ""}
+            onChange={(q) => onFilters({ q })}
+            count={updating ? undefined : board?.page.total}
+            placeholder="пошук відео"
+            aria-label="Пошук відео"
+          />
+          <ToggleGroup
+            type="single"
+            size="sm"
+            value={view}
+            onValueChange={(next) => next && setView(next as TrendView)}
+            aria-label="Вигляд"
+          >
+            {VIEWS.map((v) => {
+              const { label, icon: Icon } = VIEW_LABELS[v];
+              return (
+                <ToggleGroupItem key={v} value={v} aria-label={label} title={label}>
+                  <Icon />
+                </ToggleGroupItem>
+              );
+            })}
+          </ToggleGroup>
+        </div>
       </div>
 
       <div className={cn("transition-opacity", updating && "opacity-60")} aria-busy={updating}>
         {loading && !board ? (
           <Loading view={view} />
         ) : !board || board.videos.length === 0 ? (
-          <Empty board={board} />
+          <Empty board={board} filters={filters} onFilters={onFilters} />
         ) : view === "dense" ? (
           <TrendTable
             videos={board.videos}
@@ -334,7 +332,15 @@ function Loading({ view }: { view: TrendView }) {
  * «Нічого не знайшлось» на порожньому списку каналів — це відповідь не на те
  * питання, яке людина насправді поставила.
  */
-function Empty({ board }: { board: Board | undefined }) {
+function Empty({
+  board,
+  filters,
+  onFilters,
+}: {
+  board: Board | undefined;
+  filters: TrendFilters;
+  onFilters: (patch: Partial<TrendFilters>) => void;
+}) {
   if (!board) return <Note>дошка не читається</Note>;
 
   if (board.channels.length === 0) {
@@ -353,9 +359,15 @@ function Empty({ board }: { board: Board | undefined }) {
     return <Note>Канали є, обходу ще не було. Натисніть «Оновити».</Note>;
   }
 
+  const q = filters.q?.trim();
+  if (q) {
+    const allTime = (filters.days ?? board.window.days) === 0;
+    return <SearchMiss q={q} onAllTime={allTime ? undefined : () => onFilters({ days: 0 })} />;
+  }
+
   return (
     <Note className="flex flex-wrap items-center gap-x-1">
-      Нічого немає — спробуйте ширше вікно, шортси або всі канали
+      Нічого немає — спробуйте ширше вікно або всі канали
       {board.counts.noBase > 0 && (
         <InfoTip>
           {board.counts.noBase} відео чекають, поки в їхніх каналів набереться база для порівняння.

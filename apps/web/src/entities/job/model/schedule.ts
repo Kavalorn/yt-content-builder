@@ -59,8 +59,11 @@ export function slotOf(job: JobSummary, now = Date.now()): Slot | null {
     return { at, kind: "published", exact: true };
   }
 
-  const live = job.status === "pending" || job.status === "running" || job.status === "waiting";
-  if (live && job.leftSec) return { at: now + job.leftSec * 1000, kind: "forecast", exact: false };
+  const live =
+    job.status === "scheduled" || job.status === "pending" || job.status === "running" || job.status === "waiting";
+  // Запланована почне не раніше своєї години — від неї й рахується.
+  const from = Math.max(now, job.startAt ?? 0);
+  if (live && job.leftSec) return { at: from + job.leftSec * 1000, kind: "forecast", exact: false };
 
   return null;
 }

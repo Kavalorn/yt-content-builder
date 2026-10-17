@@ -1,7 +1,15 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { SORTS, useBoardPrefs, useTrendBoard, type TrendFilters } from "@/entities/trend";
-import { STORY_SORTS, useNewsBoard, useNewsPrefs, type NewsFilters } from "@/entities/news";
+import {
+  isFitFilter,
+  STORY_SORTS,
+  storySortDir,
+  useNewsBoard,
+  useNewsPrefs,
+  type NewsFilters,
+  type StoryOrder,
+} from "@/entities/news";
 import { useInterestBoard, useInterestPrefs } from "@/entities/interest";
 
 /**
@@ -10,7 +18,7 @@ import { useInterestBoard, useInterestPrefs } from "@/entities/interest";
  * Тут два заняття під однією адресою — дошка відео й стрічка статей, — і
  * кожне зі своїми ручками. Раніше фільтри жили в стані сторінки й скидались
  * від будь-якого виходу з неї: сходив на екран каналів, повернувся — і знову
- * крутиш вікно, шортси й порядок з нуля. Тепер вони в браузері, як і вигляд
+ * крутиш вікно й порядок з нуля. Тепер вони в браузері, як і вигляд
  * дошки: сюди заходять щодня з тим самим питанням, і ставити його щоразу
  * заново — робота без користі.
  *
@@ -32,8 +40,8 @@ type TrendsScreen = Saved & {
 
 const DEFAULTS: Saved = {
   tab: "videos",
-  videos: { sort: "heat", shorts: "none" },
-  news: { sort: "heat" },
+  videos: { sort: "heat" },
+  news: {},
 };
 
 /**
@@ -48,6 +56,29 @@ function knownSort<F extends { sort?: string; dir?: unknown }>(
 ): F {
   if (filters.sort === undefined || sorts.some((s) => s.value === filters.sort)) return filters;
   return { ...filters, sort: undefined, dir: undefined };
+}
+
+const isStorySort = (value: unknown): value is StoryOrder["sort"] =>
+  STORY_SORTS.some((s) => s.value === value);
+
+/**
+ * Порядок новин тепер ланцюжком. Колись записаний один `sort` стає першим
+ * щаблем — крім помітного без перевороту: його ніхто не ставив, він стояв за
+ * замовчуванням. Щаблі, яких уже немає, і повтори — геть.
+ */
+function knownOrder(saved: NewsFilters & { sort?: unknown; dir?: unknown }): NewsFilters {
+  const { sort, dir, ...rest } = saved;
+  const order: StoryOrder[] = [];
+  for (const step of Array.isArray(rest.order) ? rest.order : []) {
+    if (!isStorySort(step?.sort) || order.some((o) => o.sort === step.sort)) continue;
+    order.push({ sort: step.sort, dir: step.dir === "asc" ? "asc" : step.dir === "desc" ? "desc" : storySortDir(step.sort) });
+  }
+  if (order.length === 0 && isStorySort(sort)) {
+    const way = dir === "asc" || dir === "desc" ? dir : storySortDir(sort);
+    if (sort !== "heat" || way !== "desc") order.push({ sort, dir: way });
+  }
+  // Відбір за оцінкою — лише з тих меж, які пропонуємо самі.
+  return { ...rest, order: order.length > 0 ? order : undefined, fit: isFitFilter(rest.fit) ? rest.fit : undefined };
 }
 
 export const useTrendsScreen = create<TrendsScreen>()(
@@ -73,11 +104,14 @@ export const useTrendsScreen = create<TrendsScreen>()(
       partialize: ({ tab, videos, news }): Saved => ({ tab, videos, news }),
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<Saved>;
+        // Перемикача шортсів більше немає: записане ним не має лежати серед фільтрів.
+        const videos: TrendFilters & { shorts?: unknown } = { ...current.videos, ...saved.videos };
+        delete videos.shorts;
         return {
           ...current,
           tab: saved.tab && TABS.includes(saved.tab) ? saved.tab : current.tab,
-          videos: knownSort({ ...current.videos, ...saved.videos }, SORTS),
-          news: knownSort({ ...current.news, ...saved.news }, STORY_SORTS),
+          videos: knownSort(videos, SORTS),
+          news: knownOrder({ ...current.news, ...saved.news }),
         };
       },
     },

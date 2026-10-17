@@ -41,6 +41,7 @@ export class TrendsController {
       dir: dir === "asc" || dir === "desc" ? dir : undefined,
       channelId: params.get("channel") ?? undefined,
       minOutlier: number("minOutlier"),
+      q: params.get("q") ?? undefined,
       withHidden: params.get("hidden") === "1",
       limit: number("limit"),
       offset: number("offset"),

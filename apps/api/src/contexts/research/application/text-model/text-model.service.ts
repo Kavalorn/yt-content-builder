@@ -73,7 +73,10 @@ export class TextModelService {
       );
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      throw new ResearchError(LimitError.matches(why) ? `ліміт моделі — ${why}` : `модель не відповіла: ${why}`, 502);
+      // Ліміт — окремим кодом: черга змістів за ним зупиняється, а не валить решту новин тією ж відмовою.
+      throw LimitError.matches(why)
+        ? new ResearchError(`ліміт моделі — ${why}`, 429)
+        : new ResearchError(`модель не відповіла: ${why}`, 502);
     }
   }
 

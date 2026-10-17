@@ -228,12 +228,42 @@ import {
   TOTAL_DURATION as MW_TOTAL,
   sec as mwSec,
 } from "./muse-wonder-full-meta-s-answer-to-gpt-an/timeline";
-import { Main as CodexUpdaterMain } from "./why-codex-cli-updates-itself-without-ask/Main";
+import { Main as ScionMain } from "./why-anthropic-dropped-git-for-their-own/Main";
 import {
-  FPS as CU_FPS,
-  TOTAL_DURATION as CU_TOTAL,
-  sec as cuSec,
-} from "./why-codex-cli-updates-itself-without-ask/timeline";
+  FPS as SN_FPS,
+  TOTAL_DURATION as SN_TOTAL,
+  sec as snSec,
+} from "./why-anthropic-dropped-git-for-their-own/timeline";
+import { Main as OpenCodeTwoMain } from "./opencode-2-0-can-now-run-a-thousand-mcp/Main";
+import {
+  FPS as OC_FPS,
+  TOTAL_DURATION as OC_TOTAL,
+  sec as ocSec,
+} from "./opencode-2-0-can-now-run-a-thousand-mcp/timeline";
+import { Main as SmallerWinsMain } from "./qwen3-6-35b-a3b-vs-lfm2-5-24b-a2b-smalle/Main";
+import {
+  FPS as SW_FPS,
+  TOTAL_DURATION as SW_TOTAL,
+  sec as swSec,
+} from "./qwen3-6-35b-a3b-vs-lfm2-5-24b-a2b-smalle/timeline";
+import { Main as MuseSparkOpenMain } from "./meta-s-muse-spark-open-816b-parameters-o/Main";
+import {
+  FPS as MSO_FPS,
+  TOTAL_DURATION as MSO_TOTAL,
+  sec as msoSec,
+} from "./meta-s-muse-spark-open-816b-parameters-o/timeline";
+import { Main as NotMessyMain } from "./neural-networks-aren-t-messy-the-ai-inte/Main";
+import {
+  FPS as NM_FPS,
+  TOTAL_DURATION as NM_TOTAL,
+  sec as nmSec,
+} from "./neural-networks-aren-t-messy-the-ai-inte/timeline";
+import { Main as FluxKleinMain } from "./free-fast-fits-on-8gb-flux-3-image-klein/Main";
+import {
+  FPS as FK_FPS,
+  TOTAL_DURATION as FK_TOTAL,
+  sec as fkSec,
+} from "./free-fast-fits-on-8gb-flux-3-image-klein/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -639,10 +669,50 @@ export const RemotionRoot: React.FC = () => {
         height={1080}
       />
       <Composition
-        id="WhyCodexCliUpdatesItselfWithoutAsk"
-        component={CodexUpdaterMain}
-        durationInFrames={cuSec(CU_TOTAL)}
-        fps={CU_FPS}
+        id="WhyAnthropicDroppedGitForTheirOwn"
+        component={ScionMain}
+        durationInFrames={snSec(SN_TOTAL)}
+        fps={SN_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Opencode20CanNowRunAThousandMcp"
+        component={OpenCodeTwoMain}
+        durationInFrames={ocSec(OC_TOTAL)}
+        fps={OC_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Qwen3635bA3bVsLfm2524bA2bSmalle"
+        component={SmallerWinsMain}
+        durationInFrames={swSec(SW_TOTAL)}
+        fps={SW_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="MetaSMuseSparkOpen816bParametersO"
+        component={MuseSparkOpenMain}
+        durationInFrames={msoSec(MSO_TOTAL)}
+        fps={MSO_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="NeuralNetworksArenTMessyTheAiInte"
+        component={NotMessyMain}
+        durationInFrames={nmSec(NM_TOTAL)}
+        fps={NM_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="FreeFastFitsOn8gbFlux3ImageKlein"
+        component={FluxKleinMain}
+        durationInFrames={fkSec(FK_TOTAL)}
+        fps={FK_FPS}
         width={1920}
         height={1080}
       />

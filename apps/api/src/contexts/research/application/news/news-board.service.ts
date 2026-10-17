@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import type { NewsBoard, NewsSweepRow as WireNewsSweep, NewsStory } from "@ycb/contracts";
-import { StoryScoring, type StorySort } from "../../domain/news/score";
+import { StoryScoring, type StoryOrder } from "../../domain/news/score";
 import { Paging } from "../../domain/paging";
-import type { SortDir } from "../../domain/trends/score";
+import { TextSearch } from "../../domain/search";
 import { NewsRepository, type NewsSweepRow } from "../../infrastructure/news/news.repository";
 import { NewsConfig } from "./news.config";
 import { NewsSourcesService } from "./news-sources.service";
@@ -13,10 +13,15 @@ const PAGE_SIZE = 80;
 const DAY_MS = 86_400_000;
 
 export type NewsFilters = {
+  /** Нуль — без вікна: усе, що ще лежить у базі. */
   days?: number;
   sourceId?: string;
-  sort?: StorySort;
-  dir?: SortDir;
+  /** Підрядок у назві. Джерело має свій фільтр: «github» інакше приносив би весь GitHub. */
+  q?: string;
+  /** Ланцюжок порядків: перший головний. Порожній — за помітністю. */
+  order?: StoryOrder[];
+  /** Оцінка під канал: число — від нього й вище, `none` — лише ще не оцінені. */
+  fit?: number | "none";
   withHidden?: boolean;
   /** Нуль — новини не потрібні, лише джерела й лічильники. */
   limit?: number;
@@ -38,10 +43,16 @@ export class NewsBoardService {
   board(owner: string, filters: NewsFilters = {}): NewsBoard {
     const now = Date.now();
     const days = filters.days ?? NewsConfig.windowDays();
-    const scored = this.scored(owner, now - days * DAY_MS, now);
+    const scored = this.scored(owner, days === 0 ? 0 : now - days * DAY_MS, now);
 
     // Стрічка гортається, а не обрізається: порядок за джерелом інакше губив би цілі джерела.
-    const ranked = StoryScoring.sort(this.filtered(scored, filters), filters.sort ?? "heat", filters.dir);
+    const order = filters.order ?? [];
+    // Оцінки всієї стрічки — лише коли за ними шикують чи відбирають: інакше вони потрібні тільки сторінці.
+    const fits =
+      filters.fit !== undefined || order.some((step) => step.key === "fit")
+        ? this.summaries.fitScores(owner)
+        : new Map<string, number>();
+    const ranked = StoryScoring.order(this.filtered(scored, filters, fits), order, fits);
     const limit = Math.max(0, filters.limit ?? PAGE_SIZE);
     const offset = Paging.clampOffset(filters.offset ?? 0, limit, ranked.length);
     const page = limit === 0 ? [] : ranked.slice(offset, offset + limit);
@@ -60,6 +71,7 @@ export class NewsBoardService {
       window: { days },
       counts: { hidden: scored.filter((s) => s.hidden).length },
       page: { offset, limit, total: ranked.length },
+      rateable: this.summaries.rateable(owner),
     };
   }
 
@@ -71,9 +83,17 @@ export class NewsBoardService {
     });
   }
 
-  private filtered(scored: Scored[], filters: NewsFilters): Scored[] {
+  private filtered(scored: Scored[], filters: NewsFilters, fits: ReadonlyMap<string, number>): Scored[] {
+    const found = TextSearch.matcher(filters.q);
+    const { fit } = filters;
+    const rated = (id: string) =>
+      fit === undefined ? true : fit === "none" ? !fits.has(id) : (fits.get(id) ?? -1) >= fit;
     return scored.filter(
-      (s) => (filters.withHidden || !s.hidden) && (!filters.sourceId || s.sourceId === filters.sourceId),
+      (s) =>
+        (filters.withHidden || !s.hidden) &&
+        (!filters.sourceId || s.sourceId === filters.sourceId) &&
+        found(s.title) &&
+        rated(s.id),
     );
   }
 

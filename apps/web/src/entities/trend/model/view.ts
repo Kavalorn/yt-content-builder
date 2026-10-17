@@ -113,11 +113,13 @@ export const SORTS: { value: TrendSort; label: string; hint: string; dir: SortDi
 export const sortDir = (sort: TrendSort): SortDir =>
   SORTS.find((s) => s.value === sort)?.dir ?? "desc";
 
-export const WINDOWS: { value: string; label: string }[] = [
-  { value: "3", label: "3 дні" },
-  { value: "7", label: "тиждень" },
-  { value: "14", label: "2 тижні" },
-  { value: "30", label: "місяць" },
+/** Скорочено — щоб рядок керування не розповзався; повна назва в підказці. */
+export const WINDOWS: { value: string; label: string; title: string }[] = [
+  { value: "3", label: "3д", title: "3 дні" },
+  { value: "7", label: "7д", title: "тиждень" },
+  { value: "14", label: "14д", title: "2 тижні" },
+  { value: "30", label: "30д", title: "місяць" },
+  { value: "0", label: "усе", title: "увесь час — відео лежать два роки" },
 ];
 
 /**

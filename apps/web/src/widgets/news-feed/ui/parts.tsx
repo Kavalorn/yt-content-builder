@@ -5,10 +5,9 @@ import type { NewsSource, NewsStory } from "@/shared/api";
 import { unitsOf, useHideStory } from "@/entities/news";
 import { Flame, isFiery, TONE_CLASS, toneOf } from "@/entities/trend";
 import { PlanButton } from "@/features/plan-video";
-import { SummaryTrigger, type StorySummaryState } from "@/features/story-summary";
 
 /**
- * Спільне для двох видів стрічки: списку й щільного списку.
+ * Шматки рядка стрічки.
  *
  * Множник фарбується тими самими межами, що й на дошці трендів: «удвічі» й
  * «учетверо» — це та сама думка про те саме число, лише мірило інше — медіана
@@ -73,18 +72,16 @@ export function HideButton({ story }: { story: NewsStory }) {
 }
 
 /**
- * Дії рядка таблиці — тільки значки: у чернетку, коротко, обговорення, прибрати.
- *
- * На вузькій таблиці обговорення ховається: воно є у звичайному списку, а тут
- * кожен значок забирав би місце в заголовка.
+ * Дії рядка таблиці — тільки значки: у чернетку, обговорення, прибрати.
+ * «Коротко» — окремим стовпцем «Оцінка»: оцінку видно на ньому, і за нею шикують.
+ * Обговорення не ховається й на вузькому: іншого місця, звідки його відкрити, немає.
  */
-export function StoryActions({ story, summary }: { story: NewsStory; summary: StorySummaryState }) {
+export function StoryActions({ story }: { story: NewsStory }) {
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
+    <div className="flex shrink-0 items-center justify-end gap-0.5">
       <PlanButton title={story.title} source={story.url} variant="ghost" label="" className="px-1.5" />
-      <SummaryTrigger state={summary} label={false} className="px-1.5" />
       {story.discussion && (
-        <Button variant="ghost" size="sm" className="px-1.5 @max-lg:hidden" asChild>
+        <Button variant="ghost" size="sm" className="px-1.5" asChild>
           <a
             href={story.discussion}
             target="_blank"

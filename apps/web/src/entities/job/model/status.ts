@@ -1,6 +1,7 @@
 import type { JobStatus, Lane, QueueSlot } from "@/shared/api";
 
 const LABELS: Record<JobStatus, string> = {
+  scheduled: "заплановано",
   pending: "у черзі",
   running: "працює",
   waiting: "чекає на вас",
@@ -11,8 +12,8 @@ const LABELS: Record<JobStatus, string> = {
 
 export const jobStatusLabel = (status: JobStatus) => LABELS[status] ?? status;
 
-/** Задачу ще можна зупинити. */
-export const isLive = (status: JobStatus) => status === "running" || status === "pending";
+/** Задачу ще можна зупинити. Заплановану теж: інакше вона піде сама. */
+export const isLive = (status: JobStatus) => status === "running" || status === "pending" || status === "scheduled";
 
 /**
  * Як називається черга, у якій стоїть задача.

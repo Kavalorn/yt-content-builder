@@ -23,12 +23,16 @@ import type { ChannelClient, ChannelSettingKey, ChannelSettings, Privacy } from 
 import type { ThumbImage } from "./thumb-templates";
 
 export type JobState = {
+  /** Мілісекунди Unix: коли запланована задача стане в чергу. Є лише поки вона `scheduled`. */
+  startAt?: number;
   videoNo?: number;
   scriptPath?: string;
   /** Джерела з хвоста сценарію — у файлі їх уже немає, в описі будуть. */
   scriptSources?: { n: number; title: string; url: string }[];
   voiceSec?: number;
   voiceWav?: string;
+  /** Чанки озвучки, замовлені новим дублем, — крок перегенерує їх наступним заходом. */
+  voiceRegen?: number[];
   musicWav?: string;
   musicMp3?: string;
   renderPath?: string;
@@ -314,6 +318,8 @@ export type JobSummary = {
   thumbAt: number;
   /** Прогноз залишку роботи; `null` — задача не жива або рахувати нема з чого. */
   leftSec: number | null;
+  /** Мілісекунди Unix: коли запланована задача стане в чергу; `null` — не `scheduled`. */
+  startAt: number | null;
   publish: JobPublish;
   /** `error` заповнене лише в кроці, який упав, — картка показує його підказкою. */
   steps: { key: StepKey; status: StepStatus; mode: StepMode; error: string | null }[];
@@ -375,6 +381,23 @@ export type JobDetail = {
   estimate: Estimate;
   notes: JobNote[];
   queue: QueueSlot | null;
+};
+
+/**
+ * Чанк озвучки задачі: де він у фінальному файлі, що в ньому сказано і як його
+ * оцінив QC. Окремим запитом, а не в артефактах кроку: тексти чанків — це весь
+ * сценарій, і їхати з кожною карткою задачі йому нема чого.
+ */
+export type VoiceChunk = {
+  id: number;
+  /** Секунди у фінальному файлі. */
+  start: number;
+  end: number;
+  text: string;
+  /** Файл самого чанка — його слухають окремо від склейки. */
+  wav: string;
+  similarity: number | null;
+  problems: string[];
 };
 
 /**
@@ -909,6 +932,7 @@ export type TrendBoard = {
   channels: TrendChannel[];
   sweep: TrendSweep;
   quota: { spent: number; left: number; limit: number };
+  /** `days: 0` — без вікна: усе, що ще лежить у базі. */
   window: { days: number; matureDays: number; shortMaxSec: number; halfLifeDays: number };
   /** `shown` — скільки відео пройшло фільтри, а не скільки на сторінці. */
   counts: { shown: number; hidden: number; noBase: number };
@@ -1027,7 +1051,9 @@ export type StorySort =
   | "score"
   | "comments"
   | "fresh"
-  | "source";
+  | "source"
+  /** Оцінка під канал; без оцінки — у кінці. */
+  | "fit";
 
 export type NewsStory = {
   id: string;
@@ -1163,6 +1189,16 @@ export type TitleIdeas = {
   basis: TitleIdeasBasis;
   /** Лише рядки з посиланнями; рядки-примітки тут не показуються. */
   refs: TitleIdeasRef[];
+  /** Скільки знаків тексту дали прочитані референси — разом, без обрізання. */
+  refChars: number;
+  /**
+   * Чи вистачить референсів на задану тривалість без води: 1–10 і чому —
+   * одним реченням; `minutes` — рекомендована довжина: на скільки хвилин
+   * озвучки референсів вистачає насправді (`null` — модель не сказала).
+   * `null` цілком — складали не з референсів, тривалості не сказали або
+   * модель не оцінила.
+   */
+  fill: { score: number; why: string; minutes: number | null } | null;
   provider: ProviderId;
   model: string;
   modelTitle: string;
@@ -1230,10 +1266,16 @@ export type NewsBoard = {
     last: NewsSweepRow | null;
     nextAt: number | null;
   };
+  /** `days: 0` — без вікна: усе, що ще лежить у базі. */
   window: { days: number };
   counts: { hidden: number };
   /** Де ми в стрічці: скільки пропущено, скільки на сторінці, скільки всього пройшло фільтри. */
   page: { offset: number; limit: number; total: number };
+  /**
+   * Чи є під що оцінювати новини — ніша каналу або його відео. Ні — оцінки
+   * не буде в жодної, і «бракує» означає лише зміст.
+   */
+  rateable: boolean;
 };
 
 export type NewsSweepResult = {

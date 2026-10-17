@@ -236,7 +236,7 @@ describe("короткий зміст", () => {
   it("ліміт моделі — словами, і нічого не зберігається", async () => {
     claude.run.mockRejectedValue(new Error("Claude usage limit reached; resets 3pm"));
     const res = await summarize("hn:4", { force: true });
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(429);
     expect((res.body as { error: string }).error).toMatch(/^ліміт моделі/);
     // Старий зміст на місці: невдала спроба його не затерла.
     expect((await summarize("hn:4")).status).toBe(200);

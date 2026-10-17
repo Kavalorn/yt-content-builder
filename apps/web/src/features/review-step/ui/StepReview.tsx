@@ -53,6 +53,16 @@ export function StepReview({
     );
   }
 
+  // Новий дубль чанка — прогін того самого кроку: поки він іде, видно, чого чекати.
+  const regen = job.state.voiceRegen ?? [];
+  if (step.key === "voice" && regen.length > 0 && (step.status === "pending" || step.status === "running")) {
+    return (
+      <Note>
+        {step.status === "running" ? "Новий дубль" : "Дубль у черзі"}: чанк {regen.map((id) => `#${id}`).join(", ")}
+      </Note>
+    );
+  }
+
   if (step.key === "voice" && step.status === "running") {
     return <Note>Найдовший крок — близько 4 с генерації на секунду звуку</Note>;
   }

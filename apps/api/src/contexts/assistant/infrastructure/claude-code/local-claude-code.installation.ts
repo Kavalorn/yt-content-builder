@@ -2,11 +2,13 @@ import { Injectable } from "@nestjs/common";
 import os from "node:os";
 import { config } from "../../../../platform/config";
 import { run } from "../../../../platform/process";
+import type { LoginProcess, SignInProblem } from "../../domain/claude-code/claude-login";
 import type { ClaudeRegistry } from "../../domain/claude-code/claude-registry";
 import type { BinaryStamp, CliModels } from "../../domain/claude-code/cli-models";
 import type { ClaudeCodeInstallation, CliUpdateResult } from "../../domain/ports/claude-code-installation.port";
 import { ClaudeCodeBinary } from "./claude-code.binary";
 import { ClaudeCodeCli } from "./claude-code.cli";
+import { ClaudeCodeLogin } from "./claude-code.login";
 import { ClaudeCodeHandshake } from "./claude-code.handshake";
 import { Shell } from "./shell";
 
@@ -20,6 +22,7 @@ export class LocalClaudeCodeInstallation implements ClaudeCodeInstallation {
     private readonly cli: ClaudeCodeCli,
     private readonly handshake: ClaudeCodeHandshake,
     private readonly binary: ClaudeCodeBinary,
+    private readonly signIn: ClaudeCodeLogin,
   ) {}
 
   /** `2.1.270 (Claude Code)` → `2.1.270`. */
@@ -64,6 +67,14 @@ export class LocalClaudeCodeInstallation implements ClaudeCodeInstallation {
 
   isBusy(): boolean {
     return this.cli.isBusy();
+  }
+
+  login(): LoginProcess {
+    return this.signIn.start();
+  }
+
+  signInProblem(): SignInProblem | null {
+    return this.cli.signInProblem();
   }
 
   private bin(): string {

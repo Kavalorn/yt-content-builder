@@ -362,6 +362,45 @@ describe("перепитування", () => {
     expect(waits).toEqual([]);
   });
 
+  /*
+   * Groq на ліміті токенів за хвилину дописує посилання на `settings/billing`,
+   * і pi за словом «billing» брав це за вичерпану квоту: кожен зміст новини,
+   * що впирався в хвилинне вікно, падав одразу, хоча Groq сам казав «за 6 с».
+   */
+  it("названа провайдером пауза перечікується, навіть коли pi бачить у тексті billing", async () => {
+    const tpm = (wait: string) =>
+      ai.fauxAssistantMessage([], {
+        stopReason: "error",
+        errorMessage: `429: {"message":"Rate limit reached for model \`openai/gpt-oss-120b\` on tokens per minute (TPM): Limit 8000, Used 6875, Requested 1925. Please try again in ${wait}. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing","type":"tokens","code":"rate_limit_exceeded"}`,
+      });
+    const { pi } = await fake([tpm("0.02s"), ai.fauxAssistantMessage([ai.fauxText("дочекались")])]);
+
+    const policy = { ...patient, maxAgentDelayMs: 1_000 };
+    const delays: number[] = [];
+    const res = await engine(pi, policy).run(PROFILE, spec({ onRetry: (_a, _m, delayMs) => delays.push(delayMs) }));
+
+    expect(res.result).toBe("дочекались");
+    // Названі 20 мс і запас зверху — а не подвоєння від бази.
+    expect(delays).toEqual([520]);
+  });
+
+  it("названа пауза довша за стелю — це добовий ліміт, його не перечікуємо", async () => {
+    const { pi } = await fake([
+      ai.fauxAssistantMessage([], {
+        stopReason: "error",
+        errorMessage:
+          "429: Rate limit reached on tokens per day (TPD). Please try again in 23m4.5s. Upgrade at https://console.groq.com/settings/billing",
+      }),
+      ai.fauxAssistantMessage([ai.fauxText("сюди не дійде")]),
+    ]);
+
+    const waits: number[] = [];
+    await expect(
+      engine(pi, { ...patient, maxAgentDelayMs: 1_000 }).run(PROFILE, spec({ onRetry: (attempt) => waits.push(attempt) })),
+    ).rejects.toThrow("TPD");
+    expect(waits).toEqual([]);
+  });
+
   it("коли спроби скінчились — помилка того ж типу, що й у підписки", async () => {
     const { pi } = await fake([
       ai.fauxAssistantMessage([], { stopReason: "error", errorMessage: "429 rate limit" }),

@@ -193,6 +193,49 @@ describe("назви з референсів", () => {
     expect(prompt).toContain("only what the references really contain");
   });
 
+  it("тривалість: кути під неї, знаки референсів і оцінка, чи вистачить їх без води", async () => {
+    claude.run.mockResolvedValue(answer(`FILL: 4 — Цифри по VRAM є, але на 10 хвилин їх замало.\nLENGTH: 4\n${TEN}`));
+    const res = await ideas({ title: "Локальний TTS", refs: ["https://blog.example/tts", WATCH], targetSec: 600 });
+    expect(res.status).toBe(200);
+    const body = res.body as TitleIdeas;
+
+    expect(body.basis).toBe("refs");
+    expect(body.ideas).toHaveLength(10);
+    expect(body.fill).toEqual({ score: 4, why: "Цифри по VRAM є, але на 10 хвилин їх замало.", minutes: 4 });
+    // Стаття цілком і опис відео.
+    expect(body.refChars).toBeGreaterThan(6 * 80 + "Five TTS models on one GPU.".length);
+
+    const prompt = call().prompt;
+    expect(prompt).toContain("Target length: 10 minutes of narration (about 10500 characters)");
+    expect(prompt).toContain(`Together they hold ${body.refChars} characters of text.`);
+    expect(prompt).toContain("- sized for 10 minutes of narration");
+  });
+
+  it("правка: модель бачить показаний список і правки; галочка «цілком» доходить до промпту", async () => {
+    const res = await ideas({
+      title: "Локальний TTS",
+      refs: ["https://blog.example/tts"],
+      full: true,
+      notes: ["коротші", "більше цифр"],
+      previous: [{ title: "Old title one", angle: "старий кут" }],
+      avoid: ["Older title"],
+    });
+    expect(res.status).toBe(200);
+    const prompt = call().prompt;
+    expect(prompt).toContain("1. Old title one\n   ANGLE: старий кут");
+    expect(prompt).toContain("- коротші\n- більше цифр");
+    expect(prompt).toMatch(/Already proposed[^\n]*\n- Older title/);
+    expect(prompt).not.toContain("characters in full");
+  });
+
+  it("без тривалості — оцінки немає, знаки є", async () => {
+    const res = await ideas({ title: "Локальний TTS", refs: ["https://blog.example/tts"] });
+    const body = res.body as TitleIdeas;
+    expect(body.fill).toBeNull();
+    expect(body.refChars).toBeGreaterThan(0);
+    expect(call().prompt).not.toContain("FILL");
+  });
+
   it("назву референсу й робочу назву модель повторила — вони не пропозиція; не англійською — теж", async () => {
     claude.run.mockResolvedValue(
       answer(
@@ -275,7 +318,7 @@ describe("назви без референсів", () => {
   it("ліміт моделі — словами", async () => {
     claude.run.mockRejectedValue(new Error("You've hit your limit · resets 5pm"));
     const res = await ideas({ title: "Локальний TTS" });
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(429);
     expect((res.body as { error: string }).error).toMatch(/ліміт моделі/);
   });
 });

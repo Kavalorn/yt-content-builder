@@ -1,5 +1,6 @@
 /** Назви для відео, якого ще немає, — з форми нового відео, кнопкою біля назви. */
 
+import { CHARS_PER_SEC } from "@ycb/contracts";
 import { NewsSummaryRules } from "../news/summary";
 
 /** Скільки назв просимо. */
@@ -11,11 +12,34 @@ const TITLE_MAX = 100;
 /** Скільки рядків референсів брати в роботу — решта задовга для однієї кнопки. */
 const REFS_READ = 8;
 
-/** Увесь текст референсів у промпті — разом. */
+/** Увесь текст референсів у промпті — разом, коли довжини відео не сказали. */
 const REFS_CHARS = 18_000;
 
-/** Одного референсу — щоб один довгий не з'їв місце решти. */
-const REF_CHARS = 6_000;
+/**
+ * Довжину сказали — модель судить, чи вистачить референсів на неї, а для
+ * цього має їх бачити: до двох з половиною довжин озвучки, але не більше
+ * стелі — далі вже не референси, а бібліотека.
+ */
+const REFS_PER_NARRATION = 2.5;
+const REFS_CHARS_MAX = 45_000;
+
+/**
+ * «Читати цілком»: одного референсу — стільки, скільки отримає сценарист
+ * (крок сценарію кладе на диск до 120 000 знаків джерела), а всіх разом — щоб
+ * промпт ще влазив у контекст моделі.
+ */
+const REF_CHARS_FULL = 120_000;
+const REFS_CHARS_FULL = 200_000;
+
+/** Правок до списку — останні стільки; кожна — не довша за межу. */
+const NOTES_MAX = 6;
+const NOTE_CHARS = 500;
+
+/** Шкала оцінки «чи вистачить референсів». */
+const FILL_MAX = 10;
+
+/** Довше пояснення до оцінки — уже абзац. */
+const FILL_WHY_MAX = 300;
 
 /** Текст озвучки, коли його принесли готовим. */
 const SCRIPT_CHARS = 14_000;
@@ -76,7 +100,15 @@ export type TitleBrief = {
   basis: TitleBasis;
   title: string;
   description: string;
+  /** Скільки секунд озвучки треба наповнити. `null` — не сказали. */
+  targetSec: number | null;
   refs: ReadRef[];
+  /** Показати моделі референси цілком, а не уривками. */
+  fullRefs?: boolean;
+  /** Правки автора до запропонованого, від давніших — усі ще в силі. */
+  notes?: string[];
+  /** Список, до якого написали правку: модель має бачити, про що вона. */
+  previous?: Idea[];
   script: string;
   research?: ResearchText | null;
   channel: { title: string; niche: string; own: string[] } | null;
@@ -105,10 +137,39 @@ ${hits.map((h) => `- ${h.title} — ${times(h.outlier)} usual views (${h.channel
 </niche_hits>`;
 }
 
+const minutesOf = (sec: number) => Math.max(1, Math.round(sec / 60));
+
+/** Скільки знаків озвучки на таку довжину. */
+const narrationOf = (sec: number) => Math.round(sec * CHARS_PER_SEC);
+
+/** Скільки тексту референсів показати моделі — від довжини відео, або все, що влізе. */
+function refsBudget(targetSec: number | null, full: boolean): number {
+  if (full) return REFS_CHARS_FULL;
+  if (!targetSec) return REFS_CHARS;
+  return Math.min(REFS_CHARS_MAX, Math.max(REFS_CHARS, Math.round(narrationOf(targetSec) * REFS_PER_NARRATION)));
+}
+
+/**
+ * Бюджет — порівну, але короткий референс бере лише своє, а залишок ділять
+ * довші: так один довгий не з'їсть місце решти, і місце не пропадає.
+ */
+function shares(lengths: readonly number[], budget: number): number[] {
+  const out = lengths.map(() => 0);
+  const order = lengths.map((len, i) => ({ len, i })).sort((a, b) => a.len - b.len);
+  let left = budget;
+  order.forEach(({ len, i }, k) => {
+    out[i] = Math.min(len, Math.floor(left / (order.length - k)));
+    left -= out[i]!;
+  });
+  return out;
+}
+
 /** Референси — у промпт: що прочитано, що ні і що про кожен сказав автор. */
-function refsBlock(refs: ReadRef[]): string {
-  const useful = refs.filter((r) => r.text).length || 1;
-  const each = Math.min(REF_CHARS, Math.floor(REFS_CHARS / useful));
+function refsBlock(refs: ReadRef[], targetSec: number | null, full: boolean): string {
+  const each = shares(
+    refs.map((r) => Math.min(r.text?.length ?? 0, full ? REF_CHARS_FULL : Infinity)),
+    refsBudget(targetSec, full),
+  );
 
   const parts = refs.map((ref, i) => {
     const head = [`[${i + 1}] ${ref.url ?? "(no link)"}`];
@@ -120,7 +181,12 @@ function refsBlock(refs: ReadRef[]): string {
     }
     if (ref.headline) head.push(`${ref.video ? "Its title" : "Headline"}: ${ref.headline}`);
     if (ref.failed) head.push(`Could not be read (${ref.failed}); only the address and the note are known.`);
-    if (ref.text) head.push(`${ref.video ? "Its description" : "Text"}:\n"""\n${NewsSummaryRules.clip(ref.text, each)}\n"""`);
+    if (ref.text) {
+      const shown = each[i]!;
+      // Обрізане — з повною довжиною: модель судить, чи вистачить матеріалу, і має знати, скільки його.
+      const size = shown < ref.text.length ? ` (${ref.text.length} characters in full; the first ${shown} shown)` : "";
+      head.push(`${ref.video ? "Its description" : "Text"}${size}:\n"""\n${NewsSummaryRules.clip(ref.text, shown)}\n"""`);
+    }
     return head.join("\n");
   });
   return `<references>\n${parts.join("\n\n")}\n</references>`;
@@ -166,8 +232,59 @@ function angleRules(b: TitleBrief): string {
       : b.basis === "refs"
         ? "only what the references really contain, with their concrete names and numbers"
         : "only what the idea contains: no invented facts, numbers or products"
-  };
+  };${b.targetSec ? `\n${sizedRule(b.basis, b.targetSec)}` : ""}
 - if the author's brief asks for something, keep it and sharpen it toward this title — do not drop it.`;
+}
+
+/** Кут — під задану довжину: щоб вистачило на всю й без води. */
+function sizedRule(basis: TitleBasis, targetSec: number): string {
+  const fit =
+    basis === "title"
+      ? "not one fact stretched thin, not a survey that needs an hour"
+      : "when the material is thin for it, a narrower angle the material covers in depth rather than a broad one it only touches";
+  return `- sized for ${minutesOf(targetSec)} minutes of narration: enough substance to fill that length without padding, and no more than fits — ${fit};`;
+}
+
+/** Чи вистачить референсів на задану довжину — питаємо, коли назви складають саме з них. */
+function fillRules(b: TitleBrief, targetSec: number): string {
+  return `Before the titles, judge the references as material for this video: is there enough substance in them — facts, numbers, names, mechanisms, examples, comparisons — to fill ${minutesOf(targetSec)} minutes of narration (about ${narrationOf(targetSec)} characters) without padding? Together they hold ${TitleIdeaRules.refChars(b.refs)} characters of text.
+FILL is an integer from 1 to ${FILL_MAX}:
+10 — more than enough: the script picks the strongest facts and still fills every minute;
+8 — enough for the full length with little to spare;
+6 — enough for about two thirds of it: the rest would be padding, or the video should be shorter;
+4 — enough for a short video only: at this length most of it would be padding;
+2 — almost nothing usable: the script would be written from memory.
+Judge substance, not volume: navigation, boilerplate, comments, repetition and marketing copy do not count. Be strict — a 9 or a 10 has to be earned.
+LENGTH is the honest length for this material: how many whole minutes of narration the references fill without padding — shorter or longer than the target, whatever they really carry.`;
+}
+
+/**
+ * Правки автора до запропонованого. Список, до якого правка, — перед нею:
+ * «третя добра, решта задовгі» без нього нічого не значить. Правки старші
+ * теж у силі: друга правка уточнює першу, а не скасовує.
+ */
+function notesBlock(notes: string[], previous: Idea[]): string {
+  const list = previous
+    .map((p, i) => `${i + 1}. ${p.title}${p.angle ? `\n   ANGLE: ${p.angle}` : ""}`)
+    .join("\n");
+  return `<author_feedback>
+${list ? `The author reviewed this list:\n${list}\n\n` : ""}The author's corrections, oldest first — all of them still apply:
+${notes.map((n) => `- ${n}`).join("\n")}
+</author_feedback>
+Write the new list by these corrections. They override the rules above where the two disagree — except that titles stay in English, stay honest to the material and stay within ${TITLE_MAX} characters. If a correction asks to keep a title from the list, keep it word for word.`;
+}
+
+/** Як відповідати: оцінка матеріалу першим рядком, коли її просять, далі — список. */
+function replyRules(b: TitleBrief): string {
+  if (!TitleIdeaRules.withAngles(b.basis)) {
+    return `Reply with exactly ${IDEAS} lines, numbered "1." to "${IDEAS}.", one title per line — no quotes, no comments, nothing else.`;
+  }
+  const fill = TitleIdeaRules.asksFill(b)
+    ? `FILL: <1-${FILL_MAX}> — <one sentence in Ukrainian, at most 25 words: what in the references carries this length and what is missing>\nLENGTH: <whole minutes>\n`
+    : "";
+  return `Reply with ${fill ? "the FILL and LENGTH lines first, then " : ""}exactly ${IDEAS} numbered items and nothing else — no quotes, no comments. Each item is two lines:
+${fill}1. <title>
+ANGLE: <its angle>`;
 }
 
 const NUMBERED = /^\s*(?:\d{1,2}\s*[.)]|[-*•])\s+(.+)$/;
@@ -203,18 +320,36 @@ const ANGLE_LINE = /^\s*(?:[-*•]\s*)?[*_]*(?:angle|кут)[*_]*\s*[:：][*_]*\
 const ANGLE_INLINE = /^(.*?)\s*(?:[—–|-]\s*)?[*_]*ANGLE[*_]*\s*:\s*(.+)$/;
 
 /** Кут — одним абзацом, без лапок і розмітки, не довший за межу. */
-function cleanAngle(raw: string): string {
+function cleanAngle(raw: string, max = ANGLE_MAX): string {
   let a = raw.replace(/\*\*|__/g, "").replace(/\s+/g, " ").trim();
   for (const [open, close] of QUOTES) {
     if (a.length > 1 && a.startsWith(open) && a.endsWith(close)) a = a.slice(open.length, -close.length).trim();
   }
-  if (a.length <= ANGLE_MAX) return a;
-  const head = a.slice(0, ANGLE_MAX);
+  if (a.length <= max) return a;
+  const head = a.slice(0, max);
   const end = Math.max(head.lastIndexOf(". "), head.lastIndexOf("! "), head.lastIndexOf("? "));
-  return end > ANGLE_MAX / 2 ? head.slice(0, end + 1) : `${head.trimEnd()}…`;
+  return end > max / 2 ? head.slice(0, end + 1) : `${head.trimEnd()}…`;
 }
 
+/**
+ * Рядок оцінки матеріалу: `FILL: 7 — …`, `**Fill:** 7/10. …`. Без маркера
+ * списку: пунктом списку тут ідуть назви, і «- Fill: 5 ways…» — назва.
+ */
+const FILL_RE = /^[\s*_>]*fill[\s*_]*[:=][\s*_]*(\d{1,2})(?:[.,]\d+)?\s*(?:\/\s*10)?[\s*_]*(?:[—–:.-]\s*)?(.*)$/i;
+
+/** Рядок довжини: `LENGTH: 7`, `**Length:** 6-8 min` — проміжок беремо серединою. */
+const LENGTH_RE = /^[\s*_>]*length[\s*_]*[:=][\s*_~≈]*(\d{1,3})(?:[.,]\d+)?(?:\s*[-–—]\s*(\d{1,3}))?/i;
+
+/** Довше двох годин — уже не ролик. */
+const LENGTH_MAX_MIN = 120;
+
 export type Idea = { title: string; angle: string };
+
+/**
+ * Чи вистачить референсів на задану довжину без води — і чому, одним
+ * реченням; і на скільки хвилин їх вистачає насправді (`null` — не сказала).
+ */
+export type Fill = { score: number; why: string; minutes: number | null };
 
 export class TitleIdeaRules {
   static readonly IDEAS = IDEAS;
@@ -253,10 +388,24 @@ export class TitleIdeaRules {
     return Boolean(ref.headline || ref.text || (ref.url === null && ref.note));
   }
 
+  /** Скільки знаків тексту дали прочитані референси — разом, без обрізання. */
+  static refChars(refs: readonly ReadRef[]): number {
+    return refs.reduce((sum, r) => sum + (r.text?.length ?? 0), 0);
+  }
+
+  /** Оцінку «чи вистачить» просимо, коли назви — з референсів і довжину сказали. */
+  static asksFill(b: Pick<TitleBrief, "basis" | "targetSec">): boolean {
+    return b.basis === "refs" && Boolean(b.targetSec && b.targetSec > 0);
+  }
+
   /** Промпт: хто канал, що зараз заходить у ніші, з чого відео — і правила назви. */
   static prompt(b: TitleBrief): string {
     const video = [`Working title: ${b.title.trim() || "(none yet)"}`];
     if (b.description.trim()) video.push(`Brief from the author: ${b.description.trim()}`);
+    // Готовий текст сам каже свою довжину — кут під неї не підганяється.
+    if (b.targetSec && b.basis !== "script") {
+      video.push(`Target length: ${minutesOf(b.targetSec)} minutes of narration (about ${narrationOf(b.targetSec)} characters)`);
+    }
 
     const blocks = [
       `You are a YouTube title strategist. Propose titles for a video that has not been published yet.`,
@@ -264,6 +413,7 @@ export class TitleIdeaRules {
       b.hits.length ? hitsBlock(b.hits) : "",
       `<video>\n${video.join("\n")}\n</video>`,
       ...TitleIdeaRules.material(b),
+      TitleIdeaRules.asksFill(b) ? fillRules(b, b.targetSec!) : "",
       TASK[b.basis],
       `Rules for every title:
 - Language: English, always — whatever language the channel's titles, the working title, the brief or the material are in. A title in any other language is useless here.
@@ -275,13 +425,30 @@ export class TitleIdeaRules {
       b.avoid.length
         ? `Already proposed — do not repeat these or near-copies of them:\n${b.avoid.map((t) => `- ${t}`).join("\n")}`
         : "",
-      TitleIdeaRules.withAngles(b.basis)
-        ? `Reply with exactly ${IDEAS} numbered items and nothing else — no quotes, no comments. Each item is two lines:
-1. <title>
-ANGLE: <its angle>`
-        : `Reply with exactly ${IDEAS} lines, numbered "1." to "${IDEAS}.", one title per line — no quotes, no comments, nothing else.`,
+      b.notes?.length ? notesBlock(b.notes, b.previous ?? []) : "",
+      replyRules(b),
     ];
     return blocks.filter(Boolean).join("\n\n");
+  }
+
+  /** Правки з форми: рядки тексту, останні кілька, кожна не довша за межу. */
+  static notes(raw: readonly unknown[]): string[] {
+    return raw
+      .filter((n): n is string => typeof n === "string" && n.trim().length > 0)
+      .map((n) => n.replace(/\s+/g, " ").trim().slice(0, NOTE_CHARS))
+      .slice(-NOTES_MAX);
+  }
+
+  /** Список, до якого правка: назви з кутами, як їх показали. */
+  static previous(raw: readonly unknown[]): Idea[] {
+    return raw
+      .flatMap((item): Idea[] => {
+        if (!item || typeof item !== "object") return [];
+        const { title, angle } = item as { title?: unknown; angle?: unknown };
+        if (typeof title !== "string" || !title.trim()) return [];
+        return [{ title: title.trim().slice(0, TITLE_MAX), angle: typeof angle === "string" ? cleanAngle(angle) : "" }];
+      })
+      .slice(0, IDEAS);
   }
 
   /**
@@ -294,11 +461,12 @@ ANGLE: <its angle>`
   }
 
   /** Матеріал відео в промпті — той самий для назв і для оцінки назви. */
-  static material(b: Pick<TitleBrief, "basis" | "refs" | "script" | "research">): string[] {
+  static material(b: Pick<TitleBrief, "basis" | "refs" | "script" | "research" | "targetSec" | "fullRefs">): string[] {
+    const refs = b.basis === "refs" || (b.basis === "research" && b.refs.length > 0);
     return [
       b.basis === "research" && b.research ? researchBlock(b.research) : "",
       // До звіту референси — додатком, коли вони є.
-      b.basis === "refs" || (b.basis === "research" && b.refs.length > 0) ? refsBlock(b.refs) : "",
+      refs ? refsBlock(b.refs, b.targetSec, b.fullRefs === true) : "",
       b.basis === "script" ? `<narration>\n${NewsSummaryRules.clip(b.script, SCRIPT_CHARS)}\n</narration>` : "",
     ];
   }
@@ -313,6 +481,28 @@ ANGLE: <its angle>`
 
   static readonly ANGLE_MAX = ANGLE_MAX;
 
+  static readonly FILL_MAX = FILL_MAX;
+
+  /** Оцінка матеріалу з відповіді. Немає рядка з оцінкою — `null`: довжина без неї не показується. */
+  static fill(raw: string): Fill | null {
+    let fill: Omit<Fill, "minutes"> | null = null;
+    let minutes: number | null = null;
+    for (const line of raw.replace(/```[\w-]*/g, "").split(/\r?\n/)) {
+      const m = FILL_RE.exec(line);
+      if (m && !fill) {
+        fill = { score: Math.max(1, Math.min(FILL_MAX, Number(m[1]))), why: cleanAngle(m[2] ?? "", FILL_WHY_MAX) };
+        continue;
+      }
+      const len = LENGTH_RE.exec(line);
+      if (len && minutes === null) {
+        const from = Number(len[1]);
+        const mid = len[2] ? (from + Number(len[2])) / 2 : from;
+        minutes = Math.max(1, Math.min(LENGTH_MAX_MIN, Math.round(mid)));
+      }
+    }
+    return fill && { ...fill, minutes };
+  }
+
   /** Відповідь моделі — у назви з їхніми кутами. */
   static parse(raw: string, skip: readonly string[] = []): Idea[] {
     const seen = new Set(skip.map(normal).filter(Boolean));
@@ -321,6 +511,7 @@ ANGLE: <its angle>`
     let current: Idea | null = null;
 
     for (const line of raw.replace(/```[\w-]*/g, "").split(/\r?\n/)) {
+      if (FILL_RE.test(line) || LENGTH_RE.test(line)) continue;
       const angle = ANGLE_LINE.exec(line);
       if (angle) {
         if (current && !current.angle) current.angle = cleanAngle(angle[1]!);

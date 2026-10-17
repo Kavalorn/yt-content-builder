@@ -5,6 +5,8 @@ export {
   useDropSource,
   useHideStory,
   useNewsBoard,
+  newsQuery,
+  summarizeStory,
   useSaveSummaryModel,
   useSummarizeStory,
   useSummaryModel,
@@ -15,15 +17,22 @@ export {
 export {
   NEWS_PAGE_OPTIONS,
   NEWS_PAGE_SIZES,
-  NEWS_VIEWS,
   useNewsPrefs,
-  type NewsView,
 } from "./model/prefs";
 export {
+  DEFAULT_ORDER,
+  dropOrder,
+  FIT_FILTERS,
+  isFitFilter,
   isHot,
   NEWS_WINDOWS,
+  orderWith,
+  shownOrder,
+  SORT_WAYS,
   STORY_SORTS,
   storySortDir,
   unitsOf,
+  type FitFilter,
   type ScoreUnits,
+  type StoryOrder,
 } from "./model/view";

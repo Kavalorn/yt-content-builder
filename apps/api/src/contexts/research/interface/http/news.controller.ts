@@ -33,14 +33,13 @@ export class NewsController {
       const value = Number(raw);
       return Number.isFinite(value) ? value : undefined;
     };
-    const sort = params.get("sort");
-    const dir = params.get("dir");
-
     return this.boards.board(this.owners.of(params.get("owner")), {
       days: number("days"),
       sourceId: params.get("source") ?? undefined,
-      sort: StoryScoring.isStorySort(sort) ? sort : undefined,
-      dir: dir === "asc" || dir === "desc" ? dir : undefined,
+      q: params.get("q") ?? undefined,
+      // `sort=fit,heat&dir=desc,asc` — ланцюжком; один ключ — як і раніше.
+      order: StoryScoring.parseOrder(params.get("sort"), params.get("dir")),
+      fit: params.get("fit") === "none" ? "none" : number("fit"),
       withHidden: params.get("hidden") === "1",
       limit: number("limit"),
       offset: number("offset"),

@@ -28,13 +28,15 @@ const useOwner = () => useActiveChannel().active;
 const ownerQuery = (owner: string | null) => (owner ? `owner=${encodeURIComponent(owner)}` : "");
 
 export type TrendFilters = {
+  /** Нуль — увесь час: усе, що ще лежить у базі. */
   days?: number;
-  shorts?: "all" | "only" | "none";
   sort?: TrendSort;
   /** Напрям. Не вказаний — природний для порядку. */
   dir?: SortDir;
   channelId?: string | null;
   minOutlier?: number;
+  /** Підрядок у назві відео. */
+  q?: string;
   withHidden?: boolean;
   /** Розмір сторінки. Екрану, якому потрібні лише канали, відео ні до чого. */
   limit?: number;
@@ -44,12 +46,13 @@ export type TrendFilters = {
 
 function toQuery(filters: TrendFilters): string {
   const params = new URLSearchParams();
-  if (filters.days) params.set("days", String(filters.days));
-  if (filters.shorts) params.set("shorts", filters.shorts);
+  // Нуль — теж вікно: увесь час.
+  if (filters.days !== undefined) params.set("days", String(filters.days));
   if (filters.sort) params.set("sort", filters.sort);
   if (filters.dir) params.set("dir", filters.dir);
   if (filters.channelId) params.set("channel", filters.channelId);
   if (filters.minOutlier) params.set("minOutlier", String(filters.minOutlier));
+  if (filters.q?.trim()) params.set("q", filters.q.trim());
   if (filters.withHidden) params.set("hidden", "1");
   // Нуль — теж число: ним просять канали без жодного відео.
   if (filters.limit !== undefined) params.set("limit", String(filters.limit));

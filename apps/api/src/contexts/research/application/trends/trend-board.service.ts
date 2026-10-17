@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { TrendBoard, TrendChannel, TrendSweepRow } from "@ycb/contracts";
 import { ChannelCatalog } from "../../../publishing/public-api";
 import { Paging } from "../../domain/paging";
+import { TextSearch } from "../../domain/search";
 import { TrendScoring, type ScoredVideo, type SortDir, type SortKey } from "../../domain/trends/score";
 import { TrendRepository, type FollowedRow, type SweepRow } from "../../infrastructure/trends/trend.repository";
 import { InterestService } from "../interest/interest.service";
@@ -13,6 +14,7 @@ const HALF_LIFE_DAYS = 7;
 const DAY_MS = 86_400_000;
 
 export type BoardFilters = {
+  /** Нуль — без вікна: усе, що ще лежить у базі. */
   days?: number;
   shorts?: "all" | "only" | "none";
   sort?: SortKey;
@@ -21,6 +23,8 @@ export type BoardFilters = {
   channelId?: string;
   /** Скільки медіан каналу має набрати відео. */
   minOutlier?: number;
+  /** Підрядок у назві відео. Канал має свій фільтр — у пошуку його назва лише шуміла б. */
+  q?: string;
   withHidden?: boolean;
   /** Нуль — відео не потрібні, лише все навколо них. */
   limit?: number;
@@ -48,7 +52,7 @@ export class TrendBoardService {
     const now = Date.now();
     const days = filters.days ?? TrendConfig.windowDays();
     const channels = new Map(this.trends.followed(owner).map((c) => [c.id, c]));
-    const scored = this.scored(owner, channels, now - days * DAY_MS, now);
+    const scored = this.scored(owner, channels, days === 0 ? 0 : now - days * DAY_MS, now);
 
     const ranked = TrendScoring.sort(this.filtered(scored, filters), filters.sort ?? "heat", filters.dir);
     const limit = Math.max(0, filters.limit ?? PAGE_SIZE);
@@ -134,13 +138,15 @@ export class TrendBoardService {
   private filtered(scored: ScoredVideo[], filters: BoardFilters): ScoredVideo[] {
     const shorts = filters.shorts ?? "none";
     const min = filters.minOutlier;
+    const found = TextSearch.matcher(filters.q);
     return scored.filter(
       (v) =>
         (filters.withHidden || !v.hidden) &&
         (shorts !== "none" || !v.isShort) &&
         (shorts !== "only" || v.isShort) &&
         (!filters.channelId || v.channelId === filters.channelId) &&
-        (!min || (v.outlier !== null && v.outlier >= min)),
+        (!min || (v.outlier !== null && v.outlier >= min)) &&
+        found(v.title),
     );
   }
 

@@ -1,8 +1,10 @@
 import { AlertCircleIcon } from "lucide-react";
-import type { Estimate, Job, Step, StepStat } from "@/shared/api";
+import { claudeSignedOut, type Estimate, type Job, type Step, type StepStat } from "@/shared/api";
 import { cn, fmt, useNow } from "@/shared/lib";
-import { Alert, AlertDescription } from "@/shared/ui";
+import { Alert, AlertDescription, ErrorNote } from "@/shared/ui";
+import { useResumeJob } from "@/entities/job";
 import { EARLY_HINT, isOpenEarly, StepDot, STEP_TITLES, stepStatusLabel } from "@/entities/step";
+import { ClaudeLogin } from "@/features/claude-login";
 import { StepControls } from "@/features/control-step";
 import { StepReview } from "@/features/review-step";
 
@@ -78,7 +80,10 @@ export function JobPipeline({
             {step.error && (
               <Alert variant="destructive">
                 <AlertCircleIcon />
-                <AlertDescription>{step.error}</AlertDescription>
+                <AlertDescription>
+                  {step.error}
+                  {claudeSignedOut(step.error) && <SignInAndResume job={job} />}
+                </AlertDescription>
               </Alert>
             )}
 
@@ -86,6 +91,25 @@ export function JobPipeline({
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Крок упав, бо Claude Code вийшов з акаунта. Входять заради того, щоб
+ * задача пішла далі, тож після входу вона сама стає в чергу з того ж місця.
+ */
+function SignInAndResume({ job }: { job: Job }) {
+  const resume = useResumeJob(job.id);
+  const stopped = job.status === "failed" || job.status === "cancelled";
+
+  return (
+    <div className="mt-1 grid gap-1">
+      <ClaudeLogin
+        label={stopped ? "увійти в Claude і продовжити" : "увійти в Claude"}
+        onDone={stopped ? () => resume.mutate() : undefined}
+      />
+      <ErrorNote error={resume.error} />
     </div>
   );
 }

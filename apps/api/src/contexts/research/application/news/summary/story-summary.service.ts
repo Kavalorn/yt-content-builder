@@ -53,6 +53,19 @@ export class StorySummaryService {
     return new Map(this.summaries.errors(owner, storyIds).map((row) => [row.storyId, { message: row.message, at: row.at }]));
   }
 
+  /** Чи є в каналу з чим звіряти новину. */
+  rateable(owner: string): boolean {
+    return this.profiles.profile(owner).profile !== null;
+  }
+
+  /** Числа оцінок каналу з нинішньою нішею — усі, скільки їх є. */
+  fitScores(owner: string): Map<string, number> {
+    const { profile } = this.profiles.profile(owner);
+    if (!profile) return new Map();
+    const rows = this.summaries.fitScores(owner, NewsSummaryRules.profileKey(profile));
+    return new Map(rows.map((row) => [row.storyId, row.score]));
+  }
+
   /** Лише оцінки з нинішньою нішею каналу. */
   fitsOf(owner: string, storyIds: string[]): Map<string, StoryFit> {
     const { profile } = this.profiles.profile(owner);

@@ -2,6 +2,19 @@
 const SHARED_POOL = /upstream_provider_shared_pool|temporarily rate-?limited upstream/i;
 const TEXT_MAX_CHARS = 200;
 
+/** «try again in 6s», «try again in 1m26.4s», «retry after 450ms», «retry in 30 seconds». */
+const UNIT = String.raw`(?:ms|milliseconds?|seconds?|secs?|minutes?|mins?|hours?|h|m|s)`;
+const WAIT_HINT = new RegExp(String.raw`(?:try again|retry)\s+(?:in|after)\s+((?:\d+(?:\.\d+)?\s*${UNIT}\s*)+)`, "i");
+const WAIT_PART = new RegExp(String.raw`(\d+(?:\.\d+)?)\s*(${UNIT})`, "gi");
+
+const unitMs = (unit: string): number => {
+  const u = unit.toLowerCase();
+  if (u === "ms" || u.startsWith("milli")) return 1;
+  if (u.startsWith("h")) return 3_600_000;
+  if (u.startsWith("m")) return 60_000;
+  return 1000;
+};
+
 type Metadata = { provider_name?: unknown; raw?: unknown };
 
 /**
@@ -19,6 +32,20 @@ export class ProviderFault {
 
   static isSharedPool(raw: string): boolean {
     return SHARED_POOL.test(raw);
+  }
+
+  /**
+   * Скільки, за словами самого провайдера, чекати до наступної спроби.
+   *
+   * Groq на ліміті токенів за хвилину називає паузу з точністю до мілісекунд —
+   * це надійніше за будь-яке наше подвоєння. `null` — провайдер не сказав.
+   */
+  static waitHint(raw: string): number | null {
+    const hint = WAIT_HINT.exec(raw);
+    if (!hint) return null;
+    let ms = 0;
+    for (const [, amount, unit] of hint[1]!.matchAll(WAIT_PART)) ms += Number(amount) * unitMs(unit!);
+    return ms > 0 ? Math.ceil(ms) : null;
   }
 
   static explain(raw: string): ProviderFault {

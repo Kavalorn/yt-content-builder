@@ -43,6 +43,8 @@ export const qk = {
   constitution: (path: string) => ["apps", "constitution", path] as const,
   /** Моделі підписки Claude: що звірено з Claude Code і що з його оновленням. */
   claudeCatalog: ["models", "claude"] as const,
+  /** Вхід Claude Code в акаунт: чи йде він зараз і чи падали виклики на вході. */
+  claudeLogin: ["models", "claude", "login"] as const,
   stats: (targetSec: number, musicMode: string) => ["stats", targetSec, musicMode] as const,
 
   pulse: ["pulse"] as const,
@@ -86,6 +88,8 @@ export const qk = {
   jobLive: (id: string) => ["job", id, "live"] as const,
   jobProfiles: (id: string) => ["job", id, "profiles"] as const,
   jobPurge: (id: string) => ["job", id, "purge"] as const,
+  /** Версія — початок останнього прогону кроку: після нового дубля список уже інший. */
+  jobVoiceChunks: (id: string, version: number | null) => ["job", id, "voice-chunks", version ?? 0] as const,
 
   defaults: ["defaults"] as const,
   settings: ["settings"] as const,

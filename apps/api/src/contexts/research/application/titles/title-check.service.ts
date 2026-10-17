@@ -5,9 +5,6 @@ import { ResearchError } from "../research.error";
 import { TextModelService } from "../text-model/text-model.service";
 import { TitleMaterialReader, type TitleMaterialInput } from "./title-material";
 
-/** Двогодинне відео — це вже не ролик; більше в промпт не пишемо. */
-const TARGET_MAX_SEC = 2 * 3600;
-
 export type TitleCheckInput = TitleMaterialInput & {
   /** Скільки секунд тексту треба наповнити — від цього залежить, чи матеріалу досить. */
   targetSec?: unknown;
@@ -42,8 +39,9 @@ export class TitleCheckService {
       basis,
       title: fields.title,
       description: fields.description,
-      targetSec: TitleCheckService.target(input.targetSec),
+      targetSec: TitleMaterialReader.target(input.targetSec),
       refs: sources,
+      fullRefs: fields.fullRefs,
       script: fields.script,
       research: fields.research,
     });
@@ -61,10 +59,5 @@ export class TitleCheckService {
       modelTitle: known.title,
       durationMs: Date.now() - started,
     };
-  }
-
-  private static target(raw: unknown): number | null {
-    const sec = Number(raw);
-    return Number.isFinite(sec) && sec > 0 ? Math.min(Math.round(sec), TARGET_MAX_SEC) : null;
   }
 }

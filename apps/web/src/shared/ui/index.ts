@@ -49,6 +49,7 @@ export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./popove
 export { Progress } from "./progress";
 export { RadioGroup, RadioGroupItem } from "./radio-group";
 export { ScrollArea, ScrollBar } from "./scroll-area";
+export { SearchInput, SearchMiss } from "./search-input";
 export { Segmented } from "./segmented";
 export {
   Select,

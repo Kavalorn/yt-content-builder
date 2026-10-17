@@ -6,6 +6,7 @@ import { ModelCatalogService } from "./application/catalog/model-catalog.service
 import { ClaudeCatalogSync } from "./application/claude-code/claude-catalog.sync";
 import { ClaudeCatalogWatcher } from "./application/claude-code/claude-catalog.watcher";
 import { ClaudeCodeUpdater } from "./application/claude-code/claude-code.updater";
+import { ClaudeLoginService } from "./application/claude-code/claude-login.service";
 import { ClaudeSubscriptionService } from "./application/claude-code/claude-subscription.service";
 import { LimitResumeWatcher } from "./application/limits/limit-resume.watcher";
 import { ModelLimitService } from "./application/limits/model-limit.service";
@@ -31,6 +32,7 @@ import { ClaudeCodeBinary } from "./infrastructure/claude-code/claude-code.binar
 import { ClaudeCodeCli } from "./infrastructure/claude-code/claude-code.cli";
 import { ClaudeCodeEngine } from "./infrastructure/claude-code/claude-code.engine";
 import { ClaudeCodeHandshake } from "./infrastructure/claude-code/claude-code.handshake";
+import { ClaudeCodeLogin } from "./infrastructure/claude-code/claude-code.login";
 import { LocalClaudeCodeInstallation } from "./infrastructure/claude-code/local-claude-code.installation";
 import { DrizzleCallLogRepository } from "./infrastructure/persistence/drizzle-call-log.repository";
 import { SettingsClaudeCatalogRepository } from "./infrastructure/persistence/settings-claude-catalog.repository";
@@ -84,6 +86,7 @@ const INFRASTRUCTURE: Provider[] = [
   ClaudeUsageStore,
   ClaudeCodeCli,
   ClaudeCodeHandshake,
+  ClaudeCodeLogin,
   ClaudeCodeBinary,
   ClaudeCodeEngine,
   OpenRouterCatalogClient,
@@ -110,6 +113,7 @@ const APPLICATION: Provider[] = [
   ClaudeSubscriptionService,
   ClaudeCatalogSync,
   ClaudeCodeUpdater,
+  ClaudeLoginService,
   ClaudeCatalogWatcher,
   ModelLimitService,
   LimitResumeWatcher,

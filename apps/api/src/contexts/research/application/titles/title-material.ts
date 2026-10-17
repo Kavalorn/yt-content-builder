@@ -13,6 +13,8 @@ export type TitleMaterialInput = {
   script?: unknown;
   /** Звіт дослідження з форми: `{ name, text }`. */
   research?: unknown;
+  /** `true` — показати моделі референси цілком, а не уривками. */
+  full?: unknown;
 };
 
 export type TitleFields = {
@@ -21,6 +23,7 @@ export type TitleFields = {
   script: string;
   research: ResearchText | null;
   refs: RefLine[];
+  fullRefs: boolean;
 };
 
 export type TitleMaterial = TitleFields & { sources: ReadRef[]; basis: TitleBasis };
@@ -29,6 +32,9 @@ export const text = (value: unknown, max: number): string => (typeof value === "
 
 export const lines = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : typeof value === "string" ? value.split(/\r?\n/) : [];
+
+/** Двогодинне відео — це вже не ролик; більше в промпт не пишемо. */
+const TARGET_MAX_SEC = 2 * 3600;
 
 /**
  * Матеріал відео, з якого працюють обидві кнопки біля назви — «10 назв» і
@@ -46,6 +52,7 @@ export class TitleMaterialReader {
       script: text(input.script, 200_000),
       research: TitleMaterialReader.research(input.research),
       refs: TitleIdeaRules.refLines(lines(input.refs)),
+      fullRefs: input.full === true,
     };
   }
 
@@ -53,6 +60,12 @@ export class TitleMaterialReader {
     // Готовий текст точніший за будь-які джерела: відео вже написане.
     const sources = fields.script ? [] : await Promise.all(fields.refs.map((line) => this.references.read(line)));
     return { ...fields, sources, basis: TitleMaterialReader.basisOf(fields, sources) };
+  }
+
+  /** Скільки секунд озвучки треба наповнити; `null` — не сказали або нісенітниця. */
+  static target(raw: unknown): number | null {
+    const sec = Number(raw);
+    return Number.isFinite(sec) && sec > 0 ? Math.min(Math.round(sec), TARGET_MAX_SEC) : null;
   }
 
   /** Лише рядки з посиланнями: рядки-примітки статусу не мають. */

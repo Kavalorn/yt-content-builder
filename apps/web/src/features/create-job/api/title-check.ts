@@ -12,6 +12,8 @@ export type TitleCheckRequest = {
   research: ResearchDoc | null;
   /** Скільки секунд тексту треба наповнити. */
   targetSec: number;
+  /** Референси — моделі цілком, а не уривками. */
+  full: boolean;
   provider: ProviderId;
   model: string;
   confirmPaid: boolean;

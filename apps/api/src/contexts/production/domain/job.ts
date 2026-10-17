@@ -5,6 +5,11 @@ export type { JobStatus, MusicMode, ScriptMode, StepStatus, ThumbMode } from "@y
 
 /** Довільний стан, який кроки передають один одному. Пишеться в `jobs.state_json`. */
 export type JobState = {
+  /**
+   * Коли запланована задача стане в чергу (мілісекунди Unix). Живе, поки
+   * задача `scheduled`: старт — хоч вартовим, хоч кнопкою — її знімає.
+   */
+  startAt?: number;
   /** Порядковий номер відео: `yt-video-<N>` у base_assets. */
   videoNo?: number;
   scriptPath?: string;
@@ -18,6 +23,13 @@ export type JobState = {
   voiceWav?: string;
   toonPath?: string;
   timelineCsv?: string;
+  /**
+   * Чанки озвучки, замовлені новим дублем, — номери з плану.
+   *
+   * Живе, доки крок їх не перегенерує: обірваний прогін знайде замовлення на
+   * місці. Повна переозвучка його знімає.
+   */
+  voiceRegen?: number[];
   musicWav?: string;
   musicMp3?: string;
   acts?: { id: number; start: number; end: number; text: string }[];

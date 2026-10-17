@@ -9,6 +9,8 @@ import type { Lane } from "./steps";
  */
 
 export type JobStatus =
+  /** Заведена, але в чергу стане сама о `state.startAt`. */
+  | "scheduled"
   | "pending"
   | "running"
   | "waiting"

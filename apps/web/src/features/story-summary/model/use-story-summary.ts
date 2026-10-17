@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NewsStory, StorySummaryError } from "@/shared/api";
 import { useSummarizeStory } from "@/entities/news";
 import { useActiveChannel } from "@/entities/youtube";
+import { useBatchMark, useBatchStartedAt } from "./summarize-all";
 
 /**
  * Короткий зміст однієї новини й оцінка під канал: відкрито чи ні, що готове,
@@ -15,6 +16,9 @@ import { useActiveChannel } from "@/entities/youtube";
  * Невдала спроба лежить на сервері, доки наступна не вдасться, — її видно й
  * після перезавантаження. Картка з такою помилкою модель сама не кличе: інакше
  * помилку не встигли б прочитати. Далі — кнопкою «ще раз».
+ *
+ * Новину може складати й черга всієї сторінки — тоді рядок крутиться так само,
+ * як від власної кнопки, а поки черга до нього не дійшла — чекає.
  */
 export function useStorySummary(story: NewsStory) {
   const [open, setOpen] = useState(false);
@@ -22,15 +26,24 @@ export function useStorySummary(story: NewsStory) {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const run = useSummarizeStory();
   const { active: owner } = useActiveChannel();
+  const mark = useBatchMark(story.id);
+  const batchStartedAt = useBatchStartedAt();
+  const batched = mark === "current";
 
   // Щойно складене новіше за те, що приїхало зі стрічкою: її перепитують не одразу.
+  // Черга взяла новину — власна давніша спроба (і її відмова) вже не про те, що буде.
+  const { reset } = run;
+  useEffect(() => {
+    if (batched) reset();
+  }, [batched, reset]);
+
   const digest = run.data;
   const summary = digest?.summary ?? story.summary;
   const fit = digest ? digest.fit : story.fit;
   const fitNote = digest?.fitNote ?? (owner ? null : "каналу немає — оцінювати нема під що");
   // Щойно отримана відмова свіжіша за збережену; щойно вдала спроба її знімає.
   const error: StorySummaryError | null =
-    run.isPending || run.isSuccess
+    batched || run.isPending || run.isSuccess
       ? null
       : run.error
         ? { message: run.error.message, at: startedAt ?? 0 }
@@ -47,10 +60,12 @@ export function useStorySummary(story: NewsStory) {
     summary,
     fit,
     fitNote,
-    busy: run.isPending,
+    busy: run.isPending || batched,
+    /** Чекає своєї черги на всю сторінку. */
+    queued: mark === "queued",
     error,
     /** Коли почали складати — щоб показати, скільки вже триває. */
-    startedAt,
+    startedAt: batched ? batchStartedAt : startedAt,
     setView,
     setOpen: (next: boolean) => {
       setOpen(next);
@@ -59,7 +74,7 @@ export function useStorySummary(story: NewsStory) {
         return;
       }
       const missing = !summary || (!fit && !fitNote);
-      if (missing && !run.isPending && !error) start(false);
+      if (missing && !run.isPending && !batched && !error) start(false);
     },
     /** Дорахувати те, чого бракує, — після відмови. Готове не перескладається. */
     retry: () => start(false),

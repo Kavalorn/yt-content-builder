@@ -18,6 +18,10 @@
 дванадцяти мали `problems` (переважно `pitch(-1.5st)` рівно на порозі), і відео
 вийшло з ними. Тому ретраї тільки на тому, що чути: зрив голосу, довга тиша,
 кліпінг, груба розбіжність тривалості.
+
+**Перегенерація названих чанків** (`regen`). Людина послухала озвучку й чує
+брак там, де QC мовчить. Названі чанки йдуть новим дублем (інший seed), решта
+береться з диска як є — і склейка з таймінгами слів перераховуються наново.
 """
 from __future__ import annotations
 
@@ -165,15 +169,53 @@ def do_plan(q, cfg, script: str, save: bool):
     return chunks, est
 
 
-def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool) -> list[dict]:
-    """Власний цикл: пропускає готове, перезапускає тільки зіпсоване."""
+def kept_chunk(cfg, chunk, resume: bool, regen: set[int]) -> dict | None:
+    """Готовий чанк із диска — або `None`, якщо його треба генерувати.
+
+    Чанк з іншим текстом не готовий, хоч файл і лежить: сценарій переписали
+    після озвучки, а номери чанків лишились ті самі.
+
+    `regen` — вибіркова перегенерація: названі чанки йдуть наново, а решту
+    беремо як є, навіть із проблемами QC. Людина їх слухала й лишила.
+    """
     from qwen3tts import store
 
-    total_chars = sum(c.chars for c in chunks)
+    if chunk.id in regen or not (resume or regen):
+        return None
+    existing = store.read_meta(cfg, chunk.id)
+    if existing is None or existing.get("text") != chunk.text:
+        return None
+    if not regen and hard_problems(existing.get("problems", [])):
+        return None
+    return existing
+
+
+def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool,
+                    regen: set[int] = frozenset()) -> list[dict]:
+    """Власний цикл: пропускає готове, перезапускає тільки зіпсоване (або назване в `regen`)."""
+    from qwen3tts import store
+
+    kept = {c.id: kept_chunk(cfg, c, resume, regen) for c in chunks}
+    # ETA — лише за тим, що справді генерується: готові чанки пролітають за
+    # мить, і рахунок «за пройденими символами» обіцяв би нуль секунд.
+    todo_chars = sum(c.chars for c in chunks if kept[c.id] is None)
     metas: list[dict] = []
     prev: dict | None = None
-    done_chars = 0
+    made_chars = 0
     started = time.perf_counter()
+
+    kept_n = sum(1 for m in kept.values() if m is not None)
+    if regen or kept_n:
+        named = ", ".join(f"#{i}" for i in sorted(regen))
+        emit(
+            "progress",
+            stage="tts",
+            done=0,
+            total=len(chunks),
+            eta_sec=round(todo_chars * MEASURED_GEN_SEC_PER_CHAR),
+            message=(f"перегенерую {'чанк' if len(regen) == 1 else 'чанки'} {named}" if regen
+                     else f"з диска {kept_n} з {len(chunks)} чанків"),
+        )
 
     for index, chunk in enumerate(chunks):
         # Між чанками — єдине місце, де зупинка нічого не ламає: готові чанки
@@ -182,15 +224,19 @@ def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool) -> list[
         head = chunk.id != chunks[0].id
         tail = chunk.id != chunks[-1].id
 
-        existing = store.read_meta(cfg, chunk.id) if resume else None
-        if existing is not None and not hard_problems(existing.get("problems", [])):
+        existing = kept[chunk.id]
+        if existing is not None:
             # Темп QC міряється на власних чанках прогону; без цього виклику
             # відновлений прогін рахував би expected по anchor і сипав too_short.
             studio._recalibrate(existing)
             meta = existing
-            log(f"чанк #{chunk.id:04d} вже готовий — пропускаю")
+            log(f"чанк #{chunk.id:04d} вже готовий — пропускаю", level="debug" if regen else "info")
         else:
-            meta = studio._make(chunk, head=head, tail=tail, prev_meta=prev)
+            # Той самий seed дав би байт у байт той самий дубль — для названого чанка потрібен інший.
+            shift = random.randint(1, 10**6) if chunk.id in regen else 0
+            if shift:
+                log(f"чанк #{chunk.id:04d}: новий дубль (seed_shift={shift})")
+            meta = studio._make(chunk, head=head, tail=tail, prev_meta=prev, seed_shift=shift)
 
             attempt = 0
             while attempt < retries and hard_problems(meta.get("problems", [])):
@@ -208,11 +254,14 @@ def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool) -> list[
 
         metas.append(meta)
         prev = meta
-        done_chars += chunk.chars
+        if existing is None:
+            made_chars += chunk.chars
 
         elapsed = time.perf_counter() - started
+        left_chars = todo_chars - made_chars
         remaining = (
-            elapsed / done_chars * (total_chars - done_chars) if done_chars else 0.0
+            elapsed / made_chars * left_chars if made_chars
+            else left_chars * MEASURED_GEN_SEC_PER_CHAR
         )
         emit(
             "progress",
@@ -221,6 +270,7 @@ def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool) -> list[
             total=len(chunks),
             eta_sec=round(remaining),
             chunk=chunk_summary(meta),
+            kept=existing is not None,
         )
 
     store.save_manifest(cfg, chunks, studio.anchor)
@@ -250,7 +300,11 @@ def synthesize(body: dict) -> dict:
     cfg = make_config(body)
     retries = int(body.get("retries", 2))
     resume = not body.get("no_resume", False)
+    regen = {int(i) for i in body.get("regen") or []}
     chunks, _ = do_plan(q, cfg, load_script(cfg, body), save=True)
+    unknown = regen - {c.id for c in chunks}
+    if unknown:
+        raise ValueError(f"немає таких чанків у плані: {sorted(unknown)}")
 
     studio = q.Studio(cfg, verbose=True, tts=svc.model())
 
@@ -262,7 +316,7 @@ def synthesize(body: dict) -> dict:
         anchor_source = str(found)
     studio.ensure_anchor(anchor_source)
 
-    metas = generate_chunks(q, studio, cfg, chunks, retries, resume)
+    metas = generate_chunks(q, studio, cfg, chunks, retries, resume, regen)
 
     # Модель більше не потрібна, а вирівнювач нижче сам вирішує cuda/cpu за вільною
     # VRAM: тримати 4 ГБ ваг заради нічого — значить зіпхнути wav2vec2 на CPU.

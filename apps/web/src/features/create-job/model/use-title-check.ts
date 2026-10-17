@@ -6,6 +6,7 @@ import type { ModelInfo, TitleCheck } from "@/shared/api";
 import { defaultChoice, useDefaults } from "@/entities/settings";
 import { useTitleCheckRequest } from "../api/title-check";
 import { draftTargetSec, useDraft } from "./draft-store";
+import { useFullRefs } from "./full-refs";
 import { titleMaterial } from "./title-material";
 
 /**
@@ -41,7 +42,8 @@ export function useTitleCheck() {
 
   const material = titleMaterial(draft);
   const targetSec = draftTargetSec(draft);
-  const key = JSON.stringify([material.title, material.description, material.key, targetSec]);
+  const full = useFullRefs((s) => s.full);
+  const key = JSON.stringify([material.title, material.description, material.key, targetSec, full]);
   const fresh = checked !== null && checked.key === key;
 
   const choice = draft.profiles.publish ?? defaultChoice(defaults, "publish");
@@ -57,6 +59,7 @@ export function useTitleCheck() {
         script: material.script,
         research: material.research,
         targetSec,
+        full,
         provider: choice.provider,
         model: choice.model,
         confirmPaid,

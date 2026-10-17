@@ -52,7 +52,8 @@ export class JobViews {
   summary(job: Job) {
     const state = JSON.parse(job.state_json) as JobState;
     const steps = this.steps.list(job.id);
-    const live = job.status === "pending" || job.status === "running" || job.status === "waiting";
+    const live =
+      job.status === "scheduled" || job.status === "pending" || job.status === "running" || job.status === "waiting";
 
     return {
       id: job.id,
@@ -67,6 +68,7 @@ export class JobViews {
       // Ключ кешу: шлях до мініатюри сталий, а файл за ним перемальовується.
       thumbAt: steps.find((s) => s.key === "thumb")?.finished_at ?? job.updated_at,
       leftSec: live ? this.estimates.forJob(job, state, JobViews.done(steps)).leftSec : null,
+      startAt: job.status === "scheduled" ? (state.startAt ?? null) : null,
       publish: {
         videoId: state.publishVideoId ?? null,
         url: state.publishUrl ?? null,

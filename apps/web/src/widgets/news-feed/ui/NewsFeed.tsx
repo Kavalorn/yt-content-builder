@@ -1,60 +1,27 @@
-import { Fragment, useRef } from "react";
-import {
-  ArrowDownWideNarrowIcon,
-  ArrowUpNarrowWideIcon,
-  ListIcon,
-  RefreshCwIcon,
-  Rows4Icon,
-} from "lucide-react";
-import {
-  Button,
-  ErrorNote,
-  InfoTip,
-  Note,
-  Pager,
-  Progress,
-  Segmented,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Skeleton,
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@/shared/ui";
+import { useRef } from "react";
+import { RefreshCwIcon } from "lucide-react";
+import { Button, ErrorNote, InfoTip, Note, Pager, Progress, SearchMiss } from "@/shared/ui";
 import { cn, fmt, useNow } from "@/shared/lib";
-import type { NewsBoard as Board, StorySort } from "@/shared/api";
+import type { NewsBoard as Board } from "@/shared/api";
 import {
   NEWS_PAGE_OPTIONS,
-  NEWS_VIEWS,
-  NEWS_WINDOWS,
-  STORY_SORTS,
-  storySortDir,
+  newsQuery,
+  shownOrder,
   useNewsPrefs,
   useSweepNews,
   type NewsFilters,
-  type NewsView,
 } from "@/entities/news";
-import { bySource, SourceGroupTitle } from "./parts";
-import { StoryCard } from "./StoryCard";
+import { SummarizeAllButton, SummarizeAllError } from "@/features/story-summary";
 import { StoryTable } from "./StoryTable";
 
 /**
- * Стрічка джерел.
+ * Стрічка джерел — однією таблицею, і все керування в її шапці: пошук,
+ * порядок ланцюжком, відбори за джерелом, вікном і оцінкою (`StoryTable`).
  *
- * Керування те саме, що й на дошці трендів: порядок із напрямом, фільтр за
- * джерелом, два види — список і щільний список. Сітки немає: вона існує заради
- * мініатюр, а в новин їх немає.
+ * Звичайного списку великими картками більше немає: новина — це заголовок і
+ * кілька чисел, і таблиця показує їх щільніше й порівнянніше. Тут лишилось
+ * те, що до самих рядків не належить: хід обходу, сторінки, прибране.
  */
-
-const VIEW_LABELS: Record<NewsView, { label: string; icon: typeof ListIcon }> = {
-  list: { label: "Список", icon: ListIcon },
-  dense: { label: "Щільний список", icon: Rows4Icon },
-};
-
-/** Radix не приймає порожнього значення пункту, тож «усі джерела» — окреме слово. */
-const ALL = "all";
 
 export function NewsFeed({
   board,
@@ -67,7 +34,7 @@ export function NewsFeed({
   filters: NewsFilters;
   onFilters: (patch: Partial<NewsFilters>) => void;
   loading: boolean;
-  /** На екрані ще попередня добірка, нова вже їде — список на мить тьмяніє. */
+  /** На екрані ще попередня добірка, нова вже їде — рядки на мить тьмяніють. */
   updating?: boolean;
 }) {
   const top = useRef<HTMLDivElement>(null);
@@ -76,23 +43,10 @@ export function NewsFeed({
   const now = useNow(Boolean(state?.running || state?.nextAt), state?.running ? 1000 : 30_000);
   const percent = state?.total ? Math.round((state.done / state.total) * 100) : 0;
 
-  const stored = useNewsPrefs((s) => s.view);
-  const setView = useNewsPrefs((s) => s.setView);
-  // Запис у браузері міг лишитись від старішої версії — показуємо те, що знаємо.
-  const view: NewsView = NEWS_VIEWS.includes(stored) ? stored : "list";
-
-  const sort = filters.sort ?? "heat";
-  const dir = filters.dir ?? storySortDir(sort);
-  // Групи — лише на свіжих даних: поки на екрані ще попередній порядок, різати
-  // його на групи за джерелом означало б показати випадкові шматки з
-  // повторюваними заголовками.
-  const grouped = sort === "source" && !updating;
-
-  /** Новий порядок — з його природного напряму; той самий удруге — навпаки. */
-  const onSort = (key: StorySort) =>
-    key === sort
-      ? onFilters({ dir: dir === "asc" ? "desc" : "asc" })
-      : onFilters({ sort: key, dir: storySortDir(key) });
+  // Групи — лише на свіжих даних і лише коли джерело — головний порядок: поки на
+  // екрані ще попередній порядок, різати його на групи за джерелом означало б
+  // показати випадкові шматки з повторюваними заголовками.
+  const grouped = shownOrder(filters.order)[0]!.sort === "source" && !updating;
 
   // Клік по джерелу чи «далі» внизу стрічки лишає людину внизу вже іншого
   // списку — повертаємо на його початок.
@@ -100,108 +54,14 @@ export function NewsFeed({
     onFilters(patch);
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  const onSource = (sourceId: string) => jump({ sourceId });
   const setPerPage = useNewsPrefs((s) => s.setPerPage);
 
+  // Сторінка, яку бачить людина: поки вона та сама, черга змістів добирає з неї новини, що зайшли.
+  const scope = board && !updating ? newsQuery({ ...filters, limit: board.page.limit }) : null;
+  const sweepable = !state?.running && !sweep.isPending;
+
   return (
-    <div className="grid gap-3">
-
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex items-center gap-1">
-          <Select value={sort} onValueChange={(key) => onSort(key as StorySort)}>
-            <SelectTrigger size="sm" className="w-36" aria-label="Порядок">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STORY_SORTS.map((s) => (
-                <SelectItem key={s.value} value={s.value}>
-                  {s.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="outline"
-            size="sm"
-            className="px-2"
-            title={dir === "desc" ? "за спаданням — перевернути" : "за зростанням — перевернути"}
-            aria-label={dir === "desc" ? "за спаданням" : "за зростанням"}
-            onClick={() => onFilters({ dir: dir === "asc" ? "desc" : "asc" })}
-          >
-            {dir === "desc" ? <ArrowDownWideNarrowIcon /> : <ArrowUpNarrowWideIcon />}
-          </Button>
-          <InfoTip label="Як сортується">
-            <ul>
-              {STORY_SORTS.map((s) => (
-                <li key={s.value}>
-                  <b className="font-medium">{s.label}</b> — {s.hint}
-                </li>
-              ))}
-            </ul>
-            <p>Без балів (звичайний RSS) і без другого обходу — завжди в кінці.</p>
-            <p>
-              GitHub міряється зірками, а множник там — із темпу: зірок за добу життя
-              репозиторію проти типового.
-            </p>
-          </InfoTip>
-        </span>
-
-        <Segmented
-          value={String(filters.days ?? board?.window.days ?? 7)}
-          options={NEWS_WINDOWS}
-          onChange={(days) => onFilters({ days: Number(days) })}
-        />
-
-        {board && board.sources.length > 1 && (
-          <Select
-            value={filters.sourceId ?? ALL}
-            onValueChange={(id) => onFilters({ sourceId: id === ALL ? null : id })}
-          >
-            <SelectTrigger size="sm" className="w-44" aria-label="Джерело">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Усі джерела</SelectItem>
-              {board.sources.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {s.title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        <div className="ml-auto flex items-center gap-2">
-          <ToggleGroup
-            type="single"
-            size="sm"
-            value={view}
-            onValueChange={(next) => next && setView(next as NewsView)}
-            aria-label="Вигляд"
-          >
-            {NEWS_VIEWS.map((v) => {
-              const { label, icon: Icon } = VIEW_LABELS[v];
-              return (
-                <ToggleGroupItem key={v} value={v} aria-label={label} title={label}>
-                  <Icon />
-                </ToggleGroupItem>
-              );
-            })}
-          </ToggleGroup>
-
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={state?.running || sweep.isPending}
-            title="перечитати джерела — квоти YouTube не витрачає"
-            onClick={() => sweep.mutate()}
-          >
-            <RefreshCwIcon className={cn(state?.running && "animate-spin")} />
-            Перечитати
-          </Button>
-        </div>
-      </div>
-
+    <div ref={top} className="grid scroll-mt-[calc(var(--shell-top,0px)+1rem)] gap-3">
       {state?.running && (
         <>
           <Progress value={percent} className="h-1.5" />
@@ -212,29 +72,51 @@ export function NewsFeed({
       )}
 
       <ErrorNote error={sweep.error} />
+      <SummarizeAllError />
 
-      <div className={cn("transition-opacity", updating && "opacity-60")} aria-busy={updating}>
-        {loading && !board ? (
-          <div className="grid gap-2">
-            {Array.from({ length: view === "dense" ? 8 : 3 }, (_, i) => (
-              <Skeleton key={i} className={view === "dense" ? "h-10" : "h-28"} />
-            ))}
-          </div>
-        ) : !board || board.stories.length === 0 ? (
-          <Empty board={board} />
-        ) : view === "dense" ? (
-          <StoryTable
-            stories={board.stories}
-            sources={board.sources}
-            grouped={grouped}
-            sort={sort}
-            dir={dir}
-            onSort={onSort}
-            onSource={onSource}
-          />
-        ) : (
-          <Cards board={board} grouped={grouped} onSource={onSource} />
-        )}
+      {/* Тьмяніють лише рядки: шапка з керуванням лишається яскравою й живою. */}
+      <div className={cn("transition-opacity", updating && "[&_tbody]:opacity-60")} aria-busy={updating}>
+        <StoryTable
+          board={board}
+          filters={filters}
+          onFilters={onFilters}
+          loading={loading}
+          updating={updating}
+          grouped={grouped}
+          empty={
+            <Empty
+              board={board}
+              filters={filters}
+              onFilters={onFilters}
+              onSweep={sweepable ? () => sweep.mutate() : undefined}
+            />
+          }
+          summarizeAll={
+            board &&
+            board.stories.length > 0 && (
+              <SummarizeAllButton
+                stories={board.stories}
+                rateable={board.rateable}
+                scope={scope}
+                className="px-1.5"
+              />
+            )
+          }
+          actionsHead={
+            <Button
+              size="sm"
+              variant="ghost"
+              className="px-2"
+              disabled={!sweepable}
+              title="перечитати джерела — квоти YouTube не витрачає"
+              aria-label="Перечитати"
+              onClick={() => sweep.mutate()}
+            >
+              <RefreshCwIcon className={cn(state?.running && "animate-spin")} />
+            </Button>
+          }
+          onSource={(sourceId) => jump({ sourceId })}
+        />
       </div>
 
       {board && (
@@ -278,44 +160,19 @@ export function NewsFeed({
   );
 }
 
-/** Звичайний список — з заголовками джерел, коли порядок «за джерелом». */
-function Cards({
-  board,
-  grouped,
-  onSource,
-}: {
-  board: Board;
-  grouped: boolean;
-  onSource: (sourceId: string) => void;
-}) {
-  const groups = grouped
-    ? bySource(board.stories)
-    : [{ id: "", title: "", stories: board.stories }];
-
-  return (
-    <div className="grid gap-2">
-      {groups.map((group, i) => (
-        <Fragment key={`${group.id}-${i}`}>
-          {group.id && (
-            <SourceGroupTitle
-              id={group.id}
-              title={group.title}
-              sources={board.sources}
-              onSource={onSource}
-              className="pt-1"
-            />
-          )}
-          {group.stories.map((story) => (
-            <StoryCard key={story.id} story={story} onSource={onSource} />
-          ))}
-        </Fragment>
-      ))}
-    </div>
-  );
-}
-
 /** Порожньо тут означає різне: джерел немає, усі вимкнені чи обходу ще не було. */
-function Empty({ board }: { board: Board | undefined }) {
+function Empty({
+  board,
+  filters,
+  onFilters,
+  onSweep,
+}: {
+  board: Board | undefined;
+  filters: NewsFilters;
+  onFilters: (patch: Partial<NewsFilters>) => void;
+  /** Немає, поки обхід уже йде. */
+  onSweep?: () => void;
+}) {
   if (!board) return <Note>стрічка не читається</Note>;
 
   // Джерела в кожного каналу свої, і в нового їх немає зовсім — це не те саме,
@@ -329,7 +186,38 @@ function Empty({ board }: { board: Board | undefined }) {
   }
 
   if (!board.sweep.last) {
-    return <Note>Джерела є, обходу ще не було. Натисніть «Перечитати».</Note>;
+    return (
+      <Note className="flex flex-wrap items-center gap-x-2">
+        Джерела є, обходу ще не було
+        {onSweep && (
+          <button type="button" className="text-primary hover:underline" onClick={onSweep}>
+            перечитати
+          </button>
+        )}
+      </Note>
+    );
+  }
+
+  const q = filters.q?.trim();
+  if (q) {
+    const allTime = (filters.days ?? board.window.days) === 0;
+    return <SearchMiss q={q} onAllTime={allTime ? undefined : () => onFilters({ days: 0 })} />;
+  }
+
+  // Відбори стоять у шапці, тож і зняти їх — одним кліком тут, а не шукаючи, котрий звузив.
+  if (filters.sourceId || (filters.fit !== undefined && filters.fit !== null)) {
+    return (
+      <Note className="flex flex-wrap items-center gap-x-2">
+        Нічого з такими відборами
+        <button
+          type="button"
+          className="text-primary hover:underline"
+          onClick={() => onFilters({ sourceId: null, fit: null })}
+        >
+          зняти відбори
+        </button>
+      </Note>
+    );
   }
 
   return <Note>Нічого немає</Note>;

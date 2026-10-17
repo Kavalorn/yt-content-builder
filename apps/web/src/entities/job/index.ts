@@ -25,6 +25,7 @@ export {
   usePublish,
   usePurgePlan,
   useResumeJob,
+  useRegenChunk,
   useResumeStep,
   useRetryStep,
   useSetStepMode,
@@ -33,6 +34,7 @@ export {
   useUploadThumb,
   useUploadThumbImage,
   useUploadThumbVariant,
+  useVoiceChunks,
 } from "./api/hooks";
 export { useOpenJob } from "./model/navigate";
 export { isOnChannel, publishLine } from "./model/publish";

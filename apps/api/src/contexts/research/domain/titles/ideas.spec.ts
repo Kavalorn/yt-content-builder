@@ -130,6 +130,7 @@ const brief = (over: Partial<TitleBrief>): TitleBrief => ({
   basis: "title",
   title: "Локальний TTS для оповідань",
   description: "",
+  targetSec: null,
   refs: [],
   script: "",
   channel: null,
@@ -209,5 +210,155 @@ describe("промпт назв", () => {
     const prompt = TitleIdeaRules.prompt(brief({ basis: "script", script: "Текст." }));
     expect(prompt).not.toContain("ANGLE");
     expect(prompt).toContain(`exactly ${TitleIdeaRules.IDEAS} lines`);
+  });
+});
+
+describe("тривалість і чи вистачить референсів", () => {
+  const article = (chars: number, url = "https://blog.example/x") =>
+    ref({ url, headline: "Benchmark", text: `${"XTTS needs 6 GB of VRAM. ".repeat(Math.ceil(chars / 25))}`.slice(0, chars) });
+
+  it("з референсів і з довжиною: довжина у відео, кути під неї, оцінка першим рядком", () => {
+    const prompt = TitleIdeaRules.prompt(
+      brief({ basis: "refs", targetSec: 600, refs: [article(4000), ref({ url: "https://b.example", text: "short" })] }),
+    );
+    expect(prompt).toContain("Target length: 10 minutes of narration (about 10500 characters)");
+    expect(prompt).toContain("- sized for 10 minutes of narration");
+    expect(prompt).toContain("a narrower angle the material covers in depth");
+    expect(prompt).toContain("to fill 10 minutes of narration (about 10500 characters) without padding");
+    expect(prompt).toContain("Together they hold 4005 characters of text.");
+    expect(prompt).toContain("FILL is an integer from 1 to 10");
+    expect(prompt).toContain("LENGTH is the honest length for this material");
+    expect(prompt).toMatch(
+      /the FILL and LENGTH lines first, then exactly 10 numbered items[^]*\nFILL: <1-10> — [^\n]+\nLENGTH: <whole minutes>\n1\. <title>\nANGLE: <its angle>/,
+    );
+  });
+
+  it("оцінку не просимо: без довжини, зі звіту, з назви, з готового тексту", () => {
+    const noTarget = TitleIdeaRules.prompt(brief({ basis: "refs", refs: [article(500)] }));
+    expect(noTarget).not.toContain("FILL");
+    expect(noTarget).not.toContain("Target length");
+
+    const research = TitleIdeaRules.prompt(
+      brief({ basis: "research", targetSec: 600, research: { name: "r.md", text: "Kokoro runs on a CPU." } }),
+    );
+    expect(research).not.toContain("FILL");
+    expect(research).toContain("Target length: 10 minutes");
+
+    const title = TitleIdeaRules.prompt(brief({ targetSec: 300 }));
+    expect(title).not.toContain("FILL");
+    expect(title).toContain("not one fact stretched thin");
+
+    const script = TitleIdeaRules.prompt(brief({ basis: "script", targetSec: 300, script: "Текст." }));
+    expect(script).not.toContain("Target length");
+    expect(script).not.toContain("sized for");
+  });
+
+  it("текст референсів: короткий — цілком, довгі ділять залишок; обрізане — з повною довжиною", () => {
+    const refs = [article(2_000, "https://a.example"), article(30_000, "https://b.example"), article(30_000, "https://c.example")];
+    const prompt = TitleIdeaRules.prompt(brief({ basis: "refs", refs }));
+    // Без довжини — 18 000 на всіх: 2 000 короткому, по 8 000 двом довгим.
+    expect(prompt).not.toContain("2000 characters in full");
+    expect(prompt.match(/\(30000 characters in full; the first 8000 shown\)/g)).toHaveLength(2);
+
+    // 20 хвилин — бюджет більший: модель має бачити, чи вистачить матеріалу.
+    const long = TitleIdeaRules.prompt(brief({ basis: "refs", targetSec: 1200, refs }));
+    expect(long.match(/\(30000 characters in full; the first 21500 shown\)/g)).toHaveLength(2);
+  });
+
+  it("знаки — увесь прочитаний текст, без обрізання", () => {
+    expect(TitleIdeaRules.refChars([article(30_000), ref({ text: "abc" }), ref({ failed: "403" })])).toBe(30_003);
+  });
+
+  it("рядок оцінки — у будь-якому вигляді; не пропозиція; за межами шкали — до країв", () => {
+    const raw = "FILL: 7 — Цифр по VRAM досить, замірів швидкості бракує.\nLENGTH: 7\n1. A title\nANGLE: кут";
+    expect(TitleIdeaRules.fill(raw)).toEqual({ score: 7, why: "Цифр по VRAM досить, замірів швидкості бракує.", minutes: 7 });
+    expect(TitleIdeaRules.parse(raw)).toEqual([{ title: "A title", angle: "кут" }]);
+
+    expect(TitleIdeaRules.fill("**Fill:** 9/10. Матеріалу з запасом.")).toEqual({ score: 9, why: "Матеріалу з запасом.", minutes: null });
+    expect(TitleIdeaRules.fill("FILL: 14")).toEqual({ score: 10, why: "", minutes: null });
+    expect(TitleIdeaRules.fill("1. A title\nANGLE: кут")).toBeNull();
+    // Назва-пункт, що починається словом «Fill», — назва, а не оцінка.
+    expect(TitleIdeaRules.fill("- Fill: 5 ways to use VRAM")).toBeNull();
+    expect(parseTitles("- Fill: 5 ways to use VRAM")).toEqual(["Fill: 5 ways to use VRAM"]);
+  });
+
+  it("рекомендована довжина: «хв», проміжок — серединою, за межами — до країв; без оцінки — не показується", () => {
+    const minutes = (line: string) => TitleIdeaRules.fill(`FILL: 6 — ok\n${line}`)?.minutes;
+    expect(minutes("**Length:** 8 min")).toBe(8);
+    expect(minutes("LENGTH: ~6-9 хв")).toBe(8);
+    expect(minutes("LENGTH: 0")).toBe(1);
+    expect(minutes("LENGTH: 500")).toBe(120);
+    expect(minutes("LENGTH: багато")).toBeNull();
+    expect(TitleIdeaRules.fill("LENGTH: 7")).toBeNull();
+  });
+});
+
+describe("референси цілком", () => {
+  const long = (chars: number, url: string) => ref({ url, text: "a".repeat(chars) });
+
+  it("стаття на 100 000 знаків — уся; одна — не більше, ніж отримає сценарист; разом — до стелі", () => {
+    const one = TitleIdeaRules.prompt(brief({ basis: "refs", fullRefs: true, refs: [long(100_000, "https://a.example")] }));
+    expect(one).not.toContain("characters in full");
+    expect(one).toContain("a".repeat(100_000));
+
+    const huge = TitleIdeaRules.prompt(brief({ basis: "refs", fullRefs: true, refs: [long(150_000, "https://a.example")] }));
+    expect(huge).toContain("(150000 characters in full; the first 120000 shown)");
+
+    const three = TitleIdeaRules.prompt(
+      brief({
+        basis: "refs",
+        fullRefs: true,
+        refs: [long(100_000, "https://a.example"), long(100_000, "https://b.example"), long(100_000, "https://c.example")],
+      }),
+    );
+    // 200 000 на трьох: 66 666 + 66 667 + 66 667.
+    expect(three.match(/\(100000 characters in full; the first 6666[67] shown\)/g)).toHaveLength(3);
+  });
+
+  it("без галочки та сама стаття — уривком", () => {
+    const prompt = TitleIdeaRules.prompt(brief({ basis: "refs", refs: [long(100_000, "https://a.example")] }));
+    expect(prompt).toContain("(100000 characters in full; the first 18000 shown)");
+  });
+});
+
+describe("правки до списку", () => {
+  it("показаний список з кутами і всі правки — у промпт; англійська й чесність лишаються", () => {
+    const prompt = TitleIdeaRules.prompt(
+      brief({
+        basis: "refs",
+        refs: [ref({ text: "XTTS takes 6 GB" })],
+        notes: ["коротші", "третя добра — ще в її дусі"],
+        previous: [
+          { title: "First title", angle: "перший кут" },
+          { title: "Second title", angle: "" },
+        ],
+      }),
+    );
+    expect(prompt).toContain("<author_feedback>");
+    expect(prompt).toContain("The author reviewed this list:\n1. First title\n   ANGLE: перший кут\n2. Second title\n\n");
+    expect(prompt).toContain("all of them still apply:\n- коротші\n- третя добра — ще в її дусі");
+    expect(prompt).toContain("titles stay in English, stay honest to the material");
+    expect(prompt).toContain("keep it word for word");
+  });
+
+  it("без правок блоку немає; правки без списку — без «reviewed»", () => {
+    expect(TitleIdeaRules.prompt(brief({}))).not.toContain("<author_feedback>");
+    const more = TitleIdeaRules.prompt(brief({ notes: ["коротші"] }));
+    expect(more).toContain("<author_feedback>");
+    expect(more).not.toContain("reviewed this list");
+  });
+
+  it("з запиту: порожнє й не текст — геть, пробіли — в один, задовге — обрізано, лише останні", () => {
+    const notes = TitleIdeaRules.notes(["  коротші\n  з цифрою ", "", 42, "x".repeat(900), ...Array.from({ length: 8 }, (_, i) => `n${i}`)]);
+    expect(notes).toHaveLength(6);
+    expect(notes.at(-1)).toBe("n7");
+    expect(TitleIdeaRules.notes(["  коротші\n  з цифрою ", "x".repeat(900)])).toEqual(["коротші з цифрою", "x".repeat(500)]);
+
+    expect(
+      TitleIdeaRules.previous([{ title: " A ", angle: "кут" }, { title: "" }, "рядок", null, { title: "B", angle: 5 }]),
+    ).toEqual([
+      { title: "A", angle: "кут" },
+      { title: "B", angle: "" },
+    ]);
   });
 });

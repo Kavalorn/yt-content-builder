@@ -4,6 +4,7 @@ import { ArrowUpCircleIcon, LoaderIcon, RefreshCwIcon } from "lucide-react";
 import type { ModelInfo } from "@/shared/api";
 import { fmt } from "@/shared/lib";
 import { Button, Checkbox, ErrorNote, InfoTip } from "@/shared/ui";
+import { ClaudeAccount } from "@/features/claude-login";
 import { useCheckClaude, useClaudeAutoUpdate, useClaudeCatalog, useUpdateClaude } from "../api/claude";
 
 /**
@@ -49,6 +50,8 @@ export function ClaudeStatus({ models }: { models: ModelInfo[] }) {
           </Button>
         )}
       </div>
+
+      <ClaudeAccount />
 
       {/* Що саме віддає CLI: пункт меню → модель, якою він піде. Псевдонім сам по
           собі нічого не каже — `opus` учора був Opus 5, сьогодні Opus 5.5. */}

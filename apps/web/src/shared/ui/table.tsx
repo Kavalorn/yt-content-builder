@@ -1,9 +1,14 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/shared/lib";
 
-function Table({ className, ...props }: ComponentProps<"table">) {
+/**
+ * `scroll={false}` — без власної прокрутки вбік: лише так шапка таблиці може
+ * липнути до верху сторінки. Тоді таблиця мусить уміщатись сама — стовпцями,
+ * що ховаються на вузькому.
+ */
+function Table({ className, scroll = true, ...props }: ComponentProps<"table"> & { scroll?: boolean }) {
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+    <div data-slot="table-container" className={cn("relative w-full", scroll && "overflow-x-auto")}>
       <table
         data-slot="table"
         className={cn("w-full caption-bottom text-sm", className)}

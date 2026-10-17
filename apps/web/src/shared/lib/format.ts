@@ -27,9 +27,9 @@ export const minutes = (sec: number) => `${Math.round(sec / 60)} хв`;
 
 /** `4:07` — для тривалостей, які людина звіряє з плеєром. */
 export function clock(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
+  // Спершу до цілих секунд — інакше 239.6 с ставало б «3:60», а не «4:00».
+  const total = Math.round(sec);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
 /** Скільки триває крок: секунди до хвилини, далі хвилини. */

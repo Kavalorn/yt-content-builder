@@ -4,6 +4,7 @@ import { DOCUMENT_MAX_CHARS } from "../../../../platform/documents/document-text
 import { MusicPoolService, ThumbTemplateService } from "../../../library/public-api";
 import { ChannelCatalog } from "../../../publishing/public-api";
 import type { Job, MusicMode, ScriptMode, ThumbMode } from "../../domain/job";
+import { JobStart } from "../../domain/job-start";
 import { References } from "../../domain/refs";
 import { JobRepository } from "../../infrastructure/persistence/job.repository";
 import { VideoAppDirectory } from "../../infrastructure/video-apps/video-app.directory";
@@ -11,6 +12,7 @@ import { ChannelApps } from "../channel-apps.service";
 import { ProfileChoices } from "../profiles/profile-choices.service";
 import { JobQueue } from "../queue/job-queue.service";
 import { JobRequestError } from "./job-request.error";
+import { ScheduledStarts } from "./scheduled-starts.service";
 
 const MIN_TARGET_SEC = 30;
 
@@ -47,11 +49,14 @@ export type NewJobInput = {
   confirmPaid?: boolean;
   /** Без нього — для обраного каналу. */
   channel?: string | null;
+  /** Мілісекунди Unix: стати в чергу не одразу, а тоді. Без нього чи вже минуло — одразу. */
+  startAt?: number | null;
 };
 
 /**
- * Нова задача — і одразу в чергу. Канал і його тека фіксуються в мить
- * створення: сцени й рендер ляжуть саме туди, хай канал потім і переїде.
+ * Нова задача — і одразу в чергу, або о призначеній годині. Канал і його тека
+ * фіксуються в мить створення: сцени й рендер ляжуть саме туди, хай канал
+ * потім і переїде.
  */
 @Injectable()
 export class JobCreationService {
@@ -64,11 +69,15 @@ export class JobCreationService {
     private readonly musicPool: MusicPoolService,
     private readonly queue: JobQueue,
     private readonly templates: ThumbTemplateService,
+    private readonly starts: ScheduledStarts,
   ) {}
 
   async create(input: NewJobInput): Promise<Job> {
     const title = input.title?.trim();
     if (!title) throw new JobRequestError("потрібна назва");
+
+    const start = JobStart.parse(input.startAt, Date.now());
+    if (!start.ok) throw new JobRequestError(start.error);
 
     const channel = await this.channelFor(input.channel);
     const targetSec = Number(input.targetSec);
@@ -120,7 +129,8 @@ export class JobCreationService {
     });
     // Шаблон — у стан, до черги: крок мініатюри прочитає його, коли дійде.
     if (thumbTemplate) this.jobs.patchState(job.id, { thumbTemplate });
-    this.queue.enqueue(job.id);
+    if (start.value !== null) this.starts.schedule(job.id, start.value);
+    else this.queue.enqueue(job.id);
     return job;
   }
 

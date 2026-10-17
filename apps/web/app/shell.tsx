@@ -43,6 +43,22 @@ export function Shell({ children }: { children: ReactNode }) {
     else entered.current = true;
   }, [pathname]);
 
+  /*
+   * Висота шапки — у змінну `--shell-top`: під неї липнуть шапки таблиць.
+   * Число не стале — на вузькому вікні шапка переноситься у два рядки.
+   */
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = header.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const keep = () => root.style.setProperty("--shell-top", `${el.offsetHeight}px`);
+    keep();
+    const watch = new ResizeObserver(keep);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
   return (
     <TooltipProvider>
       <div className="flex min-h-dvh flex-col">
@@ -51,7 +67,10 @@ export function Shell({ children }: { children: ReactNode }) {
          * — це довга сторінка, і до цього перехід між розділами починався з
          * прокрутки назад угору.
          */}
-        <header className="border-border/60 bg-background/75 sticky top-0 z-30 border-b backdrop-blur-md">
+        <header
+          ref={header}
+          className="border-border/60 bg-background/75 sticky top-0 z-30 border-b backdrop-blur-md"
+        >
           <div className="mx-auto flex w-full max-w-[1500px] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-2.5 md:px-6">
             <Link href="/" className="group flex items-center gap-2.5">
               <span className="from-primary to-success text-primary-foreground grid size-8 place-items-center rounded-lg bg-gradient-to-br shadow-[0_0_20px_-6px_var(--primary)] transition-transform duration-200 group-hover:scale-105">

@@ -67,6 +67,8 @@ beforeAll(async () => {
     );
     video.run("v-gpu", "UC-rival-gpu", "Нова відеокарта", at(DAY), 90_000, at(DAY), at(HOUR));
     video.run("v-mix", "UC-rival-mix", "Пиріг за десять хвилин", at(DAY), 70_000, at(DAY), at(HOUR));
+    // Давно за будь-яким вікном — знаходиться лише пошуком за весь час.
+    video.run("v-old", "UC-rival-gpu", "Стара ВІДЕОКАРТА за п’ять копійок", at(60 * DAY), 40_000, at(60 * DAY), at(HOUR));
 
     // Джерело новин — лише в A.
     sqlite
@@ -81,6 +83,12 @@ beforeAll(async () => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run("hn:1", "hn", "Нова відеокарта вдвічі швидша", "https://example.com/1", at(2 * HOUR), at(2 * HOUR), at(HOUR), 500);
+    sqlite
+      .prepare(
+        `INSERT INTO news_stories (id, source_id, title, url, published_at, first_seen, seen_at, score)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run("hn:old", "hn", "Відеокарти минулого року", "https://example.com/old", at(20 * DAY), at(20 * DAY), at(HOUR), 300);
   });
 }, 60_000);
 
@@ -132,6 +140,43 @@ describe("тренди", () => {
     const board = (await api.ask(`/api/news?owner=${A}&status=all&limit=1&offset=5`)).body as NewsBoard;
     expect(board.page).toEqual({ offset: 0, limit: 1, total: 1 });
     expect(board.stories.map((s) => s.id)).toEqual(["hn:1"]);
+  });
+
+  it("пошук — підрядком у назві, без регістру, у межах вікна", async () => {
+    const found = async (query: string) => {
+      const board = (await api.ask(`/api/trends?owner=${A}&shorts=all&q=${encodeURIComponent(query)}`)).body as TrendBoard;
+      return board.videos.map((v) => v.id).sort();
+    };
+
+    expect(await found("відеокарт")).toEqual(["v-gpu"]);
+    expect(await found("ПИРІГ")).toEqual(["v-mix"]);
+    // Назва каналу — не назва відео: для неї є свій фільтр.
+    expect(await found("gpu щодня")).toEqual([]);
+    expect(await found("  ")).toEqual(["v-gpu", "v-mix"]);
+    expect(await found("суші")).toEqual([]);
+  });
+
+  it("нуль днів — без вікна: пошук бачить усе, що лежить у базі", async () => {
+    const board = (await api.ask(`/api/trends?owner=${A}&shorts=all&days=0&q=${encodeURIComponent("відеокарт")}`))
+      .body as TrendBoard;
+    expect(board.window.days).toBe(0);
+    expect(board.videos.map((v) => v.id).sort()).toEqual(["v-gpu", "v-old"]);
+    expect(board.page.total).toBe(2);
+
+    // Апостроф у назві й у запиті — різні знаки, а слово те саме.
+    const apostrophe = (await api.ask(`/api/trends?owner=${A}&days=0&q=${encodeURIComponent("п'ять")}`))
+      .body as TrendBoard;
+    expect(apostrophe.videos.map((v) => v.id)).toEqual(["v-old"]);
+  });
+
+  it("стрічка новин шукає в назвах, а за весь час — і старе", async () => {
+    const found = async (query: string) =>
+      ((await api.ask(`/api/news?owner=${A}&${query}`)).body as NewsBoard).stories.map((s) => s.id).sort();
+
+    expect(await found(`q=${encodeURIComponent("Відеокарт")}`)).toEqual(["hn:1"]);
+    expect(await found(`q=${encodeURIComponent("відеокарт")}&days=0`)).toEqual(["hn:1", "hn:old"]);
+    expect(await found("q=hacker")).toEqual([]);
+    expect(await found("q=nothing")).toEqual([]);
   });
 
   it("прибране з дошки одного каналу лишається на дошці іншого", async () => {

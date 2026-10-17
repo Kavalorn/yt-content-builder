@@ -25,6 +25,8 @@ export type CheckBrief = {
   /** Скільки хвилин тексту треба наповнити. `null` — не сказали. */
   targetSec: number | null;
   refs: ReadRef[];
+  /** Показати моделі референси цілком, а не уривками. */
+  fullRefs?: boolean;
   script: string;
   research?: ResearchText | null;
 };

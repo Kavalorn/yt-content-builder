@@ -1,8 +1,19 @@
 "use client";
 
-import { CheckIcon, LoaderIcon, RefreshCwIcon, Undo2Icon, WandSparklesIcon } from "lucide-react";
+import { useState } from "react";
+import {
+  CheckIcon,
+  FileTextIcon,
+  LoaderIcon,
+  RefreshCwIcon,
+  SendHorizontalIcon,
+  Undo2Icon,
+  WandSparklesIcon,
+  XIcon,
+} from "lucide-react";
+import { CHARS_PER_SEC } from "@ycb/contracts";
 import type { TitleIdeasBasis } from "@/shared/api";
-import { cn, useNow } from "@/shared/lib";
+import { cn, fmt, useNow } from "@/shared/lib";
 import {
   Button,
   Field,
@@ -14,14 +25,19 @@ import {
   PopoverContent,
   PopoverTrigger,
   Skeleton,
+  Textarea,
 } from "@/shared/ui";
 import { PaidConfirm } from "@/entities/profile";
 import { useDraft } from "../model/draft-store";
+import { useFullRefs } from "../model/full-refs";
 import { useTitleIdeas, type TitleIdeasState } from "../model/use-title-ideas";
-import { TitleCheckButton } from "./TitleCheck";
+import { TitleCheckButton, tone } from "./TitleCheck";
 
 /** Після стількох знаків YouTube обрізає назву в пошуку й у рекомендаціях. */
 const VISIBLE = 70;
+
+/** Більше поле «Тривалість» не приймає. */
+const MINUTES_MAX = 60;
 
 const TRIGGER: Record<TitleIdeasBasis, string> = {
   research: "назви з дослідження",
@@ -53,12 +69,13 @@ export function TitleField() {
                 <p>
                   Кнопка праворуч пропонує 10 назв. Є дослідження — з нього: кожна назва бере з звіту
                   одну історію. Є референси — з них: сервер читає сторінки й відео, а модель обіцяє в
-                  назві лише те, що там справді є. Немає нічого — гачковіші варіанти вашої назви. У
+                  назві лише те, що там справді є, і каже, скільки в них тексту й чи вистачить його на
+                  задану тривалість без води (1–10). Немає нічого — гачковіші варіанти вашої назви. У
                   ручному режимі — з тексту озвучки.
                 </p>
                 <p>
-                  До кожної назви — кут: про що відео і як воно виконує обіцянку назви. Вибрали назву —
-                  кут лягає в «Опис», і сценарій пишеться саме під неї.
+                  До кожної назви — кут: про що відео і як воно виконує обіцянку назви, під «Тривалість»
+                  з форми. Вибрали назву — кут лягає в «Опис», і сценарій пишеться саме під неї.
                 </p>
                 <p>
                   Назви — завжди англійською, хоч би якою мовою були робоча назва, опис чи звіт. Голос
@@ -140,6 +157,8 @@ function IdeasCard({ ideas }: { ideas: TitleIdeasState }) {
     <>
       <Header ideas={ideas} />
 
+      {shown?.result.basis === "refs" && <Material ideas={ideas} />}
+
       {busy && <Rows />}
 
       {shown && (
@@ -185,7 +204,7 @@ function IdeasCard({ ideas }: { ideas: TitleIdeasState }) {
       {error && !busy && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-destructive text-xs">{error.message}</span>
-          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={() => ideas.run()}>
+          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={ideas.retry}>
             ще раз
           </Button>
         </div>
@@ -198,8 +217,79 @@ function IdeasCard({ ideas }: { ideas: TitleIdeasState }) {
         </Button>
       )}
 
+      {shown && <Fix ideas={ideas} />}
+
       {shown && <Footer ideas={ideas} />}
     </>
+  );
+}
+
+/** Правка словами: «коротші», «третя добра, решта без питань» — і новий список за нею. */
+function Fix({ ideas }: { ideas: TitleIdeasState }) {
+  const [note, setNote] = useState("");
+  const submit = () => {
+    const text = note.trim();
+    if (!text) return;
+    ideas.fix(text);
+    setNote("");
+  };
+
+  return (
+    <div className="grid gap-1.5">
+      {ideas.notes.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 text-xs">
+          <span className="text-muted-foreground">правки:</span>
+          {ideas.notes.map((n, i) => (
+            <span key={i} className="bg-muted max-w-56 truncate rounded px-1.5 py-0.5" title={n}>
+              {n}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5"
+            title="наступні списки — без цих правок"
+            onClick={ideas.clearNotes}
+          >
+            <XIcon className="size-3" />
+            скинути
+          </button>
+        </div>
+      )}
+      <form
+        className="flex items-start gap-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <Textarea
+          value={note}
+          rows={1}
+          onChange={(e) => setNote(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          aria-label="що змінити в назвах"
+          placeholder="що змінити: коротші, з цифрою, без питань…"
+          className="max-h-32 min-h-8 py-1.5 text-xs"
+        />
+        <Button type="submit" variant="outline" size="sm" className="h-8 shrink-0 px-2 text-xs" disabled={!note.trim()}>
+          <SendHorizontalIcon className="size-3" />
+          переробити
+        </Button>
+        <InfoTip>
+          <p>
+            Модель бачить показаний список і всі ваші правки до нього: «коротші», «більше цифр», «третя добра — ще
+            п&apos;ять у її дусі», «кути про особистий тест». Правки накопичуються й діють і на «ще 10», доки їх не
+            скинути.
+          </p>
+          <p>Англійська, чесність до матеріалу й межа в 100 знаків лишаються за будь-якої правки.</p>
+        </InfoTip>
+      </form>
+    </div>
   );
 }
 
@@ -248,19 +338,89 @@ function Header({ ideas }: { ideas: TitleIdeasState }) {
           Клік по назві — вона в поле, а її кут — в «Опис»: з опису модель пише сценарій. Число — довжина
           назви: після {VISIBLE} знаків YouTube обрізає її в пошуку.
         </p>
-        <p>«Ще 10» складає нові й не повторює вже запропонованих. «Повернути свою» ставить назад і назву, і опис.</p>
+        <p>
+          «Ще 10» складає нові й не повторює вже запропонованих. Не влаштовують — напишіть під списком, що змінити.
+          «Повернути свою» ставить назад і назву, і опис.
+        </p>
       </InfoTip>
       {result && !ideas.busy && (
         <Button
           variant="ghost"
           size="sm"
           className="ml-auto h-6 shrink-0 px-1.5 text-xs"
-          onClick={() => ideas.run(true)}
+          onClick={ideas.more}
         >
           <RefreshCwIcon className="size-3" />
           ще 10
         </Button>
       )}
+    </div>
+  );
+}
+
+/** Скільки тексту дали референси — і чи вистачить його на задану тривалість без води. */
+function Material({ ideas }: { ideas: TitleIdeasState }) {
+  const made = ideas.made!;
+  const { refChars, fill } = made.result;
+  const minutes = Math.max(1, Math.round(made.targetSec / 60));
+  // Список свіжий — отже, складений із тією ж галочкою, що стоїть зараз.
+  const full = useFullRefs((s) => s.full);
+  const patch = useDraft((s) => s.patch);
+  const advised = fill?.minutes ?? null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+      <FileTextIcon className="text-muted-foreground size-3 shrink-0" />
+      <span className="text-muted-foreground tabular-nums">
+        {fmt.whole(refChars)} симв.{full && " цілком"}
+      </span>
+      {fill && (
+        <>
+          <span className="text-muted-foreground">· без води на {minutes} хв:</span>
+          <span className={cn("font-semibold tabular-nums", tone(fill.score))}>{fill.score}/10</span>
+        </>
+      )}
+      {advised !== null && (
+        <>
+          <span className="text-muted-foreground">· рекомендовано</span>
+          {advised === minutes ? (
+            <span className="tabular-nums">{advised} хв</span>
+          ) : (
+            <button
+              type="button"
+              className="text-primary tabular-nums underline-offset-2 hover:underline"
+              title="поставити в «Тривалість»"
+              onClick={() => patch({ minutes: Math.min(MINUTES_MAX, advised) })}
+            >
+              {advised} хв
+            </button>
+          )}
+        </>
+      )}
+      <InfoTip>
+        {fill?.why && <p>{fill.why}</p>}
+        {advised !== null && (
+          <p>
+            Рекомендовано — на скільки хвилин озвучки референсів вистачає без води, хоч би яку тривалість задали.
+            Клік ставить її в «Тривалість»; назви тоді складуться під неї заново.
+          </p>
+        )}
+        <p>
+          Символи — увесь текст, який сервер дістав із прочитаних референсів: сторінки цілком, з відео YouTube —
+          лише опис. На {minutes} хв озвучки йде ≈{fmt.whole(made.targetSec * CHARS_PER_SEC)} символів, а щоб без
+          води, фактів у референсах має бути з запасом.
+        </p>
+        <p>
+          {full
+            ? "Модель бачила статті цілком — до 120 000 символів кожну."
+            : "Модель бачила уривки: довгу статтю — початок. «Читати цілком» біля «Референсів» покаже їй усе."}
+        </p>
+        <p>
+          Оцінка — від моделі, що складала назви: чи вистачить у референсах фактів на всю тривалість без води. 10 —
+          з запасом; 8 — впритул; 6 — на дві третини, решта була б водою; 4 — лише на коротке відео; 2 — майже
+          нічого, сценарій писався б з пам'яті.
+        </p>
+      </InfoTip>
     </div>
   );
 }

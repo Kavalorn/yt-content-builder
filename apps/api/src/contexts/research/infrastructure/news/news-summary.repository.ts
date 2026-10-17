@@ -56,6 +56,15 @@ export class NewsSummaryRepository {
       .all();
   }
 
+  /** Усі оцінки каналу під цю нішу — для порядку за оцінкою по всій стрічці, а не лише сторінці. */
+  fitScores(owner: string, profile: string): { storyId: string; score: number }[] {
+    return this.db
+      .select({ storyId: newsFits.storyId, score: newsFits.score })
+      .from(newsFits)
+      .where(and(eq(newsFits.owner, owner), eq(newsFits.profile, profile)))
+      .all();
+  }
+
   saveFit(row: FitRow) {
     const { owner, storyId, ...rest } = row;
     this.db

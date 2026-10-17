@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { config } from "../../../../platform/config";
 import { run } from "../../../../platform/process";
+import { ClaudeAuthError } from "../../domain/claude-code/claude-auth.error";
+import type { SignInProblem } from "../../domain/claude-code/claude-login";
 import type { ModelResult } from "../../domain/engine/model-engine";
 import { ClaudeCodeCommand, type ClaudeCommandFlags } from "./claude-code.command";
 import { ClaudeUsageStore } from "../usage/claude-usage.store";
@@ -18,11 +20,17 @@ export type ClaudeRunRequest = ClaudeCommandFlags &
 export class ClaudeCodeCli {
   /** Будь-які запущені `claude`, не лише задачні: оновлення CLI чекає, поки їх не стане. */
   private running = 0;
+  /** Останній виклик, що впав на вході, — поки після нього не було вдалого. */
+  private signedOut: SignInProblem | null = null;
 
   constructor(private readonly usage: ClaudeUsageStore) {}
 
   isBusy(): boolean {
     return this.running > 0;
+  }
+
+  signInProblem(): SignInProblem | null {
+    return this.signedOut;
   }
 
   /**
@@ -41,7 +49,12 @@ export class ClaudeCodeCli {
         timeoutMs: request.timeoutMs ?? config.claude.timeoutMs,
         onStdout: (line) => reader.readLine(line),
       });
-      return reader.result(exit);
+      const result = reader.result(exit);
+      this.signedOut = null;
+      return result;
+    } catch (error) {
+      if (error instanceof ClaudeAuthError) this.signedOut = { message: error.message, at: Date.now() };
+      throw error;
     } finally {
       this.running -= 1;
     }

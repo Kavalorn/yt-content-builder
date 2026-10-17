@@ -5,6 +5,7 @@ import { SCRIPT_BLOCK_SPLIT, defaultTemplateOf, type MusicMode } from "@/shared/
 import { cn, fmt } from "@/shared/lib";
 import {
   Button,
+  Checkbox,
   ErrorNote,
   Field,
   FieldRow,
@@ -28,8 +29,10 @@ import { defaultChoice, useDefaults } from "@/entities/settings";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
 import { useDeleteDraft, useSaveDraft } from "../api/drafts";
 import { draftFilled, draftTargetSec, useDraft } from "../model/draft-store";
+import { useFullRefs } from "../model/full-refs";
 import { useAngleInDescription } from "../model/use-title-ideas";
 import { ResearchField } from "./ResearchField";
+import { ScheduleStart } from "./ScheduleStart";
 import { TitleField } from "./TitleField";
 
 const MUSIC_OPTIONS: { value: MusicMode; label: string }[] = [
@@ -114,7 +117,8 @@ export function CreateJobForm() {
   // При ручному тексті ціль не питається, а рахується з нього ж.
   const targetSec = draftTargetSec(draft);
 
-  const submit = () => {
+  /** `startAt` — не одразу в чергу, а тоді. */
+  const submit = (startAt?: number) => {
     create.mutate(
       {
         title: draft.title.trim(),
@@ -139,6 +143,7 @@ export function CreateJobForm() {
         // Той канал, що видно у формі, — а не той, що буде обраним на сервері
         // в мить кліку: між ними могло статись перемикання в іншій вкладці.
         channel: channel?.id ?? null,
+        ...(startAt ? { startAt } : {}),
       },
       {
         onSuccess: (detail) => {
@@ -165,6 +170,9 @@ export function CreateJobForm() {
   // Голос і режими кроків — налаштування, а не робота: чернетка з них одних
   // нічим не відрізнялась би від порожньої форми.
   const typed = draftFilled(draft);
+
+  // Задачу ще не завести — ні одразу, ні на потім.
+  const blocked = draft.title.trim().length === 0 || (manual && !script);
 
   return (
     <div className="grid gap-5">
@@ -219,8 +227,20 @@ export function CreateJobForm() {
       <Field
         label="Референси"
         className={cn(manual && "opacity-50")}
-        info="Звідки брати факти. Одне посилання в рядок; після нього можна дописати, що саме звідти взяти. Порожньо — модель пише з пам'яті."
-        meta={manual && "не потрібні"}
+        info={
+          <>
+            <p>
+              Звідки брати факти. Одне посилання в рядок; після нього можна дописати, що саме звідти взяти.
+              Порожньо — модель пише з пам&apos;яті.
+            </p>
+            <p>
+              «Читати цілком» — для назв і оцінки назви: модель бачить статті повністю (до 120 000 символів кожну,
+              200 000 разом), а не уривки. Довше, а на платних моделях — дорожче. Сценарист читає статті цілком
+              завжди.
+            </p>
+          </>
+        }
+        meta={manual ? "не потрібні" : <FullRefsToggle />}
       >
         <Textarea
           value={manual ? "" : draft.refs}
@@ -430,17 +450,11 @@ export function CreateJobForm() {
       </div>
 
       <div className="flex items-center gap-2">
-        <Button
-          className="flex-1"
-          disabled={
-            create.isPending ||
-            draft.title.trim().length === 0 ||
-            (manual && !script)
-          }
-          onClick={submit}
-        >
+        <Button className="flex-1" disabled={blocked || create.isPending} onClick={() => submit()}>
           {create.isPending ? "створюю…" : "Створити"}
         </Button>
+
+        <ScheduleStart disabled={blocked} pending={create.isPending} onSchedule={submit} />
 
         {/* Чернетка не вимагає ні назви, ні повного тексту: її сенс саме в
             тому, щоб зберегти незакінчене. Тому умова тут одна — щось написано. */}
@@ -461,5 +475,18 @@ export function CreateJobForm() {
         </InfoTip>
       </div>
     </div>
+  );
+}
+
+/** Галочка в рядку підпису «Референси»: назви й оцінка бачать статті цілком. */
+function FullRefsToggle() {
+  const { full, setFull } = useFullRefs();
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Checkbox id="refs-full" checked={full} onCheckedChange={(v) => setFull(v === true)} className="size-3.5" />
+      <Label htmlFor="refs-full" className="text-xs font-normal">
+        читати цілком
+      </Label>
+    </span>
   );
 }

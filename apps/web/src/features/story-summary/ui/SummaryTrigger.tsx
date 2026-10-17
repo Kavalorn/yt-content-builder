@@ -1,4 +1,4 @@
-import { LoaderIcon, ScrollTextIcon } from "lucide-react";
+import { HourglassIcon, LoaderIcon, ScrollTextIcon } from "lucide-react";
 import { Button, PopoverTrigger } from "@/shared/ui";
 import { cn } from "@/shared/lib";
 import { FIT_CHIP, FIT_LABEL, FIT_MAX, fitLevel } from "../model/fit";
@@ -25,19 +25,21 @@ export function SummaryTrigger({
   label?: boolean;
   className?: string;
 }) {
-  const { fit, summary, busy, error } = state;
+  const { fit, summary, busy, queued, error } = state;
   const level = fit ? fitLevel(fit.score) : null;
   const failed = Boolean(error) && !busy;
 
   const hint = busy
     ? "складаю зміст…"
-    : failed
-      ? `не вдалось: ${error!.message} — відкрити`
-      : fit && level
-      ? `під канал: ${fit.score} з ${FIT_MAX} — ${FIT_LABEL[level]}. Відкрити зміст`
-      : summary
-        ? "відкрити короткий зміст"
-        : "короткий зміст і оцінка під канал — модель прочитає статтю";
+    : queued
+      ? "у черзі на зміст"
+      : failed
+        ? `не вдалось: ${error!.message} — відкрити`
+        : fit && level
+          ? `під канал: ${fit.score} з ${FIT_MAX} — ${FIT_LABEL[level]}. Відкрити зміст`
+          : summary
+            ? "відкрити короткий зміст"
+            : "короткий зміст і оцінка під канал — модель прочитає статтю";
 
   return (
     <PopoverTrigger asChild>
@@ -55,6 +57,8 @@ export function SummaryTrigger({
       >
         {busy ? (
           <LoaderIcon className="animate-spin" />
+        ) : queued ? (
+          <HourglassIcon className="text-muted-foreground" />
         ) : (
           <ScrollTextIcon className={cn(failed && "text-destructive")} />
         )}

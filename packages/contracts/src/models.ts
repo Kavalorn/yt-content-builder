@@ -125,6 +125,31 @@ export type ClaudeCatalogState = {
   lastUpdate: { at: number; ok: boolean; note: string } | null;
 };
 
+/**
+ * Вхід Claude Code в акаунт підписки — з вебу, без термінала.
+ *
+ * `starting` — CLI ще не дав посилання; `waiting` — посилання є, чекаємо
+ * код зі сторінки входу або колбек браузера на цій машині; `checking` — код
+ * у CLI, він міняє його на токен.
+ */
+export type ClaudeLoginState = {
+  phase: "idle" | "starting" | "waiting" | "checking" | "done" | "failed";
+  /** Сторінка входу Anthropic; є з фази `waiting`. */
+  url: string | null;
+  /** Чим скінчилась остання спроба — словами CLI. */
+  note: string | null;
+  /** Останній виклик Claude впав на вході — словами CLI; `null` — після нього були вдалі. */
+  problem: string | null;
+};
+
+const CLAUDE_SIGNED_OUT =
+  /failed to authenticate|oauth (?:session|token)\b.*\b(?:expired|revoked)|please run \/login|claude auth login|not logged in/i;
+
+/** Помилку лагодить лише новий вхід у Claude: OAuth протермінувався чи акаунт вийшов. */
+export function claudeSignedOut(text: string): boolean {
+  return CLAUDE_SIGNED_OUT.test(text);
+}
+
 /** Чи готовий провайдер до роботи — і якщо ні, то чого бракує. */
 export type ProviderState = {
   id: ProviderId;

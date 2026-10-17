@@ -12,11 +12,17 @@ const AVOID_MAX = 40;
 
 export type TitleIdeasInput = TitleMaterialInput & {
   owner: string;
+  /** Скільки секунд озвучки треба наповнити: під неї кути, і з неї — чи вистачить референсів. */
+  targetSec?: unknown;
   provider?: unknown;
   model?: unknown;
   confirmPaid?: unknown;
   /** Уже запропоновані назви. */
   avoid?: unknown;
+  /** Правки автора до запропонованого — усі, від давніших. */
+  notes?: unknown;
+  /** Список, до якого написали останню правку: назви з кутами. */
+  previous?: unknown;
 };
 
 /**
@@ -35,10 +41,12 @@ export class TitleIdeasService {
 
   async ideas(input: TitleIdeasInput): Promise<TitleIdeas> {
     const fields = TitleMaterialReader.fields(input);
-    const { title, description, script, research, refs } = fields;
+    const { title, description, script, research, refs, fullRefs } = fields;
     const avoid = lines(input.avoid)
       .filter((t): t is string => typeof t === "string" && t.trim().length > 0)
       .slice(-AVOID_MAX);
+    const notes = TitleIdeaRules.notes(lines(input.notes));
+    const previous = notes.length && Array.isArray(input.previous) ? TitleIdeaRules.previous(input.previous) : [];
 
     if (!title && !description && !script && !research && refs.length === 0) {
       throw new ResearchError("напишіть назву, додайте дослідження чи референси — нема з чого складати");
@@ -54,11 +62,16 @@ export class TitleIdeasService {
     }
 
     const started = Date.now();
+    const targetSec = TitleMaterialReader.target(input.targetSec);
     const prompt = TitleIdeaRules.prompt({
       basis,
       title,
       description,
+      targetSec,
       refs: sources,
+      fullRefs,
+      notes,
+      previous,
       script,
       research,
       channel: this.profiles.basics(input.owner),
@@ -80,6 +93,9 @@ export class TitleIdeasService {
       ideas,
       basis,
       refs: TitleMaterialReader.refStatus(sources),
+      refChars: TitleIdeaRules.refChars(sources),
+      // Не оцінила — оцінки немає: назви від цього гіршими не стали.
+      fill: TitleIdeaRules.asksFill({ basis, targetSec }) ? TitleIdeaRules.fill(res.result) : null,
       provider: choice.provider,
       model: choice.model,
       modelTitle: known.title,

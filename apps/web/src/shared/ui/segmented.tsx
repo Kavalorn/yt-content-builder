@@ -1,7 +1,8 @@
 import { cn } from "@/shared/lib";
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group";
 
-type Option<T extends string> = { value: T; label: string };
+/** `title` — повна назва, коли на кнопці скорочення: «7д» — «тиждень». */
+type Option<T extends string> = { value: T; label: string; title?: string };
 
 /**
  * Вибір одного з кількох рівноправних варіантів.
@@ -37,7 +38,12 @@ export function Segmented<T extends string>({
       }}
     >
       {options.map((option) => (
-        <ToggleGroupItem key={option.value} value={option.value}>
+        <ToggleGroupItem
+          key={option.value}
+          value={option.value}
+          title={option.title}
+          aria-label={option.title}
+        >
           {option.label}
         </ToggleGroupItem>
       ))}

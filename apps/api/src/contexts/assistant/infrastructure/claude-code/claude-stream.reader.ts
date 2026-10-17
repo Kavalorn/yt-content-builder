@@ -1,5 +1,6 @@
 import { ProcError, type ProcResult } from "../../../../platform/process";
 import { TOOL_OUTCOME_MAX_CHARS, type ModelResult, type ToolOutcome } from "../../domain/engine/model-engine";
+import { ClaudeAuthError } from "../../domain/claude-code/claude-auth.error";
 import { LimitError } from "../../domain/limits/limit.error";
 import type { ModelProgress, ModelUsage } from "../../domain/progress/model-progress";
 import { ProgressTracker } from "../../domain/progress/progress-tracker";
@@ -63,11 +64,13 @@ export class ClaudeStreamReader {
     const final = this.final;
     if (final === null) {
       const tail = exit.stderr.trim().split("\n").slice(-STDERR_TAIL_LINES).join("\n");
+      if (ClaudeAuthError.matches(tail)) throw new ClaudeAuthError(tail);
       throw new ProcError(tail || `claude завершився з кодом ${exit.code} і не віддав result`, exit.code, exit.stderr);
     }
     if (final.is_error) {
       const text = ClaudeStreamReader.errorTextOf(final);
       if (LimitError.matches(text)) throw new LimitError(text);
+      if (ClaudeAuthError.matches(text)) throw new ClaudeAuthError(text);
       throw new ProcError(text, exit.code, exit.stderr);
     }
     return {

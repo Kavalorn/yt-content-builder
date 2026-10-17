@@ -31,6 +31,9 @@ type VoiceResult = {
 /**
  * Крок 2: озвучка — найдовший крок (RTF ~4: 20 хвилин відео — 80 хвилин GPU).
  * План, ретраї, склейка й відновлення — у сервісі `tts`; тут запуск і журнал.
+ *
+ * Замовлений дубль окремих чанків (`voiceRegen`) іде тим самим викликом: сервіс
+ * перегенерує названі, решту бере з диска й склеює все наново.
  */
 @Injectable()
 export class VoiceStep extends PipelineStep {
@@ -40,23 +43,33 @@ export class VoiceStep extends PipelineStep {
     super();
   }
 
+  /** Файл чанка в проєкті озвучки — та сама розкладка, що в `qwen3tts.Config.chunk_paths`. */
+  static chunkWav(videoNo: number, id: number): string {
+    return path.join(ttsProject.outputProjects, VideoNaming.dirName(videoNo), "chunks", `chunk_${String(id).padStart(4, "0")}.wav`);
+  }
+
   override async isDone(ctx: StepContext): Promise<boolean> {
-    const { voiceWav, toonPath } = ctx.state;
-    if (!voiceWav || !toonPath) return false;
+    const { voiceWav, toonPath, voiceRegen } = ctx.state;
+    if (!voiceWav || !toonPath || voiceRegen?.length) return false;
     return (await exists(voiceWav)) && (await exists(toonPath));
   }
 
   async run(ctx: StepContext): Promise<void> {
-    const { videoNo, scriptPath } = ctx.state;
+    const { videoNo, scriptPath, voiceRegen } = ctx.state;
     if (videoNo === undefined || !scriptPath) throw new Error("немає сценарію — крок 1 не завершився");
 
     const project = VideoNaming.dirName(videoNo);
-    ctx.log(`озвучую ${project} голосом «${ctx.job.voice}»`);
+    const regen = voiceRegen?.length ? voiceRegen : undefined;
+    ctx.log(
+      regen
+        ? `перегенерую ${regen.map((id) => `чанк #${id}`).join(", ")} у ${project} голосом «${ctx.job.voice}»`
+        : `озвучую ${project} голосом «${ctx.job.voice}»`,
+    );
 
     const result = await this.services.call<VoiceResult>(
       "tts",
       "synthesize",
-      { project, script: scriptPath, voice: ctx.job.voice, retries: config.tts.retries },
+      { project, script: scriptPath, voice: ctx.job.voice, retries: config.tts.retries, regen },
       {
         signal: ctx.signal,
         // Таймауту свідомо немає: озвучка легко йде дві години.
@@ -75,6 +88,7 @@ export class VoiceStep extends PipelineStep {
       voiceWav: result.wav,
       toonPath: result.toon ?? undefined,
       timelineCsv: result.timeline_csv ?? undefined,
+      voiceRegen: undefined,
     });
     ctx.setArtifacts({
       wav: result.wav,
@@ -88,6 +102,10 @@ export class VoiceStep extends PipelineStep {
       problems: result.chunks_with_problems,
       dir: path.join(ttsProject.outputProjects, project, "final"),
     });
+
+    for (const chunk of result.chunks.filter((c) => regen?.includes(c.id))) {
+      ctx.log(`новий дубль ${VoiceStep.describe(chunk)}`, chunk.problems.length ? "warn" : "info");
+    }
 
     const bad = result.chunks_with_problems.length;
     ctx.log(
@@ -107,11 +125,16 @@ export class VoiceStep extends PipelineStep {
       done: Number(e.done),
       total: Number(e.total),
       etaSec: e.eta_sec as number | undefined,
-      message: chunk
-        ? `чанк #${chunk.id}: ${chunk.duration.toFixed(1)} с, similarity ${chunk.similarity.toFixed(3)}` +
-          (chunk.problems.length ? `, ${chunk.problems.join(", ")}` : "")
-        : (e.message as string | undefined),
+      message: chunk ? VoiceStep.describe(chunk) : (e.message as string | undefined),
     });
-    if (chunk?.problems.length) ctx.log(`чанк #${chunk.id}: ${chunk.problems.join(", ")}`, "warn");
+    // Чанк із диска вже звітував про себе тим прогоном, яким його зробили.
+    if (chunk?.problems.length && !e.kept) ctx.log(`чанк #${chunk.id}: ${chunk.problems.join(", ")}`, "warn");
+  }
+
+  private static describe(chunk: VoiceChunk): string {
+    return (
+      `чанк #${chunk.id}: ${chunk.duration.toFixed(1)} с, similarity ${chunk.similarity.toFixed(3)}` +
+      (chunk.problems.length ? `, ${chunk.problems.join(", ")}` : "")
+    );
   }
 }

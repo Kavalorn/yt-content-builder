@@ -11,10 +11,12 @@ import { SceneActionsService } from "./application/actions/scene-actions.service
 import { StepControlService } from "./application/actions/step-control.service";
 import { ChannelApps } from "./application/channel-apps.service";
 import { ThumbActionsService } from "./application/actions/thumb-actions.service";
+import { VoiceActionsService } from "./application/actions/voice-actions.service";
 import { EstimateService } from "./application/estimate.service";
 import { JobNamingService } from "./application/job-naming.service";
 import { JobCreationService } from "./application/jobs/job-creation.service";
 import { JobNotesService } from "./application/jobs/job-notes.service";
+import { ScheduledStarts } from "./application/jobs/scheduled-starts.service";
 import { ChannelAppListener } from "./application/listeners/channel-app.listener";
 import { PIPELINE_STEPS, PipelineRunner } from "./application/pipeline/pipeline.runner";
 import { StepContextFactory } from "./application/pipeline/step-context.factory";
@@ -65,6 +67,7 @@ import { PublishController } from "./interface/http/publish.controller";
 import { ScenesController } from "./interface/http/scenes.controller";
 import { StepsController } from "./interface/http/steps.controller";
 import { ThumbController } from "./interface/http/thumb.controller";
+import { VoiceChunksController } from "./interface/http/voice-chunks.controller";
 
 const STEPS = [ScriptStep, VoiceStep, MusicStep, AssetsStep, ScenesStep, RenderStep, ThumbStep, PublishStep];
 
@@ -92,9 +95,11 @@ const APPLICATION = [
   JobNamingService,
   JobCreationService,
   JobNotesService,
+  ScheduledStarts,
   StepControlService,
   SceneActionsService,
   ThumbActionsService,
+  VoiceActionsService,
   PublishActionsService,
   ScriptEditService,
   EstimateService,
@@ -129,6 +134,7 @@ const INFRASTRUCTURE = [
     JobNotesController,
     StepsController,
     ScenesController,
+    VoiceChunksController,
     ThumbController,
     PublishController,
     DraftsController,
@@ -141,9 +147,15 @@ const INFRASTRUCTURE = [
   providers: [...PIPELINE, ...APPLICATION, ...INFRASTRUCTURE],
 })
 export class ProductionModule implements OnApplicationBootstrap {
-  constructor(private readonly queue: JobQueue) {}
+  constructor(
+    private readonly queue: JobQueue,
+    private readonly starts: ScheduledStarts,
+  ) {}
 
+  /** Спершу почате, потім заплановане: перерване стає в чергу першим. */
   onApplicationBootstrap(): void {
-    if (WORKERS_ON) this.queue.resumeInterrupted();
+    if (!WORKERS_ON) return;
+    this.queue.resumeInterrupted();
+    this.starts.watch();
   }
 }

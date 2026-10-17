@@ -5,6 +5,7 @@ import type { MusicMode } from "../../domain/job";
 import { JobRepository } from "../../infrastructure/persistence/job.repository";
 import { JobStepRepository } from "../../infrastructure/persistence/job-step.repository";
 import { JobRequestError } from "../jobs/job-request.error";
+import { ScheduledStarts } from "../jobs/scheduled-starts.service";
 import { JournalService } from "../journal/journal.service";
 import { STOPPED_BY_HAND } from "../pipeline/pipeline.runner";
 import { JobQueue } from "../queue/job-queue.service";
@@ -20,6 +21,7 @@ export class StepControlService {
     private readonly queue: JobQueue,
     private readonly journal: JournalService,
     private readonly limits: ModelLimitService,
+    private readonly starts: ScheduledStarts,
   ) {}
 
   /**
@@ -57,20 +59,27 @@ export class StepControlService {
     // Неіснуючий id дійшов би до черги й упав би на зовнішньому ключі.
     if (!this.jobs.get(jobId)) throw new JobRequestError("немає такої задачі", 404);
     if (STEP_KEYS.indexOf(from) <= STEP_KEYS.indexOf("scenes")) this.jobs.patchState(jobId, { scenesAccepted: undefined });
+    // Переозвучка цілком накриває замовлений дубль окремого чанка.
+    if (STEP_KEYS.indexOf(from) <= STEP_KEYS.indexOf("voice")) this.jobs.patchState(jobId, { voiceRegen: undefined });
     this.steps.resetFrom(jobId, from);
     this.queue.enqueue(jobId);
     this.journal.stateChanged(jobId);
   }
 
   cancel(jobId: string): void {
+    if (this.jobs.get(jobId)?.status === "scheduled") this.starts.drop(jobId);
     this.queue.cancel(jobId);
   }
 
-  /** З того самого місця: `isDone` кожного кроку сам розбереться за файлами. */
+  /**
+   * З того самого місця: `isDone` кожного кроку сам розбереться за файлами.
+   * Запланована — не чекаючи своєї години.
+   */
   resume(jobId: string): void {
     const job = this.jobs.get(jobId);
     if (!job) throw new JobRequestError("немає такої задачі", 404);
     if (job.status === "done") throw new JobRequestError("задача вже пройдена", 409);
+    if (job.status === "scheduled") return this.starts.startNow(jobId);
     if (this.queue.inFlight(jobId)) throw new JobRequestError("задача вже в черзі — почнеться сама", 409);
     // Далі задачу веде людина: інакше вартовий ліміту підняв би її вдруге.
     this.limits.clear(jobId);

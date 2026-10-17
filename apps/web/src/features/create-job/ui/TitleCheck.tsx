@@ -9,7 +9,7 @@ import { PaidConfirm } from "@/entities/profile";
 import { useTitleCheck, type TitleCheckState } from "../model/use-title-check";
 
 /** Колір оцінки: витягне, ризиковано, не витягне. */
-const tone = (score: number) => (score >= 8 ? "text-primary" : score >= 5 ? "text-warning" : "text-destructive");
+export const tone = (score: number) => (score >= 8 ? "text-primary" : score >= 5 ? "text-warning" : "text-destructive");
 
 const BASIS: Record<TitleIdeasBasis, string> = {
   research: "з дослідження",

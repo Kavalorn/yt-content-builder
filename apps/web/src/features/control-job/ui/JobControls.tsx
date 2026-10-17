@@ -35,6 +35,18 @@ export function JobControls({ job }: { job: Job }) {
         </Button>
       )}
 
+      {/* Той самий «продовжити» на сервері: запланованій він знімає години й ставить у чергу. */}
+      {job.status === "scheduled" && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={resume.isPending}
+          onClick={() => resume.mutate()}
+        >
+          {resume.isPending ? "запускаю…" : "почати зараз"}
+        </Button>
+      )}
+
       {stopped && (
         <Button
           variant="outline"

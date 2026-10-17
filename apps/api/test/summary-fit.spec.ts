@@ -184,6 +184,39 @@ describe("оцінка під канал", () => {
     expect(await fitOn(FOOD, "hn:1")).toMatchObject({ score: 3 });
   });
 
+  it("стрічка каже, чи є під що оцінювати: без ніші й відео — ні", async () => {
+    const BLANK = "UC-fit-blank-ccccccccccccc";
+    api.sqlite
+      .prepare("INSERT INTO youtube_channels (id, title, added_at, niche) VALUES (?, ?, ?, '')")
+      .run(BLANK, "Порожній", at(HOUR));
+
+    expect(((await api.ask(`/api/news?owner=${AI}`)).body as NewsBoard).rateable).toBe(true);
+    expect(((await api.ask(`/api/news?owner=${BLANK}`)).body as NewsBoard).rateable).toBe(false);
+  });
+
+  it("порядок за оцінкою — по всій стрічці, без оцінки в кінці; ланцюжком — і далі за помітністю", async () => {
+    // hn:1 оцінена на 9, hn:2 — ще ні. Сторінка з одної новини: оцінки шукаються не лише на ній.
+    const first = async (query: string) =>
+      ((await api.ask(`/api/news?owner=${AI}&limit=1&${query}`)).body as NewsBoard).stories.map((s) => s.id);
+    expect(await first("sort=fit")).toEqual(["hn:1"]);
+    expect(await first("sort=fit&dir=asc")).toEqual(["hn:1"]);
+    expect(await first("sort=fresh")).toEqual(["hn:1"]);
+    expect(await first("sort=fresh&dir=asc")).toEqual(["hn:2"]);
+    expect(await first("sort=fit,fresh&dir=desc,asc")).toEqual(["hn:1"]);
+  });
+
+  it("відбір за оцінкою: від числа — лише оцінені не нижче, `none` — лише неоцінені", async () => {
+    const all = async (query: string) => {
+      const board = (await api.ask(`/api/news?owner=${AI}&${query}`)).body as NewsBoard;
+      return { ids: board.stories.map((s) => s.id), total: board.page.total };
+    };
+    expect(await all("fit=9")).toEqual({ ids: ["hn:1"], total: 1 });
+    expect(await all("fit=10")).toEqual({ ids: [], total: 0 });
+    expect(await all("fit=none")).toEqual({ ids: ["hn:2"], total: 1 });
+    // Поруч з іншими фільтрами — разом, а не замість.
+    expect((await all("fit=9&q=another")).ids).toEqual([]);
+  });
+
   it("модель не дала оцінки — зміст є, а про оцінку сказано словами", async () => {
     model("Про ще одну локальну модель.\n- і все", "не має кликатись");
     const { status, digest } = await summarize("hn:2", AI);

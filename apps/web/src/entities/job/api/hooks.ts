@@ -179,6 +179,26 @@ export function useRetryStep(jobId: string) {
 }
 
 /**
+ * Чанки озвучки. Файли на диску міняє лише прогін кроку, тож список сталий,
+ * доки не почався наступний: `version` — `started_at` кроку.
+ */
+export const useVoiceChunks = (jobId: string, version: number | null) =>
+  useQuery({
+    queryKey: qk.jobVoiceChunks(jobId, version),
+    queryFn: () => jobApi.voiceChunks(jobId),
+    staleTime: Infinity,
+  });
+
+/** Новий дубль чанка: відповідь уже містить крок «у черзі», і кнопки гаснуть самі. */
+export function useRegenChunk(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (chunk: number) => jobApi.regenChunk(jobId, chunk),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/**
  * Зберегти сценарій, виправлений у картці кроку.
  *
  * Файл сценарію кешується назавжди (`useFileText`), тож новий текст кладемо в

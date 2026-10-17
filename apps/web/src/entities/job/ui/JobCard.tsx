@@ -182,7 +182,9 @@ export function JobCard({ job }: { job: JobSummary }) {
           <span className={cn(job.status === "failed" && "text-destructive")}>
             {job.status === "failed"
               ? withReason(jobStatusLabel(job.status), failure())
-              : jobStatusLabel(job.status)}
+              : job.startAt
+                ? `${jobStatusLabel(job.status)} на ${fmt.stamp(job.startAt)}`
+                : jobStatusLabel(job.status)}
           </span>
           <span>· {fmt.day(job.created_at)}</span>
           {job.cost_usd > 0 && <span>· {fmt.money(job.cost_usd)}</span>}
