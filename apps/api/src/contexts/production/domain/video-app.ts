@@ -12,11 +12,16 @@ const NAME = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 export type AppKit = {
   example: string | null;
   plumbing: boolean;
+  /** Є спільна фінальна заставка: тоді Outro кожного відео — лише вона. */
+  endCard: boolean;
   fileBound: string[];
 };
 
 /** Компоненти обв'язки — усі разом, бо промпт описує їх одним рядком. */
 const PLUMBING = ["BackgroundMusic.tsx", "Bg.tsx", "Overlay.tsx", "Scene.tsx", "studio.ts"];
+
+/** Спільна заставка каналу в `src/shared/`. */
+const END_CARD = "EndCard.tsx";
 
 export class VideoAppRules {
   /**
@@ -59,6 +64,7 @@ export class VideoAppRules {
   }
 
   static readonly PLUMBING = PLUMBING;
+  static readonly END_CARD = END_CARD;
 
   /** Маніфест теки. Чужі поля пропускаються: файл могли дописати руками. */
   static readManifest(raw: unknown): { example: string | null } {

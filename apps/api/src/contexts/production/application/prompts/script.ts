@@ -228,7 +228,8 @@ CONTENT:
 
 - Block 1 is the retention gate. Put your best material there — a concrete, specific,
   surprising opening. No throat-clearing, no "in this video we will look at".
-- Exactly one call to subscribe, once, somewhere natural in the middle. Not at the start.
+- Exactly one call to like the video and subscribe — both in the same breath, once,
+  somewhere natural in the middle. Not at the start.
 - No filler. If a sentence does not carry information or tension, cut it.
 ${sceneNotesBlock(b.sceneNotesPath, blocks)}
 Write both files and then report the total character count and the count for each block${

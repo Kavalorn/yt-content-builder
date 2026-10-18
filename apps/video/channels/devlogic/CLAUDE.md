@@ -29,8 +29,9 @@
 11) Використовуй скіл remotion-best-practices
 12) Врахуй те що якщо я прошу тебе написати текст для відео. Цей текст з рештою має бути пропущений через TTS. Тому не пиши нічого що не має бути сказано.
 13) Картинки з текстом мають займати більшу частину екрану відео. Бо букв не видно. і ілюстрацій. Якщо це не просто лого.
-14) Сценарій пиши тільки англійською, легка форма під ютуб формат. Також не забудь щоб один раз в сценарії з'являвся заклик до підписатись
+14) Сценарій пиши тільки англійською, легка форма під ютуб формат. Також не забудь щоб один раз в сценарії з'являвся заклик поставити лайк і підписатись — разом, одним махом. У кадрі цей момент — `SubscribeCard`: `pressAt` на слові «subscribe», `likeAt` на слові «like».
 15) Працюй лише в цій теці. Сусідні теки в `channels/` — інші канали з іншим стилем: нічого звідти не читай і не бери. Спільне з ними тільки залежності й конфіг Remotion у корені відео-аппи — їх не чіпай.
+16) Фінальна заставка однакова в кожному відео: `scenes/Outro.tsx` рендерить лише `<EndCard />` із `src/shared/EndCard.tsx` — без пропсів і без власного дизайну. Змінити кінцівку одного відео не можна: правка `EndCard` змінює кінцівку всіх.
 
 ---
 
@@ -58,7 +59,8 @@
 | `src/shared/Chip.tsx` | `Chip` — пігулка-тег; `ChipRow` — ряд або сітка чипів зі стагером |
 | `src/shared/BulletList.tsx` | Список коротких тез з неоновими маркерами; `delays[]` — синхронізація з озвучкою |
 | `src/shared/Stat.tsx` | `StatCard` — велика цифра з підписом; `CountUp` — анімований лічильник |
-| `src/shared/BarCompare.tsx` | Горизонтальні бари для числових порівнянь (параметри, VRAM, латентність) |
+| `src/shared/BarCompare.tsx` | Горизонтальні бари для числових порівнянь (параметри, VRAM, латентність); `mark` — бренд-знак перед підписом |
+| `src/shared/LineCompare.tsx` | Двоє претендентів рядок за рядком (input / output / cached), кожен рядок у власному масштабі зі своїм `ratio`; `null` — порожня пунктирна доріжка, `max`, `focus` |
 | `src/shared/FlowChain.tsx` | Пайплайн-діаграма: вузли + стрілки, режим `lossy` (втрата інформації) |
 | `src/shared/Slider.tsx` | Анімований слайдер параметра (exaggeration / CFG weight) |
 | `src/shared/Terminal.tsx` | Вікно коду або промпту з посимвольним набором тексту |
@@ -78,7 +80,7 @@
 | `src/shared/SourceFrame.tsx` | Рамка для чарта з першоджерела + постійний підпис джерела. `plate={false}` для темних |
 | `src/shared/TileField.tsx` | Поле плиток, де задана частка (`ratio`) перемикається у «провалено» |
 | `src/shared/PixelGrid.tsx` | Дані як самі пікселі, крізь які їх пронесли: бітова сітка, яку лінія-скан «проявляє» рядок за рядком (стеганографія, QR, кадровий буфер). Пропси `bits`/`density`, `scanAt` |
-| `src/shared/Icons.tsx` | Лінійні іконки: lock, shield, cpu, gpu, globe, bolt, mic, users, clock, sliders, sparkle, download, server, dollar, fingerprint, ear, layers, target, check, cross, cloud, bell, chat, file, link, eye, cookie, image, mail, phone, user |
+| `src/shared/Icons.tsx` | Лінійні іконки: lock, shield, cpu, gpu, globe, bolt, mic, users, clock, sliders, sparkle, download, server, dollar, fingerprint, ear, layers, target, check, cross, cloud, bell, chat, thumb, file, link, eye, cookie, image, mail, phone, user |
 | `src/shared/DriftNeedle.tsx` | Голка, що йде геть від неонової нотки-репера, без жодних цифр |
 | `src/shared/PhotoPlate.tsx` | Фото на весь кадр + скрим + постійний кредит. Пропси `src`, `credit`, `focus`, `scrim`, `tint`, `delay` |
 | `src/shared/MemoryStack.tsx` | Бюджет памʼяті GPU однією доріжкою: сегменти, стеля картки. Пропси `display`, `schematic` |
@@ -121,7 +123,8 @@
 | `src/shared/Perimeter.tsx` | Межа «твоя мережа / хостинг»: дві території, лінія-рейка, картки по боках, пакети, що перетинають її або зупиняються (`blocked`) |
 | `src/shared/ContextWindow.tsx` | Довгий вхід як сторінки і вікно кожної моделі в справжній пропорції; `needle` — сторінка, що вирішує, і чи дістає до неї вікно |
 | `src/shared/CoverageGrid.tsx` | Поле кейсів: правильно / хибно / без відповіді — accuracy і coverage на одній картинці; `resolveAt` |
-| `src/shared/SubscribeCard.tsx` | Заклик підписатися: аватар каналу, курсор тисне кнопку, стан «Subscribed» + дзвіночок. `pressAt` |
+| `src/shared/SubscribeCard.tsx` | Заклик «лайк + підписка» посеред відео: аватар каналу, курсор тисне Subscribe («Subscribed» + дзвіночок) і Like. `pressAt`, `likeAt`; звідси ж `SubscribeButton`/`LikeButton`/`CommentButton` і `ClickCursor` |
+| `src/shared/EndCard.tsx` | Фінальна заставка кожного відео (кл. 16): лого, назва каналу, курсор тисне Like → Comment → Subscribe. Без пропсів |
 | `src/shared/MirrorFork.tsx` | Один потік, повністю скопійований кожному споживачу (дзеркало / shadow mode); `shadow` — пунктир, без права діяти |
 | `src/shared/LatencyTail.tsx` | Гістограма латентності з довгим хвостом: маркери average і p95, хвіст підсвічується на `tailAt` |
 | `src/shared/ChatUI.tsx` | Вікно чат-бота: сайдбар історії, розмова, поле вводу; `newTitle` — назва, яку пише сам застосунок; `url`, `shareAt`, `sidebar={0}` |

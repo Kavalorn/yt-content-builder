@@ -42,7 +42,7 @@ const facts = (library: SceneAssetSet[]): SceneFacts => ({
   sentences: [],
   sharedApi: "",
   leftovers: [],
-  kit: { example: "prev", plumbing: true, fileBound: ["Logo", "PhotoPlate"] },
+  kit: { example: "prev", plumbing: true, endCard: false, fileBound: ["Logo", "PhotoPlate"] },
   library,
 });
 

@@ -7,6 +7,8 @@ export type BarItem = {
   value: number;
   display: string;
   accent?: string;
+  /** Drawn before the label — a brand mark, for ranked lists of products. */
+  mark?: React.ReactNode;
 };
 
 /** Horizontal bars for side-by-side numeric comparisons
@@ -60,12 +62,16 @@ export const BarCompare: React.FC<{
             >
               <span
                 style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 16,
                   fontFamily: F.regular,
                   fontSize: 28,
                   letterSpacing: 2,
                   color: C.white,
                 }}
               >
+                {item.mark}
                 {item.label}
               </span>
               <span

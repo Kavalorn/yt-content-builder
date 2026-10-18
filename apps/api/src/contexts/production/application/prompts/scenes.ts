@@ -422,6 +422,22 @@ function rootItem(b: SceneBrief, kit: AppKit): string {
    Composition comes from "remotion".`;
 }
 
+/**
+ * Заставка після начитки. Коли в каналу є спільна, модель її не малює: інакше
+ * кожне відео закінчувалось би по-своєму, а власник каналу хоче одну.
+ */
+function outroItem(b: SceneBrief, kit: AppKit): string {
+  if (!kit.endCard) return "";
+  return `
+   The outro, src/${b.slug}/scenes/Outro.tsx, is the channel's end card: the same card ends
+   every film, so do not design an outro of your own and do not pass the card anything.
+   Write exactly this file:
+     import { EndCard } from "../../shared/EndCard";
+     import type { SceneComponent } from "../timeline";
+
+     export const Outro: SceneComponent = () => <EndCard />;`;
+}
+
 /** Які акти названі в замовленні. */
 function mentionedActs(request: string, acts: Act[]): Act[] {
   const ids = new Set<number>();
@@ -539,7 +555,7 @@ ${timelineItem(b, facts.kit)}
 2. src/${b.slug}/scenes/ActN<Name>.tsx — the scene components themselves, one file per
    act. Aim for four to six scenes per act. Each takes { start }: the scene's absolute
    start in the recording, so use rel(start) from ../timeline to turn an absolute
-   narration timestamp into a frame.
+   narration timestamp into a frame.${outroItem(b, facts.kit)}
 
 ${mainItem(b, facts.kit)}
 
@@ -612,7 +628,13 @@ ${sharedBlock}Rules for this pass:
   file may have been renamed, or never written. If the scene is genuinely missing, write
   it, matching the neighbouring acts in structure and style.
 - The composition must cover the whole timeline: every act in ${b.timelineCsvPath} plus
-  the ${b.outroSec}s outro, with no gaps and no overlaps.
+  the ${b.outroSec}s outro, with no gaps and no overlaps.${
+    facts.kit.endCard
+      ? `
+- scenes/Outro.tsx renders the channel's <EndCard /> from src/shared/EndCard and nothing
+  else. If it is missing or says anything more, write it back to exactly that.`
+      : ""
+  }
 - Never silence an error instead of fixing it: no \`any\`, no ts-ignore, no eslint-disable,
   no deleting a variable that something actually needs.
 ${SCREEN_TEXT}

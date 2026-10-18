@@ -108,6 +108,7 @@ export class VideoAppDirectory {
     return {
       example: pinned ?? latest,
       plumbing: VideoAppRules.PLUMBING.every((name) => files.includes(name)),
+      endCard: files.includes(VideoAppRules.END_CARD),
       fileBound: VideoAppDirectory.fileBound(app, files),
     };
   }

@@ -64,7 +64,7 @@ describe("промпт сцен бачить свою аппу", () => {
   });
 
   it("порожня аппа — повна форма композиції, і жодного чужого компонента", () => {
-    const text = prompt({ example: null, plumbing: false, fileBound: [] });
+    const text = prompt({ example: null, plumbing: false, endCard: false, fileBound: [] });
     expect(text).toContain("FIRST composition");
     expect(text).toContain("export const FPS = 30;");
     expect(text).toContain("export const AUDIO_DURATION = 300.00;");
@@ -78,11 +78,19 @@ describe("промпт сцен бачить свою аппу", () => {
   });
 
   it("аппа з першим своїм відео — приклад уже є, а обв'язки першої аппи немає", () => {
-    const text = prompt({ example: "first-video", plumbing: false, fileBound: [] });
+    const text = prompt({ example: "first-video", plumbing: false, endCard: false, fileBound: [] });
     expect(text).toContain("src/first-video/Main.tsx together with src/first-video/timeline.ts");
     expect(text).toContain("Follow src/first-video/Main.tsx exactly — the same layers");
     expect(text).not.toContain("<BackgroundMusic");
     expect(text).not.toContain("FIRST composition");
+  });
+
+  it("канал зі спільною заставкою — Outro кожного відео лише її рендерить", () => {
+    const text = prompt({ example: "prev", plumbing: true, endCard: true, fileBound: [] });
+    expect(text).toContain('import { EndCard } from "../../shared/EndCard";');
+    expect(text).toContain("export const Outro: SceneComponent = () => <EndCard />;");
+    // Без заставки про неї ані слова: Outro модель малює сама, як і досі.
+    expect(prompt({ example: "prev", plumbing: true, endCard: false, fileBound: [] })).not.toContain("EndCard");
   });
 });
 
@@ -92,7 +100,7 @@ describe("тека нового каналу", () => {
     expect(app.root).toBe(path.join(channels, "kit-probe"));
     expect(app.entry).toBe(path.join(channels, "kit-probe", "src", "index.ts"));
     expect(apps.problem(app.rel)).toBe(null);
-    expect(apps.kit(app)).toEqual({ example: null, plumbing: false, fileBound: [] });
+    expect(apps.kit(app)).toEqual({ example: null, plumbing: false, endCard: false, fileBound: [] });
     // Залежності й конфіг Remotion спільні — у корені відео-аппи.
     expect(existsSync(path.join(app.root, "package.json"))).toBe(false);
     expect(existsSync(path.join(app.root, "tsconfig.json"))).toBe(true);
@@ -129,6 +137,7 @@ describe("тека нового каналу", () => {
     const kit = apps.kit(devlogic);
     expect(kit.example).toBe("tts-storytelling");
     expect(kit.plumbing).toBe(true);
+    expect(kit.endCard).toBe(true);
     expect(kit.fileBound).toEqual(["Logo", "PhotoPlate", "QuoteBlock", "SourceFrame", "VramFormula"]);
   });
 
@@ -178,7 +187,7 @@ describe("Remotion — з кореня відео-аппи, канал — йо�
     const text = ScenesPrompts.compose(
       brief,
       acts,
-      { sentences: [], sharedApi: "", leftovers: [], kit: { example: null, plumbing: false, fileBound: [] }, library: [] },
+      { sentences: [], sharedApi: "", leftovers: [], kit: { example: null, plumbing: false, endCard: false, fileBound: [] }, library: [] },
       dialect,
     );
     expect(text).toContain(`\`${VideoAppRules.LINT}\``);

@@ -264,6 +264,12 @@ import {
   TOTAL_DURATION as FK_TOTAL,
   sec as fkSec,
 } from "./free-fast-fits-on-8gb-flux-3-image-klein/timeline";
+import { Main as FlashBeatsProMain } from "./deepseek-s-new-model-beats-v4-pro-for-1/Main";
+import {
+  FPS as DSF_FPS,
+  TOTAL_DURATION as DSF_TOTAL,
+  sec as dsfSec,
+} from "./deepseek-s-new-model-beats-v4-pro-for-1/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -713,6 +719,14 @@ export const RemotionRoot: React.FC = () => {
         component={FluxKleinMain}
         durationInFrames={fkSec(FK_TOTAL)}
         fps={FK_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="DeepseekSNewModelBeatsV4ProFor1"
+        component={FlashBeatsProMain}
+        durationInFrames={dsfSec(DSF_TOTAL)}
+        fps={DSF_FPS}
         width={1920}
         height={1080}
       />
