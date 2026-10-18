@@ -21,6 +21,7 @@ export function NewsTip() {
   return (
     <InfoTip>
       <p>Свіжі новини з джерел ніші.</p>
+      <p>Дзвіночок біля джерела — його нові матеріали приходять у Telegram (бот — у налаштуваннях).</p>
       <p>Порядок, відбори й сторінка запам'ятовуються.</p>
     </InfoTip>
   );
@@ -61,7 +62,15 @@ export function NewsPanel({ id }: { id: string }) {
           <CardTitle>Джерела</CardTitle>
         </CardHeader>
         <CardContent>
-          {board ? <NewsSources board={board} /> : <Note>читаю список…</Note>}
+          {board ? (
+            <NewsSources
+              board={board}
+              selected={filters.sourceId ?? null}
+              onSelect={(sourceId) => patch({ sourceId })}
+            />
+          ) : (
+            <Note>читаю список…</Note>
+          )}
         </CardContent>
       </Card>
     </TabPanel>

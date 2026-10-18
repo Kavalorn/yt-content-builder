@@ -33,14 +33,17 @@ export class NewsController {
       const value = Number(raw);
       return Number.isFinite(value) ? value : undefined;
     };
+    const sort = params.get("sort");
+    const dir = params.get("dir");
     return this.boards.board(this.owners.of(params.get("owner")), {
       days: number("days"),
       sourceId: params.get("source") ?? undefined,
       q: params.get("q") ?? undefined,
-      // `sort=fit,heat&dir=desc,asc` — ланцюжком; один ключ — як і раніше.
-      order: StoryScoring.parseOrder(params.get("sort"), params.get("dir")),
+      sort: StoryScoring.isStorySort(sort) ? sort : undefined,
+      dir: dir === "asc" || dir === "desc" ? dir : undefined,
       fit: params.get("fit") === "none" ? "none" : number("fit"),
       withHidden: params.get("hidden") === "1",
+      onlyNew: params.get("new") === "1",
       limit: number("limit"),
       offset: number("offset"),
     });
@@ -87,10 +90,16 @@ export class NewsController {
     return { added: this.sources.copy(from, owner) };
   }
 
+  /** `enabled` — читати чи пропускати; `notify` — дзвіночок, нове в підписки. */
   @Patch("sources/:id")
-  toggleSource(@Param("id") id: string, @Body() body: { enabled?: unknown; owner?: unknown }) {
-    if (typeof body?.enabled !== "boolean") throw bad("потрібне поле enabled");
-    this.sources.toggle(this.owners.of(body.owner), decodeURIComponent(id), body.enabled);
+  toggleSource(@Param("id") id: string, @Body() body: { enabled?: unknown; notify?: unknown; owner?: unknown }) {
+    const hasEnabled = typeof body?.enabled === "boolean";
+    const hasNotify = typeof body?.notify === "boolean";
+    if (!hasEnabled && !hasNotify) throw bad("потрібне поле enabled або notify");
+    const owner = this.owners.of(body.owner);
+    const source = decodeURIComponent(id);
+    if (hasEnabled) this.sources.toggle(owner, source, body.enabled as boolean);
+    if (hasNotify) this.sources.setNotify(owner, source, body.notify as boolean);
     return { ok: true };
   }
 

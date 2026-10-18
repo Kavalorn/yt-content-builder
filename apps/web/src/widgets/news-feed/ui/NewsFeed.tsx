@@ -1,22 +1,22 @@
 import { useRef } from "react";
-import { RefreshCwIcon } from "lucide-react";
-import { Button, ErrorNote, InfoTip, Note, Pager, Progress, SearchMiss } from "@/shared/ui";
+import { ErrorNote, InfoTip, Note, Pager, Progress, SearchMiss } from "@/shared/ui";
 import { cn, fmt, useNow } from "@/shared/lib";
 import type { NewsBoard as Board } from "@/shared/api";
 import {
   NEWS_PAGE_OPTIONS,
   newsQuery,
-  shownOrder,
+  shownSort,
   useNewsPrefs,
   useSweepNews,
   type NewsFilters,
 } from "@/entities/news";
 import { SummarizeAllButton, SummarizeAllError } from "@/features/story-summary";
+import { NewsToolbar } from "./NewsToolbar";
 import { StoryTable } from "./StoryTable";
 
 /**
- * Стрічка джерел — однією таблицею, і все керування в її шапці: пошук,
- * порядок ланцюжком, відбори за джерелом, вікном і оцінкою (`StoryTable`).
+ * Стрічка джерел — рядок відборів (`NewsToolbar`: пошук, джерело, вікно,
+ * оцінка) і таблиця, яка шикує кліком по заголовку (`StoryTable`).
  *
  * Звичайного списку великими картками більше немає: новина — це заголовок і
  * кілька чисел, і таблиця показує їх щільніше й порівнянніше. Тут лишилось
@@ -43,10 +43,10 @@ export function NewsFeed({
   const now = useNow(Boolean(state?.running || state?.nextAt), state?.running ? 1000 : 30_000);
   const percent = state?.total ? Math.round((state.done / state.total) * 100) : 0;
 
-  // Групи — лише на свіжих даних і лише коли джерело — головний порядок: поки на
-  // екрані ще попередній порядок, різати його на групи за джерелом означало б
-  // показати випадкові шматки з повторюваними заголовками.
-  const grouped = shownOrder(filters.order)[0]!.sort === "source" && !updating;
+  // Групи — лише на свіжих даних і лише в порядку за джерелом: поки на екрані ще
+  // попередній порядок, різати його на групи за джерелом означало б показати
+  // випадкові шматки з повторюваними заголовками.
+  const grouped = shownSort(filters.sort, filters.dir).sort === "source" && !updating;
 
   // Клік по джерелу чи «далі» внизу стрічки лишає людину внизу вже іншого
   // списку — повертаємо на його початок.
@@ -58,15 +58,34 @@ export function NewsFeed({
 
   // Сторінка, яку бачить людина: поки вона та сама, черга змістів добирає з неї новини, що зайшли.
   const scope = board && !updating ? newsQuery({ ...filters, limit: board.page.limit }) : null;
-  const sweepable = !state?.running && !sweep.isPending;
+  // Обхід, запущений щойно, стрічка покаже за секунду — іконка й смуга не чекають.
+  const sweeping = Boolean(state?.running) || sweep.isPending;
+  const sweepable = !sweeping;
 
   return (
     <div ref={top} className="grid scroll-mt-[calc(var(--shell-top,0px)+1rem)] gap-3">
-      {state?.running && (
+      <NewsToolbar
+        board={board}
+        filters={filters}
+        onFilters={onFilters}
+        updating={updating}
+        sweeping={sweeping}
+        onSweep={sweepable ? () => sweep.mutate() : undefined}
+        summarizeAll={
+          board &&
+          board.stories.length > 0 && (
+            <SummarizeAllButton stories={board.stories} rateable={board.rateable} scope={scope} className="px-1.5" />
+          )
+        }
+      />
+
+      {sweeping && (
         <>
           <Progress value={percent} className="h-1.5" />
           <Note className="text-xs">
-            читаю {state.source ?? "джерела"} — {state.done} з {state.total}
+            {state?.running
+              ? `читаю ${state.source ?? "джерела"} — ${state.done} з ${state.total}`
+              : "читаю джерела…"}
           </Note>
         </>
       )}
@@ -74,14 +93,13 @@ export function NewsFeed({
       <ErrorNote error={sweep.error} />
       <SummarizeAllError />
 
-      {/* Тьмяніють лише рядки: шапка з керуванням лишається яскравою й живою. */}
+      {/* Тьмяніють лише рядки: заголовки лишаються яскравими й живими. */}
       <div className={cn("transition-opacity", updating && "[&_tbody]:opacity-60")} aria-busy={updating}>
         <StoryTable
           board={board}
           filters={filters}
           onFilters={onFilters}
           loading={loading}
-          updating={updating}
           grouped={grouped}
           empty={
             <Empty
@@ -90,30 +108,6 @@ export function NewsFeed({
               onFilters={onFilters}
               onSweep={sweepable ? () => sweep.mutate() : undefined}
             />
-          }
-          summarizeAll={
-            board &&
-            board.stories.length > 0 && (
-              <SummarizeAllButton
-                stories={board.stories}
-                rateable={board.rateable}
-                scope={scope}
-                className="px-1.5"
-              />
-            )
-          }
-          actionsHead={
-            <Button
-              size="sm"
-              variant="ghost"
-              className="px-2"
-              disabled={!sweepable}
-              title="перечитати джерела — квоти YouTube не витрачає"
-              aria-label="Перечитати"
-              onClick={() => sweep.mutate()}
-            >
-              <RefreshCwIcon className={cn(state?.running && "animate-spin")} />
-            </Button>
           }
           onSource={(sourceId) => jump({ sourceId })}
         />
@@ -194,6 +188,17 @@ function Empty({
             перечитати
           </button>
         )}
+      </Note>
+    );
+  }
+
+  if (filters.onlyNew) {
+    return (
+      <Note className="flex flex-wrap items-center gap-x-2">
+        Нового з останнього обходу немає
+        <button type="button" className="text-primary hover:underline" onClick={() => onFilters({ onlyNew: undefined })}>
+          показати все
+        </button>
       </Note>
     );
   }

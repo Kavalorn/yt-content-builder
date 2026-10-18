@@ -110,8 +110,8 @@ beforeEach(() => {
   pageHits = 0;
   claude.run.mockReset();
   model(
-    "FIT: 9 | нова локальна модель — рівно тема каналу\nПро нову локальну модель для ноутбука.\n- працює без відеокарти",
-    "FIT: 1 | про ШІ, а канал — про кулінарію",
+    "FIT: 9 | нова локальна модель — рівно тема каналу\nVIRAL: 7 | помітний реліз для розробників\nACCESS: now | ваги на Hugging Face\nПро нову локальну модель для ноутбука.\n- працює без відеокарти",
+    "FIT: 1 | про ШІ, а канал — про кулінарію\nVIRAL: 7 | помітний реліз для розробників\nACCESS: now | ваги на Hugging Face",
   );
 });
 
@@ -127,9 +127,17 @@ describe("оцінка під канал", () => {
   it("складається разом зі змістом — одним викликом, з нішею й відео каналу", async () => {
     const { status, digest } = await summarize("hn:1", AI);
     expect(status).toBe(200);
-    expect(digest.fit).toMatchObject({ score: 9, why: "нова локальна модель — рівно тема каналу", modelTitle: "Haiku 4.5" });
+    expect(digest.fit).toMatchObject({
+      score: 9,
+      why: "нова локальна модель — рівно тема каналу",
+      viral: { score: 7, why: "помітний реліз для розробників" },
+      access: { kind: "now", how: "ваги на Hugging Face" },
+      modelTitle: "Haiku 4.5",
+    });
     expect(digest.fitNote).toBeNull();
     expect(digest.summary.gist).toBe("Про нову локальну модель для ноутбука.");
+    // Рядки оцінок у спільний зміст не потрапили.
+    expect(digest.summary.points).toEqual(["працює без відеокарти"]);
 
     expect(claude.run).toHaveBeenCalledTimes(1);
     const prompt = promptOf();
@@ -137,6 +145,10 @@ describe("оцінка під канал", () => {
     expect(prompt).toContain("Its topic, in the owner's words: локальні ШІ-моделі");
     expect(prompt).toContain("- Запустив Qwen локально на ноутбуці");
     expect(prompt).toContain("<page>");
+    expect(prompt).toContain("VIRAL: <0-10>");
+    expect(prompt).toContain("ACCESS: <now|announced|rumor|none>");
+    // Вірусність бачить і те, скільки уваги новина вже зібрала.
+    expect(prompt).toContain("Published 2 hours ago; so far in the feed: score 300.");
   });
 
   it("стрічка показує оцінку лише своєму каналу; зміст — усім", async () => {
@@ -169,14 +181,44 @@ describe("оцінка під канал", () => {
   it("готові зміст і оцінка — без жодного виклику", async () => {
     const { digest } = await summarize("hn:1", FOOD);
     expect(digest.fit?.score).toBe(1);
+    expect(digest.fit?.viral?.score).toBe(7);
+    expect(digest.fit?.access?.kind).toBe("now");
     expect(claude.run).not.toHaveBeenCalled();
+  });
+
+  it("оцінка, зроблена ще до вірусності, — кнопка дораховує її коротким викликом, статтю не читає", async () => {
+    api.sqlite.prepare("UPDATE news_fits SET viral = NULL, viral_why = NULL WHERE owner = ? AND story_id = 'hn:1'").run(FOOD);
+    expect((await fitOn(FOOD, "hn:1"))?.viral).toBeNull();
+
+    const { digest } = await summarize("hn:1", FOOD);
+    expect(digest.fit).toMatchObject({ score: 1, viral: { score: 7 } });
+    expect(claude.run).toHaveBeenCalledTimes(1);
+    expect(promptOf()).toContain("<story>");
+    expect(pageHits).toBe(0);
+    expect((await fitOn(FOOD, "hn:1"))?.viral).toEqual({ score: 7, why: "помітний реліз для розробників" });
+  });
+
+  it("оцінка, зроблена ще до доступності, — так само дораховується коротким викликом", async () => {
+    api.sqlite.prepare("UPDATE news_fits SET access = NULL, access_how = NULL WHERE owner = ? AND story_id = 'hn:1'").run(FOOD);
+    expect((await fitOn(FOOD, "hn:1"))?.access).toBeNull();
+
+    const { digest } = await summarize("hn:1", FOOD);
+    expect(digest.fit?.access).toEqual({ kind: "now", how: "ваги на Hugging Face" });
+    expect(claude.run).toHaveBeenCalledTimes(1);
+    expect(pageHits).toBe(0);
+  });
+
+  it("незнайомий вид доступності в базі — як не оцінено, а не падіння стрічки", async () => {
+    api.sqlite.prepare("UPDATE news_fits SET access = 'someday' WHERE owner = ? AND story_id = 'hn:1'").run(FOOD);
+    expect((await fitOn(FOOD, "hn:1"))?.access).toBeNull();
+    api.sqlite.prepare("UPDATE news_fits SET access = 'now' WHERE owner = ? AND story_id = 'hn:1'").run(FOOD);
   });
 
   it("переписали нішу — стара оцінка зникає зі стрічки, а наступне відкриття переоцінює", async () => {
     api.sqlite.prepare("UPDATE youtube_channels SET niche = ? WHERE id = ?").run("новини кулінарних технологій", FOOD);
     expect(await fitOn(FOOD, "hn:1")).toBeNull();
 
-    model("не має кликатись", "FIT: 3 | техніка для кухні — далеко від ШІ-моделей");
+    model("не має кликатись", "FIT: 3 | техніка для кухні — далеко від ШІ-моделей\nVIRAL: 4 | нішева новинка\nACCESS: now | API");
     const { digest } = await summarize("hn:1", FOOD);
     expect(digest.fit).toMatchObject({ score: 3 });
     expect(promptOf()).toContain("новини кулінарних технологій");
@@ -194,7 +236,7 @@ describe("оцінка під канал", () => {
     expect(((await api.ask(`/api/news?owner=${BLANK}`)).body as NewsBoard).rateable).toBe(false);
   });
 
-  it("порядок за оцінкою — по всій стрічці, без оцінки в кінці; ланцюжком — і далі за помітністю", async () => {
+  it("порядок за оцінкою — по всій стрічці, без оцінки в кінці; порядок завжди один", async () => {
     // hn:1 оцінена на 9, hn:2 — ще ні. Сторінка з одної новини: оцінки шукаються не лише на ній.
     const first = async (query: string) =>
       ((await api.ask(`/api/news?owner=${AI}&limit=1&${query}`)).body as NewsBoard).stories.map((s) => s.id);
@@ -202,7 +244,8 @@ describe("оцінка під канал", () => {
     expect(await first("sort=fit&dir=asc")).toEqual(["hn:1"]);
     expect(await first("sort=fresh")).toEqual(["hn:1"]);
     expect(await first("sort=fresh&dir=asc")).toEqual(["hn:2"]);
-    expect(await first("sort=fit,fresh&dir=desc,asc")).toEqual(["hn:1"]);
+    // Ланцюжка більше немає: кілька ключів через кому — не порядок, тож за замовчуванням.
+    expect(await first("sort=fit,fresh&dir=desc,asc")).toEqual(await first(""));
   });
 
   it("відбір за оцінкою: від числа — лише оцінені не нижче, `none` — лише неоцінені", async () => {
@@ -226,14 +269,31 @@ describe("оцінка під канал", () => {
     expect(digest.fitNote).toMatch(/не дала оцінки/);
   });
 
-  it("«заново» перескладає й зміст, і оцінку", async () => {
-    model("FIT: 6 | уже не новина\nІнакше сказано.\n- пункт", "не має кликатись");
+  it("«заново» перескладає й зміст, і всі оцінки", async () => {
+    model(
+      "FIT: 6 | уже не новина\nVIRAL: 2 | про це вже всі написали\nACCESS: announced | лише лист очікування\nІнакше сказано.\n- пункт",
+      "не має кликатись",
+    );
     const { digest } = await summarize("hn:1", AI, { force: true });
     expect(digest.summary.gist).toBe("Інакше сказано.");
-    expect(digest.fit?.score).toBe(6);
+    expect(digest.fit).toMatchObject({
+      score: 6,
+      viral: { score: 2, why: "про це вже всі написали" },
+      access: { kind: "announced", how: "лише лист очікування" },
+    });
     expect(pageHits).toBe(1);
     // Оцінка другого каналу своя й лишається, як була.
-    expect(await fitOn(FOOD, "hn:1")).toMatchObject({ score: 3 });
+    expect(await fitOn(FOOD, "hn:1")).toMatchObject({ score: 3, viral: { score: 4 }, access: { kind: "now" } });
+  });
+
+  it("модель дала оцінку під канал, а решти — ні: оцінка лежить, чого бракує — сказано словами", async () => {
+    model("FIT: 6 | уже не новина\nІнакше сказано.\n- пункт", "не має кликатись");
+    const { digest } = await summarize("hn:1", AI, { force: true });
+    expect(digest.fit).toMatchObject({ score: 6, viral: null, access: null });
+    expect(digest.fitNote).toMatch(/не дала вірусності й доступності/);
+
+    model("FIT: 6 | уже не новина\nVIRAL: 3 | мало кому цікаво\nІнакше сказано.\n- пункт", "не має кликатись");
+    expect((await summarize("hn:1", AI, { force: true })).digest.fitNote).toMatch(/не дала доступності/);
   });
 });
 

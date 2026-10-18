@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { NewsStory, StorySummaryError } from "@/shared/api";
 import { useSummarizeStory } from "@/entities/news";
 import { useActiveChannel } from "@/entities/youtube";
+import { fitIncomplete } from "./fit";
 import { useBatchMark, useBatchStartedAt } from "./summarize-all";
 
 /**
@@ -73,7 +74,9 @@ export function useStorySummary(story: NewsStory) {
         setView("summary");
         return;
       }
-      const missing = !summary || (!fit && !fitNote);
+      // Оцінка без вірусності чи доступності (зроблена ще до них) — дорахувати.
+      // Але раз: щойно отримана відповідь без них уже сказала своє, далі — «заново».
+      const missing = !summary || (!fit && !fitNote) || (fitIncomplete(fit) && !digest);
       if (missing && !run.isPending && !batched && !error) start(false);
     },
     /** Дорахувати те, чого бракує, — після відмови. Готове не перескладається. */

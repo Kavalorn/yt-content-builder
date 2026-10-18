@@ -1107,9 +1107,33 @@ export type StoryFit = {
   score: number;
   /** Чому так — коротко, словами моделі. */
   why: string;
+  /** Вірусність з того самого виклику; `null` — оцінено ще до неї або модель її не дала. */
+  viral: StoryViral | null;
+  /** Доступність з того самого виклику; `null` — оцінено ще до неї або модель її не дала. */
+  access: StoryAccess | null;
   model: string;
   modelTitle: string;
   createdAt: number;
+};
+
+/**
+ * Чи можна те, про що новина, спробувати руками: `now` — уже зараз, `announced`
+ * — оголошено, але ще закрито, `rumor` — чутки чи витік, `none` — не про продукт.
+ */
+export type StoryAccessKind = "now" | "announced" | "rumor" | "none";
+
+export type StoryAccess = {
+  kind: StoryAccessKind;
+  /** Де взяти або що заважає — коротко, словами моделі. */
+  how: string;
+};
+
+/** Скільки переглядів могло б зібрати швидке відео про новину — незалежно від теми каналу. */
+export type StoryViral = {
+  /** 0–10: 10 — шукатиме вся аудиторія, 0 — нема за що зачепитись. */
+  score: number;
+  /** Чому так — коротко, словами моделі. */
+  why: string;
 };
 
 /** Що повертає кнопка «коротко»: зміст і оцінка для каналу, чия стрічка. */
@@ -1234,6 +1258,8 @@ export type NewsSource = {
   title: string;
   url: string;
   enabled: boolean;
+  /** Дзвіночок: нове з цього джерела йде в підписки. */
+  notify: boolean;
   addedAt: number;
   checkedAt: number | null;
   /** Типовий бал; у GitHub — типовий темп, зірок за добу. */
@@ -1264,11 +1290,17 @@ export type NewsBoard = {
     source: string | null;
     startedAt: number;
     last: NewsSweepRow | null;
+    /**
+     * Межа «нового»: новина з `firstSeen` пізніше — принесена останнім
+     * обходом. `null` — обходів менше двох, підсвічувати нема чого.
+     */
+    newSince: number | null;
     nextAt: number | null;
   };
   /** `days: 0` — без вікна: усе, що ще лежить у базі. */
   window: { days: number };
-  counts: { hidden: number };
+  /** `new` — скільки у вікні принесено останнім обходом, без інших відборів. */
+  counts: { hidden: number; new: number };
   /** Де ми в стрічці: скільки пропущено, скільки на сторінці, скільки всього пройшло фільтри. */
   page: { offset: number; limit: number; total: number };
   /**
@@ -1283,6 +1315,206 @@ export type NewsSweepResult = {
   stories: number;
   fresh: number;
   problems: string[];
+};
+
+/** Де живе людина, за якою стежимо. Поки лише X; далі — інші майданчики. */
+export type PeoplePlatform = "x";
+
+/**
+ * Порядок стрічки людей: `fresh` — свіжі першими (за замовчуванням),
+ * `outlier` — множник вподобань проти типового поста людини, далі — числа як
+ * є, `length` — знаків у пості, `person` — за ім'ям.
+ */
+export type PeopleSort = "fresh" | "outlier" | "likes" | "views" | "replies" | "length" | "person";
+
+/** Людина в списку нашого каналу: її акаунт на майданчику. */
+export type PeopleAccount = {
+  /** `x:<handle>` у нижньому регістрі. */
+  id: string;
+  platform: PeoplePlatform;
+  /** Як пише сама людина: `karpathy`, без `@`. */
+  handle: string;
+  name: string;
+  avatar: string | null;
+  /** Профіль на майданчику. */
+  url: string;
+  followers: number | null;
+  enabled: boolean;
+  /** Дзвіночок: нові пости людини йдуть у підписки. */
+  notify: boolean;
+  addedAt: number;
+  checkedAt: number | null;
+  error: string | null;
+  /** Своя зноска «хто це» — пишеться рукою, спільна для всіх каналів. */
+  note: string | null;
+  /** Опис із профілю на майданчику — як його написала сама людина. */
+  bio: string | null;
+  /** Скільки її постів у вікні стрічки. */
+  fresh: number;
+  /** Коли вийшов її найсвіжіший відомий пост. */
+  lastPostAt: number | null;
+  /** Типовий пост — медіана з дозрілих постів; з ним порівнюється кожен. `null` — бази ще немає. */
+  median: PeopleMetrics | null;
+  /** Скільки дозрілих постів у базі. */
+  sample: number;
+};
+
+/** Числа поста, з якими порівнюють: вподобання, перегляди, відповіді. */
+export type PeopleMetrics = {
+  likes: number | null;
+  views: number | null;
+  replies: number | null;
+};
+
+/** Чужий пост, який процитували. */
+export type PeopleQuote = {
+  name: string;
+  handle: string;
+  text: string;
+  url: string;
+};
+
+export type PeopleMedia = {
+  kind: "photo" | "video" | "gif";
+  /** Картинка або кадр відео. */
+  thumb: string;
+};
+
+export type PeoplePost = {
+  /** `x:<id поста>`. */
+  id: string;
+  accountId: string;
+  platform: PeoplePlatform;
+  handle: string;
+  name: string;
+  avatar: string | null;
+  url: string;
+  /** Повний текст, посилання t.co розгорнуті. */
+  text: string;
+  publishedAt: number;
+  firstSeen: number;
+  /** Закріплений у профілі: буває й давнім. */
+  pinned: boolean;
+  quote: PeopleQuote | null;
+  media: PeopleMedia[];
+  likes: number | null;
+  reposts: number | null;
+  replies: number | null;
+  quotes: number | null;
+  bookmarks: number | null;
+  views: number | null;
+  /** У скільки разів більше за типовий пост цієї людини — по кожному числу. */
+  outlier: PeopleMetrics;
+  /** Переклад українською, якщо його вже складали з нинішнього тексту; `null` — ще ні. */
+  translation: PeopleTranslation | null;
+};
+
+/** Переклад поста українською — складений моделлю на прохання, спільний для всіх каналів. */
+export type PeopleTranslation = {
+  text: string;
+  /** Переклад процитованого поста; `null` — цитати немає або модель її не дала. */
+  quote: string | null;
+  modelTitle: string;
+  at: number;
+};
+
+export type PeopleSweepRow = {
+  id: number;
+  started_at: number;
+  finished_at: number | null;
+  reason: string;
+  accounts: number;
+  posts: number;
+  fresh: number;
+  error: string | null;
+};
+
+/**
+ * Таймер обходу людей, який можна вибрати, хвилинами; 0 — лише кнопкою.
+ * Частіше за десять — ні: X бачить усі запити з однієї адреси, і обхід
+ * кожні кілька хвилин — це вже не людина.
+ */
+export const PEOPLE_SWEEP_MINUTES = [0, 10, 15, 30, 60, 120, 240] as const;
+
+export type PeopleBoard = {
+  posts: PeoplePost[];
+  accounts: PeopleAccount[];
+  sweep: {
+    running: boolean;
+    done: number;
+    total: number;
+    /** Кого читаємо просто зараз. */
+    account: string | null;
+    startedAt: number;
+    last: PeopleSweepRow | null;
+    /** Межа «нового»: пост із `firstSeen` пізніше — принесений останнім обходом. `null` — обходів менше двох. */
+    newSince: number | null;
+    nextAt: number | null;
+    /** Таймер обходу цього каналу, хвилинами; 0 — лише кнопкою. */
+    every: number;
+  };
+  /** `days: 0` — без вікна: усе, що ще лежить у базі. */
+  window: { days: number };
+  /** `new` — скільки у вікні принесено останнім обходом, без інших відборів. */
+  counts: { new: number };
+  page: { offset: number; limit: number; total: number };
+};
+
+export type PeopleSweepResult = {
+  accounts: number;
+  posts: number;
+  fresh: number;
+  problems: string[];
+};
+
+/** Скільки людей додалось і що не вдалось — по одній на рядок. */
+export type PeopleAdded = {
+  added: number;
+  problems: string[];
+};
+
+// ── підписки: що принесли люди й джерела з дзвіночком ──────────────────────
+
+/**
+ * Принесене підписками: пост людини чи матеріал джерела з дзвіночком.
+ * `at` — коли ми його вперше побачили; за цим і порядок.
+ */
+export type InboxItem =
+  | { kind: "post"; id: string; at: number; post: PeoplePost; account: PeopleAccount | null }
+  | { kind: "story"; id: string; at: number; story: NewsStory };
+
+export type InboxBoard = {
+  /** Непрочитане, свіже першим. */
+  items: InboxItem[];
+  /** Скільки непрочитаного всього — і на сторінці, і поза нею. */
+  unread: number;
+  /**
+   * Найпізніше «вперше побачено» серед непрочитаного — межа для «усе
+   * прочитано»: принесене після відповіді нею не накривається. `null` — читати нічого.
+   */
+  upTo: number | null;
+  /** Скільки людей і джерел каналу з дзвіночком. */
+  following: { people: number; sources: number };
+  page: { offset: number; limit: number; total: number };
+};
+
+// ── Telegram: куди падають дзвіночки й задачі, що чекають ───────────────────
+
+/**
+ * Бот у Telegram і чат, у який він пише. Токен назад не віддається — лише
+ * ім'я бота, яке він назвав сам.
+ */
+export type TelegramState = {
+  /** Бот, чий токен збережено. `null` — токена немає. */
+  bot: { username: string; name: string } | null;
+  /** Чат, куди йдуть повідомлення. `null` — ще не прив'язано. */
+  chat: { title: string; linkedAt: number } | null;
+  /** Посилання для прив'язки, поки воно чинне: відкрити й натиснути Start. */
+  link: { url: string; expiresAt: number } | null;
+  /** Остання невдача доставки; `null` — не було або вже минулося. */
+  problem: string | null;
+  /** Скільки повідомлень пішло і коли останнє. */
+  sent: { count: number; lastAt: number | null };
 };
 
 /**

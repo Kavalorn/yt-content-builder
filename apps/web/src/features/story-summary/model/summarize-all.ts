@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { ApiError, type NewsStory } from "@/shared/api";
 import { summarizeStory } from "@/entities/news";
 import { useActiveChannel } from "@/entities/youtube";
+import { fitIncomplete } from "./fit";
 
 /**
  * Зміст і оцінка для всієї сторінки стрічки — однією кнопкою, по одній новині.
@@ -91,14 +92,16 @@ async function drain(client: QueryClient): Promise<void> {
 }
 
 /**
- * Бракує змісту, а в каналу з нішею — ще й оцінки. Прибрані — не потрібні.
+ * Бракує змісту, а в каналу з нішею — ще й оцінки, її вірусності чи доступності. Прибрані — не потрібні.
  *
  * Невдалі теж ні — як і кнопка в рядку, черга після відмови сама модель не
  * кличе: здебільшого це стаття, якої вже немає (видалений репозиторій), і
  * кожен запуск лише фарбував би її червоним знову. Далі — «ще раз» у картці.
  */
 export const lacking = (stories: NewsStory[], rateable: boolean): NewsStory[] =>
-  stories.filter((s) => !s.hidden && !s.summaryError && (!s.summary || (rateable && !s.fit)));
+  stories.filter(
+    (s) => !s.hidden && !s.summaryError && (!s.summary || (rateable && (!s.fit || fitIncomplete(s.fit)))),
+  );
 
 /**
  * Черга для сторінки `scope`, де бракує `ids`.

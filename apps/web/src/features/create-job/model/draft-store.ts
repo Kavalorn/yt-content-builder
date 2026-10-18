@@ -21,6 +21,8 @@ import type { MusicMode, ResearchDocText, ScriptMode, StepKey, StepMode, ThumbMo
  * ними — і «вручну»: у формі це той самий перемикач режиму кроку, хоч усередині
  * воно й окремі поля (`scriptMode`, `thumbMode`). Хто носить свої мініатюри,
  * носить їх щоразу, і повертати його в `design` на кожному відео немає за що.
+ * Так само й набір моделей: обраний раз, він стоїть і на наступному відео, а
+ * поправки до нього на окремі кроки — ні, вони про конкретне відео.
  * Решта полів навмисно не зберігається — опис старої задачі у формі нової
  * тільки заважає; текст сценарію теж, бо він завжди про конкретне відео.
  * Відібрані підкладки тут не лежать зовсім: це властивість бібліотеки, і живе
@@ -60,8 +62,15 @@ export type Draft = {
   voice: string | null;
   musicMode: MusicMode;
   modes: Partial<Record<StepKey, StepMode>>;
-  /** Модель на кожен вид виклику; порожньо — те, що в конфігу. */
+  /** Модель на кожен вид виклику; порожньо — з набору `preset`, а без нього — те, що в конфігу. */
   profiles: Record<string, ProfileChoice>;
+  /**
+   * Набір моделей, обраний востаннє, — основа вибору на кожному новому відео.
+   *
+   * Зберігається id, а не сам вибір: змінений набір має приходити зміненим, а
+   * прибраний — тихо повертати типовий.
+   */
+  preset: string | null;
   /** Людина бачила ціну платної моделі й погодилась. */
   confirmPaid: boolean;
 };
@@ -80,6 +89,7 @@ const EMPTY: Draft = {
   musicMode: "pick",
   modes: {},
   profiles: {},
+  preset: null,
   confirmPaid: false,
 };
 
@@ -192,11 +202,13 @@ export const useDraft = create<DraftStore>()(
           scriptMode: s.scriptMode,
           thumbMode: s.thumbMode,
           musicMode: s.musicMode,
+          preset: s.preset,
         })),
       // Відкрита чернетка заміщає форму цілком, разом із режимами: її
       // зберігали саме такою, і підмішувати сюди поточні налаштування означало
-      // б віддати не те, що клали.
-      load: ({ id, body }) => set({ ...fromBody(body), savedId: id }),
+      // б віддати не те, що клали. Набір — виняток: це не частина чернетки, а
+      // пам'ять форми, і моделі, які чернетка несе, однаково лягають поверх нього.
+      load: ({ id, body }) => set((s) => ({ ...fromBody(body), savedId: id, preset: s.preset })),
     }),
     {
       name: "ycb.draft",
@@ -205,6 +217,7 @@ export const useDraft = create<DraftStore>()(
         musicMode: s.musicMode,
         scriptMode: s.scriptMode,
         thumbMode: s.thumbMode,
+        preset: s.preset,
       }),
     },
   ),

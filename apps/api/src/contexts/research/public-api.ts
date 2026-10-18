@@ -6,3 +6,4 @@
 export { ResearchModule } from "./research.module";
 export { ResearchOrphans } from "./application/research-orphans.service";
 export { SourceTextReader, type SourceText } from "./application/sources/source-text.reader";
+export { SubscriptionFeed } from "./application/inbox/subscription-feed";

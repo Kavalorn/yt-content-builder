@@ -24,7 +24,7 @@ import {
 import { useThumbTemplates, useTrackPool, useVoices } from "@/entities/catalog";
 import { useCreateJob, useOpenJob } from "@/entities/job";
 import { ChannelLabel, useActiveChannel } from "@/entities/youtube";
-import { ProfileRows } from "@/entities/profile";
+import { ProfileRows, standingPreset } from "@/entities/profile";
 import { defaultChoice, useDefaults } from "@/entities/settings";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
 import { useDeleteDraft, useSaveDraft } from "../api/drafts";
@@ -85,12 +85,13 @@ export function CreateJobForm() {
   const dropDraft = useDeleteDraft();
 
   // Усе, чого людина не чіпала, показується як є на сервері.
-  // Вибір моделі на кожен вид виклику: те, чого у формі не чіпали, лишається
-  // типовим із конфігу.
+  // Вибір моделі на кожен вид виклику: те, чого у формі не чіпали, береться з
+  // набору, обраного востаннє, а без нього — типове з конфігу.
+  const preset = standingPreset(defaults, draft.preset);
   const choices = Object.fromEntries(
     Object.keys(defaults?.profiles ?? {}).map((key) => [
       key,
-      draft.profiles[key] ?? defaultChoice(defaults, key),
+      draft.profiles[key] ?? preset?.profiles[key] ?? defaultChoice(defaults, key),
     ]),
   );
   const voice = draft.voice ?? defaults?.voice ?? voices[0] ?? "";
@@ -326,10 +327,14 @@ export function CreateJobForm() {
                 confirmPaid: draft.confirmPaid || confirmedPaid,
               })
             }
-            onPreset={(profiles, confirmedPaid) =>
+            onPreset={(profiles, confirmedPaid, chosen) =>
               // Набір лягає цілком, а не дописується до попереднього вибору:
               // половина одного набору й половина іншого — це не третій набір.
-              draft.patch({ profiles, confirmPaid: draft.confirmPaid || confirmedPaid })
+              draft.patch({
+                profiles,
+                preset: chosen.id,
+                confirmPaid: draft.confirmPaid || confirmedPaid,
+              })
             }
           />
         </div>

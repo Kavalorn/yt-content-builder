@@ -4,6 +4,8 @@ import { AssistantModule } from "../assistant/public-api";
 import { PublishingModule } from "../publishing/public-api";
 import { SettingsModule } from "../settings/public-api";
 import { ChannelProfileService } from "./application/channel-profile.service";
+import { InboxService } from "./application/inbox/inbox.service";
+import { SubscriptionFeed } from "./application/inbox/subscription-feed";
 import { InterestRefreshService } from "./application/interest/interest-refresh.service";
 import { InterestService } from "./application/interest/interest.service";
 import { InterestWatcher } from "./application/interest/interest.watcher";
@@ -11,6 +13,11 @@ import { NewsBoardService } from "./application/news/news-board.service";
 import { NewsSourcesService } from "./application/news/news-sources.service";
 import { NewsSweepService } from "./application/news/news-sweep.service";
 import { NewsSweepWatcher } from "./application/news/news-sweep.watcher";
+import { PeopleAccountsService } from "./application/people/people-accounts.service";
+import { PeopleBoardService } from "./application/people/people-board.service";
+import { PeopleSweepService } from "./application/people/people-sweep.service";
+import { PeopleSweepWatcher } from "./application/people/people-sweep.watcher";
+import { PeopleTranslateService } from "./application/people/people-translate.service";
 import { StorySummaryService } from "./application/news/summary/story-summary.service";
 import { StoryTextGatherer } from "./application/news/summary/story-text.gatherer";
 import { SummaryModelService } from "./application/news/summary/summary-model.service";
@@ -27,6 +34,7 @@ import { TrendBoardService } from "./application/trends/trend-board.service";
 import { TrendFollowService } from "./application/trends/trend-follow.service";
 import { TrendSweepService } from "./application/trends/trend-sweep.service";
 import { TrendSweepWatcher } from "./application/trends/trend-sweep.watcher";
+import { InboxRepository } from "./infrastructure/inbox/inbox.repository";
 import { HackerNewsSource } from "./infrastructure/interest/hacker-news.source";
 import { InterestRepository } from "./infrastructure/interest/interest.repository";
 import { WikipediaSource } from "./infrastructure/interest/wikipedia.source";
@@ -40,18 +48,23 @@ import { RssFeed } from "./infrastructure/news/feeds/rss.feed";
 import { NewsSummaryRepository } from "./infrastructure/news/news-summary.repository";
 import { NewsRepository } from "./infrastructure/news/news.repository";
 import { YouTubeVideoReader } from "./infrastructure/news/youtube-video.reader";
+import { PeoplePlatforms } from "./infrastructure/people/people-platforms";
+import { PeopleRepository } from "./infrastructure/people/people.repository";
+import { XProfilePage } from "./infrastructure/people/x/x-profile.page";
 import { TrendRepository } from "./infrastructure/trends/trend.repository";
 import { YouTubeSearchPage } from "./infrastructure/trends/youtube-search.page";
+import { InboxController } from "./interface/http/inbox.controller";
 import { InterestController } from "./interface/http/interest.controller";
 import { NewsController } from "./interface/http/news.controller";
+import { PeopleController } from "./interface/http/people.controller";
 import { TitlesController } from "./interface/http/titles.controller";
 import { TrendsController } from "./interface/http/trends.controller";
 import { ResearchOwner } from "./interface/http/research-owner";
 
-/** Контекст розвідки: тренди ніші, стрічка новин, інтерес до тем і назви для нового відео. */
+/** Контекст розвідки: тренди ніші, стрічка новин, інтерес до тем, люди, підписки й назви для нового відео. */
 @Module({
   imports: [AssistantModule, AnalyticsModule, PublishingModule, SettingsModule],
-  controllers: [TrendsController, NewsController, InterestController, TitlesController],
+  controllers: [TrendsController, NewsController, InterestController, PeopleController, InboxController, TitlesController],
   providers: [
     TrendRepository,
     NewsRepository,
@@ -93,7 +106,18 @@ import { ResearchOwner } from "./interface/http/research-owner";
     InterestRefreshService,
     InterestService,
     InterestWatcher,
+    PeopleRepository,
+    XProfilePage,
+    PeoplePlatforms,
+    PeopleAccountsService,
+    PeopleSweepService,
+    PeopleSweepWatcher,
+    PeopleTranslateService,
+    PeopleBoardService,
+    InboxRepository,
+    InboxService,
+    SubscriptionFeed,
   ],
-  exports: [SourceTextReader],
+  exports: [SourceTextReader, SubscriptionFeed],
 })
 export class ResearchModule {}

@@ -15,7 +15,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="uk">
-      <body>
+      {/* Розширення браузера (ColorZilla: `cz-shortcut-listen`) дописують у
+          <body> свої атрибути ще до гідратації. Глушиться лише розбіжність
+          атрибутів самого <body>, а не його вмісту. */}
+      <body suppressHydrationWarning>
         <Providers>
           <Shell>{children}</Shell>
         </Providers>

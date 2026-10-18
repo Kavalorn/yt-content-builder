@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ExternalLinkIcon, TrashIcon } from "lucide-react";
-import { Button, Checkbox, ErrorNote, InfoTip, Input, Note } from "@/shared/ui";
+import { BellToggle, Button, Checkbox, ConfirmDialog, ErrorNote, InfoTip, Input, Note } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
 import type { NewsBoard, NewsSource } from "@/shared/api";
 import {
@@ -9,6 +9,7 @@ import {
   useCopyNews,
   useDefaultSources,
   useDropSource,
+  useNotifySource,
   useToggleSource,
 } from "@/entities/news";
 import { useActiveChannel } from "@/entities/youtube";
@@ -32,8 +33,20 @@ import { useActiveChannel } from "@/entities/youtube";
  * Список — обраного каналу. Новий канал технічних джерел сам не отримує: ніша
  * в нього може бути будь-яка, тож стандартні стрічки — кнопкою, як і список
  * сусіда.
+ *
+ * Клік по джерелу лишає в стрічці тільки його, повторний — знову всі. Це той
+ * самий відбір, що й у рядку над стрічкою: вибране тут видно й там.
  */
-export function NewsSources({ board }: { board: NewsBoard }) {
+export function NewsSources({
+  board,
+  selected = null,
+  onSelect,
+}: {
+  board: NewsBoard;
+  /** Джерело, до якого звужена стрічка; `null` — усі. */
+  selected?: string | null;
+  onSelect?: (sourceId: string | null) => void;
+}) {
   const [url, setUrl] = useState("");
   const add = useAddFeed();
 
@@ -66,7 +79,12 @@ export function NewsSources({ board }: { board: NewsBoard }) {
       ) : (
         <div className="grid gap-1">
           {board.sources.map((source) => (
-            <Row key={source.id} source={source} />
+            <Row
+              key={source.id}
+              source={source}
+              selected={selected === source.id}
+              onSelect={onSelect && (() => onSelect(selected === source.id ? null : source.id))}
+            />
           ))}
         </div>
       )}
@@ -116,14 +134,26 @@ function EmptySources() {
 /** Заведені при першому запуску прибрати не можна — лише вимкнути галочкою. */
 const BUILT_IN = new Set(["hn", "lobsters", "techmeme", "github"]);
 
-function Row({ source }: { source: NewsSource }) {
+function Row({
+  source,
+  selected,
+  onSelect,
+}: {
+  source: NewsSource;
+  selected: boolean;
+  /** Звузити стрічку до цього джерела або, якщо вже звужена, повернути всі. */
+  onSelect?: () => void;
+}) {
   const toggle = useToggleSource();
+  const notify = useNotifySource();
   const drop = useDropSource();
+  const [asking, setAsking] = useState(false);
 
   return (
     <div
       className={cn(
-        "hover:bg-accent/40 flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors",
+        "flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors",
+        selected ? "bg-primary/10 ring-primary/30 ring-1" : "hover:bg-accent/40",
         !source.enabled && "opacity-50",
       )}
     >
@@ -134,8 +164,15 @@ function Row({ source }: { source: NewsSource }) {
         onCheckedChange={(next) => toggle.mutate({ id: source.id, enabled: next === true })}
       />
 
-      <div className="grid min-w-0 flex-1">
-        <span className="truncate text-sm">{source.title}</span>
+      <button
+        type="button"
+        className="grid min-w-0 flex-1 cursor-pointer text-left disabled:cursor-default"
+        disabled={!onSelect}
+        aria-pressed={onSelect ? selected : undefined}
+        title={onSelect ? (selected ? "показати всі джерела" : "лише це джерело") : undefined}
+        onClick={onSelect}
+      >
+        <span className={cn("truncate text-sm", selected && "text-primary font-medium")}>{source.title}</span>
         <span className="text-muted-foreground truncate text-xs">
           {source.median
             ? `типово ${source.median} ${unitsOf(source.kind).base} · ${source.sample} у базі`
@@ -146,7 +183,13 @@ function Row({ source }: { source: NewsSource }) {
           {source.checkedAt && ` · ${fmt.hhmm(source.checkedAt)}`}
         </span>
         {source.error && <span className="text-warning truncate text-xs">{source.error}</span>}
-      </div>
+      </button>
+
+      <BellToggle
+        on={source.notify}
+        disabled={notify.isPending}
+        onToggle={() => notify.mutate({ id: source.id, notify: !source.notify })}
+      />
 
       {source.url && (
         <a
@@ -166,11 +209,25 @@ function Row({ source }: { source: NewsSource }) {
           size="sm"
           disabled={drop.isPending}
           title="прибрати джерело разом із його матеріалами"
-          onClick={() => drop.mutate(source.id)}
+          onClick={() => setAsking(true)}
         >
           <TrashIcon />
         </Button>
       )}
+
+      <ConfirmDialog
+        open={asking}
+        action="Прибрати"
+        busy={drop.isPending}
+        error={drop.error}
+        onConfirm={() => drop.mutate(source.id, { onSuccess: () => setAsking(false) })}
+        onCancel={() => {
+          drop.reset();
+          setAsking(false);
+        }}
+      >
+        <b className="text-foreground">«{source.title}»</b> зникне зі списку разом зі своїми статтями.
+      </ConfirmDialog>
     </div>
   );
 }

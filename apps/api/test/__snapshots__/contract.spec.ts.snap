@@ -265,6 +265,26 @@ exports[`договір API > /api/health 1`] = `
 }
 `;
 
+exports[`договір API > /api/inbox 1`] = `
+{
+  "body": {
+    "following": {
+      "people": 0,
+      "sources": 0,
+    },
+    "items": [],
+    "page": {
+      "limit": 50,
+      "offset": 0,
+      "total": 0,
+    },
+    "unread": 0,
+    "upTo": null,
+  },
+  "status": 200,
+}
+`;
+
 exports[`договір API > /api/interest 1`] = `
 {
   "body": {
@@ -1837,6 +1857,7 @@ exports[`договір API > /api/news 1`] = `
   "body": {
     "counts": {
       "hidden": 0,
+      "new": 0,
     },
     "page": {
       "limit": 80,
@@ -1854,6 +1875,7 @@ exports[`договір API > /api/news 1`] = `
         "id": "src-hn",
         "kind": "hn",
         "median": 120,
+        "notify": false,
         "sample": 40,
         "title": "Hacker News",
         "url": "https://news.ycombinator.com",
@@ -1942,6 +1964,7 @@ exports[`договір API > /api/news 1`] = `
         "started_at": 1773572400000,
         "stories": 3,
       },
+      "newSince": null,
       "nextAt": 1773576000000,
       "running": false,
       "source": null,
@@ -1968,6 +1991,7 @@ exports[`договір API > /api/news/sources 1`] = `
       "id": "src-hn",
       "kind": "hn",
       "median": 120,
+      "notify": false,
       "sample": 40,
       "title": "Hacker News",
       "url": "https://news.ycombinator.com",
@@ -1982,6 +2006,7 @@ exports[`договір API > /api/news?days=7&limit=5 1`] = `
   "body": {
     "counts": {
       "hidden": 0,
+      "new": 0,
     },
     "page": {
       "limit": 5,
@@ -1999,6 +2024,7 @@ exports[`договір API > /api/news?days=7&limit=5 1`] = `
         "id": "src-hn",
         "kind": "hn",
         "median": 120,
+        "notify": false,
         "sample": 40,
         "title": "Hacker News",
         "url": "https://news.ycombinator.com",
@@ -2087,6 +2113,7 @@ exports[`договір API > /api/news?days=7&limit=5 1`] = `
         "started_at": 1773572400000,
         "stories": 3,
       },
+      "newSince": null,
       "nextAt": 1773576000000,
       "running": false,
       "source": null,
@@ -2387,6 +2414,22 @@ exports[`договір API > /api/studio 1`] = `
     "running": false,
     "startedAt": null,
     "url": "http://localhost:3100",
+  },
+  "status": 200,
+}
+`;
+
+exports[`договір API > /api/telegram 1`] = `
+{
+  "body": {
+    "bot": null,
+    "chat": null,
+    "link": null,
+    "problem": null,
+    "sent": {
+      "count": 0,
+      "lastAt": null,
+    },
   },
   "status": 200,
 }

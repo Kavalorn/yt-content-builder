@@ -240,12 +240,6 @@ import {
   TOTAL_DURATION as OC_TOTAL,
   sec as ocSec,
 } from "./opencode-2-0-can-now-run-a-thousand-mcp/timeline";
-import { Main as SmallerWinsMain } from "./qwen3-6-35b-a3b-vs-lfm2-5-24b-a2b-smalle/Main";
-import {
-  FPS as SW_FPS,
-  TOTAL_DURATION as SW_TOTAL,
-  sec as swSec,
-} from "./qwen3-6-35b-a3b-vs-lfm2-5-24b-a2b-smalle/timeline";
 import { Main as MuseSparkOpenMain } from "./meta-s-muse-spark-open-816b-parameters-o/Main";
 import {
   FPS as MSO_FPS,
@@ -687,14 +681,6 @@ export const RemotionRoot: React.FC = () => {
         component={OpenCodeTwoMain}
         durationInFrames={ocSec(OC_TOTAL)}
         fps={OC_FPS}
-        width={1920}
-        height={1080}
-      />
-      <Composition
-        id="Qwen3635bA3bVsLfm2524bA2bSmalle"
-        component={SmallerWinsMain}
-        durationInFrames={swSec(SW_TOTAL)}
-        fps={SW_FPS}
         width={1920}
         height={1080}
       />

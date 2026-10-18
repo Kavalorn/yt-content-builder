@@ -129,32 +129,84 @@ describe("оцінка під канал", () => {
     expect(NewsSummaryRules.parseFit("Суть без оцінки.\n- пункт")).toBeNull();
   });
 
-  it("зміст без рядка оцінки: він спільний для каналів, а оцінка — ні", () => {
-    const raw = "FIT: 8 | про локальні моделі\nСуть.\n- пункт";
-    expect(NewsSummaryRules.withoutFit(raw)).toBe("Суть.\n- пункт");
+  it("рядок VIRAL — так само, і не плутається з FIT", () => {
+    expect(NewsSummaryRules.parseViral("FIT: 4 | поруч\nVIRAL: 9 | великий запуск OpenAI")).toEqual({
+      score: 9,
+      why: "великий запуск OpenAI",
+    });
+    expect(NewsSummaryRules.parseViral("**Virality:** 3/10 — нішево")).toEqual({ score: 3, why: "нішево" });
+    expect(NewsSummaryRules.parseFit("VIRAL: 9 | гучно")).toBeNull();
+    expect(NewsSummaryRules.parseViral("FIT: 8 | про локальні моделі")).toBeNull();
+  });
+
+  it("рядок ACCESS — вид словами моделі й де взяти; незнайоме слово — не оцінка", () => {
+    expect(NewsSummaryRules.parseAccess("ACCESS: now | ваги на Hugging Face")).toEqual({ kind: "now", how: "ваги на Hugging Face" });
+    expect(NewsSummaryRules.parseAccess("**Access:** waitlist — лише лист очікування")).toEqual({
+      kind: "announced",
+      how: "лише лист очікування",
+    });
+    expect(NewsSummaryRules.parseAccess("ACCESS: Rumor")).toEqual({ kind: "rumor", how: "" });
+    expect(NewsSummaryRules.parseAccess("ACCESS: N/A | про інвестиції")).toEqual({ kind: "none", how: "про інвестиції" });
+    expect(NewsSummaryRules.parseAccess("ACCESS: maybe | хтозна")).toBeNull();
+    // Фраза з цим словом на початку — не рядок оцінки.
+    expect(NewsSummaryRules.parseAccess("Access available via the API")).toBeNull();
+  });
+
+  it("зміст без рядків оцінок: він спільний для каналів, а оцінки — ні", () => {
+    const raw = "FIT: 8 | про локальні моделі\nVIRAL: 6 | помітно\nACCESS: now | API\nСуть.\n- пункт";
+    expect(NewsSummaryRules.withoutScores(raw)).toBe("Суть.\n- пункт");
     expect(NewsSummaryRules.parseSummary(raw)).toEqual({ gist: "Суть.", points: ["пункт"] });
   });
 
-  it("з каналом — питаємо й оцінку, з нішею та назвами відео", () => {
+  it("з каналом — питаємо обидві оцінки, з нішею, назвами відео й увагою в стрічці", () => {
     const prompt = NewsSummaryRules.summaryPrompt(
-      { title: "Нова модель", source: "Hacker News", url: "https://x.example", kind: "page", text: "Текст." },
+      {
+        title: "Нова модель",
+        source: "Hacker News",
+        url: "https://x.example",
+        kind: "page",
+        text: "Текст.",
+        attention: "Published 2 hours ago; so far in the feed: score 300, 120 comments.",
+      },
       channel,
     );
     expect(prompt).toContain("FIT: <0-10> | <why, in Ukrainian");
+    expect(prompt).toContain("VIRAL: <0-10> | <why, in Ukrainian");
+    expect(prompt).toContain("ACCESS: <now|announced|rumor|none>");
     expect(prompt).toContain("Its topic, in the owner's words: локальні ШІ-моделі");
     expect(prompt).toContain("- Cursor проти Claude Code");
+    expect(prompt).toContain("score 300, 120 comments");
   });
 
-  it("без каналу — лише зміст, про оцінку ні слова", () => {
-    const prompt = NewsSummaryRules.summaryPrompt({ title: "Т", source: "HN", url: "https://x.example", kind: "page", text: "Текст." });
-    expect(prompt).not.toMatch(/FIT/);
+  it("без каналу — лише зміст, про оцінки й увагу ні слова", () => {
+    const prompt = NewsSummaryRules.summaryPrompt({
+      title: "Т",
+      source: "HN",
+      url: "https://x.example",
+      kind: "page",
+      text: "Текст.",
+      attention: "Published 2 hours ago.",
+    });
+    expect(prompt).not.toMatch(/FIT|VIRAL|ACCESS|Published/);
   });
 
-  it("оцінка готового змісту — без статті, лише зміст у мітках", () => {
+  it("оцінки готового змісту — без статті, лише зміст у мітках", () => {
     const prompt = NewsSummaryRules.fitPrompt({ title: "Нова модель", gist: "Суть.", points: ["пункт"] }, channel);
     expect(prompt).toContain("<story>\nTitle in the feed: Нова модель\nСуть.\n- пункт\n</story>");
     expect(prompt).not.toContain("<page>");
-    expect(prompt).toContain("Reply with exactly one line");
+    expect(prompt).toContain("Reply with exactly three lines");
+    expect(prompt).toContain("VIRAL: <0-10>");
+    expect(prompt).toContain("ACCESS: <now|announced|rumor|none>");
+  });
+
+  it("увага в стрічці — вік і числа, яких немає, не вигадуються", () => {
+    const now = Date.UTC(2026, 9, 18, 12);
+    expect(NewsSummaryRules.attention({ publishedAt: now - 3 * 3_600_000, score: 412, comments: 230 }, now)).toBe(
+      "Published 3 hours ago; so far in the feed: score 412, 230 comments.",
+    );
+    expect(NewsSummaryRules.attention({ publishedAt: now - 72 * 3_600_000, score: null, comments: null }, now)).toBe(
+      "Published 3 days ago.",
+    );
   });
 
   it("з самою назвою каналу оцінювати нема з чим", () => {

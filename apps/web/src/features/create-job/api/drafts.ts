@@ -12,8 +12,8 @@ import type { Draft } from "../model/draft-store";
  * рятує, рятує лише від перезавантаження сторінки — а це найдешевша з бід.
  */
 
-/** Тіло, яке їде на сервер: сама форма, без службового `savedId`. */
-const bodyOf = ({ savedId: _, ...form }: Draft) => form;
+/** Тіло, яке їде на сервер: сама форма, без службового `savedId` і пам'яті форми. */
+const bodyOf = ({ savedId: _, preset: __, ...form }: Draft) => form;
 
 export const draftApi = {
   list: () => http.get<DraftRow[]>("/api/drafts"),

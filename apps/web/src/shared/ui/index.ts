@@ -2,6 +2,7 @@ export { ActionPanel } from "./action-panel";
 export { Alert, AlertDescription, AlertTitle } from "./alert";
 export { AudioPlayer } from "./audio-player";
 export { Badge, badgeVariants } from "./badge";
+export { BellToggle } from "./bell-toggle";
 export { BarList, type BarRow } from "./bar-list";
 export { Button, buttonVariants } from "./button";
 export {
@@ -14,6 +15,7 @@ export {
   CardTitle,
 } from "./card";
 export { CatalogTag } from "./catalog-tag";
+export { ConfirmDialog } from "./confirm-dialog";
 export { Checkbox } from "./checkbox";
 export { CopyButton, CopyChip } from "./copy-chip";
 export {
@@ -49,6 +51,7 @@ export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./popove
 export { Progress } from "./progress";
 export { RadioGroup, RadioGroupItem } from "./radio-group";
 export { ScrollArea, ScrollBar } from "./scroll-area";
+export { OnlyNewToggle } from "./only-new";
 export { SearchInput, SearchMiss } from "./search-input";
 export { Segmented } from "./segmented";
 export {

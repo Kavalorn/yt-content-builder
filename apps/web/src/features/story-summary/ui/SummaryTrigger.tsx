@@ -1,7 +1,7 @@
-import { HourglassIcon, LoaderIcon, ScrollTextIcon } from "lucide-react";
+import { FlameIcon, HourglassIcon, LoaderIcon, ScrollTextIcon } from "lucide-react";
 import { Button, PopoverTrigger } from "@/shared/ui";
 import { cn } from "@/shared/lib";
-import { FIT_CHIP, FIT_LABEL, FIT_MAX, fitLevel } from "../model/fit";
+import { ACCESS_LABEL, FIT_CHIP, FIT_LABEL, FIT_MAX, fitLevel, VIRAL_LABEL } from "../model/fit";
 import type { StorySummaryState } from "../model/use-story-summary";
 
 /**
@@ -36,7 +36,9 @@ export function SummaryTrigger({
       : failed
         ? `не вдалось: ${error!.message} — відкрити`
         : fit && level
-          ? `під канал: ${fit.score} з ${FIT_MAX} — ${FIT_LABEL[level]}. Відкрити зміст`
+          ? `під канал: ${fit.score} з ${FIT_MAX} — ${FIT_LABEL[level]}${
+              fit.viral ? `; вірусність: ${fit.viral.score} з ${FIT_MAX} — ${VIRAL_LABEL[fitLevel(fit.viral.score)]}` : ""
+            }${fit.access ? `; ${ACCESS_LABEL[fit.access.kind]}` : ""}. Відкрити зміст`
           : summary
             ? "відкрити короткий зміст"
             : "короткий зміст і оцінка під канал — модель прочитає статтю";
@@ -63,6 +65,12 @@ export function SummaryTrigger({
           <ScrollTextIcon className={cn(failed && "text-destructive")} />
         )}
         {fit && <span className="font-mono text-xs tabular-nums">{fit.score}</span>}
+        {fit?.viral && (
+          <span className="text-muted-foreground flex items-center gap-px font-mono text-xs tabular-nums">
+            <FlameIcon className="size-3" />
+            {fit.viral.score}
+          </span>
+        )}
         {label && <span>коротко</span>}
       </Button>
     </PopoverTrigger>

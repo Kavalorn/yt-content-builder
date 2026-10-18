@@ -3,17 +3,31 @@
 import {
   ArrowLeftIcon,
   ChevronDownIcon,
+  CircleDashedIcon,
   ExternalLinkIcon,
+  FlameIcon,
   LoaderIcon,
+  MegaphoneIcon,
+  MessageCircleQuestionIcon,
+  MousePointerClickIcon,
   RefreshCwIcon,
+  type LucideIcon,
 } from "lucide-react";
 import { Button, ErrorNote, InfoTip, Note, Skeleton } from "@/shared/ui";
 import { cn, fmt, useNow } from "@/shared/lib";
-import type { StoryFit } from "@/shared/api";
+import type { StoryAccess, StoryAccessKind, StoryFit, StoryViral } from "@/shared/api";
 import { useSummaryModel } from "@/entities/news";
 import { ModelPicker, type ProfileChoice } from "@/entities/profile";
 import { useDefaults } from "@/entities/settings";
-import { FIT_LABEL, FIT_MAX, fitLevel } from "../model/fit";
+import {
+  ACCESS_CHIP,
+  ACCESS_LABEL,
+  FIT_LABEL,
+  FIT_MAX,
+  fitIncomplete,
+  fitLevel,
+  VIRAL_LABEL,
+} from "../model/fit";
 import type { StorySummaryState } from "../model/use-story-summary";
 import { FitMeter } from "./FitMeter";
 
@@ -106,7 +120,7 @@ function Progress({ state }: { state: StorySummaryState }) {
   const seconds = state.startedAt ? Math.max(0, Math.round((now - state.startedAt) / 1000)) : 0;
   const what = !state.summary
     ? "читаю статтю й складаю зміст"
-    : state.fit
+    : state.fit && !fitIncomplete(state.fit)
       ? "складаю заново"
       : "оцінюю під канал";
   return (
@@ -117,11 +131,30 @@ function Progress({ state }: { state: StorySummaryState }) {
   );
 }
 
-/** Оцінка під канал: число, шкала, підпис і коротко — чому. */
+/**
+ * Оцінка під канал, вірусність і доступність: у числових — число, шкала,
+ * підпис і коротко чому; у доступності — вид і де взяти.
+ */
 function FitSection({ state }: { state: StorySummaryState }) {
   const { fit, fitNote, busy, summary } = state;
 
-  if (fit) return <FitRow fit={fit} />;
+  if (fit) {
+    return (
+      <div className="grid gap-2.5">
+        <FitRow fit={fit} />
+        {fit.viral && <ViralRow viral={fit.viral} />}
+        {fit.access && <AccessRow access={fit.access} />}
+        {busy && fitIncomplete(fit) ? (
+          <div className="grid gap-1.5" aria-hidden>
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-3 w-56" />
+          </div>
+        ) : (
+          fitNote && <p className="text-muted-foreground text-xs">{fitNote}</p>
+        )}
+      </div>
+    );
+  }
 
   // Зміст уже є, оцінка ще складається — місце під неї тримаємо, щоб картка не стрибала.
   if (busy && summary) {
@@ -179,6 +212,92 @@ function FitRow({ fit }: { fit: StoryFit }) {
         </InfoTip>
       </div>
       {fit.why && <p className="text-muted-foreground text-xs leading-snug">{fit.why}</p>}
+    </div>
+  );
+}
+
+function ViralRow({ viral }: { viral: StoryViral }) {
+  const level = fitLevel(viral.score);
+  return (
+    <div className="grid gap-1">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-mono text-lg leading-none font-semibold tabular-nums">
+          {viral.score}
+          <span className="text-muted-foreground text-xs font-normal">/{FIT_MAX}</span>
+        </span>
+        <FitMeter score={viral.score} />
+        <span className="flex items-center gap-1 text-xs">
+          <FlameIcon className="size-3" />
+          {VIRAL_LABEL[level]}
+        </span>
+        <InfoTip>
+          <p>Скільки переглядів могло б зібрати швидке відео про новину, якщо вийти першим.</p>
+          <ul>
+            <li>
+              <b className="font-medium">10</b> — шукатиме вся аудиторія: флагманський запуск, гучний скандал;
+            </li>
+            <li>
+              <b className="font-medium">7</b> — помітно: реліз, про який багато хто захоче почути;
+            </li>
+            <li>
+              <b className="font-medium">4</b> — нішево: цікаво фахівцям, шукатимуть одиниці;
+            </li>
+            <li>
+              <b className="font-medium">0</b> — нема за що зачепитись: рутина, старе чи реклама.
+            </li>
+          </ul>
+          <p>
+            Від теми каналу не залежить — це окремо від оцінки під канал. Модель бачить і вік новини, і
+            бали та коментарі в стрічці, де вони є. Складається тим самим викликом, що й оцінка під канал.
+          </p>
+        </InfoTip>
+      </div>
+      {viral.why && <p className="text-muted-foreground text-xs leading-snug">{viral.why}</p>}
+    </div>
+  );
+}
+
+const ACCESS_ICON: Record<StoryAccessKind, LucideIcon> = {
+  now: MousePointerClickIcon,
+  announced: MegaphoneIcon,
+  rumor: MessageCircleQuestionIcon,
+  none: CircleDashedIcon,
+};
+
+function AccessRow({ access }: { access: StoryAccess }) {
+  const Icon = ACCESS_ICON[access.kind];
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <span
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 font-medium",
+          ACCESS_CHIP[access.kind],
+        )}
+      >
+        <Icon className="size-3" />
+        {ACCESS_LABEL[access.kind]}
+      </span>
+      {access.how && <span className="text-muted-foreground leading-snug">{access.how}</span>}
+      <InfoTip>
+        <p>Чи можна те, про що новина, спробувати руками вже сьогодні.</p>
+        <ul>
+          <li>
+            <b className="font-medium">є руками</b> — можна завантажити, встановити, викликати API: буде
+            відео з демо;
+          </li>
+          <li>
+            <b className="font-medium">лише анонс</b> — оголошено, але ще закрито: лист очікування, «скоро»,
+            лише партнерам, дослідження без коду;
+          </li>
+          <li>
+            <b className="font-medium">чутки</b> — витік чи неофіційне: можна зняти про те, чого не буде;
+          </li>
+          <li>
+            <b className="font-medium">не продукт</b> — гроші, політика, люди, подія.
+          </li>
+        </ul>
+        <p>Модель судить лише з тексту: не сказано, що відкрито всім, — ставить «лише анонс».</p>
+      </InfoTip>
     </div>
   );
 }

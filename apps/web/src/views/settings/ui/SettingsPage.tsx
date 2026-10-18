@@ -6,6 +6,7 @@ import { ChannelManager } from "@/features/manage-channels";
 import { ProviderKeys } from "@/features/provider-keys";
 import { DefaultModels } from "@/features/default-models";
 import { SummaryModelRow } from "@/features/story-summary";
+import { TelegramBot } from "@/features/telegram-bot";
 
 /**
  * Налаштування.
@@ -72,6 +73,8 @@ export function SettingsPage() {
       {defaults && <DefaultModels />}
 
       <SummaryModelRow />
+
+      <TelegramBot />
 
       {limited.length > 0 && (
         <div className="grid gap-1.5">

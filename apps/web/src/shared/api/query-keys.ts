@@ -68,6 +68,15 @@ export const qk = {
 
   /** Стрічка джерел: окремий префікс — обходиться вона своїм розкладом. */
   newsBoard: (owner: string | null, query: string) => ["news", "board", owner ?? "—", query] as const,
+
+  /** Стрічка людей — теж своїм розкладом і своїм префіксом. */
+  peopleBoard: (owner: string | null, query: string) => ["people", "board", owner ?? "—", query] as const,
+  /**
+   * Що принесли підписки. Префікс свій — його смикають і люди, і новини:
+   * дзвіночок, прибране, обхід міняють те, що там лежить.
+   */
+  inbox: ["inbox"] as const,
+  inboxOf: (owner: string | null, query: string) => ["inbox", owner ?? "—", query] as const,
   /**
    * Модель короткого змісту новин. Не під `news`: стрічку перепитують після
    * кожного обходу й кожного змісту, а вибір моделі від цього не міняється.
@@ -92,6 +101,8 @@ export const qk = {
   jobVoiceChunks: (id: string, version: number | null) => ["job", id, "voice-chunks", version ?? 0] as const,
 
   defaults: ["defaults"] as const,
+  /** Telegram-бот: токен, чат, посилання для прив'язки. */
+  telegram: ["telegram"] as const,
   settings: ["settings"] as const,
   session: (sid: string) => ["session", sid] as const,
 };

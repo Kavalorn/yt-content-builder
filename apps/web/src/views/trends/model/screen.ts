@@ -4,13 +4,13 @@ import { SORTS, useBoardPrefs, useTrendBoard, type TrendFilters } from "@/entiti
 import {
   isFitFilter,
   STORY_SORTS,
-  storySortDir,
   useNewsBoard,
   useNewsPrefs,
   type NewsFilters,
   type StoryOrder,
 } from "@/entities/news";
 import { useInterestBoard, useInterestPrefs } from "@/entities/interest";
+import { PEOPLE_SORTS, usePeopleBoard, usePeoplePrefs, type PeopleFilters } from "@/entities/people";
 
 /**
  * Що відкрито на екрані трендів: вкладка й питання, поставлене в кожній.
@@ -27,21 +27,23 @@ import { useInterestBoard, useInterestPrefs } from "@/entities/interest";
  * останню наявну.
  */
 
-export const TABS = ["videos", "news", "interest"] as const;
+export const TABS = ["videos", "news", "people", "interest"] as const;
 export type TrendsTab = (typeof TABS)[number];
 
-type Saved = { tab: TrendsTab; videos: TrendFilters; news: NewsFilters };
+type Saved = { tab: TrendsTab; videos: TrendFilters; news: NewsFilters; people: PeopleFilters };
 
 type TrendsScreen = Saved & {
   setTab: (tab: TrendsTab) => void;
   patchVideos: (patch: Partial<TrendFilters>) => void;
   patchNews: (patch: Partial<NewsFilters>) => void;
+  patchPeople: (patch: Partial<PeopleFilters>) => void;
 };
 
 const DEFAULTS: Saved = {
   tab: "videos",
   videos: { sort: "heat" },
   news: {},
+  people: {},
 };
 
 /**
@@ -62,23 +64,22 @@ const isStorySort = (value: unknown): value is StoryOrder["sort"] =>
   STORY_SORTS.some((s) => s.value === value);
 
 /**
- * Порядок новин тепер ланцюжком. Колись записаний один `sort` стає першим
- * щаблем — крім помітного без перевороту: його ніхто не ставив, він стояв за
- * замовчуванням. Щаблі, яких уже немає, і повтори — геть.
+ * Порядок новин — один ключ. Добу (2026-10-17) він був ланцюжком і міг
+ * лишитись у браузері масивом `order` — з нього береться головний щабель.
+ * Порядку, якого вже немає, — геть разом із напрямом.
  */
-function knownOrder(saved: NewsFilters & { sort?: unknown; dir?: unknown }): NewsFilters {
-  const { sort, dir, ...rest } = saved;
-  const order: StoryOrder[] = [];
-  for (const step of Array.isArray(rest.order) ? rest.order : []) {
-    if (!isStorySort(step?.sort) || order.some((o) => o.sort === step.sort)) continue;
-    order.push({ sort: step.sort, dir: step.dir === "asc" ? "asc" : step.dir === "desc" ? "desc" : storySortDir(step.sort) });
-  }
-  if (order.length === 0 && isStorySort(sort)) {
-    const way = dir === "asc" || dir === "desc" ? dir : storySortDir(sort);
-    if (sort !== "heat" || way !== "desc") order.push({ sort, dir: way });
-  }
-  // Відбір за оцінкою — лише з тих меж, які пропонуємо самі.
-  return { ...rest, order: order.length > 0 ? order : undefined, fit: isFitFilter(rest.fit) ? rest.fit : undefined };
+function knownNews(saved: NewsFilters & { order?: unknown; sort?: unknown; dir?: unknown }): NewsFilters {
+  const { order, sort, dir, ...rest } = saved;
+  const first = Array.isArray(order) ? (order[0] as { sort?: unknown; dir?: unknown } | undefined) : undefined;
+  const key = isStorySort(sort) ? sort : isStorySort(first?.sort) ? first.sort : undefined;
+  const way = isStorySort(sort) ? dir : first?.dir;
+  return {
+    ...rest,
+    sort: key,
+    dir: key && (way === "asc" || way === "desc") ? way : undefined,
+    // Відбір за оцінкою — лише з тих меж, які пропонуємо самі.
+    fit: isFitFilter(rest.fit) ? rest.fit : undefined,
+  };
 }
 
 export const useTrendsScreen = create<TrendsScreen>()(
@@ -98,10 +99,12 @@ export const useTrendsScreen = create<TrendsScreen>()(
         set((s) => ({ videos: { ...s.videos, ...patch, offset: patch.offset ?? 0 } })),
       patchNews: (patch) =>
         set((s) => ({ news: { ...s.news, ...patch, offset: patch.offset ?? 0 } })),
+      patchPeople: (patch) =>
+        set((s) => ({ people: { ...s.people, ...patch, offset: patch.offset ?? 0 } })),
     }),
     {
       name: "ycb.trends",
-      partialize: ({ tab, videos, news }): Saved => ({ tab, videos, news }),
+      partialize: ({ tab, videos, news, people }): Saved => ({ tab, videos, news, people }),
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<Saved>;
         // Перемикача шортсів більше немає: записане ним не має лежати серед фільтрів.
@@ -111,7 +114,8 @@ export const useTrendsScreen = create<TrendsScreen>()(
           ...current,
           tab: saved.tab && TABS.includes(saved.tab) ? saved.tab : current.tab,
           videos: knownSort(videos, SORTS),
-          news: knownOrder({ ...current.news, ...saved.news }),
+          news: knownNews({ ...current.news, ...saved.news }),
+          people: knownSort({ ...current.people, ...saved.people }, PEOPLE_SORTS),
         };
       },
     },
@@ -135,6 +139,13 @@ export function useNewsFeed() {
   const filters = useTrendsScreen((s) => s.news);
   const perPage = useNewsPrefs((s) => s.perPage);
   return useNewsBoard({ ...filters, limit: perPage });
+}
+
+/** Стрічка людей з вкладки — так само одна на шапку й вміст. */
+export function usePeopleFeed() {
+  const filters = useTrendsScreen((s) => s.people);
+  const perPage = usePeoplePrefs((s) => s.perPage);
+  return usePeopleBoard({ ...filters, limit: perPage });
 }
 
 /**

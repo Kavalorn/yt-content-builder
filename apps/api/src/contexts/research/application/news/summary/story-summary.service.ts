@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { StoryDigest, StoryFit, StorySummary, StorySummaryError } from "@ycb/contracts";
-import { NewsSummaryRules, type ChannelProfile } from "../../../domain/news/summary";
+import { NewsSummaryRules, type AccessKind, type ChannelProfile } from "../../../domain/news/summary";
 import { NewsRepository, type StoryRow } from "../../../infrastructure/news/news.repository";
 import {
   NewsSummaryRepository,
@@ -18,6 +18,12 @@ import { TurnQueue } from "./turn-queue";
 /** Кожен виклик Claude — окремий процес: десять кнопок підряд не піднімуть десять процесів. */
 const PARALLEL = 2;
 const NO_FIT = "модель не дала оцінки — «заново» спробує ще раз";
+/** Чого з оцінок модель не дала — словами, як воно стоїть у «не дала …». */
+const missingNote = (missing: string[]) => `модель не дала ${missing.join(" й ")} — «заново» спробує ще раз`;
+
+type Score = { score: number; why: string };
+
+type Access = { kind: AccessKind; how: string };
 
 type Channel = { owner: string; profile: ChannelProfile | null; note: string | null };
 
@@ -125,10 +131,12 @@ export class StorySummaryService {
     if (!ready) return null;
     const fit = channel.profile ? this.summaries.fit(channel.owner, id, NewsSummaryRules.profileKey(channel.profile)) : null;
     if (!fit && channel.profile) return null;
+    // Оцінено ще до вірусності чи доступності — дорахувати коротким викликом, зміст лишається.
+    if (fit && (fit.viral === null || fit.access === null)) return null;
     return { summary: StoryDigests.summary(ready), fit: fit ? StoryDigests.fit(fit) : null, fitNote: fit ? null : channel.note };
   }
 
-  /** Стаття — у зміст і, якщо є під що, в оцінку. Одним викликом моделі. */
+  /** Стаття — у зміст і, якщо є під що, в оцінки. Одним викликом моделі. */
   private async compose(story: StoryRow, channel: Channel): Promise<StoryDigest> {
     const usable = await this.model.usable();
     const article = await this.texts.gather(story);
@@ -140,12 +148,13 @@ export class StorySummaryService {
         url: article.url,
         kind: article.kind,
         text: article.text,
+        attention: NewsSummaryRules.attention(story, Date.now()),
       },
       channel.profile,
     );
     const res = await this.models.ask(prompt, "news-summary", usable.choice);
 
-    const body = NewsSummaryRules.withoutFit(res.result);
+    const body = NewsSummaryRules.withoutScores(res.result);
     if (!NewsSummaryRules.parseSummary(body)) {
       throw new ResearchError("модель відповіла порожнім — спробуйте ще раз або іншою моделлю", 502);
     }
@@ -164,32 +173,60 @@ export class StorySummaryService {
     // Поки модель думала, стрічка могла новину прибрати.
     if (this.news.story(story.id)) this.summaries.saveSummary(row);
 
-    const fit = channel.profile ? NewsSummaryRules.parseFit(res.result) : null;
-    return {
-      summary: StoryDigests.summary(row),
-      fit: fit ? this.keepFit(story, channel, fit, usable) : null,
-      fitNote: channel.profile ? (fit ? null : NO_FIT) : channel.note,
-    };
+    if (!channel.profile) return { summary: StoryDigests.summary(row), fit: null, fitNote: channel.note };
+    return { summary: StoryDigests.summary(row), ...this.scores(story, channel, res.result, usable) };
   }
 
-  /** Лише оцінка готового змісту — коротким викликом. */
+  /** Лише оцінки готового змісту — коротким викликом. */
   private async rate(story: StoryRow, ready: SummaryRow, channel: Channel): Promise<StoryDigest> {
     const summary = StoryDigests.summary(ready);
     const usable = await this.model.usable();
     const prompt = NewsSummaryRules.fitPrompt(
-      { title: story.title, gist: summary.gist, points: summary.points },
+      {
+        title: story.title,
+        gist: summary.gist,
+        points: summary.points,
+        attention: NewsSummaryRules.attention(story, Date.now()),
+      },
       channel.profile!,
     );
-    const fit = NewsSummaryRules.parseFit((await this.models.ask(prompt, "news-fit", usable.choice)).result);
-    return { summary, fit: fit ? this.keepFit(story, channel, fit, usable) : null, fitNote: fit ? null : NO_FIT };
+    const res = await this.models.ask(prompt, "news-fit", usable.choice);
+    return { summary, ...this.scores(story, channel, res.result, usable) };
   }
 
-  private keepFit(story: StoryRow, channel: Channel, fit: { score: number; why: string }, usable: UsableModel): StoryFit {
+  /**
+   * Усі оцінки з відповіді — у базу. Вірусність і доступність без оцінки під
+   * канал не лежать: їм ніде.
+   */
+  private scores(story: StoryRow, channel: Channel, raw: string, usable: UsableModel): Pick<StoryDigest, "fit" | "fitNote"> {
+    const fit = NewsSummaryRules.parseFit(raw);
+    if (!fit) return { fit: null, fitNote: NO_FIT };
+    const viral = NewsSummaryRules.parseViral(raw);
+    const access = NewsSummaryRules.parseAccess(raw);
+    const missing = [!viral && "вірусності", !access && "доступності"].filter((m): m is string => Boolean(m));
+    return {
+      fit: this.keepFit(story, channel, fit, viral, access, usable),
+      fitNote: missing.length ? missingNote(missing) : null,
+    };
+  }
+
+  private keepFit(
+    story: StoryRow,
+    channel: Channel,
+    fit: Score,
+    viral: Score | null,
+    access: Access | null,
+    usable: UsableModel,
+  ): StoryFit {
     const row: FitRow = {
       owner: channel.owner,
       storyId: story.id,
       score: fit.score,
       why: fit.why,
+      viral: viral?.score ?? null,
+      viralWhy: viral?.why ?? null,
+      access: access?.kind ?? null,
+      accessHow: access?.how ?? null,
       profile: NewsSummaryRules.profileKey(channel.profile!),
       model: usable.choice.model,
       modelTitle: usable.known?.title ?? usable.choice.model,

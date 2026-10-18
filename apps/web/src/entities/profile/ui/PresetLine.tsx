@@ -56,7 +56,7 @@ export function PresetLine({
   disabled?: boolean;
   /** Що щойно сталось із наборами — з «Скасувати», поки не пізно. */
   notice: Notice | null;
-  onApply: (choices: Choices, confirmedPaid: boolean) => void;
+  onApply: (preset: ProfilePreset, confirmedPaid: boolean) => void;
   /** Відкрити правку: набору або, з `null`, нового — з поточного вибору. */
   onEdit: (preset: ProfilePreset | null) => void;
   /** Записати поточний вибір у набір, від якого він відійшов. */
@@ -77,7 +77,7 @@ export function PresetLine({
       setAsk({ preset, model: paid[0]! });
       return;
     }
-    onApply(preset.profiles, confirmed);
+    onApply(preset, confirmed);
   };
 
   const edit = (preset: ProfilePreset | null) => {

@@ -1,65 +1,77 @@
 import { Fragment, type ReactNode } from "react";
-import { TrendingUpIcon, XIcon } from "lucide-react";
-import {
-  SearchInput,
-  Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/shared/ui";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, TrendingUpIcon } from "lucide-react";
+import { Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui";
 import { cn, fmt } from "@/shared/lib";
-import type { NewsBoard, NewsStory, StorySort } from "@/shared/api";
+import type { NewsBoard, NewsStory, SortDir, StorySort } from "@/shared/api";
 import {
-  FIT_FILTERS,
-  isFitFilter,
   isHot,
-  NEWS_WINDOWS,
-  shownOrder,
+  shownSort,
+  SORT_WAYS,
+  STORY_SORTS,
+  storySortDir,
   unitsOf,
   type NewsFilters,
+  type StoryOrder,
 } from "@/entities/news";
 import { SummaryPreview, SummaryTrigger, useStorySummary } from "@/features/story-summary";
-import { ColumnMenu, MenuChoice, type OrderControl } from "./ColumnMenu";
 import { bySource, SourceButton, SourceGroupTitle, StoryActions, StoryMultiplier } from "./parts";
 
 /**
- * Щільний список новин — таблицею, і вся стрічка керується з її шапки.
+ * Щільний список новин — таблицею. Відбори — рядком над нею (`NewsToolbar`),
+ * а заголовок стовпця лише шикує: клік — порядок за ним із природного
+ * напряму, ще клік — навпаки. Шапка липне під шапкою застосунку: сторінка в
+ * п'ятдесят рядків гортається, а заголовки — ні. Таблиця не прокручується
+ * вбік: стовпці, що не влізли, ховаються, а їхнє переїжджає другим рядком під
+ * заголовок новини.
  *
- * Пошук — у заголовку «Новина», порядок і відбір — у меню заголовка свого
- * стовпця: вікно в «Даті», джерело в «Джерелі», оцінка в «Оцінці». Там само й
- * видно, що поставлено. Над таблицею нічого не лишилось, а сама шапка липне під
- * шапкою застосунку: сторінка в п'ятдесят рядків гортається, а керування — ні.
- * Тому таблиця й не прокручується вбік: стовпці, що не влізли, ховаються, а
- * їхнє переїжджає другим рядком під заголовок новини.
- *
- * Шапка стоїть і тоді, коли рядків немає: пошук без збігів мусить лишатись на
- * своєму місці, щоб його можна було виправити.
- *
- * Стовпець «Оцінка» — це кнопки «коротко»: оцінку видно на них, а в шапці
- * стовпця — і порядок за нею, і «коротко всім».
+ * Стовпець «Оцінка» — це кнопки «коротко»: оцінку видно на них.
  */
-
-/** Radix не приймає порожнього значення пункту — «усі» мусять мати своє слово. */
-const ALL = "all";
 
 const COLUMNS = 9;
 
+/** Заголовок, що шикує: стрілка — за ним шикують зараз; при наведенні — що буде після кліку. */
 function SortHead({
   sortKey,
-  control,
+  shown,
+  onSort,
+  label,
   className,
-  ...menu
-}: Parameters<typeof ColumnMenu>[0] & { className?: string }) {
-  const step = shownOrder(control.order).find((o) => o.sort === sortKey);
+}: {
+  sortKey: StorySort;
+  shown: StoryOrder;
+  onSort: (sort: StorySort, dir: SortDir) => void;
+  label?: ReactNode;
+  className?: string;
+}) {
+  const active = shown.sort === sortKey;
+  const next: SortDir = active ? (shown.dir === "asc" ? "desc" : "asc") : storySortDir(sortKey);
+  const known = STORY_SORTS.find((s) => s.value === sortKey);
   return (
     <TableHead
       className={cn("text-right", className)}
-      aria-sort={step ? (step.dir === "asc" ? "ascending" : "descending") : undefined}
+      aria-sort={active ? (shown.dir === "asc" ? "ascending" : "descending") : undefined}
     >
-      <ColumnMenu sortKey={sortKey} control={control} {...menu} />
+      <button
+        type="button"
+        title={`${known?.label ?? sortKey}: ${known?.hint ?? ""} — ${SORT_WAYS[sortKey][next]}`}
+        className={cn(
+          "group/head -mx-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 whitespace-nowrap transition-colors",
+          "hover:bg-accent hover:text-foreground focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]",
+          active && "text-foreground",
+        )}
+        onClick={() => onSort(sortKey, next)}
+      >
+        {label ?? known?.label ?? sortKey}
+        {active ? (
+          shown.dir === "asc" ? (
+            <ArrowUpIcon className="text-primary size-3 shrink-0" />
+          ) : (
+            <ArrowDownIcon className="text-primary size-3 shrink-0" />
+          )
+        ) : (
+          <ArrowUpDownIcon className="size-3 shrink-0 opacity-0 transition-opacity group-hover/head:opacity-60 group-focus-visible/head:opacity-60" />
+        )}
+      </button>
     </TableHead>
   );
 }
@@ -69,154 +81,50 @@ export function StoryTable({
   filters,
   onFilters,
   loading,
-  updating,
   grouped,
   empty,
-  summarizeAll,
-  actionsHead,
   onSource,
 }: {
   board: NewsBoard | undefined;
   filters: NewsFilters;
   onFilters: (patch: Partial<NewsFilters>) => void;
   loading: boolean;
-  /** На екрані ще попередня добірка: число знайденого до неї не відноситься. */
-  updating: boolean;
-  /** Розкласти за джерелами із заголовками — коли головний порядок «за джерелом». */
+  /** Розкласти за джерелами із заголовками — коли порядок «за джерелом». */
   grouped: boolean;
   /** Що показати замість рядків, коли новин немає. */
   empty: ReactNode;
-  /** «Коротко всім» — у шапці стовпця оцінок. */
-  summarizeAll: ReactNode;
-  /** Вигляд і «перечитати» — у шапці стовпця дій. */
-  actionsHead: ReactNode;
   onSource: (sourceId: string) => void;
 }) {
-  const control: OrderControl = { order: filters.order, onOrder: (order) => onFilters({ order }) };
+  const sorting = {
+    shown: shownSort(filters.sort, filters.dir),
+    onSort: (sort: StorySort, dir: SortDir) => onFilters({ sort, dir }),
+  };
   const stories = board?.stories ?? [];
   const groups = grouped ? bySource(stories) : [{ id: "", title: "", stories }];
+  // Принесене останнім обходом — підсвічене. Межі немає (обходів менше двох) — нічого.
+  const newSince = board?.sweep.newSince ?? null;
   const sources = board?.sources ?? [];
   const rateable = board?.rateable ?? false;
-
-  const picked = sources.find((s) => s.id === filters.sourceId);
-  const days = filters.days ?? board?.window.days ?? 7;
-  const span = NEWS_WINDOWS.find((w) => w.value === String(days));
-  const fit = isFitFilter(filters.fit) ? filters.fit : null;
-  const fitShort = FIT_FILTERS.find((f) => f.value === fit)?.short;
-
-  const head = (sortKey: StorySort) => ({ sortKey, control });
 
   return (
     <div className="@container">
       <Table scroll={false}>
-        <TableHeader className="[&_th]:bg-background [&_th]:sticky [&_th]:top-(--shell-top,0px) [&_th]:z-20 [&_th]:h-11 [&_th]:shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0">
+        <TableHeader className="[&_th]:bg-background [&_th]:sticky [&_th]:top-(--shell-top,0px) [&_th]:z-20 [&_th]:h-10 [&_th]:shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0">
           <TableRow className="hover:bg-transparent">
-            <TableHead className="w-full">
-              <span className="sr-only">Новина</span>
-              <span className="flex items-center gap-2">
-                {/* Стискається разом зі стовпцем: на вузькому заголовкам новин лишається місце. */}
-                <SearchInput
-                  value={filters.q ?? ""}
-                  onChange={(q) => onFilters({ q })}
-                  count={updating ? undefined : board?.page.total}
-                  placeholder="пошук статей"
-                  aria-label="Пошук статей"
-                  className="w-auto max-w-64 min-w-36 flex-1 shrink"
-                />
-                {/* Стовпця джерела на вузькому немає — тоді відібране джерело видно тут. */}
-                {picked && (
-                  <button
-                    type="button"
-                    className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 inline-flex h-7 max-w-36 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium @4xl:hidden"
-                    title="показати всі джерела"
-                    aria-label={`прибрати відбір «${picked.title}»`}
-                    onClick={() => onFilters({ sourceId: null })}
-                  >
-                    <span className="truncate">{picked.title}</span>
-                    <XIcon className="size-3 shrink-0" />
-                  </button>
-                )}
-              </span>
-            </TableHead>
-
-            <SortHead
-              {...head("source")}
-              align="start"
-              className="hidden text-left @4xl:table-cell"
-              label={picked && <span className="inline-block max-w-32 truncate align-bottom">{picked.title}</span>}
-              filtered={Boolean(picked)}
-              filter={
-                sources.length > 1 && (
-                  <MenuChoice
-                    label="Лише джерело"
-                    value={filters.sourceId ?? ALL}
-                    onChange={(id) => onFilters({ sourceId: id === ALL ? null : id })}
-                    options={[
-                      { value: ALL, label: "Усі джерела" },
-                      ...sources.map((s) => ({
-                        value: s.id,
-                        label: s.enabled ? s.title : `${s.title} · вимкнене`,
-                        meta: s.fresh,
-                      })),
-                    ]}
-                  />
-                )
-              }
-            />
-            <SortHead {...head("outlier")} label="×" />
-            <SortHead {...head("growth")} label="/год" className="hidden @2xl:table-cell" />
-            <SortHead {...head("score")} className="hidden @5xl:table-cell" />
-            <SortHead {...head("comments")} label="Комент." className="hidden @5xl:table-cell" />
-            <SortHead
-              {...head("fresh")}
-              className="hidden @2xl:table-cell"
-              state={span?.label}
-              filter={
-                <MenuChoice
-                  label="За останні"
-                  value={String(days)}
-                  onChange={(next) => onFilters({ days: Number(next) })}
-                  options={NEWS_WINDOWS.map((w) => ({ value: w.value, label: w.title }))}
-                />
-              }
-            />
-
+            <TableHead className="w-full">Новина</TableHead>
+            <SortHead {...sorting} sortKey="source" className="hidden text-left @4xl:table-cell" />
+            <SortHead {...sorting} sortKey="outlier" label="×" />
+            <SortHead {...sorting} sortKey="growth" label="/год" className="hidden @2xl:table-cell" />
+            <SortHead {...sorting} sortKey="score" className="hidden @5xl:table-cell" />
+            <SortHead {...sorting} sortKey="comments" label="Комент." className="hidden @5xl:table-cell" />
+            <SortHead {...sorting} sortKey="fresh" className="hidden @2xl:table-cell" />
             {rateable ? (
-              <TableHead className="text-right">
-                <span className="inline-flex items-center gap-1">
-                  <ColumnMenu
-                    {...head("fit")}
-                    state={fitShort}
-                    filtered={fit !== null}
-                    filter={
-                      <MenuChoice
-                        label="Відібрати"
-                        value={fit === null ? ALL : String(fit)}
-                        onChange={(next) =>
-                          onFilters({ fit: next === ALL ? null : next === "none" ? "none" : Number(next) })
-                        }
-                        options={[
-                          { value: ALL, label: "будь-яка оцінка" },
-                          ...FIT_FILTERS.map((f) => ({ value: String(f.value), label: f.label })),
-                        ]}
-                      />
-                    }
-                  />
-                  {summarizeAll}
-                </span>
-              </TableHead>
+              <SortHead {...sorting} sortKey="fit" />
             ) : (
-              <TableHead className="text-right">
-                <span className="inline-flex items-center gap-1">
-                  Зміст
-                  {summarizeAll}
-                </span>
-              </TableHead>
+              <TableHead className="text-right">Зміст</TableHead>
             )}
-
-            <TableHead className="w-0 pr-0 text-right">
+            <TableHead className="w-0 pr-0">
               <span className="sr-only">Дії</span>
-              {actionsHead}
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -252,7 +160,12 @@ export function StoryTable({
                   </TableRow>
                 )}
                 {group.stories.map((story) => (
-                  <Row key={story.id} story={story} onSource={onSource} />
+                  <Row
+                    key={story.id}
+                    story={story}
+                    fresh={newSince !== null && story.firstSeen > newSince}
+                    onSource={onSource}
+                  />
                 ))}
               </Fragment>
             ))
@@ -263,23 +176,30 @@ export function StoryTable({
   );
 }
 
-function Row({ story, onSource }: { story: NewsStory; onSource: (sourceId: string) => void }) {
+/**
+ * Рядок стрічки. `fresh` — новина з останнього обходу: смужка зліва, легке тло
+ * й крапка перед назвою. Тихо, щоб не сперечатись із множником за увагу.
+ */
+function Row({ story, fresh, onSource }: { story: NewsStory; fresh: boolean; onSource: (sourceId: string) => void }) {
   const summary = useStorySummary(story);
 
   return (
     <SummaryPreview state={summary} side="right">
-      <TableRow className={cn(story.hidden && "opacity-50", summary.open && "bg-accent/40")}>
+      <TableRow
+        className={cn(story.hidden && "opacity-50", summary.open ? "bg-accent/40" : fresh && "bg-primary/6")}
+      >
         {/* `max-w-0` при `w-full` — єдиний спосіб дати клітинці таблиці обрізати
             текст, а не розпирати собою всю таблицю. На вузькій стрічці заголовку
             лишається кілька слів у рядок, тож там він займає два. */}
-        <TableCell className="w-full max-w-0 py-1.5">
+        <TableCell className={cn("w-full max-w-0 py-1.5", fresh && "shadow-[inset_3px_0_0_var(--primary)]")}>
           <a
             href={story.url}
             target="_blank"
             rel="noreferrer"
             className="block truncate text-sm font-medium hover:underline @max-xl:line-clamp-2 @max-xl:whitespace-normal"
-            title={story.title}
+            title={fresh ? `нове з останнього обходу · ${story.title}` : story.title}
           >
+            {fresh && <span className="bg-primary mr-1.5 inline-block size-1.5 rounded-full align-middle" aria-label="нове" />}
             {story.title}
           </a>
           {/* Те, чиї стовпці не влізли, — другим рядком; кожне ховається разом зі своїм стовпцем. */}

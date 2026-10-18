@@ -1,4 +1,4 @@
-/** Таблиці розвідки: канали ніші та їхні відео, джерела новин та їхні матеріали, інтерес до тем. */
+/** Таблиці розвідки: канали ніші та їхні відео, джерела новин та їхні матеріали, інтерес до тем, люди та їхні пости, прочитане з підписок. */
 import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const trendChannels = sqliteTable("trend_channels", {
@@ -86,6 +86,8 @@ export const newsFollows = sqliteTable("news_follows", {
 	sourceId: text("source_id").notNull().references(() => newsSources.id, { onDelete: "cascade" } ),
 	enabled: integer().default(1).notNull(),
 	addedAt: integer("added_at").notNull(),
+	/** Коли ввімкнули «повідомляти про нове»; `null` — не повідомляти. */
+	notifySince: integer("notify_since"),
 },
 (table) => [
 	primaryKey({ columns: [table.owner, table.sourceId], name: "news_follows_owner_source_id_pk"})
@@ -144,6 +146,12 @@ export const newsFits = sqliteTable("news_fits", {
 	storyId: text("story_id").notNull().references(() => newsStories.id, { onDelete: "cascade" } ),
 	score: integer().notNull(),
 	why: text().notNull(),
+	/** Вірусність 0–10 з того самого виклику; `null` — оцінено ще до неї. */
+	viral: integer(),
+	viralWhy: text("viral_why"),
+	/** Чи можна спробувати руками: `now`, `announced`, `rumor`, `none`; `null` — оцінено ще до неї. */
+	access: text(),
+	accessHow: text("access_how"),
 	profile: text().notNull(),
 	model: text().notNull(),
 	modelTitle: text("model_title").notNull(),
@@ -220,4 +228,109 @@ export const interestPoints = sqliteTable("interest_points", {
 },
 (table) => [
 	primaryKey({ columns: [table.source, table.key, table.day], name: "interest_points_source_key_day_pk"})
+]);
+
+/** Акаунт людини на майданчику — один на всі наші канали. Id — `x:<handle>`. */
+export const peopleAccounts = sqliteTable("people_accounts", {
+	id: text().primaryKey(),
+	platform: text().notNull(),
+	handle: text().notNull(),
+	name: text().notNull(),
+	avatar: text(),
+	followers: integer(),
+	addedAt: integer("added_at").notNull(),
+	checkedAt: integer("checked_at"),
+	error: text(),
+	/** Своя зноска «хто це» — рукою; спільна для всіх каналів. */
+	note: text(),
+	/** Опис із профілю на майданчику — оновлюється з кожним читанням. */
+	bio: text(),
+});
+
+/** За ким стежить наш канал. Вимкнений лишається в списку, але в обхід не йде. */
+export const peopleFollows = sqliteTable("people_follows", {
+	owner: text().notNull(),
+	accountId: text("account_id").notNull().references(() => peopleAccounts.id, { onDelete: "cascade" } ),
+	enabled: integer().default(1).notNull(),
+	addedAt: integer("added_at").notNull(),
+	/** Коли ввімкнули «повідомляти про нове»; `null` — не повідомляти. */
+	notifySince: integer("notify_since"),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.accountId], name: "people_follows_owner_account_id_pk"})
+]);
+
+export const peoplePosts = sqliteTable("people_posts", {
+	id: text().primaryKey(),
+	accountId: text("account_id").notNull().references(() => peopleAccounts.id, { onDelete: "cascade" } ),
+	url: text().notNull(),
+	text: text().notNull(),
+	publishedAt: integer("published_at").notNull(),
+	firstSeen: integer("first_seen").notNull(),
+	seenAt: integer("seen_at").notNull(),
+	pinned: integer().default(0).notNull(),
+	/** Процитований пост: `PeopleQuote` у JSON. */
+	quoteJson: text("quote_json"),
+	/** Картинки й відео: `PeopleMedia[]` у JSON. */
+	mediaJson: text("media_json"),
+	likes: integer(),
+	reposts: integer(),
+	replies: integer(),
+	quotes: integer(),
+	bookmarks: integer(),
+	views: integer(),
+	prevLikes: integer("prev_likes"),
+	prevViews: integer("prev_views"),
+	prevSeen: integer("prev_seen"),
+},
+(table) => [
+	index("people_posts_account_idx").on(table.accountId),
+	index("people_posts_fresh_idx").on(table.publishedAt),
+]);
+
+/** Переклад поста українською — спільний для всіх каналів, іде разом із постом. */
+export const peopleTranslations = sqliteTable("people_translations", {
+	postId: text("post_id").primaryKey().references(() => peoplePosts.id, { onDelete: "cascade" } ),
+	/** Текст поста, з якого перекладали: відредагований пост — уже інший текст. */
+	source: text().notNull(),
+	text: text().notNull(),
+	quote: text(),
+	provider: text().notNull(),
+	model: text().notNull(),
+	modelTitle: text("model_title").notNull(),
+	costUsd: real("cost_usd").default(0).notNull(),
+	createdAt: integer("created_at").notNull(),
+});
+
+export const peopleSweeps = sqliteTable("people_sweeps", {
+	id: integer().primaryKey({ autoIncrement: true }),
+	startedAt: integer("started_at").notNull(),
+	finishedAt: integer("finished_at"),
+	reason: text().default("hand").notNull(),
+	accounts: integer().default(0).notNull(),
+	posts: integer().default(0).notNull(),
+	fresh: integer().default(0).notNull(),
+	error: text(),
+	owner: text(),
+});
+
+
+/** Пост із підписок, позначений прочитаним, — у кожного каналу своє. */
+export const peopleRead = sqliteTable("people_read", {
+	owner: text().notNull(),
+	postId: text("post_id").notNull().references(() => peoplePosts.id, { onDelete: "cascade" } ),
+	at: integer().notNull(),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.postId], name: "people_read_owner_post_id_pk"})
+]);
+
+/** Матеріал із підписок, позначений прочитаним, — у кожного каналу своє. */
+export const newsRead = sqliteTable("news_read", {
+	owner: text().notNull(),
+	storyId: text("story_id").notNull().references(() => newsStories.id, { onDelete: "cascade" } ),
+	at: integer().notNull(),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.storyId], name: "news_read_owner_story_id_pk"})
 ]);

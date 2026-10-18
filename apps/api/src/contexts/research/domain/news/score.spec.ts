@@ -123,7 +123,7 @@ describe("оцінка новини", () => {
     expect(ids(StoryScoring.sort(list, "source", "desc"))).toEqual(["lb", "hn-big", "hn-small"]);
   });
 
-  describe("ланцюжком", () => {
+  describe("за оцінкою під канал", () => {
     const lobsters = source({ title: "Lobsters", median: 20 });
     const list = [
       StoryScoring.score(story({ id: "hn-hot", score: 900 }), source(), NOW),
@@ -137,42 +137,14 @@ describe("оцінка новини", () => {
       ["lb-hot", 9],
     ]);
 
-    it("перший щабель головний, другий розставляє лише рівних у першому", () => {
-      // Дві дев'ятки — між собою за помітністю; четвірка за ними; без оцінки — в кінці.
-      expect(ids(StoryScoring.order(list, [{ key: "fit" }, { key: "heat" }], fits))).toEqual([
-        "lb-hot",
-        "hn-cold",
-        "hn-hot",
-        "lb-none",
-      ]);
-      // Навпаки — оцінка вже нічого не міняє: помітність не зрівнюється.
-      expect(ids(StoryScoring.order(list, [{ key: "heat" }, { key: "fit" }], fits))).toEqual(
-        ids(StoryScoring.order(list, [{ key: "heat" }])),
-      );
-    });
-
-    it("джерело, а в ньому — оцінка", () => {
-      expect(ids(StoryScoring.order(list, [{ key: "source" }, { key: "fit" }], fits))).toEqual([
-        "hn-cold",
-        "hn-hot",
-        "lb-hot",
-        "lb-none",
-      ]);
+    it("найкраща спершу; рівних розставляє помітність; без оцінки — у кінці", () => {
+      expect(ids(StoryScoring.sort(list, "fit", undefined, fits))).toEqual(["lb-hot", "hn-cold", "hn-hot", "lb-none"]);
     });
 
     it("без оцінки — у кінці в обидва боки", () => {
-      const up = ids(StoryScoring.order(list, [{ key: "fit", dir: "asc" }], fits));
+      const up = ids(StoryScoring.sort(list, "fit", "asc", fits));
       expect(up.at(-1)).toBe("lb-none");
       expect(up[0]).toBe("hn-hot");
-    });
-
-    it("з рядка запиту: напрями за місцем, повтор і чуже — геть", () => {
-      expect(StoryScoring.parseOrder("fit,heat,fit,nope", "asc,,desc")).toEqual([
-        { key: "fit", dir: "asc" },
-        { key: "heat", dir: undefined },
-      ]);
-      expect(StoryScoring.parseOrder("source", null)).toEqual([{ key: "source", dir: undefined }]);
-      expect(StoryScoring.parseOrder(null, null)).toEqual([]);
     });
   });
 

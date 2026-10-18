@@ -19,8 +19,8 @@ export type StoryRow = typeof newsStories.$inferSelect;
 
 export type NewsSweepRow = typeof newsSweeps.$inferSelect;
 
-/** Джерело зі списку нашого каналу. */
-export type FollowedSource = SourceRow & { enabled: number; followedAt: number };
+/** Джерело зі списку нашого каналу. `notifySince` — коли ввімкнули дзвіночок; `null` — вимкнений. */
+export type FollowedSource = SourceRow & { enabled: number; followedAt: number; notifySince: number | null };
 
 /** Матеріал зі стрічки нашого каналу — з його позначкою «прибрано». */
 export type OwnedStoryRow = StoryRow & { hidden: number };
@@ -51,13 +51,18 @@ export class NewsRepository {
 
   followedSources(owner: string): FollowedSource[] {
     return this.db
-      .select({ source: newsSources, enabled: newsFollows.enabled, followedAt: newsFollows.addedAt })
+      .select({
+        source: newsSources,
+        enabled: newsFollows.enabled,
+        followedAt: newsFollows.addedAt,
+        notifySince: newsFollows.notifySince,
+      })
       .from(newsFollows)
       .innerJoin(newsSources, eq(newsSources.id, newsFollows.sourceId))
       .where(eq(newsFollows.owner, owner))
       .orderBy(newsFollows.addedAt)
       .all()
-      .map((r) => ({ ...r.source, enabled: r.enabled, followedAt: r.followedAt }));
+      .map((r) => ({ ...r.source, enabled: r.enabled, followedAt: r.followedAt, notifySince: r.notifySince }));
   }
 
   source(id: string): SourceRow | null {
@@ -124,6 +129,15 @@ export class NewsRepository {
     return this.db
       .update(newsFollows)
       .set({ enabled: enabled ? 1 : 0 })
+      .where(and(eq(newsFollows.owner, owner), eq(newsFollows.sourceId, id)))
+      .run();
+  }
+
+  /** Дзвіночок «повідомляти про нове». Уже ввімкнений лишає свою мить: повторне «так» нічого не скидає. */
+  setSourceNotify(owner: string, id: string, on: boolean, at: number = Date.now()) {
+    return this.db
+      .update(newsFollows)
+      .set({ notifySince: on ? sql`coalesce(${newsFollows.notifySince}, ${at})` : null })
       .where(and(eq(newsFollows.owner, owner), eq(newsFollows.sourceId, id)))
       .run();
   }
@@ -283,6 +297,23 @@ export class NewsRepository {
       .orderBy(desc(newsSweeps.id))
       .limit(1)
       .get() ?? null;
+  }
+
+  /**
+   * Межа «нового»: коли закінчився передостанній обхід каналу. Що з'явилось
+   * пізніше — принесене останнім, навіть якщо джерело він узяв із щойно
+   * прочитаного для сусіднього каналу. `null` — обходів менше двох: на першому
+   * нове все, і підсвічувати нема чого.
+   */
+  newSince(owner: string): number | null {
+    const rows = this.db
+      .select({ finishedAt: newsSweeps.finishedAt })
+      .from(newsSweeps)
+      .where(eq(newsSweeps.owner, owner))
+      .orderBy(desc(newsSweeps.id))
+      .limit(2)
+      .all();
+    return rows[1]?.finishedAt ?? null;
   }
 
   closeInterruptedSweeps() {

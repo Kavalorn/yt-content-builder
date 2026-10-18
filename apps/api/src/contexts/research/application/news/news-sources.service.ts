@@ -91,6 +91,11 @@ export class NewsSourcesService {
     this.news.setSourceEnabled(owner, id, enabled);
   }
 
+  /** Дзвіночок: нове з джерела — у підписки. */
+  setNotify(owner: string, id: string, on: boolean): void {
+    this.news.setSourceNotify(owner, id, on);
+  }
+
   hideStory(owner: string, id: string, hidden: boolean): void {
     this.news.setStoryHidden(owner, id, hidden);
   }
@@ -106,6 +111,7 @@ export class NewsSourcesService {
       title: s.title,
       url: s.url,
       enabled: s.enabled === 1,
+      notify: s.notifySince !== null,
       addedAt: s.followedAt,
       checkedAt: s.checkedAt,
       median: s.median,

@@ -10,6 +10,7 @@ import { AnalyticsModule } from "./contexts/analytics/public-api";
 import { AssistantModule } from "./contexts/assistant/public-api";
 import { LibraryModule } from "./contexts/library/public-api";
 import { MediaModule } from "./contexts/media/public-api";
+import { NotificationsModule } from "./contexts/notifications/public-api";
 import { ProductionCoreModule, ProductionModule } from "./contexts/production/public-api";
 import { PublishingModule } from "./contexts/publishing/public-api";
 import { ResearchModule } from "./contexts/research/public-api";
@@ -33,6 +34,7 @@ import { SettingsModule } from "./contexts/settings/settings.module";
     PublishingModule,
     ResearchModule,
     AnalyticsModule,
+    NotificationsModule,
     SettingsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],

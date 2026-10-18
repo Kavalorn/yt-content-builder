@@ -17,3 +17,4 @@ export * from "../../contexts/settings/infrastructure/persistence/schema";
 export * from "../../contexts/publishing/infrastructure/persistence/schema";
 export * from "../../contexts/research/infrastructure/persistence/schema";
 export * from "../../contexts/analytics/infrastructure/persistence/schema";
+export * from "../../contexts/notifications/infrastructure/persistence/schema";

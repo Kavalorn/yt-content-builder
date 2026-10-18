@@ -9,6 +9,8 @@
  * і без кольору (друк, дальтонізм) усе читається так само.
  */
 
+import type { StoryAccessKind, StoryFit } from "@/shared/api";
+
 export const FIT_MAX = 10;
 
 export type FitLevel = "match" | "close" | "near" | "off";
@@ -22,6 +24,37 @@ export const FIT_LABEL: Record<FitLevel, string> = {
   near: "поруч із темою",
   off: "не про те",
 };
+
+/**
+ * Вірусність — та сама шкала 0–10 з тими самими межами рівнів, тож кольори
+ * спільні; свої лише підписи: тут міряють не тему, а скільки людей шукатиме.
+ */
+export const VIRAL_LABEL: Record<FitLevel, string> = {
+  match: "може вистрілити",
+  close: "помітна новина",
+  near: "нішева",
+  off: "без зачепки",
+};
+
+/** Доступність — не шкала, а вид: чи можна спробувати руками вже сьогодні. */
+export const ACCESS_LABEL: Record<StoryAccessKind, string> = {
+  now: "є руками",
+  announced: "лише анонс",
+  rumor: "чутки",
+  none: "не продукт",
+};
+
+/** Плашка доступності: «є руками» — як «рівно в тему», чутки — як застереження. */
+export const ACCESS_CHIP: Record<StoryAccessKind, string> = {
+  now: "border-success/40 bg-success/10",
+  announced: "border-border bg-muted/40",
+  rumor: "border-warning/40 bg-warning/10",
+  none: "border-border text-muted-foreground",
+};
+
+/** Оцінка є, а вірусності чи доступності — ні: зроблена ще до них або модель їх не дала. */
+export const fitIncomplete = (fit: StoryFit | null | undefined): boolean =>
+  Boolean(fit) && (fit!.viral === null || fit!.access === null);
 
 /** Заповнена частина шкали. */
 export const FIT_FILL: Record<FitLevel, string> = {

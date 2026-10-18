@@ -67,35 +67,20 @@ export const isFitFilter = (value: unknown): value is FitFilter =>
   FIT_FILTERS.some((f) => f.value === value);
 
 /**
- * Порядок стрічки — ланцюжком: перший поставлений головний, кожен наступний
- * розставляє лише рівних у попередніх. «Оцінка → помітне» — спершу дев'ятки,
- * серед них найгарячіші; «джерело → оцінка» — у кожному джерелі найкраще
- * під канал згори.
+ * Порядок стрічки — один: вибрали інший стовпець — він і став порядком.
+ * Ланцюжком (2026-10-17) прожило добу: щаблі після першого майже нічого не
+ * міняли, а керувати ними було складніше, ніж користі з них.
  */
 export type StoryOrder = { sort: StorySort; dir: SortDir };
 
-/** Поки людина нічого не поставила — помітне. Воно ж і останній щабель на сервері. */
-export const DEFAULT_ORDER: StoryOrder[] = [{ sort: "heat", dir: "desc" }];
+/** Поки людина нічого не вибрала — помітне. */
+export const DEFAULT_SORT: StorySort = "heat";
 
-/** Що видно на екрані: поставлене, а без нього — порядок за замовчуванням. */
-export const shownOrder = (order: StoryOrder[] | undefined): StoryOrder[] =>
-  order && order.length > 0 ? order : DEFAULT_ORDER;
-
-/**
- * Поставити напрям. Щабель уже є — міняється лише напрям, місце в ланцюжку те
- * саме; ще немає — дописується в кінець з цим напрямом, нічого не скидаючи.
- * Порядок за замовчуванням людина не ставила, тож перший поставлений стає на
- * його місце.
- */
-export function orderWith(order: StoryOrder[] | undefined, sort: StorySort, dir: SortDir): StoryOrder[] {
-  const shown = shownOrder(order);
-  if (shown.some((o) => o.sort === sort)) return shown.map((o) => (o.sort === sort ? { sort, dir } : o));
-  return [...(order ?? []), { sort, dir }];
-}
-
-/** Прибрати щабель; прибрали всі — назад до порядку за замовчуванням. */
-export const dropOrder = (order: StoryOrder[] | undefined, sort: StorySort): StoryOrder[] =>
-  (order ?? []).filter((o) => o.sort !== sort);
+/** Що стоїть на екрані: вибраний порядок або за замовчуванням, без напряму — з природним. */
+export const shownSort = (sort?: StorySort, dir?: SortDir): StoryOrder => {
+  const key = sort ?? DEFAULT_SORT;
+  return { sort: key, dir: dir ?? storySortDir(key) };
+};
 
 /** Скорочено — щоб рядок керування не розповзався; повна назва в підказці. */
 export const NEWS_WINDOWS: { value: string; label: string; title: string }[] = [

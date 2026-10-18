@@ -1,5 +1,5 @@
-import { PROVIDER_IDS, type StoryFit, type StorySummary } from "@ycb/contracts";
-import { NewsSummaryRules } from "../../../domain/news/summary";
+import { PROVIDER_IDS, type StoryAccessKind, type StoryFit, type StorySummary } from "@ycb/contracts";
+import { ACCESS_KINDS, NewsSummaryRules } from "../../../domain/news/summary";
 import type { FitRow, SummaryRow } from "../../../infrastructure/news/news-summary.repository";
 
 export class StoryDigests {
@@ -19,6 +19,19 @@ export class StoryDigests {
   }
 
   static fit(row: FitRow): StoryFit {
-    return { score: row.score, why: row.why, model: row.model, modelTitle: row.modelTitle, createdAt: row.createdAt };
+    return {
+      score: row.score,
+      why: row.why,
+      viral: row.viral === null ? null : { score: row.viral, why: row.viralWhy ?? "" },
+      // У базі — рядок: незнайомий вид (зіпсований руками) — як не оцінено.
+      access: StoryDigests.accessKind(row.access) ? { kind: row.access, how: row.accessHow ?? "" } : null,
+      model: row.model,
+      modelTitle: row.modelTitle,
+      createdAt: row.createdAt,
+    };
+  }
+
+  private static accessKind(value: string | null): value is StoryAccessKind {
+    return (ACCESS_KINDS as readonly (string | null)[]).includes(value);
   }
 }

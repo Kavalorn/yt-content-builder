@@ -45,8 +45,13 @@ export function ProfileRows({
    *
    * Необов'язковий: місце, яке не вміє записати чотири види одразу, просто не
    * показує наборів. Краще без них, ніж кнопка, яка перемикає половину.
+   * Сам набір — для місць, які пам'ятають, на якому наборі зупинились.
    */
-  onPreset?: (choices: Record<string, ProfileChoice>, confirmedPaid: boolean) => void;
+  onPreset?: (
+    choices: Record<string, ProfileChoice>,
+    confirmedPaid: boolean,
+    preset: ProfilePreset,
+  ) => void;
 }) {
   const [ask, setAsk] = useState<{ key: string; choice: ProfileChoice; model: ModelInfo } | null>(
     null,
@@ -110,9 +115,9 @@ export function ProfileRows({
           value={value}
           disabled={disabled || presets.busy}
           notice={presets.notice}
-          onApply={(choices, confirmed) => {
+          onApply={(preset, confirmed) => {
             presets.dismiss();
-            onPreset(choices, confirmed);
+            onPreset(preset.profiles, confirmed, preset);
           }}
           onEdit={(preset) => {
             presets.dismiss();

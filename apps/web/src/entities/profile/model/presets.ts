@@ -97,6 +97,23 @@ export function paidIn(preset: ProfilePreset, payload: ProfilesPayload): ModelIn
   return [...seen.values()];
 }
 
+/**
+ * Набір, який можна підставити у вибір сам, без жодного натискання.
+ *
+ * Лише придатний і без платних моделей: про платну питають щоразу, коли її
+ * обирають, і набір, що з'являється у формі сам, цього питання не обійде.
+ * Прибраний чи зламаний набір — `null`, і вибір лишається типовим.
+ */
+export function standingPreset(
+  payload: ProfilesPayload | undefined,
+  id: string | null,
+): ProfilePreset | null {
+  const preset = id ? payload?.presets.find((p) => p.id === id) : undefined;
+  if (!payload || !preset) return null;
+  if (unfitOf(preset, payload) || paidIn(preset, payload).length > 0) return null;
+  return preset;
+}
+
 /** Інший набір із рівно таким самим вибором: два однакові — це один, названий двічі. */
 export const twinOf = (presets: ProfilePreset[], value: Choices, except?: string | null) =>
   presets.find((p) => p.id !== except && diffOf(p, value).length === 0) ?? null;

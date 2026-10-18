@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
 import { useActiveChannel } from "@/entities/youtube";
 import type {
@@ -9,7 +9,8 @@ import type {
   StoryDigest,
   SummaryModel,
 } from "@/shared/api";
-import type { FitFilter, StoryOrder } from "../model/view";
+import type { SortDir, StorySort } from "@/shared/api";
+import type { FitFilter } from "../model/view";
 
 /**
  * Стрічка джерел.
@@ -31,11 +32,15 @@ export type NewsFilters = {
   sourceId?: string | null;
   /** Підрядок у назві статті. */
   q?: string;
-  /** Ланцюжок порядків: перший поставлений головний. Порожній — помітне. */
-  order?: StoryOrder[];
+  /** Порядок одним ключем; без нього — помітне. */
+  sort?: StorySort;
+  /** Без напряму — природний для ключа. */
+  dir?: SortDir;
   /** Оцінка під канал: від числа й вище або лише ще не оцінені. */
   fit?: FitFilter | null;
   withHidden?: boolean;
+  /** Лише принесене останнім обходом. */
+  onlyNew?: boolean;
   limit?: number;
   /** Скільки новин пропустити — тобто на якій ми сторінці. */
   offset?: number;
@@ -48,20 +53,27 @@ export function newsQuery(filters: NewsFilters): string {
   if (filters.days !== undefined) params.set("days", String(filters.days));
   if (filters.sourceId) params.set("source", filters.sourceId);
   if (filters.q?.trim()) params.set("q", filters.q.trim());
-  // Ланцюжком: `sort=fit,heat&dir=desc,asc` — напрям за місцем.
-  if (filters.order?.length) {
-    params.set("sort", filters.order.map((o) => o.sort).join(","));
-    params.set("dir", filters.order.map((o) => o.dir).join(","));
-  }
+  if (filters.sort) params.set("sort", filters.sort);
+  if (filters.sort && filters.dir) params.set("dir", filters.dir);
   if (filters.fit !== undefined && filters.fit !== null) params.set("fit", String(filters.fit));
   if (filters.withHidden) params.set("hidden", "1");
+  if (filters.onlyNew) params.set("new", "1");
   if (filters.limit !== undefined) params.set("limit", String(filters.limit));
   if (filters.offset) params.set("offset", String(filters.offset));
   return params.toString();
 }
 
+/**
+ * Обхід вручну — один довгий запит, що відповідає лише в кінці. Поступ, поки
+ * він висить, видно тільки зі стрічки, тож стрічка тим часом перепитується
+ * щосекунди: інакше вона дізналась би про обхід за дві хвилини, коли його вже
+ * немає.
+ */
+const SWEEP = ["news", "sweep"] as const;
+
 export function useNewsBoard(filters: NewsFilters = {}) {
   const { active: owner, ready } = useActiveChannel();
+  const sweeping = useIsMutating({ mutationKey: SWEEP }) > 0;
   const query = [newsQuery(filters), owner ? `owner=${encodeURIComponent(owner)}` : ""]
     .filter(Boolean)
     .join("&");
@@ -74,17 +86,19 @@ export function useNewsBoard(filters: NewsFilters = {}) {
     // але лише свого каналу: чужа стрічка не має з'явитись навіть на мить.
     placeholderData: (previous, last) =>
       last?.queryKey[2] === (owner ?? "—") ? previous : undefined,
-    refetchInterval: (q) => (q.state.data?.sweep.running ? 2000 : 120_000),
+    refetchInterval: (q) => (sweeping ? 1000 : q.state.data?.sweep.running ? 2000 : 120_000),
     staleTime: 30_000,
   });
 }
 
 const useInvalidate = () => {
   const client = useQueryClient();
-  // Обхід джерел міняє й покриття тем на дошці трендів — б'ємо по обох.
+  // Обхід джерел міняє й покриття тем на дошці трендів, а дзвіночок і
+  // прибране — те, що лежить у підписках: б'ємо по всіх.
   return () => {
     void client.invalidateQueries({ queryKey: ["news"] });
     void client.invalidateQueries({ queryKey: ["trends"] });
+    void client.invalidateQueries({ queryKey: qk.inbox });
   };
 };
 
@@ -92,6 +106,7 @@ export function useSweepNews() {
   const invalidate = useInvalidate();
   const owner = useOwner();
   return useMutation({
+    mutationKey: SWEEP,
     mutationFn: () => http.post<NewsSweepResult>("/api/news/sweep", { owner }),
     onSuccess: invalidate,
     onError: invalidate,
@@ -126,6 +141,17 @@ export function useToggleSource() {
   return useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       http.patch<{ ok: true }>(`/api/news/sources/${encodeURIComponent(id)}`, { enabled, owner }),
+    onSuccess: invalidate,
+  });
+}
+
+/** Дзвіночок джерела: нове з нього — у підписки. */
+export function useNotifySource() {
+  const invalidate = useInvalidate();
+  const owner = useOwner();
+  return useMutation({
+    mutationFn: ({ id, notify }: { id: string; notify: boolean }) =>
+      http.patch<{ ok: true }>(`/api/news/sources/${encodeURIComponent(id)}`, { notify, owner }),
     onSuccess: invalidate,
   });
 }
@@ -184,8 +210,11 @@ export function useSummarizeStory() {
   const owner = useOwner();
   return useMutation({
     mutationFn: ({ id, force }: { id: string; force?: boolean }) => summarizeStory(id, { owner, force }),
-    // І після відмови: сервер зберіг помилку, стрічка має її знати.
-    onSettled: () => void client.invalidateQueries({ queryKey: ["news"] }),
+    // І після відмови: сервер зберіг помилку, стрічка має її знати. Підписки теж показують зміст.
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["news"] });
+      void client.invalidateQueries({ queryKey: qk.inbox });
+    },
   });
 }
 

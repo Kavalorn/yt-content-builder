@@ -32,6 +32,8 @@ process.env.YCB_NO_LIVE_CATALOG = "1";
 // сам (`platform/browser.spec.ts`): інакше будь-яка вигадана порожня сторінка
 // в тестах піднімала б справжній Chrome.
 process.env.YCB_NO_BROWSER = "1";
+// Пауза між профілями X в обході — справжніми секундами; тестам вона ні до чого.
+process.env.YCB_PEOPLE_PAUSE_MS = "0";
 
 vi.useFakeTimers({ toFake: ["Date"], now: FROZEN });
 
