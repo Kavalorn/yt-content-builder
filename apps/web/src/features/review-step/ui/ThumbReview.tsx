@@ -8,6 +8,7 @@ import { LETTERS, letterOf } from "@/entities/ab-test";
 import { useApproveStep, useThumb, useUploadThumb } from "@/entities/job";
 import { artifactsOf, type ThumbArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
+import { ThumbGemini } from "./ThumbGemini";
 import { ThumbGenerate } from "./ThumbGenerate";
 import { ThumbVariants } from "./ThumbVariants";
 
@@ -24,6 +25,9 @@ import { ThumbVariants } from "./ThumbVariants";
  * найчастіша дія, бо шаблон зазвичай хороший, а от напис не вийшов. Шаблон
  * міняють рідше, і тоді просто обирають інший у списку. Напис, що не дається
  * моделі, можна задати самому — верхнім і нижнім рядком (`ThumbGenerate`).
+ *
+ * Ще одна дорога — чат Gemini (`ThumbGemini`): кнопка відкриває вкладку з
+ * промптом і еталонами, а готову картинку приносять сюди ж своїм файлом.
  *
  * `manual` — картинку дає людина: головне тут поле для файлу. Платні кадри
  * лише за явною кнопкою «Згенерувати моделлю», і вона ж перемикає крок на
@@ -232,6 +236,7 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         </Note>
 
         {preview}
+        <ThumbGemini job={job} />
         {picker}
         <ErrorNote error={refused ?? upload.error} />
 
@@ -374,6 +379,7 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         </div>
       )}
 
+      <ThumbGemini job={job} className="border-t pt-4" />
       {picker}
       <ErrorNote error={refused ?? upload.error} />
 

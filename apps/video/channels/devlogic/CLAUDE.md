@@ -203,5 +203,11 @@
 | `src/shared/SlotFit.tsx` | Один блок (ваги) над слотом фіксованого розміру (VRAM) у масштабі: звис червоним, `to`+`shrinkAt` — той самий блок вужчає, `dropAt` — опускається, решта слота — headroom; `floorLabel` |
 | `src/shared/ThresholdLine.tsx` | Вісь величини (лог за замовчуванням) з однією жорсткою межею: зони `below`/`above` з `routes`, `items` стоять на осі, `probe` — маркер «you?», що ходить через межу (ліцензії з порогом виручки) |
 | `src/shared/TimingScope.tsx` | Що саме охоплює секундомір: етапи запиту рядком (`stages`, `flagAt`), `zone` — сервери однієї сторони, `scopes[]` — смуга кожного учасника від етапу до етапу, `flowAt` — точка «end to end» |
+| `src/shared/ForecastFan.tsx` | Прогноз часового ряду: історія до «now», медіана і віяло `quantiles` (`fanAt` розкриває з однієї лінії), `actual` — що сталося насправді, `threshold` (`follow` — їде над віялом), `marks`; `fanGeometry()` |
+| `src/shared/AreaCompare.tsx` | Розміри як квадрати, де площа = значення, на одній базовій лінії (параметри моделей); `ratio` — кратність у пігулці над рядом |
+| `src/shared/VisibilityLanes.tsx` | Входи на одному вікні часу і що кожен бачить: доріжки ділить «now», `sees: "past"` штрихує майбутнє, `"all"` світить його; `flows` між доріжками (`blocked`), `note` у майбутній половині |
+| `src/shared/CollisionEvent.tsx` | Event display колайдера (вид з торця): шари детектора, частинки за `kind` з чесними сигнатурами; `truth` (треки) і `signals` (хіти, вежі енергії) — окремі шари, `blueprint` — детектор-креслення; `randomEvent()` |
+| `src/shared/SpecialistMerge.tsx` | Ряд окремих моделей-спеціалістів, що зливається в одну (`mergeAt`): `badge`, `focus`, `scanAt`, `narrowAt` (кожна передача тонша), `panoramaAt`+`sliceAt` (кожен бачить лише щілину входу), `flowAt`/`flowEvery` |
+| `src/shared/OutlierCloud.tsx` | Детекція аномалій: хмара «звичайного» (`fillAt`), межа (`boundaryAt`), нові події (`probes`) — всередині осідають, назовні отримують прапорець; `struck` — закреслена заява поруч |
 
 Картка кожного відео — у `src/<slug>/VIDEO.md` поруч із його композицією, не тут.

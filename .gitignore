@@ -5,6 +5,10 @@ apps/*/.venv/
 __pycache__/
 *.pyc
 
+# Експерименти: оточення, знімки бази й результати — лише на цій машині
+experiments/*/.venv/
+experiments/*/data/
+
 # Секрети: client_secret Google лежить поруч із конфігом, але не в git
 .secrets/
 

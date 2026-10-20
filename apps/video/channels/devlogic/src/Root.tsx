@@ -264,6 +264,18 @@ import {
   TOTAL_DURATION as DSF_TOTAL,
   sec as dsfSec,
 } from "./deepseek-s-new-model-beats-v4-pro-for-1/timeline";
+import { Main as TimestralMain } from "./mistral-s-209m-model-just-beat-every-tim/Main";
+import {
+  FPS as TMS_FPS,
+  TOTAL_DURATION as TMS_TOTAL,
+  sec as tmsSec,
+} from "./mistral-s-209m-model-just-beat-every-tim/timeline";
+import { Main as CollisionsMain } from "./the-ai-that-will-learn-from-billions-of/Main";
+import {
+  FPS as COL_FPS,
+  TOTAL_DURATION as COL_TOTAL,
+  sec as colSec,
+} from "./the-ai-that-will-learn-from-billions-of/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -713,6 +725,22 @@ export const RemotionRoot: React.FC = () => {
         component={FlashBeatsProMain}
         durationInFrames={dsfSec(DSF_TOTAL)}
         fps={DSF_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="MistralS209mModelJustBeatEveryTim"
+        component={TimestralMain}
+        durationInFrames={tmsSec(TMS_TOTAL)}
+        fps={TMS_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="TheAiThatWillLearnFromBillionsOf"
+        component={CollisionsMain}
+        durationInFrames={colSec(COL_TOTAL)}
+        fps={COL_FPS}
         width={1920}
         height={1080}
       />

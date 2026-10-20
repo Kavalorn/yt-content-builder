@@ -1,0 +1,32 @@
+[project]
+name = "experiment-02-features"
+version = "0.1.0"
+description = "Експеримент 02: які ознаки й яке мірило роблять оцінку «під канал» добром"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # torch, numpy, scipy і transformers — ті самі версії, що в apps/tts: колеса
+    # беруться з кешу uv, а не качаються вдруге.
+    "torch==2.13.0",
+    "transformers==4.57.3",
+    "numpy==2.4.6",
+    "scipy==1.18.0",
+    "sentence-transformers>=5.1",
+    "scikit-learn>=1.6",
+    "pandas>=2.2",
+    "ipykernel>=6.29",
+    "nbconvert>=7.16",
+]
+
+[tool.uv]
+# Не пакет: `lib/` лежить поруч із ноутбуком і імпортується з його теки.
+package = false
+# Лише під цю машину: Windows + CUDA, як і сервіси.
+environments = ["sys_platform == 'win32'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
