@@ -209,5 +209,8 @@
 | `src/shared/CollisionEvent.tsx` | Event display колайдера (вид з торця): шари детектора, частинки за `kind` з чесними сигнатурами; `truth` (треки) і `signals` (хіти, вежі енергії) — окремі шари, `blueprint` — детектор-креслення; `randomEvent()` |
 | `src/shared/SpecialistMerge.tsx` | Ряд окремих моделей-спеціалістів, що зливається в одну (`mergeAt`): `badge`, `focus`, `scanAt`, `narrowAt` (кожна передача тонша), `panoramaAt`+`sliceAt` (кожен бачить лише щілину входу), `flowAt`/`flowEvery` |
 | `src/shared/OutlierCloud.tsx` | Детекція аномалій: хмара «звичайного» (`fillAt`), межа (`boundaryAt`), нові події (`probes`) — всередині осідають, назовні отримують прапорець; `struck` — закреслена заява поруч |
+| `src/shared/ModuleBay.tsx` | Система як шасі: ядро посередині, відсіки довкола з живими імпульсами; `liftAt` — ядро виймають догори, `emptyAt`/`empty` — відсік стає пунктирним «not included», `alertAt` |
+| `src/shared/KvCacheRow.tsx` | KV-кеш як він є: під кожним токеном пара K/V, кожен новий токен дугами дивиться на всі попередні; `prompt`, `readAt`, `emitAt`, `memoryLabel` |
+| `src/shared/PrefillDecode.tsx` | Один запит як дві роботи: prefill засвічує весь промпт за прохід, decode кладе токени по одному з очікуванням; у кожної доріжки датчики compute / memory |
 
 Картка кожного відео — у `src/<slug>/VIDEO.md` поруч із його композицією, не тут.

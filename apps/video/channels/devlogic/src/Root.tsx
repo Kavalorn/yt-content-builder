@@ -276,6 +276,12 @@ import {
   TOTAL_DURATION as COL_TOTAL,
   sec as colSec,
 } from "./the-ai-that-will-learn-from-billions-of/timeline";
+import { Main as DeepInferMain } from "./deepseek-open-sources-deepinfer-but-not/Main";
+import {
+  FPS as DI_FPS,
+  TOTAL_DURATION as DI_TOTAL,
+  sec as diSec,
+} from "./deepseek-open-sources-deepinfer-but-not/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -741,6 +747,14 @@ export const RemotionRoot: React.FC = () => {
         component={CollisionsMain}
         durationInFrames={colSec(COL_TOTAL)}
         fps={COL_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="DeepseekOpenSourcesDeepinferButNot"
+        component={DeepInferMain}
+        durationInFrames={diSec(DI_TOTAL)}
+        fps={DI_FPS}
         width={1920}
         height={1080}
       />
