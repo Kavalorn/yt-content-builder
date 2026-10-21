@@ -46,6 +46,8 @@ export type JobState = {
   scenesFixProfile?: { provider?: ProviderId; model: string; effort: string | null };
   /** Композицію прийнято як є: крок доведеться без жодного виклику моделі. */
   scenesAccepted?: boolean;
+  /** Помилку кроку сцен віддано моделі лагодити («Виправити»); крок візьме її наступним заходом. */
+  scenesRepair?: string;
   /** Шаблон мініатюри (id). Порожньо — шаблон за замовчуванням. */
   thumbTemplate?: string | null;
   /** Свій напис мініатюри — дослівно. Порожньо — напис за шаблоном. */
@@ -1088,6 +1090,40 @@ export type NewsStory = {
   fit: StoryFit | null;
   /** Остання невдала спроба «коротко» зі стрічки цього каналу; `null` — не було або вже вдалось. */
   summaryError: StorySummaryError | null;
+  /**
+   * Як набирались бали від публікації — для маленького графіка в стрічці. Поки
+   * лише Hacker News; `null` — замірів немає: інше джерело або історія старша
+   * за збирач.
+   */
+  trail: StoryTrail | null;
+};
+
+/** Бали історії від публікації до її віку, але не далі двох діб. */
+export type StoryTrail = {
+  /**
+   * Точка `i` з `n` — на `spanHours·(i/(n−1))²` від публікації: перші години
+   * розтягнуті. `null` — у цю мить збирач не дивився: сервер стояв.
+   */
+  points: (number | null)[];
+  /**
+   * Місце на головній Hacker News (1–30) у ті самі миті, що й `points`.
+   * `null` — не на головній, а там, де `points` теж `null`, — не дивились.
+   */
+  ranks: (number | null)[];
+  /** Скільки годин від публікації охоплює графік. */
+  spanHours: number;
+  /** Найвище місце в рейтингу Hacker News (1–500); `null` — туди не потрапляла. */
+  bestRank: number | null;
+};
+
+/**
+ * Хід однієї історії для великого графіка: ті самі `StoryTrail`, лише густіше,
+ * і типовий хід на тій самій густій сітці повних двох діб, що й
+ * `NewsBoard.typicalTrail`. `trail: null` — замірів немає.
+ */
+export type StoryTrailDetail = {
+  trail: StoryTrail | null;
+  typical: (number | null)[] | null;
 };
 
 /** Невдала спроба «коротко»: що відповів сервер чи модель і коли. Лежить, доки наступна не вдасться. */
@@ -1158,8 +1194,9 @@ export type StorySummary = {
   /**
    * З чого складено. `discussion` — пост і коментарі з Hacker News чи Lobsters:
    * або сайт статті її не віддав, або статті й немає — є лише обговорення.
+   * `post` — пост людини на X разом із процитованим і сторінкою за посиланням.
    */
-  basis: "article" | "discussion";
+  basis: "article" | "discussion" | "post";
   /** Звідки насправді взято текст: у Techmeme це стаття, на яку він посилається. */
   sourceUrl: string;
   provider: ProviderId;
@@ -1308,6 +1345,13 @@ export type NewsBoard = {
    * не буде в жодної, і «бракує» означає лише зміст.
    */
   rateable: boolean;
+  /**
+   * Хід типової історії Hacker News, що потрапила на головну за останній
+   * тиждень: медіана балів у точках повних двох діб — як `StoryTrail.points`
+   * при `spanHours` 48. `null` у точці — замало історій, щоб казати «типово»;
+   * `null` цілком — таких історій ще немає.
+   */
+  typicalTrail: (number | null)[] | null;
 };
 
 export type NewsSweepResult = {
@@ -1407,6 +1451,12 @@ export type PeoplePost = {
   outlier: PeopleMetrics;
   /** Переклад українською, якщо його вже складали з нинішнього тексту; `null` — ще ні. */
   translation: PeopleTranslation | null;
+  /** Короткий зміст, як у новин, — якщо його вже складали з нинішнього тексту; `null` — ще ні. */
+  summary: StorySummary | null;
+  /** Наскільки пост пасує тематиці каналу, чия це стрічка; `null` — ще не оцінено з нинішньою нішею. */
+  fit: StoryFit | null;
+  /** Остання невдала спроба «коротко» зі стрічки цього каналу; `null` — не було або вже вдалось. */
+  summaryError: StorySummaryError | null;
 };
 
 /** Переклад поста українською — складений моделлю на прохання, спільний для всіх каналів. */
@@ -1458,6 +1508,8 @@ export type PeopleBoard = {
   /** `new` — скільки у вікні принесено останнім обходом, без інших відборів. */
   counts: { new: number };
   page: { offset: number; limit: number; total: number };
+  /** Чи є під що оцінювати пости — як `NewsBoard.rateable`. */
+  rateable: boolean;
 };
 
 export type PeopleSweepResult = {

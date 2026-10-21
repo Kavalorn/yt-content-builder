@@ -180,6 +180,8 @@ export const jobApi = {
   },
   /** Прийняти композицію як є — крок дійде до кінця без жодного виклику моделі. */
   acceptScenes: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/scenes/accept`),
+  /** «Виправити» на збої: помилку кроку сцен отримає модель із промптом лагодження. */
+  repairScenes: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/scenes/repair`),
   uploadThumb: (id: string, file: File) =>
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/upload`, file),
   /** Своя картинка як варіант B чи C для A/B-тесту — поруч із головною. */

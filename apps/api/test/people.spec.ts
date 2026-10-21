@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { PeopleAdded, PeopleBoard, PeopleSweepResult } from "@ycb/contracts";
 import { STARTER_PEOPLE } from "../src/contexts/research/application/people/people-accounts.service";
 import { ClaudeCodeCli } from "../src/contexts/assistant/infrastructure/claude-code/claude-code.cli";
+import { ArticleReader } from "../src/contexts/research/infrastructure/news/article.reader";
 import { X_PAGES } from "../src/contexts/research/infrastructure/people/x/x-profile.fixture";
 import { FROZEN } from "./frozen";
 import { startApi, type Api } from "./harness";
@@ -286,6 +287,86 @@ describe("переклад", () => {
     expect((await translate("x:2109711203077619768")).status).toBe(502);
     expect((await board(B, "&q=python")).posts[0]!.translation).toBeNull();
     expect((await translate("x:404")).status).toBe(404);
+  });
+});
+
+describe("коротко й оцінка під канал", () => {
+  /** Пост simonw із цитатою fofrAI. */
+  const QUOTING = "x:2110151384289223103";
+  const summarize = (id: string, body: object = {}) =>
+    api.send("POST", `/api/people/posts/${encodeURIComponent(id)}/summary`, { owner: B, ...body });
+  const SCORED = [
+    "FIT: 8 | нова модель зображень — близько до теми каналу",
+    "VIRAL: 6 | помітно серед розробників",
+    "ACCESS: now | демо відкрите",
+    "Саймон Віллісон показує, як нова модель розуміє світ.",
+    "- модель Argon від fofrAI",
+    "- малює через епіцикли Фур'є",
+  ].join("\n");
+
+  beforeAll(() => {
+    api.sqlite.prepare("UPDATE youtube_channels SET niche = ? WHERE id = ?").run("ШІ-моделі й інструменти для розробників", B);
+  });
+  afterAll(() => {
+    api.sqlite.prepare("UPDATE youtube_channels SET niche = NULL WHERE id = ?").run(B);
+  });
+  beforeEach(() => {
+    // Сторінка за посиланням у пості — не з мережі.
+    vi.spyOn(api.get(ArticleReader), "read").mockResolvedValue({
+      kind: "page",
+      url: "https://example.com/argon",
+      text: "Argon — нова модель зображень.",
+    });
+  });
+
+  it("складається з поста й цитати одним викликом — зміст і три оцінки", async () => {
+    claude.run.mockResolvedValue(answer(SCORED));
+    const res = await summarize(QUOTING);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      summary: {
+        gist: "Саймон Віллісон показує, як нова модель розуміє світ.",
+        points: ["модель Argon від fofrAI", "малює через епіцикли Фур'є"],
+        basis: "post",
+      },
+      fit: { score: 8, viral: { score: 6 }, access: { kind: "now" } },
+      fitNote: null,
+    });
+
+    expect(claude.run).toHaveBeenCalledTimes(1);
+    const { prompt } = claude.run.mock.calls[0]![0] as { prompt: string };
+    expect(prompt).toContain("This is a post on X");
+    expect(prompt).toContain("Post by ");
+    expect(prompt).toContain("Quoted post by ");
+    expect(prompt).toContain("so far on X:");
+    expect(prompt).toContain("ШІ-моделі й інструменти для розробників");
+  });
+
+  it("готовий приїжджає зі стрічкою й моделі вдруге не кличе; «заново» — кличе", async () => {
+    const page = await board(B, "&q=epicycles");
+    expect(page.rateable).toBe(true);
+    expect(page.posts[0]).toMatchObject({ summary: { basis: "post" }, fit: { score: 8 }, summaryError: null });
+
+    await summarize(QUOTING);
+    expect(claude.run).not.toHaveBeenCalled();
+
+    claude.run.mockResolvedValue(answer(SCORED.replace("FIT: 8", "FIT: 5")));
+    const again = await summarize(QUOTING, { force: true });
+    expect(claude.run).toHaveBeenCalledTimes(1);
+    expect(again.body).toMatchObject({ fit: { score: 5 } });
+  });
+
+  it("невдача лежить біля поста, доки наступна спроба не вдасться; поста немає — 404", async () => {
+    const PYTHON = (await board(B, "&q=python")).posts[0]!.id;
+    claude.run.mockResolvedValue(answer("  "));
+    expect((await summarize(PYTHON)).status).toBe(502);
+    expect((await board(B, "&q=python")).posts[0]).toMatchObject({ summary: null, summaryError: { message: expect.any(String) } });
+
+    claude.run.mockResolvedValue(answer(SCORED));
+    expect((await summarize(PYTHON)).status).toBe(200);
+    expect((await board(B, "&q=python")).posts[0]!.summaryError).toBeNull();
+
+    expect((await summarize("x:404")).status).toBe(404);
   });
 });
 

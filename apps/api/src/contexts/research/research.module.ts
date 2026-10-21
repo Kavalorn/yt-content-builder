@@ -9,6 +9,9 @@ import { SubscriptionFeed } from "./application/inbox/subscription-feed";
 import { InterestRefreshService } from "./application/interest/interest-refresh.service";
 import { InterestService } from "./application/interest/interest.service";
 import { InterestWatcher } from "./application/interest/interest.watcher";
+import { HnCollectorService } from "./application/news/hn/hn-collector.service";
+import { HnCollectorWatcher } from "./application/news/hn/hn-collector.watcher";
+import { HnTrailsService } from "./application/news/hn/hn-trails.service";
 import { NewsBoardService } from "./application/news/news-board.service";
 import { NewsSourcesService } from "./application/news/news-sources.service";
 import { NewsSweepService } from "./application/news/news-sweep.service";
@@ -17,6 +20,7 @@ import { PeopleAccountsService } from "./application/people/people-accounts.serv
 import { PeopleBoardService } from "./application/people/people-board.service";
 import { PeopleSweepService } from "./application/people/people-sweep.service";
 import { PeopleSweepWatcher } from "./application/people/people-sweep.watcher";
+import { PeopleSummaryService } from "./application/people/people-summary.service";
 import { PeopleTranslateService } from "./application/people/people-translate.service";
 import { StorySummaryService } from "./application/news/summary/story-summary.service";
 import { StoryTextGatherer } from "./application/news/summary/story-text.gatherer";
@@ -45,10 +49,13 @@ import { HackerNewsFeed } from "./infrastructure/news/feeds/hacker-news.feed";
 import { LobstersFeed } from "./infrastructure/news/feeds/lobsters.feed";
 import { NewsFeedReader } from "./infrastructure/news/feeds/news-feed.reader";
 import { RssFeed } from "./infrastructure/news/feeds/rss.feed";
+import { HackerNewsApi } from "./infrastructure/news/hn/hacker-news.api";
+import { HnRepository } from "./infrastructure/news/hn/hn.repository";
 import { NewsSummaryRepository } from "./infrastructure/news/news-summary.repository";
 import { NewsRepository } from "./infrastructure/news/news.repository";
 import { YouTubeVideoReader } from "./infrastructure/news/youtube-video.reader";
 import { PeoplePlatforms } from "./infrastructure/people/people-platforms";
+import { PeopleSummaryRepository } from "./infrastructure/people/people-summary.repository";
 import { PeopleRepository } from "./infrastructure/people/people.repository";
 import { XProfilePage } from "./infrastructure/people/x/x-profile.page";
 import { TrendRepository } from "./infrastructure/trends/trend.repository";
@@ -92,6 +99,11 @@ import { ResearchOwner } from "./interface/http/research-owner";
     NewsSweepService,
     NewsSourcesService,
     NewsSweepWatcher,
+    HackerNewsApi,
+    HnRepository,
+    HnCollectorService,
+    HnCollectorWatcher,
+    HnTrailsService,
     SummaryModelService,
     StoryTextGatherer,
     StorySummaryService,
@@ -107,12 +119,14 @@ import { ResearchOwner } from "./interface/http/research-owner";
     InterestService,
     InterestWatcher,
     PeopleRepository,
+    PeopleSummaryRepository,
     XProfilePage,
     PeoplePlatforms,
     PeopleAccountsService,
     PeopleSweepService,
     PeopleSweepWatcher,
     PeopleTranslateService,
+    PeopleSummaryService,
     PeopleBoardService,
     InboxRepository,
     InboxService,

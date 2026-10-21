@@ -1,13 +1,31 @@
 import { useEffect, useState } from "react";
-import type { NewsStory, StorySummaryError } from "@/shared/api";
+import type { NewsStory, PeoplePost, StoryFit, StorySummary, StorySummaryError } from "@/shared/api";
 import { useSummarizeStory } from "@/entities/news";
+import { useSummarizePost } from "@/entities/people";
 import { useActiveChannel } from "@/entities/youtube";
 import { fitIncomplete } from "./fit";
 import { useBatchMark, useBatchStartedAt } from "./summarize-all";
 
+/** Те, біля чого стоїть «коротко», — новина чи пост, з тим, що про нього вже відомо. */
+type Subject = {
+  id: string;
+  summary: StorySummary | null;
+  fit: StoryFit | null;
+  summaryError: StorySummaryError | null;
+};
+
+/** Запит «коротко» — свій у новин і в постів, а поводяться вони однаково. */
+type Run = ReturnType<typeof useSummarizeStory> | ReturnType<typeof useSummarizePost>;
+
+/** Короткий зміст новини й оцінка під канал — кнопкою в її рядку. */
+export const useStorySummary = (story: NewsStory) => useSummary(story, useSummarizeStory(), "статтю");
+
+/** Те саме для поста людини — у стрічці «Люди»: модель читає сам пост, цитату й сторінку за посиланням. */
+export const usePostSummary = (post: PeoplePost) => useSummary(post, useSummarizePost(), "пост");
+
 /**
- * Короткий зміст однієї новини й оцінка під канал: відкрито чи ні, що готове,
- * що ще складається.
+ * Короткий зміст однієї новини чи поста й оцінка під канал: відкрито чи ні,
+ * що готове, що ще складається.
  *
  * Відкриття картки саме вирішує, чи кликати модель. Немає змісту — складаємо
  * зміст разом з оцінкою. Зміст є, а оцінки під цей канал немає (відкрили в
@@ -21,13 +39,12 @@ import { useBatchMark, useBatchStartedAt } from "./summarize-all";
  * Новину може складати й черга всієї сторінки — тоді рядок крутиться так само,
  * як від власної кнопки, а поки черга до нього не дійшла — чекає.
  */
-export function useStorySummary(story: NewsStory) {
+function useSummary(subject: Subject, run: Run, reads: string) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"summary" | "model">("summary");
   const [startedAt, setStartedAt] = useState<number | null>(null);
-  const run = useSummarizeStory();
   const { active: owner } = useActiveChannel();
-  const mark = useBatchMark(story.id);
+  const mark = useBatchMark(subject.id);
   const batchStartedAt = useBatchStartedAt();
   const batched = mark === "current";
 
@@ -39,8 +56,8 @@ export function useStorySummary(story: NewsStory) {
   }, [batched, reset]);
 
   const digest = run.data;
-  const summary = digest?.summary ?? story.summary;
-  const fit = digest ? digest.fit : story.fit;
+  const summary = digest?.summary ?? subject.summary;
+  const fit = digest ? digest.fit : subject.fit;
   const fitNote = digest?.fitNote ?? (owner ? null : "каналу немає — оцінювати нема під що");
   // Щойно отримана відмова свіжіша за збережену; щойно вдала спроба її знімає.
   const error: StorySummaryError | null =
@@ -48,11 +65,11 @@ export function useStorySummary(story: NewsStory) {
       ? null
       : run.error
         ? { message: run.error.message, at: startedAt ?? 0 }
-        : story.summaryError;
+        : subject.summaryError;
 
   const start = (force: boolean) => {
     setStartedAt(Date.now());
-    run.mutate({ id: story.id, force });
+    run.mutate({ id: subject.id, force });
   };
 
   return {
@@ -61,6 +78,8 @@ export function useStorySummary(story: NewsStory) {
     summary,
     fit,
     fitNote,
+    /** Що модель прочитає — для підказки кнопки, поки змісту немає. */
+    reads,
     busy: run.isPending || batched,
     /** Чекає своєї черги на всю сторінку. */
     queued: mark === "queued",
@@ -86,4 +105,4 @@ export function useStorySummary(story: NewsStory) {
   };
 }
 
-export type StorySummaryState = ReturnType<typeof useStorySummary>;
+export type StorySummaryState = ReturnType<typeof useSummary>;

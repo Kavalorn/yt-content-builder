@@ -53,7 +53,13 @@ export class SceneActionsService {
 
     const pending = this.jobs.state(jobId).scenesFix;
     if (pending) this.journal.log(jobId, "scenes", `знімаю замовлену правку: ${pending}`, "warn");
-    this.jobs.patchState(jobId, { scenesAccepted: true, scenesFix: undefined, scenesFixShot: undefined, scenesFixProfile: undefined });
+    this.jobs.patchState(jobId, {
+      scenesAccepted: true,
+      scenesFix: undefined,
+      scenesFixShot: undefined,
+      scenesFixProfile: undefined,
+      scenesRepair: undefined,
+    });
     // Рішення «без моделі» вже прийняте — мітка ліміту ні до чого.
     this.limits.clear(jobId);
 
@@ -86,6 +92,30 @@ export class SceneActionsService {
     this.jobs.patchState(jobId, { scenesFix: notes, scenesFixShot: shot, scenesFixProfile: profile, scenesAccepted: undefined });
     this.steps.setMode(jobId, "scenes", "confirm");
     this.steps.resetFrom(jobId, "scenes");
+    this.queue.enqueue(jobId);
+    this.journal.stateChanged(jobId);
+  }
+
+  /**
+   * «Виправити» на збої кроку: помилку, з якою крок упав, отримує модель
+   * кроку з промптом лагодження. Текст береться з журналу кроку тут, а не з
+   * панелі: лагодять те, що справді сталося. Режим кроку не міняється —
+   * людина просила полагодити, а не зупинитись на кадрах.
+   */
+  async requestRepair(jobId: string): Promise<void> {
+    const job = this.known(jobId);
+    const step = this.steps.get(jobId, "scenes");
+    if (!step) throw new JobRequestError("крок не заведено в цій задачі", 404);
+    if (this.queue.isRunning(jobId)) throw new JobRequestError("задача працює — дочекайтесь або зупиніть її", 409);
+    if (this.queue.inFlight(jobId)) throw new JobRequestError("задача вже в черзі — крок почнеться сам", 409);
+    if (step.status !== "failed" || !step.error) throw new JobRequestError("крок не падав — лагодити нема чого", 409);
+    if (!(await this.hasComposition(job))) {
+      throw new JobRequestError("композиції ще немає — лагодити нема чого, крок треба пройти заново", 409);
+    }
+
+    this.jobs.patchState(jobId, { scenesRepair: step.error, scenesAccepted: undefined });
+    this.steps.resetFrom(jobId, "scenes");
+    this.journal.log(jobId, "scenes", `${STEP_TITLES.scenes}: лагоджу за помилкою — модель отримає її текст`);
     this.queue.enqueue(jobId);
     this.journal.stateChanged(jobId);
   }

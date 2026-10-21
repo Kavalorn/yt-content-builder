@@ -9,4 +9,9 @@ export class NewsConfig {
   static sweepHours(): number {
     return config.news?.sweepHours ?? 1;
   }
+
+  /** Як часто знімати часові ряди Hacker News. 0 — не знімати. */
+  static hnMinutes(): number {
+    return config.news?.hnMinutes ?? 2;
+  }
 }

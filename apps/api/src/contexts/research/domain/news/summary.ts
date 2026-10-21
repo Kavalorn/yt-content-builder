@@ -18,7 +18,9 @@ export type TextKind =
   /** README репозиторію GitHub: там не новина, а опис проєкту. */
   | "readme"
   /** Пост і верхні коментарі з Hacker News чи Lobsters. */
-  | "thread";
+  | "thread"
+  /** Пост людини на X — разом із процитованим і сторінкою за посиланням, якщо вони є. */
+  | "post";
 
 export type SummaryInput = {
   /** Заголовок зі стрічки — щоб модель знала, про що питали. */
@@ -39,6 +41,7 @@ const KIND_NOTE: Record<TextKind, string> = {
     "This is the README of a GitHub repository. Say what the project does, who it is for, and what stands out about it.",
   thread:
     "This is a discussion thread: the post and its top comments. First say what is being discussed, then the main points people raise.",
+  post: "This is a post on X (Twitter). The quoted post and the linked page, if any, follow it. Say what the author says, announces or shares, then the key facts.",
 };
 
 /** Чим канал є — те, з чим звіряється новина. */
@@ -301,6 +304,30 @@ ${input.points.map((p) => `- ${p}`).join("\n")}
   }
 
   /** Оцінка під канал з відповіді моделі. Немає рядка — `null`. */
+  /**
+   * Усі три оцінки з відповіді — і примітка для картки, коли чогось бракує:
+   * немає оцінки під канал — модель її не дала; немає вірусності чи
+   * доступності — що саме. Усе є — `null`.
+   */
+  static scores(raw: string): {
+    fit: { score: number; why: string } | null;
+    viral: { score: number; why: string } | null;
+    access: { kind: AccessKind; how: string } | null;
+    note: string | null;
+  } {
+    const fit = NewsSummaryRules.parseFit(raw);
+    if (!fit) return { fit: null, viral: null, access: null, note: "модель не дала оцінки — «заново» спробує ще раз" };
+    const viral = NewsSummaryRules.parseViral(raw);
+    const access = NewsSummaryRules.parseAccess(raw);
+    const missing = [!viral && "вірусності", !access && "доступності"].filter((m): m is string => Boolean(m));
+    return {
+      fit,
+      viral,
+      access,
+      note: missing.length ? `модель не дала ${missing.join(" й ")} — «заново» спробує ще раз` : null,
+    };
+  }
+
   static parseFit(raw: string): { score: number; why: string } | null {
     return parseScore(raw, FIT_RE, FIT_MAX);
   }

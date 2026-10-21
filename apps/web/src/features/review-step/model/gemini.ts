@@ -9,6 +9,9 @@ import { fileUrl } from "@/shared/api";
  * його скрипт на localhost підхоплює повідомлення й відповідає тим самим
  * шляхом. Без розширення лишається пів дороги: промпт у буфер і порожня
  * вкладка Gemini.
+ *
+ * Задачу розширення запам'ятовує за вкладкою й чатом: на готових картинках
+ * у Gemini воно ставить кнопку, що шле картинку мініатюрою цієї задачі.
  */
 
 /** Змінні — ті самі, що в шаблонах мініатюри: `{{title}}` — назва задачі. */
@@ -64,8 +67,11 @@ async function imageOf(path: string): Promise<GeminiImage> {
   return { name, type: blob.type || "image/png", data: url.slice(url.indexOf(",") + 1) };
 }
 
+/** Задача вкладки: куди кнопка на картинці в Gemini шле мініатюру. */
+type GeminiJob = { id: string; title: string };
+
 /** Відкрити вкладку через розширення; помилка — словами від нього. */
-export async function openInGemini(prompt: string, refs: string[]): Promise<void> {
+export async function openInGemini(prompt: string, refs: string[], job: GeminiJob): Promise<void> {
   const images = await Promise.all(refs.map(imageOf));
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   await new Promise<void>((resolve, reject) => {
@@ -87,7 +93,7 @@ export async function openInGemini(prompt: string, refs: string[]): Promise<void
         source: FROM_PAGE,
         type: "open",
         id,
-        payload: { prompt, images, model: GEMINI_MODEL, level: GEMINI_LEVEL },
+        payload: { prompt, images, model: GEMINI_MODEL, level: GEMINI_LEVEL, job },
       },
       location.origin,
     );

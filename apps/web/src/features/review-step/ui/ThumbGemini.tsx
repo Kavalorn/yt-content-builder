@@ -30,8 +30,9 @@ const storedRefs = (): string[] => {
 /**
  * Мініатюра в чаті Gemini, а не моделлю OpenRouter: кнопка відкриває вкладку
  * з моделлю, промптом за назвою й сценарієм задачі та вибраними еталонами.
- * Надсилає людина, і готову картинку вона ж приносить у «Вставити свою
- * картинку» — далі крок про різницю не знає.
+ * Надсилає людина. Готова картинка вертається кнопкою «у задачу», яку
+ * розширення ставить на картинки у відповіді Gemini, або файлом у «Вставити
+ * свою картинку» — далі крок про різницю не знає.
  */
 export function ThumbGemini({ job, className }: { job: Job; className?: string }) {
   const extension = useGeminiExtension();
@@ -80,7 +81,7 @@ export function ThumbGemini({ job, className }: { job: Job; className?: string }
     setBusy(true);
     try {
       if (extension) {
-        await openInGemini(prompt, refs);
+        await openInGemini(prompt, refs, { id: job.id, title: job.title });
         setDone("відкрито");
       } else {
         await copyAndOpenGemini(prompt);
@@ -101,7 +102,11 @@ export function ThumbGemini({ job, className }: { job: Job; className?: string }
           <p>
             Нова вкладка Gemini: {GEMINI_MODEL}, міркування {GEMINI_LEVEL}, промпт із назвою й
             сценарієм цієї задачі та вибрані еталони — у порядку номерів. «Надіслати» натискаєте
-            самі; готову картинку — у «Вставити свою картинку».
+            самі.
+          </p>
+          <p>
+            Готова картинка: наведіть на неї в Gemini й натисніть «у задачу» — вона стане
+            мініатюрою цієї задачі. Або файлом у «Вставити свою картинку».
           </p>
           <p>Вибір еталонів спільний для всіх задач. Що не вийшло, Gemini покаже табличкою вгорі праворуч.</p>
           <pre className="mt-2 max-h-60 overflow-y-auto border-t pt-2 font-mono text-xs whitespace-pre-wrap">{prompt}</pre>

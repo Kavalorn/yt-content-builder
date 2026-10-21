@@ -113,6 +113,18 @@ export function useAcceptScenes(jobId: string) {
   });
 }
 
+/**
+ * «Виправити» на збої кроку сцен: сервер бере помилку з журналу кроку й
+ * ставить крок у чергу з лагодженням. Відповідь уже з кроком «у черзі».
+ */
+export function useRepairScenes(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => jobApi.repairScenes(jobId),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
 /** Картка відео: збереження, підказки від моделі й сама публікація. */
 export function usePublish(jobId: string) {
   const client = useQueryClient();

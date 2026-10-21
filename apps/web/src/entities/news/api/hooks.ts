@@ -7,6 +7,7 @@ import type {
   NewsSweepResult,
   ProviderId,
   StoryDigest,
+  StoryTrailDetail,
   SummaryModel,
 } from "@/shared/api";
 import type { SortDir, StorySort } from "@/shared/api";
@@ -88,6 +89,16 @@ export function useNewsBoard(filters: NewsFilters = {}) {
       last?.queryKey[2] === (owner ?? "—") ? previous : undefined,
     refetchInterval: (q) => (sweeping ? 1000 : q.state.data?.sweep.running ? 2000 : 120_000),
     staleTime: 30_000,
+  });
+}
+
+/** Хід однієї історії густіше, ніж у стрічці, — для великого графіка. Поки він відкритий, перепитується. */
+export function useStoryTrail(id: string) {
+  return useQuery({
+    queryKey: qk.newsTrail(id),
+    queryFn: () => http.get<StoryTrailDetail>(`/api/news/stories/${encodeURIComponent(id)}/trail`),
+    staleTime: 60_000,
+    refetchInterval: 120_000,
   });
 }
 

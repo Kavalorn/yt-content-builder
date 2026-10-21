@@ -9,6 +9,7 @@ export {
   summarizeStory,
   useNotifySource,
   useSaveSummaryModel,
+  useStoryTrail,
   useSummarizeStory,
   useSummaryModel,
   useSweepNews,
@@ -26,6 +27,7 @@ export {
   isFitFilter,
   isHot,
   NEWS_WINDOWS,
+  paceOf,
   shownSort,
   SORT_WAYS,
   STORY_SORTS,
@@ -34,4 +36,5 @@ export {
   type FitFilter,
   type ScoreUnits,
   type StoryOrder,
+  type StoryPace,
 } from "./model/view";

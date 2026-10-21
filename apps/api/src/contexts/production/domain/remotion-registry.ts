@@ -7,6 +7,17 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 export class RemotionRegistry {
   /**
+   * Чи реєструє `Root.tsx` композицію з цим id. Лінт цього не бачить: файл
+   * відео, на який ніхто не посилається, збирається так само, — а кадр без
+   * реєстрації не знайде композиції.
+   */
+  static registers(text: string, compositionId: string): boolean {
+    const id = escapeRe(compositionId);
+    // Усередині тега `<Composition … />` немає `>` до самого закриття.
+    return new RegExp(`<Composition\\b[^>]*?\\bid\\s*=\\s*\\{?\\s*["'\`]${id}["'\`]`).test(text);
+  }
+
+  /**
    * `Root.tsx` без композиції — або `null`, якщо посилання на теку відео
    * лишились чи імена з її імпортів ще десь згадуються.
    */

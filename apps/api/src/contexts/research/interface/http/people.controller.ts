@@ -4,6 +4,7 @@ import { bad } from "../../../../platform/http/errors";
 import { qs } from "../../../../platform/http/request";
 import { PeopleAccountsService, STARTER_PEOPLE } from "../../application/people/people-accounts.service";
 import { PeopleBoardService } from "../../application/people/people-board.service";
+import { PeopleSummaryService } from "../../application/people/people-summary.service";
 import { PeopleSweepService } from "../../application/people/people-sweep.service";
 import { PeopleTranslateService } from "../../application/people/people-translate.service";
 import { ResearchError } from "../../application/research.error";
@@ -21,6 +22,7 @@ export class PeopleController {
     private readonly accounts: PeopleAccountsService,
     private readonly sweeps: PeopleSweepService,
     private readonly translations: PeopleTranslateService,
+    private readonly summaries: PeopleSummaryService,
   ) {}
 
   @Get()
@@ -130,6 +132,20 @@ export class PeopleController {
   async translate(@Param("id") id: string, @Body() body: { force?: unknown } | undefined) {
     try {
       return await this.translations.translate(decodeURIComponent(id), body?.force === true);
+    } catch (error) {
+      throw failure(error);
+    }
+  }
+
+  /** «Коротко» й оцінка під канал, як у новин: відповідь — коли все готове; `force` — скласти заново. */
+  @Post("posts/:id/summary")
+  @HttpCode(200)
+  async summarize(@Param("id") id: string, @Body() body: { force?: unknown; owner?: unknown } | undefined) {
+    try {
+      return await this.summaries.summarize(decodeURIComponent(id), {
+        owner: this.owners.of(body?.owner),
+        force: body?.force === true,
+      });
     } catch (error) {
       throw failure(error);
     }

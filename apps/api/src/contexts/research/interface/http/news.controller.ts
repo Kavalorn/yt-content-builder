@@ -2,6 +2,7 @@ import { All, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req }
 import type { Request } from "express";
 import { bad } from "../../../../platform/http/errors";
 import { qs } from "../../../../platform/http/request";
+import { HnTrailsService } from "../../application/news/hn/hn-trails.service";
 import { NewsBoardService } from "../../application/news/news-board.service";
 import { NewsSourcesService } from "../../application/news/news-sources.service";
 import { NewsSweepService } from "../../application/news/news-sweep.service";
@@ -22,6 +23,7 @@ export class NewsController {
     private readonly sweeps: NewsSweepService,
     private readonly summaries: StorySummaryService,
     private readonly summaryModel: SummaryModelService,
+    private readonly trails: HnTrailsService,
   ) {}
 
   @All()
@@ -114,6 +116,12 @@ export class NewsController {
     if (typeof body?.hidden !== "boolean") throw bad("потрібне поле hidden");
     this.sources.hideStory(this.owners.of(body.owner), decodeURIComponent(id), body.hidden);
     return { ok: true };
+  }
+
+  /** Хід однієї історії для великого графіка — густіше, ніж у стрічці. */
+  @Get("stories/:id/trail")
+  trail(@Param("id") id: string) {
+    return this.trails.detail(decodeURIComponent(id));
   }
 
   /** Відповідь — коли все готове; `force` — скласти заново, навіть якщо готове вже є. */

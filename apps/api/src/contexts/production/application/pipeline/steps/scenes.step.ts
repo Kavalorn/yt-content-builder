@@ -3,6 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { exists, readText } from "../../../../../platform/files";
 import { VideoNaming } from "../../../domain/naming";
 import { Timeline, type Act } from "../../../domain/parse/timings";
+import { SceneProblems, type SceneProblem } from "../../../domain/scene-problem";
 import { LimitError } from "../../../../assistant/public-api";
 import { RemotionCli } from "../../../infrastructure/remotion/remotion-cli";
 import type { SceneBrief, SceneFacts } from "../../prompts/scenes";
@@ -75,9 +76,10 @@ export class ScenesStep extends PipelineStep {
       if (!(await exists(mainPath))) throw new Error(`не створено ${mainPath}`);
     }
 
+    limitAfterWork = (await this.applyRepair(ctx, session, accepted, built)) ?? limitAfterWork;
     const fixed = await this.applyFix(ctx, session, brief, facts, accepted, built);
     limitAfterWork = fixed.limit ?? limitAfterWork;
-    await this.verify(ctx, session, accepted, limitAfterWork, fixed.repairWith);
+    await this.verify(ctx, session, brief, accepted, limitAfterWork, fixed.repairWith);
 
     const only = built ? SceneWorkspace.reshoot(brief, session.touched) : null;
     const stills = await this.stills.shoot(ctx, brief, acts, only, TOTAL);
@@ -95,6 +97,38 @@ export class ScenesStep extends PipelineStep {
       fixes: ctx.state.scenesFixLog ?? [],
     });
     ctx.progress({ done: 3, total: TOTAL, message: "готово" });
+  }
+
+  /**
+   * Лагодження за помилкою минулого заходу — кнопка «Виправити» на збої
+   * кроку. Модель отримує текст помилки й промпт лагодження, а не правки:
+   * композиція якраз не дійшла до кадрів, і «вона вже збирається» було б
+   * неправдою. Знімається лише після вдалого виклику, як і правка.
+   */
+  private async applyRepair(
+    ctx: StepContext,
+    session: SceneSession,
+    accepted: boolean,
+    built: boolean,
+  ): Promise<Error | null> {
+    const error = ctx.state.scenesRepair?.trim();
+    if (!error) return null;
+    if (accepted) {
+      ctx.log("композицію прийнято як є — лагодження за помилкою цього разу не кличу", "warn");
+      ctx.patch({ scenesRepair: undefined });
+      return null;
+    }
+    if (!built) {
+      ctx.log("композицію щойно написано наново — помилка з минулого разу вже ні про що", "warn");
+      ctx.patch({ scenesRepair: undefined });
+      return null;
+    }
+
+    ctx.progress({ done: 0, total: TOTAL, message: "лагоджу за помилкою" });
+    ctx.log("лагоджу за помилкою минулого заходу — модель отримала її текст");
+    const limit = await ScenesStep.repair(session, SceneProblems.fromStepError(error), null);
+    ctx.patch({ scenesRepair: undefined });
+    return limit;
   }
 
   /**
@@ -158,10 +192,17 @@ export class ScenesStep extends PipelineStep {
    * Лінт ганяє й модель, але обірваний виклик лишає напівзміну. Зламану
    * композицію віддаємо назад моделі з виводом лінта — окрім прийнятої як є
    * (домовлялись без викликів) і обірваної лімітом (наступний упреться в нього ж).
+   *
+   * Лінт не бачить одного: чи зареєстрована композиція в `Root.tsx`. Файл,
+   * на який ніхто не посилається, збирається так само, а кадр без реєстрації
+   * падає з «Could not find composition». Реєстрація — останній пункт
+   * завдання, тож обрив перед нею лишає все інше на місці, — тому вона
+   * перевіряється тут же, тим самим циклом.
    */
   private async verify(
     ctx: StepContext,
     session: SceneSession,
+    brief: SceneBrief,
     accepted: boolean,
     limitAfterWork: Error | null,
     wanted: ModelChoice,
@@ -169,37 +210,45 @@ export class ScenesStep extends PipelineStep {
     let limit = limitAfterWork;
     for (let attempt = 0; ; attempt++) {
       ctx.progress({ done: 1, total: TOTAL, message: "перевіряю типи" });
-      const checked = await this.cli.lint(ctx.app, ctx.signal);
-      if (checked.ok) {
+      const problem = await this.problem(ctx, brief);
+      if (!problem) {
         ctx.log(attempt === 0 ? "lint пройшов" : `lint пройшов після ${attempt} лагоджень`);
         return;
       }
 
-      const tail = checked.output.split("\n").slice(-40).join("\n");
+      const what = problem.source === "registry" ? "композицію не зареєстровано в Root.tsx" : "композиція не збирається";
       if (accepted) {
         throw new Error(
-          `композицію прийнято як є, але вона не збирається:\n${tail}\n\n` +
+          `композицію прийнято як є, але ${what}:\n${problem.text}\n\n` +
             "Поправте руками або зніміть прийняття й перезапустіть крок.",
         );
       }
       if (limit) {
         throw new Error(
-          `ліміт моделі вичерпано, а композиція не збирається: ${limit.message}. ` +
-            `Перезапустіть крок, коли ліміт відновиться.\n${tail}`,
+          `ліміт моделі вичерпано, а ${what}: ${limit.message}. ` +
+            `Перезапустіть крок, коли ліміт відновиться.\n${problem.text}`,
         );
       }
-      if (attempt >= REPAIRS) throw new Error(`композиція не збирається після ${REPAIRS} спроб полагодити:\n${tail}`);
+      if (attempt >= REPAIRS) throw new Error(`${what} після ${REPAIRS} спроб полагодити:\n${problem.text}`);
 
-      ctx.log(`композиція не збирається — прошу полагодити (спроба ${attempt + 1} з ${REPAIRS})`, "warn");
-      ctx.log(tail, "debug");
-      limit = await ScenesStep.repair(session, tail, wanted);
+      ctx.log(`${what} — прошу полагодити (спроба ${attempt + 1} з ${REPAIRS})`, "warn");
+      ctx.log(problem.text, "debug");
+      limit = await ScenesStep.repair(session, problem, wanted);
     }
   }
 
+  /** Що не так із композицією: спершу лінт, потім реєстрація. `null` — усе гаразд. */
+  private async problem(ctx: StepContext, brief: SceneBrief): Promise<SceneProblem | null> {
+    const checked = await this.cli.lint(ctx.app, ctx.signal);
+    if (!checked.ok) return { source: "lint", text: checked.output.split("\n").slice(-40).join("\n") };
+    if (!(await this.workspace.registered(brief))) return SceneProblems.registry(brief.compositionId);
+    return null;
+  }
+
   /** Ліміт — не поламаний код: кажемо про це прямо, щоб людина не шукала помилку в композиції. */
-  private static async repair(session: SceneSession, tail: string, wanted: ModelChoice) {
+  private static async repair(session: SceneSession, problem: SceneProblem, wanted: ModelChoice) {
     try {
-      return await session.repair(tail, wanted);
+      return await session.repair(problem, wanted);
     } catch (error) {
       if (error instanceof LimitError) {
         throw new Error(

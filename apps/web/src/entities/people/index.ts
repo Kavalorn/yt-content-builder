@@ -8,6 +8,7 @@ export {
   useSetPeopleSweep,
   useSetPersonNote,
   useStarterPeople,
+  useSummarizePost,
   useSweepPeople,
   useTogglePerson,
   useTranslatePost,

@@ -5,6 +5,7 @@ import { cn, fmt } from "@/shared/lib";
 import type { NewsBoard, NewsStory, SortDir, StorySort } from "@/shared/api";
 import {
   isHot,
+  paceOf,
   shownSort,
   SORT_WAYS,
   STORY_SORTS,
@@ -15,6 +16,7 @@ import {
 } from "@/entities/news";
 import { SummaryPreview, SummaryTrigger, useStorySummary } from "@/features/story-summary";
 import { bySource, SourceButton, SourceGroupTitle, StoryActions, StoryMultiplier } from "./parts";
+import { StoryTrailChart, StoryTrailHead } from "./StoryTrail";
 
 /**
  * Щільний список новин — таблицею. Відбори — рядком над нею (`NewsToolbar`),
@@ -27,7 +29,7 @@ import { bySource, SourceButton, SourceGroupTitle, StoryActions, StoryMultiplier
  * Стовпець «Оцінка» — це кнопки «коротко»: оцінку видно на них.
  */
 
-const COLUMNS = 9;
+const COLUMNS = 10;
 
 /** Заголовок, що шикує: стрілка — за ним шикують зараз; при наведенні — що буде після кліку. */
 function SortHead({
@@ -105,6 +107,7 @@ export function StoryTable({
   const newSince = board?.sweep.newSince ?? null;
   const sources = board?.sources ?? [];
   const rateable = board?.rateable ?? false;
+  const typical = board?.typicalTrail ?? null;
 
   return (
     <div className="@container">
@@ -114,6 +117,9 @@ export function StoryTable({
             <TableHead className="w-full">Новина</TableHead>
             <SortHead {...sorting} sortKey="source" className="hidden text-left @4xl:table-cell" />
             <SortHead {...sorting} sortKey="outlier" label="×" />
+            <TableHead className="hidden @2xl:table-cell">
+              <StoryTrailHead />
+            </TableHead>
             <SortHead {...sorting} sortKey="growth" label="/год" className="hidden @2xl:table-cell" />
             <SortHead {...sorting} sortKey="score" className="hidden @5xl:table-cell" />
             <SortHead {...sorting} sortKey="comments" label="Комент." className="hidden @5xl:table-cell" />
@@ -164,6 +170,8 @@ export function StoryTable({
                     key={story.id}
                     story={story}
                     fresh={newSince !== null && story.firstSeen > newSince}
+                    median={sources.find((s) => s.id === story.sourceId)?.median ?? null}
+                    typical={typical}
                     onSource={onSource}
                   />
                 ))}
@@ -179,8 +187,22 @@ export function StoryTable({
 /**
  * Рядок стрічки. `fresh` — новина з останнього обходу: смужка зліва, легке тло
  * й крапка перед назвою. Тихо, щоб не сперечатись із множником за увагу.
+ * `median` і `typical` — з чим порівнювати на графіку «Хід»: типовий бал
+ * джерела й хід типової історії з головної.
  */
-function Row({ story, fresh, onSource }: { story: NewsStory; fresh: boolean; onSource: (sourceId: string) => void }) {
+function Row({
+  story,
+  fresh,
+  median,
+  typical,
+  onSource,
+}: {
+  story: NewsStory;
+  fresh: boolean;
+  median: number | null;
+  typical: (number | null)[] | null;
+  onSource: (sourceId: string) => void;
+}) {
   const summary = useStorySummary(story);
 
   return (
@@ -232,6 +254,10 @@ function Row({ story, fresh, onSource }: { story: NewsStory; fresh: boolean; onS
           )}
         </TableCell>
 
+        <TableCell className="hidden py-0.5 @2xl:table-cell">
+          <StoryTrailChart story={story} typical={typical} median={median} pace={paceOf(story)} />
+        </TableCell>
+
         <TableCell className="hidden text-right text-xs tabular-nums @2xl:table-cell">
           {story.growth === null ? (
             <span className="text-muted-foreground">—</span>
@@ -240,8 +266,12 @@ function Row({ story, fresh, onSource }: { story: NewsStory; fresh: boolean; onS
               className={cn("inline-flex items-center gap-0.5", isHot(story) && "text-primary")}
               title={
                 isHot(story)
-                  ? "розганяється: між двома останніми обходами набирало швидше, ніж у середньому"
-                  : "балів за годину між двома останніми обходами"
+                  ? story.sourceKind === "hn"
+                    ? "розганяється: за останні пів години набирало швидше, ніж у середньому"
+                    : "розганяється: між двома останніми обходами набирало швидше, ніж у середньому"
+                  : story.sourceKind === "hn"
+                    ? "балів за годину — за останні пів години"
+                    : "балів за годину між двома останніми обходами"
               }
             >
               {isHot(story) && <TrendingUpIcon className="size-3" />}

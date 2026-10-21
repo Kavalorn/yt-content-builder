@@ -4,6 +4,7 @@ import { Injectable } from "@nestjs/common";
 import { config, type VideoApp } from "../../../../platform/config";
 import { exists, readText } from "../../../../platform/files";
 import { VideoNaming } from "../../domain/naming";
+import { RemotionRegistry } from "../../domain/remotion-registry";
 import { Timeline, type Act } from "../../domain/parse/timings";
 import { ToonFormat } from "../../domain/parse/toon";
 import { ScriptFiles } from "../../domain/script-files";
@@ -112,7 +113,16 @@ export class SceneWorkspace {
       if (act) written.add(Number(act));
     }
     for (const act of acts) if (!written.has(act.id)) gaps.push(`сцена акта ${act.id}`);
+    // Реєстрація — останній пункт завдання: обрив перед нею лишає все інше на місці.
+    if (!(await this.registered(brief))) gaps.push("реєстрація в Root.tsx");
     return gaps;
+  }
+
+  /** Чи реєструє `Root.tsx` каналу цю композицію. Без реєстрації кадр її не знайде. */
+  async registered(brief: SceneBrief): Promise<boolean> {
+    const root = path.join(path.dirname(brief.srcDir), "Root.tsx");
+    if (!(await exists(root))) return false;
+    return RemotionRegistry.registers(await readText(root), brief.compositionId);
   }
 
   /**

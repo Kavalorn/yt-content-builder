@@ -16,6 +16,7 @@ import { cn, fmt } from "@/shared/lib";
 import type { PeopleAccount, PeoplePost, PeopleQuote } from "@/shared/api";
 import { useTranslatePost } from "@/entities/people";
 import { PlanButton } from "@/features/plan-video";
+import { SummaryPreview, SummaryTrigger, usePostSummary } from "@/features/story-summary";
 import { Multiplier } from "./Multiplier";
 import { PersonInfo } from "./PersonInfo";
 
@@ -97,6 +98,7 @@ export function PostCard({
 }) {
   const [open, setOpen] = useState(false);
   const translate = useTranslatePost();
+  const summary = usePostSummary(post);
   // Щойно складений приходить відповіддю раніше, ніж стрічка перечитається.
   const translation = post.translation ?? translate.data ?? null;
   const [uk, setUk] = useState(false);
@@ -112,118 +114,122 @@ export function PostCard({
   };
 
   return (
-    <article
-      className={cn(
-        "hover:bg-accent/30 flex gap-2.5 rounded-lg border px-3 py-2 transition-colors",
-        fresh && "border-primary/40 bg-primary/6 shadow-[inset_3px_0_0_var(--primary)]",
-      )}
-    >
-      {post.avatar ? (
-        <img src={post.avatar} alt="" referrerPolicy="no-referrer" className="mt-0.5 size-8 shrink-0 rounded-full" />
-      ) : (
-        <div className="bg-muted mt-0.5 size-8 shrink-0 rounded-full" />
-      )}
+    <SummaryPreview state={summary} side="right">
+      <article
+        className={cn(
+          "hover:bg-accent/30 flex gap-2.5 rounded-lg border px-3 py-2 transition-colors",
+          fresh && "border-primary/40 bg-primary/6 shadow-[inset_3px_0_0_var(--primary)]",
+          summary.open && "bg-accent/40",
+        )}
+      >
+        {post.avatar ? (
+          <img src={post.avatar} alt="" referrerPolicy="no-referrer" className="mt-0.5 size-8 shrink-0 rounded-full" />
+        ) : (
+          <div className="bg-muted mt-0.5 size-8 shrink-0 rounded-full" />
+        )}
 
-      <div className="grid min-w-0 flex-1 gap-1">
-        <header className="flex min-w-0 items-center gap-1.5 text-sm leading-tight">
-          <button
-            type="button"
-            className="truncate font-medium hover:underline"
-            title="лише ця людина"
-            onClick={() => onAccount(post.accountId)}
-          >
-            {post.name}
-          </button>
-          {account && <PersonInfo account={account} />}
-          <span className="text-muted-foreground truncate">@{post.handle}</span>
-          <span className="text-muted-foreground shrink-0" title={fmt.stamp(post.publishedAt)}>
-            · {when(post.publishedAt, now)}
-          </span>
-          {fresh && (
-            <span className="text-primary shrink-0 text-xs font-medium" title="з останнього обходу">
-              нове
-            </span>
-          )}
-          {post.pinned && (
-            <span className="text-muted-foreground flex shrink-0 items-center gap-0.5 text-xs" title="закріплений у профілі">
-              <PinIcon className="size-3" />
-              закріплений
-            </span>
-          )}
-        </header>
-
-        <div className="grid gap-1 text-sm leading-snug wrap-break-word">
-          {paragraphs(shown).map((p, i) => (
-            <p key={i} className="whitespace-pre-wrap">
-              <Linked text={p} />
-            </p>
-          ))}
-        </div>
-
-        {post.quote && <Quote quote={post.quote} text={showUk ? translation.quote : null} />}
-        {post.media.length > 0 && <Media post={post} />}
-
-        <footer className="text-muted-foreground flex min-h-6 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums">
-          <Metric
-            icon={HeartIcon}
-            value={post.likes}
-            title="вподобання"
-            times={post.outlier.likes}
-            typical={account?.median?.likes ?? null}
-          />
-          <Metric icon={Repeat2Icon} value={post.reposts} title="репости" />
-          <Metric
-            icon={MessageCircleIcon}
-            value={post.replies}
-            title="відповіді"
-            times={post.outlier.replies}
-            typical={account?.median?.replies ?? null}
-          />
-          <Metric icon={BookmarkIcon} value={post.bookmarks} title="закладки" />
-          <Metric
-            icon={EyeIcon}
-            value={post.views}
-            title="перегляди"
-            times={post.outlier.views}
-            typical={account?.median?.views ?? null}
-          />
-
-          <div className="ml-auto flex items-center gap-0.5">
-            <span title={showUk ? "знаків у перекладі" : "знаків у пості"}>{fmt.whole(chars(body))} зн.</span>
-            <span aria-hidden>·</span>
-            {long && (
-              <button type="button" className="hover:text-foreground mr-1" onClick={() => setOpen(!open)}>
-                {open ? "згорнути" : "показати весь"}
-              </button>
-            )}
+        <div className="grid min-w-0 flex-1 gap-1">
+          <header className="flex min-w-0 items-center gap-1.5 text-sm leading-tight">
             <button
               type="button"
-              className={cn("hover:text-foreground mr-1 flex items-center gap-1", showUk && "text-primary")}
-              disabled={translate.isPending}
-              title={translation ? `переклад: ${translation.modelTitle}` : "перекласти українською"}
-              onClick={onTranslate}
+              className="truncate font-medium hover:underline"
+              title="лише ця людина"
+              onClick={() => onAccount(post.accountId)}
             >
-              {translate.isPending ? <Loader2Icon className="size-3.5 animate-spin" /> : <LanguagesIcon className="size-3.5" />}
-              {translate.isPending ? "перекладаю…" : showUk ? "оригінал" : "українською"}
+              {post.name}
             </button>
-            <PlanButton
-              title={titleOf(post)}
-              source={post.url}
-              variant="ghost"
-              label=""
-              className="h-6 px-1.5 has-[>svg]:px-1.5"
-            />
-            <Button variant="ghost" size="icon-sm" className="size-6" asChild>
-              <a href={post.url} target="_blank" rel="noreferrer" title="відкрити на X" aria-label="відкрити на X">
-                <ExternalLinkIcon className="size-3.5" />
-              </a>
-            </Button>
+            {account && <PersonInfo account={account} />}
+            <span className="text-muted-foreground truncate">@{post.handle}</span>
+            <span className="text-muted-foreground shrink-0" title={fmt.stamp(post.publishedAt)}>
+              · {when(post.publishedAt, now)}
+            </span>
+            {fresh && (
+              <span className="text-primary shrink-0 text-xs font-medium" title="з останнього обходу">
+                нове
+              </span>
+            )}
+            {post.pinned && (
+              <span className="text-muted-foreground flex shrink-0 items-center gap-0.5 text-xs" title="закріплений у профілі">
+                <PinIcon className="size-3" />
+                закріплений
+              </span>
+            )}
+          </header>
+
+          <div className="grid gap-1 text-sm leading-snug wrap-break-word">
+            {paragraphs(shown).map((p, i) => (
+              <p key={i} className="whitespace-pre-wrap">
+                <Linked text={p} />
+              </p>
+            ))}
           </div>
-        </footer>
-        {/* Рядком, а не плашкою: картка щільна, а відмова коротка. */}
-        {translate.error && <span className="text-destructive text-xs">{translate.error.message}</span>}
-      </div>
-    </article>
+
+          {post.quote && <Quote quote={post.quote} text={showUk ? translation.quote : null} />}
+          {post.media.length > 0 && <Media post={post} />}
+
+          <footer className="text-muted-foreground flex min-h-6 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums">
+            <Metric
+              icon={HeartIcon}
+              value={post.likes}
+              title="вподобання"
+              times={post.outlier.likes}
+              typical={account?.median?.likes ?? null}
+            />
+            <Metric icon={Repeat2Icon} value={post.reposts} title="репости" />
+            <Metric
+              icon={MessageCircleIcon}
+              value={post.replies}
+              title="відповіді"
+              times={post.outlier.replies}
+              typical={account?.median?.replies ?? null}
+            />
+            <Metric icon={BookmarkIcon} value={post.bookmarks} title="закладки" />
+            <Metric
+              icon={EyeIcon}
+              value={post.views}
+              title="перегляди"
+              times={post.outlier.views}
+              typical={account?.median?.views ?? null}
+            />
+
+            <div className="ml-auto flex items-center gap-0.5">
+              <span title={showUk ? "знаків у перекладі" : "знаків у пості"}>{fmt.whole(chars(body))} зн.</span>
+              <span aria-hidden>·</span>
+              {long && (
+                <button type="button" className="hover:text-foreground mr-1" onClick={() => setOpen(!open)}>
+                  {open ? "згорнути" : "показати весь"}
+                </button>
+              )}
+              <button
+                type="button"
+                className={cn("hover:text-foreground mr-1 flex items-center gap-1", showUk && "text-primary")}
+                disabled={translate.isPending}
+                title={translation ? `переклад: ${translation.modelTitle}` : "перекласти українською"}
+                onClick={onTranslate}
+              >
+                {translate.isPending ? <Loader2Icon className="size-3.5 animate-spin" /> : <LanguagesIcon className="size-3.5" />}
+                {translate.isPending ? "перекладаю…" : showUk ? "оригінал" : "українською"}
+              </button>
+              <SummaryTrigger state={summary} label={false} className="h-6 px-1.5 has-[>svg]:px-1.5" />
+              <PlanButton
+                title={titleOf(post)}
+                source={post.url}
+                variant="ghost"
+                label=""
+                className="h-6 px-1.5 has-[>svg]:px-1.5"
+              />
+              <Button variant="ghost" size="icon-sm" className="size-6" asChild>
+                <a href={post.url} target="_blank" rel="noreferrer" title="відкрити на X" aria-label="відкрити на X">
+                  <ExternalLinkIcon className="size-3.5" />
+                </a>
+              </Button>
+            </div>
+          </footer>
+          {/* Рядком, а не плашкою: картка щільна, а відмова коротка. */}
+          {translate.error && <span className="text-destructive text-xs">{translate.error.message}</span>}
+        </div>
+      </article>
+    </SummaryPreview>
   );
 }
 

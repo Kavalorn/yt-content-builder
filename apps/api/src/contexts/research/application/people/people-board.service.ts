@@ -19,6 +19,7 @@ import {
   type PeopleSweepRow,
 } from "../../infrastructure/people/people.repository";
 import { PeopleConfig } from "./people.config";
+import { PeopleSummaryService } from "./people-summary.service";
 import { PeopleSweepService } from "./people-sweep.service";
 import { PeopleTranslateService } from "./people-translate.service";
 
@@ -49,6 +50,7 @@ export class PeopleBoardService {
     private readonly people: PeopleRepository,
     private readonly sweeps: PeopleSweepService,
     private readonly translations: PeopleTranslateService,
+    private readonly summaries: PeopleSummaryService,
   ) {}
 
   board(owner: string, filters: PeopleFilters = {}): PeopleBoard {
@@ -81,7 +83,7 @@ export class PeopleBoardService {
     const page = limit === 0 ? [] : picked.slice(offset, offset + limit);
 
     return {
-      posts: this.withTranslations(page),
+      posts: this.withDigests(owner, page),
       accounts: this.accounts(owner, rows, bases),
       sweep: {
         ...this.sweeps.progress(owner),
@@ -94,6 +96,7 @@ export class PeopleBoardService {
       // Нові у вікні — без інших відборів: число на перемикачі «лише нові».
       counts: { new: rows.filter(isNew).length },
       page: { offset, limit, total: picked.length },
+      rateable: this.summaries.rateable(owner),
     };
   }
 
@@ -113,18 +116,25 @@ export class PeopleBoardService {
       .map((r) => ({ ...r, outlier: PostScoring.outlier(r, bases.get(r.accountId)?.median ?? null) }));
     const since = now - PeopleConfig.windowDays() * DAY_MS;
     return {
-      posts: this.withTranslations(rows),
+      posts: this.withDigests(owner, rows),
       accounts: this.accounts(owner, all.filter((r) => r.publishedAt >= since), bases),
     };
   }
 
-  /** Переклади — лише для того, що піде у відповідь. */
-  private withTranslations(rows: (FeedPostRow & { outlier: PeoplePost["outlier"] })[]): PeoplePost[] {
+  /** Переклади, змісти й оцінки під канал — лише для того, що піде у відповідь. */
+  private withDigests(owner: string, rows: (FeedPostRow & { outlier: PeoplePost["outlier"] })[]): PeoplePost[] {
+    const ids = rows.map((row) => row.id);
     const translated = this.translations.translationsOf(rows);
+    const summaries = this.summaries.summariesOf(rows);
+    const fits = this.summaries.fitsOf(owner, ids);
+    const errors = this.summaries.errorsOf(owner, ids);
     return rows.map((row) => ({
       ...PeopleBoardService.toWirePost(row),
       outlier: row.outlier,
       translation: translated.get(row.id) ?? null,
+      summary: summaries.get(row.id) ?? null,
+      fit: fits.get(row.id) ?? null,
+      summaryError: errors.get(row.id) ?? null,
     }));
   }
 
@@ -169,7 +179,9 @@ export class PeopleBoardService {
     }
   }
 
-  private static toWirePost(row: FeedPostRow): Omit<PeoplePost, "translation" | "outlier"> {
+  private static toWirePost(
+    row: FeedPostRow,
+  ): Omit<PeoplePost, "translation" | "outlier" | "summary" | "fit" | "summaryError"> {
     return {
       id: row.id,
       accountId: row.accountId,

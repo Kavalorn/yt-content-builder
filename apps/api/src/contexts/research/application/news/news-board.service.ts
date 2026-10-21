@@ -8,6 +8,7 @@ import { NewsRepository, type NewsSweepRow } from "../../infrastructure/news/new
 import { NewsConfig } from "./news.config";
 import { NewsSourcesService } from "./news-sources.service";
 import { NewsSweepService } from "./news-sweep.service";
+import { HnTrailsService } from "./hn/hn-trails.service";
 import { StorySummaryService } from "./summary/story-summary.service";
 
 const PAGE_SIZE = 80;
@@ -33,7 +34,7 @@ export type NewsFilters = {
   offset?: number;
 };
 
-type Scored = Omit<NewsStory, "summary" | "fit" | "summaryError">;
+type Scored = Omit<NewsStory, "summary" | "fit" | "summaryError" | "trail">;
 
 /** Стрічка джерел каналу: новини з балами відносно свого джерела, сторінками. */
 @Injectable()
@@ -43,6 +44,7 @@ export class NewsBoardService {
     private readonly sources: NewsSourcesService,
     private readonly sweeps: NewsSweepService,
     private readonly summaries: StorySummaryService,
+    private readonly trails: HnTrailsService,
   ) {}
 
   board(owner: string, filters: NewsFilters = {}): NewsBoard {
@@ -83,6 +85,7 @@ export class NewsBoardService {
       },
       page: { offset, limit, total: ranked.length },
       rateable: this.summaries.rateable(owner),
+      typicalTrail: this.trails.typical(now),
     };
   }
 
@@ -122,17 +125,19 @@ export class NewsBoardService {
     );
   }
 
-  /** Зміст, оцінка й невдала спроба — лише для сторінки, що піде у відповідь. */
+  /** Зміст, оцінка, невдала спроба й графік — лише для сторінки, що піде у відповідь. */
   private withDigests(owner: string, page: Scored[]): NewsStory[] {
     const ids = page.map((s) => s.id);
     const summaries = this.summaries.summariesOf(ids);
     const fits = this.summaries.fitsOf(owner, ids);
     const errors = this.summaries.errorsOf(owner, ids);
+    const trails = this.trails.trailsOf(ids);
     return page.map((s) => ({
       ...s,
       summary: summaries.get(s.id) ?? null,
       fit: fits.get(s.id) ?? null,
       summaryError: errors.get(s.id) ?? null,
+      trail: trails.get(s.id) ?? null,
     }));
   }
 

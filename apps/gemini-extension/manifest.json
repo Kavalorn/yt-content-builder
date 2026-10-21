@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "yt-content-builder → Gemini",
-  "version": "1.0.0",
-  "description": "Кнопка «Gemini» на кроці мініатюри: нова вкладка Gemini з промптом, референсами й моделлю.",
+  "version": "1.1.0",
+  "description": "Кнопка «Gemini» на кроці мініатюри: нова вкладка Gemini з промптом, референсами й моделлю; готова картинка — кнопкою «у задачу».",
   "permissions": ["storage", "unlimitedStorage"],
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*", "https://*.googleusercontent.com/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {

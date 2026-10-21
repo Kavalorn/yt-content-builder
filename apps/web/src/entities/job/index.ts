@@ -18,6 +18,7 @@ export {
   useDeleteJob,
   useAcceptScenes,
   useFixScenes,
+  useRepairScenes,
   useHealth,
   useJob,
   useJobs,

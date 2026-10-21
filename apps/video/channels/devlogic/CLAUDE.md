@@ -212,5 +212,20 @@
 | `src/shared/ModuleBay.tsx` | Система як шасі: ядро посередині, відсіки довкола з живими імпульсами; `liftAt` — ядро виймають догори, `emptyAt`/`empty` — відсік стає пунктирним «not included», `alertAt` |
 | `src/shared/KvCacheRow.tsx` | KV-кеш як він є: під кожним токеном пара K/V, кожен новий токен дугами дивиться на всі попередні; `prompt`, `readAt`, `emitAt`, `memoryLabel` |
 | `src/shared/PrefillDecode.tsx` | Один запит як дві роботи: prefill засвічує весь промпт за прохід, decode кладе токени по одному з очікуванням; у кожної доріжки датчики compute / memory |
+| `src/shared/WordErrors.tsx` | Транскрипт як слова, де помилкові перевертаються в червоне з тим, що модель «почула» (`heard`); `flipAt`/`flipEvery`, лічильник, `keys` — ключові терміни |
+| `src/shared/ShiftBars.tsx` | Бари на одній шкалі під двома умовами, перемикання на місці (`states`, `shiftAt`, `to`); `redacted`→`revealAt` — рядок без імені, `missing`, `gap` між двома рядками |
+| `src/shared/MacroAverage.tsx` | Учасники бенчмарку (мови, датасети) клітинками, `groups` світять названі, `pourAt` зливає все в одне середнє `value` |
+| `src/shared/SpeakerLanes.tsx` | Діаризований транскрипт: доріжка на кожного мовця, слова в порядку мовлення; `wrong` — слово не на тій доріжці, `heard` — почуте інакше |
+| `src/shared/SpotlightField.tsx` | Вибіркова заява як прожектор: ряд претендентів, промінь лише на `beam`, `widenAt` розширює його на решту поля, що весь час стояла в тіні |
+| `src/shared/LeadRace.tsx` | Перевага як відстань без чисел: лідер, зграя позаду, смуга між ними тане за `runAt`/`runOver`, зʼїдене лишається штрихованим (`spentLabel`); `held` — лідер за ґратами, `openAt`, `periods` (Feb → Jun) |
+| `src/shared/Deluge.tsx` | Потоп звідусіль на блок систем: `secured` піднімають щит по черзі з `secureAt`, з `waveAt` густішають точки з усіх країв; відкриті червоніють і лишаються червоними |
+| `src/shared/Lever.tsx` | Важіль: плече (`arm`) на опорі піднімає вантаж (`load`), нахил рахується з довжини плеча; `shortenTo`+`shortenAt` — плече вкорочується, вантаж опускається, привид старого лишається |
+| `src/shared/DualUse.tsx` | Подвійне призначення: одна здатність сканує код і знаходить `holes`, ті самі знахідки летять ліворуч і праворуч і стають `result` кожної сторони (patched / exploited) |
+| `src/shared/NumberedTiles.tsx` | Нумерований список з `count` плиток, де названо лише відомі (`named`), решта — номер і плейсхолдер; `focus`/`focusAt` світить одну |
+| `src/shared/StringBoard.tsx` | Дошка змовника: факти-шпильки, червоні нитки до тези в центрі (`claim`), на `snapAt` нитки падають, теза закреслюється, факти лишаються |
+| `src/shared/RefineText.tsx` | Речення, що проявляється на місці, а не друкується: `drafts[]` замінюють одне одного, слова, що збігаються з `reference` (LCS), світяться, решта розмита; `stampsAt` — номер кроку над кожним словом |
+| `src/shared/ScaleLadder.tsx` | Драбина кодів coarse-to-fine (residual VQ, next-scale): `rungs[]`, `fillAt`/`rungAt` — ціла сходинка за крок, `frozen` + `regenAt`, `swap`, `bracket`, `tokens` під нижньою |
+| `src/shared/SudokuBoard.tsx` | Судоку 9×9: `fill` — зліва направо з замками і `wrong`, `focus` — уся дошка з першого кроку, `steps[].correct` (може падати); `constraint` світить рядок/стовпець/блок |
+| `src/shared/ConsensusPick.tsx` | Багато кандидатів і один, з яким решта згодна найбільше (MBR, self-consistency): картки з `steps`-тиками, дроти на `wireAt`, `pickAt` |
 
 Картка кожного відео — у `src/<slug>/VIDEO.md` поруч із його композицією, не тут.

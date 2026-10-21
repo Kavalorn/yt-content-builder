@@ -8,6 +8,7 @@ import type {
   PeopleSweepResult,
   PeopleTranslation,
   SortDir,
+  StoryDigest,
 } from "@/shared/api";
 
 /**
@@ -159,6 +160,23 @@ export function useTranslatePost() {
     mutationFn: ({ id, force }: { id: string; force?: boolean }) =>
       http.post<PeopleTranslation>(`/api/people/posts/${encodeURIComponent(id)}/translation`, { force }),
     onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["people"] });
+      void client.invalidateQueries({ queryKey: qk.inbox });
+    },
+  });
+}
+
+/**
+ * «Коротко» й оцінка поста під обраний канал — як у новин. І після відмови
+ * стрічку перепитуємо: сервер зберіг помилку, рядок має її знати.
+ */
+export function useSummarizePost() {
+  const client = useQueryClient();
+  const owner = useOwner();
+  return useMutation({
+    mutationFn: ({ id, force }: { id: string; force?: boolean }) =>
+      http.post<StoryDigest>(`/api/people/posts/${encodeURIComponent(id)}/summary`, { force, owner }),
+    onSettled: () => {
       void client.invalidateQueries({ queryKey: ["people"] });
       void client.invalidateQueries({ queryKey: qk.inbox });
     },

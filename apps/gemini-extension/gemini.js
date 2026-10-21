@@ -10,6 +10,9 @@
  * підписи Gemini перекладає мовою акаунта. Що не вдалось, видно в табличці
  * вгорі праворуч — це місце, яке ламається, коли Google міняє сторінку. Там
  * же кнопка «Скопіювати діагностику»: стисла розмітка місць, де не вийшло.
+ *
+ * У чаті, прив'язаному до задачі, на готовій картинці під курсором з'являється
+ * кнопка «у задачу»: картинка стає мініатюрою задачі (внизу файлу).
  */
 
 const EDITOR = 'rich-textarea .ql-editor[contenteditable="true"]';
@@ -447,5 +450,156 @@ async function run(job) {
   note(inserted, "промпт", "промпт не вставився — скопіюйте й вставте");
   report(lines, failed, inserted ? [] : [{ label: "Скопіювати промпт", text: () => job.prompt }]);
 }
+
+// ── кнопка «у задачу» ──────────────────────────────────────────────────────
+
+/**
+ * Готові картинки — у відповідях Gemini і в розгорнутому перегляді. Свої
+ * вкладення людини й прев'ю над полем вводу — не вони.
+ */
+const RESULT_IMAGES = "model-response img, generated-image img, single-image img";
+const DIALOG_IMAGES = "[role=dialog] img";
+const NOT_RESULTS = "user-query, input-area-v2, uploader-file-preview";
+/** Менші — іконки й аватарки, а не кадри. */
+const MIN_WIDTH = 200;
+const MIN_HEIGHT = 100;
+
+/** Задача чату: `{ jobId, title, origin }` або `null` — тоді кнопки немає. */
+let link = null;
+let linkedPath = null;
+/** Адреси картинок, уже надісланих у задачу. */
+const sent = new Set();
+
+/** Повідомлення фону. Розширення перезавантажили — скрипт у вкладці лишився від старого. */
+async function ask(message) {
+  try {
+    return await chrome.runtime.sendMessage(message);
+  } catch (error) {
+    throw new Error(
+      /context invalidated/i.test(String(error?.message))
+        ? "розширення оновилось — перезавантажте сторінку"
+        : String(error?.message ?? error),
+    );
+  }
+}
+
+/** Новий чат дістає адресу після першого повідомлення — тоді й питаємо фон знову. */
+async function refreshLink() {
+  if (location.pathname === linkedPath) return;
+  linkedPath = location.pathname;
+  link = await ask({ type: "link", path: linkedPath }).catch(() => link);
+}
+
+const button = document.createElement("button");
+button.type = "button";
+button.style.cssText =
+  "position:fixed;z-index:2147483647;display:none;max-width:320px;padding:6px 12px;border:0;" +
+  "border-radius:16px;background:#1f1f1f;color:#e3e3e3;font:500 13px/1.4 system-ui,sans-serif;" +
+  "text-align:left;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer";
+
+/** Картинка під кнопкою. */
+let target = null;
+/** Надсилає або показує, чим скінчилось, — тоді кнопка не ходить за курсором. */
+let busy = false;
+let pointer = null;
+let frame = 0;
+
+const srcOf = (img) => img.currentSrc || img.src;
+
+/**
+ * Картинка під курсором. Розгорнутий перегляд накриває чат, тож поки він
+ * відкритий, картинки чату під ним не рахуються.
+ */
+function imageAt(x, y) {
+  if (document.elementFromPoint(x, y)?.closest(NOT_RESULTS)) return null;
+  const pick = (selector) =>
+    [...document.querySelectorAll(selector)]
+      .filter((img) => img.naturalWidth && !img.closest(NOT_RESULTS))
+      .map((img) => ({ img, r: img.getBoundingClientRect() }))
+      .filter(({ r }) => r.width >= MIN_WIDTH && r.height >= MIN_HEIGHT);
+  const dialog = pick(DIALOG_IMAGES);
+  const hit = (dialog.length ? dialog : pick(RESULT_IMAGES)).find(
+    ({ r }) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom,
+  );
+  return hit?.img ?? null;
+}
+
+function place() {
+  frame = 0;
+  if (busy) return;
+  const img = link && pointer ? imageAt(pointer.x, pointer.y) : null;
+  if (!img) {
+    button.style.display = "none";
+    target = null;
+    return;
+  }
+  target = img;
+  button.textContent = sent.has(srcOf(img)) ? "✓ у задачі" : "→ у задачу";
+  button.title = `мініатюра задачі «${link.title}»`;
+  const r = img.getBoundingClientRect();
+  button.style.left = `${Math.max(r.left, 0) + 8}px`;
+  button.style.top = `${Math.max(r.top, 0) + 8}px`;
+  button.style.display = "block";
+  if (!button.isConnected) document.body.append(button);
+}
+
+const schedule = () => {
+  if (!frame) frame = requestAnimationFrame(place);
+};
+
+/**
+ * `blob:` живе лише в цій сторінці, а свої адреси Gemini фону не віддасть —
+ * такі шлемо знімком полотна. Решту фон качає сам, у повному розмірі.
+ */
+function urlOf(img) {
+  const src = srcOf(img);
+  if (src.startsWith("data:") || (/^https?:/.test(src) && new URL(src).origin !== location.origin)) return src;
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  canvas.getContext("2d").drawImage(img, 0, 0);
+  return canvas.toDataURL("image/png");
+}
+
+button.addEventListener("click", async (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  if (busy || !target) return;
+  busy = true;
+  const src = srcOf(target);
+  button.textContent = "надсилаю…";
+  let ok = false;
+  try {
+    const reply = await ask({ type: "send", path: location.pathname, url: urlOf(target) });
+    if (!reply?.ok) throw new Error(reply?.error ?? "розширення не відповіло");
+    sent.add(src);
+    ok = true;
+    button.textContent = "✓ у задачі";
+  } catch (error) {
+    button.textContent = `✗ ${error.message}`;
+  }
+  button.title = button.textContent;
+  setTimeout(
+    () => {
+      busy = false;
+      place();
+    },
+    ok ? 1500 : 6000,
+  );
+});
+
+document.addEventListener(
+  "mousemove",
+  (event) => {
+    pointer = { x: event.clientX, y: event.clientY };
+    schedule();
+  },
+  { passive: true },
+);
+// Чат гортається у своєму контейнері, а не у вікні: ловимо на спуску.
+document.addEventListener("scroll", schedule, { passive: true, capture: true });
+
+void refreshLink();
+setInterval(() => void refreshLink(), 1000);
 
 take().then((job) => job && run(job));

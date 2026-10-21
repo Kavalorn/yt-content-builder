@@ -302,6 +302,54 @@ export const peopleTranslations = sqliteTable("people_translations", {
 	createdAt: integer("created_at").notNull(),
 });
 
+/**
+ * Короткий зміст поста — як `news_summaries`, але для постів людей. Спільний
+ * для всіх каналів і пам'ятає текст, з якого складений: відредагований пост —
+ * уже інший текст.
+ */
+export const peopleSummaries = sqliteTable("people_summaries", {
+	postId: text("post_id").primaryKey().references(() => peoplePosts.id, { onDelete: "cascade" } ),
+	source: text().notNull(),
+	/** Відповідь моделі як є: суть і пункти з неї розбираються при читанні. */
+	text: text().notNull(),
+	sourceUrl: text("source_url").notNull(),
+	provider: text().notNull(),
+	model: text().notNull(),
+	modelTitle: text("model_title").notNull(),
+	costUsd: real("cost_usd").default(0).notNull(),
+	createdAt: integer("created_at").notNull(),
+});
+
+/** Наскільки пост пасує тематиці нашого каналу — як `news_fits`. */
+export const peopleFits = sqliteTable("people_fits", {
+	owner: text().notNull(),
+	postId: text("post_id").notNull().references(() => peoplePosts.id, { onDelete: "cascade" } ),
+	score: integer().notNull(),
+	why: text().notNull(),
+	viral: integer(),
+	viralWhy: text("viral_why"),
+	access: text(),
+	accessHow: text("access_how"),
+	profile: text().notNull(),
+	model: text().notNull(),
+	modelTitle: text("model_title").notNull(),
+	createdAt: integer("created_at").notNull(),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.postId], name: "people_fits_owner_post_id_pk"})
+]);
+
+/** Остання невдала спроба «коротко» біля поста — доки наступна не вдасться. */
+export const peopleSummaryErrors = sqliteTable("people_summary_errors", {
+	owner: text().notNull(),
+	postId: text("post_id").notNull().references(() => peoplePosts.id, { onDelete: "cascade" } ),
+	message: text().notNull(),
+	at: integer().notNull(),
+},
+(table) => [
+	primaryKey({ columns: [table.owner, table.postId], name: "people_summary_errors_owner_post_id_pk"})
+]);
+
 export const peopleSweeps = sqliteTable("people_sweeps", {
 	id: integer().primaryKey({ autoIncrement: true }),
 	startedAt: integer("started_at").notNull(),
@@ -333,4 +381,76 @@ export const newsRead = sqliteTable("news_read", {
 },
 (table) => [
 	primaryKey({ columns: [table.owner, table.storyId], name: "news_read_owner_story_id_pk"})
+]);
+
+/**
+ * Історія Hacker News — кожна нова, а не лише та, що вже на головній: щоб
+ * передбачати, що злетить, треба бачити й те, що не злетіло. Тут останній
+ * відомий стан, підсумки й те, що про історію відомо з першої хвилини.
+ */
+export const hnItems = sqliteTable("hn_items", {
+	id: integer().primaryKey(),
+	title: text().notNull(),
+	url: text(),
+	author: text().notNull(),
+	/** `story`, `ask` або `show`. */
+	kind: text().notNull(),
+	createdAt: integer("created_at").notNull(),
+	firstSeen: integer("first_seen").notNull(),
+	seenAt: integer("seen_at").notNull(),
+	score: integer().default(0).notNull(),
+	comments: integer().default(0).notNull(),
+	/** Місце на головній (1–30) на останньому обході; `null` — не на головній. */
+	rank: integer(),
+	/** Найвище місце серед перших п'ятисот за весь час; `null` — туди не потрапляла. */
+	bestRank: integer("best_rank"),
+	/** Коли вперше потрапила на головну. */
+	frontAt: integer("front_at"),
+	authorKarma: integer("author_karma"),
+	/** Коли автор завів акаунт. */
+	authorSince: integer("author_since"),
+	/** Коли питали про автора; `null` — ще не питали. */
+	authorChecked: integer("author_checked"),
+	/** Бали й коментарі на 48-й годині — те, з чим порівнюватиме прогноз. */
+	finalScore: integer("final_score"),
+	finalComments: integer("final_comments"),
+	finalAt: integer("final_at"),
+	/** Заміри вже проріджено до сітки віку. */
+	thinned: integer().default(0).notNull(),
+},
+(table) => [
+	index("hn_items_created_idx").on(table.createdAt),
+]);
+
+/** Заміри історії — лише ті, де щось змінилось: бали, коментарі чи місце на головній. */
+export const hnSamples = sqliteTable("hn_samples", {
+	itemId: integer("item_id").notNull().references(() => hnItems.id, { onDelete: "cascade" } ),
+	at: integer().notNull(),
+	score: integer().notNull(),
+	comments: integer().notNull(),
+	rank: integer(),
+},
+(table) => [
+	primaryKey({ columns: [table.itemId, table.at], name: "hn_samples_item_id_at_pk"})
+]);
+
+/**
+ * Журнал обходів: коли збирач дивився і на які історії. Заміри пишуться лише
+ * при зміні, тож без журналу не відрізнити «стояло» від «ніхто не дивився».
+ */
+export const hnTicks = sqliteTable("hn_ticks", {
+	id: integer().primaryKey({ autoIncrement: true }),
+	at: integer().notNull(),
+	/** `young` — молодші за шість годин, `older` — старші, лише живі. */
+	kind: text().notNull(),
+	createdFrom: integer("created_from").notNull(),
+	createdTo: integer("created_to").notNull(),
+	minScore: integer("min_score").default(0).notNull(),
+	items: integer().default(0).notNull(),
+	/** 0 — рейтинг не прочитався, і місця в цьому обході — попередні. */
+	ranked: integer().default(1).notNull(),
+	error: text(),
+},
+(table) => [
+	index("hn_ticks_at_idx").on(table.at),
 ]);

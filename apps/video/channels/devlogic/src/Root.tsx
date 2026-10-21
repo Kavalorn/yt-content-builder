@@ -282,6 +282,24 @@ import {
   TOTAL_DURATION as DI_TOTAL,
   sec as diSec,
 } from "./deepseek-open-sources-deepinfer-but-not/timeline";
+import { Main as VoxtralMain } from "./voxtral-3-beats-whisper-and-scribe-v2-in/Main";
+import {
+  FPS as VOX_FPS,
+  TOTAL_DURATION as VOX_TOTAL,
+  sec as voxSec,
+} from "./voxtral-3-beats-whisper-and-scribe-v2-in/timeline";
+import { Main as MythosMain } from "./dario-amodei-admits-anthropic-sat-on-myt/Main";
+import {
+  FPS as MY_FPS,
+  TOTAL_DURATION as MY_TOTAL,
+  sec as mySec,
+} from "./dario-amodei-admits-anthropic-sat-on-myt/timeline";
+import { Main as NextTokenMain } from "./next-token-prediction-is-dead-stanford-s/Main";
+import {
+  FPS as NTP_FPS,
+  TOTAL_DURATION as NTP_TOTAL,
+  sec as ntpSec,
+} from "./next-token-prediction-is-dead-stanford-s/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -755,6 +773,30 @@ export const RemotionRoot: React.FC = () => {
         component={DeepInferMain}
         durationInFrames={diSec(DI_TOTAL)}
         fps={DI_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Voxtral3BeatsWhisperAndScribeV2In"
+        component={VoxtralMain}
+        durationInFrames={voxSec(VOX_TOTAL)}
+        fps={VOX_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="DarioAmodeiAdmitsAnthropicSatOnMyt"
+        component={MythosMain}
+        durationInFrames={mySec(MY_TOTAL)}
+        fps={MY_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="NextTokenPredictionIsDeadStanfordS"
+        component={NextTokenMain}
+        durationInFrames={ntpSec(NTP_TOTAL)}
+        fps={NTP_FPS}
         width={1920}
         height={1080}
       />

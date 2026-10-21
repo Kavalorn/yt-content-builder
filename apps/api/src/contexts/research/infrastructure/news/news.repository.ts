@@ -208,6 +208,36 @@ export class NewsRepository {
     return stories.reduce((n, s) => n + (known.has(s.id) ? 0 : 1), 0);
   }
 
+  /**
+   * Свіжі бали й коментарі для новин, що вже лежать у стрічці, — від збирача
+   * Hacker News, який ходить частіше за обхід. Нових новин не додає: у стрічку
+   * потрапляє лише те, що принесло саме джерело.
+   *
+   * `prev` — замір, з яким рахувати темп. Без нього лишається попередній: пара
+   * «бали й коли» в ньому однаково справжня, тож темп лишається чесним.
+   */
+  refreshScores(
+    updates: readonly { id: string; score: number; comments: number; prev: { score: number; at: number } | null }[],
+    at: number,
+  ): number {
+    let changed = 0;
+    this.db.transaction((tx) => {
+      for (const u of updates) {
+        changed += tx
+          .update(newsStories)
+          .set({
+            score: u.score,
+            comments: u.comments,
+            seenAt: at,
+            ...(u.prev ? { prevScore: u.prev.score, prevSeen: u.prev.at } : {}),
+          })
+          .where(eq(newsStories.id, u.id))
+          .run().changes;
+      }
+    });
+    return changed;
+  }
+
   story(id: string): StoryRow | null {
     return this.db.select().from(newsStories).where(eq(newsStories.id, id)).get() ?? null;
   }

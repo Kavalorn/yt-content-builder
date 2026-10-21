@@ -1903,6 +1903,7 @@ exports[`договір API > /api/news 1`] = `
         "summary": null,
         "summaryError": null,
         "title": "Нова відкрита модель тримає 128k контексту",
+        "trail": null,
         "url": "https://example.com/hot",
       },
       {
@@ -1926,6 +1927,7 @@ exports[`договір API > /api/news 1`] = `
         "summary": null,
         "summaryError": null,
         "title": "Драйвери прискорили inference на 12%",
+        "trail": null,
         "url": "https://example.com/warm",
       },
       {
@@ -1949,6 +1951,7 @@ exports[`договір API > /api/news 1`] = `
         "summary": null,
         "summaryError": null,
         "title": "Стара новина на межі вікна",
+        "trail": null,
         "url": "https://example.com/edge",
       },
     ],
@@ -1971,6 +1974,7 @@ exports[`договір API > /api/news 1`] = `
       "startedAt": 0,
       "total": 0,
     },
+    "typicalTrail": null,
     "window": {
       "days": 7,
     },
@@ -2052,6 +2056,7 @@ exports[`договір API > /api/news?days=7&limit=5 1`] = `
         "summary": null,
         "summaryError": null,
         "title": "Нова відкрита модель тримає 128k контексту",
+        "trail": null,
         "url": "https://example.com/hot",
       },
       {
@@ -2075,6 +2080,7 @@ exports[`договір API > /api/news?days=7&limit=5 1`] = `
         "summary": null,
         "summaryError": null,
         "title": "Драйвери прискорили inference на 12%",
+        "trail": null,
         "url": "https://example.com/warm",
       },
       {
@@ -2098,6 +2104,7 @@ exports[`договір API > /api/news?days=7&limit=5 1`] = `
         "summary": null,
         "summaryError": null,
         "title": "Стара новина на межі вікна",
+        "trail": null,
         "url": "https://example.com/edge",
       },
     ],
@@ -2120,6 +2127,7 @@ exports[`договір API > /api/news?days=7&limit=5 1`] = `
       "startedAt": 0,
       "total": 0,
     },
+    "typicalTrail": null,
     "window": {
       "days": 7,
     },

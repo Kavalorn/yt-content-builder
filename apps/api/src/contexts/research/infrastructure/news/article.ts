@@ -1,7 +1,8 @@
 import type { TextKind } from "../../domain/news/summary";
 
 export type Article = {
-  kind: TextKind;
+  /** Пост людини сайт не віддає: його текст складає `PostSummary`. */
+  kind: Exclude<TextKind, "post">;
   /** Звідки текст насправді: у Techmeme це стаття, а не сторінка агрегатора. */
   url: string;
   text: string;

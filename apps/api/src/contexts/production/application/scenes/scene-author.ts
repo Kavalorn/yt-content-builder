@@ -3,6 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { LimitError, ModelCallService, type Dialect } from "../../../assistant/public-api";
 import type { JobState } from "../../domain/job";
 import type { Act } from "../../domain/parse/timings";
+import type { SceneProblem } from "../../domain/scene-problem";
 import type { StepContext } from "../pipeline/pipeline-step";
 import { ScenesPrompts, type FixRequest, type SceneBrief, type SceneFacts } from "../prompts/scenes";
 import { SceneWorkspace } from "./scene-workspace";
@@ -43,7 +44,7 @@ export class SceneSession {
     );
   }
 
-  repair(problem: string, override: ModelChoice): Promise<Error | null> {
+  repair(problem: SceneProblem, override: ModelChoice): Promise<Error | null> {
     return this.tolerate("лагодження", "mark", () =>
       this.call("scenes-repair", ScenesPrompts.repair(this.brief, problem, this.facts, this.dialect), override),
     );

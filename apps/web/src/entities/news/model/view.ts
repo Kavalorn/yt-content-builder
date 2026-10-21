@@ -94,6 +94,12 @@ export const NEWS_WINDOWS: { value: string; label: string; title: string }[] = [
 /** Понад півтори — набирає швидше, ніж у середньому за своє життя. */
 export const isHot = (story: NewsStory): boolean => (story.rising ?? 0) >= 1.5;
 
+/** Темп зараз: розганяється, набирає як звичайно чи стала — менше бала за годину. */
+export type StoryPace = "hot" | "steady" | "flat";
+
+export const paceOf = (story: NewsStory): StoryPace =>
+  isHot(story) ? "hot" : story.growth !== null && story.growth < 1 ? "flat" : "steady";
+
 /**
  * Чим джерело міряє увагу — і як це назвати.
  *

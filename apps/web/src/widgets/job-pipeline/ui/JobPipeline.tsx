@@ -81,7 +81,7 @@ export function JobPipeline({
               <Alert variant="destructive">
                 <AlertCircleIcon />
                 <AlertDescription>
-                  {step.error}
+                  {fmt.plain(step.error)}
                   {claudeSignedOut(step.error) && <SignInAndResume job={job} />}
                 </AlertDescription>
               </Alert>

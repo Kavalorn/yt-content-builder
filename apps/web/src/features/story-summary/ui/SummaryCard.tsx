@@ -327,7 +327,11 @@ function Footer({ state }: { state: StorySummaryState }) {
         title="що саме прочитала модель"
       >
         <span className="truncate">
-          {summary.basis === "discussion" ? "з обговорення" : hostOf(summary.sourceUrl)}
+          {summary.basis === "discussion"
+            ? "з обговорення"
+            : summary.basis === "post"
+              ? "з поста"
+              : hostOf(summary.sourceUrl)}
         </span>
         <ExternalLinkIcon className="size-3 shrink-0" />
       </a>

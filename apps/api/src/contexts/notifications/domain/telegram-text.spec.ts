@@ -27,6 +27,9 @@ const post = (patch: Partial<PeoplePost> = {}): PeoplePost => ({
   views: null,
   outlier: { likes: null, views: null, replies: null },
   translation: null,
+  summary: null,
+  fit: null,
+  summaryError: null,
   ...patch,
 });
 

@@ -17,9 +17,6 @@ import { TurnQueue } from "./turn-queue";
 
 /** Кожен виклик Claude — окремий процес: десять кнопок підряд не піднімуть десять процесів. */
 const PARALLEL = 2;
-const NO_FIT = "модель не дала оцінки — «заново» спробує ще раз";
-/** Чого з оцінок модель не дала — словами, як воно стоїть у «не дала …». */
-const missingNote = (missing: string[]) => `модель не дала ${missing.join(" й ")} — «заново» спробує ще раз`;
 
 type Score = { score: number; why: string };
 
@@ -199,15 +196,9 @@ export class StorySummaryService {
    * канал не лежать: їм ніде.
    */
   private scores(story: StoryRow, channel: Channel, raw: string, usable: UsableModel): Pick<StoryDigest, "fit" | "fitNote"> {
-    const fit = NewsSummaryRules.parseFit(raw);
-    if (!fit) return { fit: null, fitNote: NO_FIT };
-    const viral = NewsSummaryRules.parseViral(raw);
-    const access = NewsSummaryRules.parseAccess(raw);
-    const missing = [!viral && "вірусності", !access && "доступності"].filter((m): m is string => Boolean(m));
-    return {
-      fit: this.keepFit(story, channel, fit, viral, access, usable),
-      fitNote: missing.length ? missingNote(missing) : null,
-    };
+    const { fit, viral, access, note } = NewsSummaryRules.scores(raw);
+    if (!fit) return { fit: null, fitNote: note };
+    return { fit: this.keepFit(story, channel, fit, viral, access, usable), fitNote: note };
   }
 
   private keepFit(

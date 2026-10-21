@@ -14,7 +14,7 @@ import {
   Stat,
   Stats,
 } from "@/shared/ui";
-import { useAcceptScenes } from "@/entities/job";
+import { useAcceptScenes, useRepairScenes } from "@/entities/job";
 import { StudioPreview } from "@/features/preview-composition";
 import { artifactsOf, type ScenesArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
@@ -71,8 +71,9 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
       {job.state.scenesAccepted && !failed && (
         <Note>Прийнято як є — крок доробляється без моделі</Note>
       )}
+      {job.state.scenesRepair && !failed && <Note>Модель лагодить композицію за помилкою</Note>}
 
-      {failed && <AcceptAsIs job={job} step={step} />}
+      {failed && <FailedActions job={job} step={step} />}
 
       {(a.stills?.length ?? 0) > 0 && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -117,22 +118,29 @@ export function ScenesReview({ job, step }: { job: Job; step: Step }) {
 }
 
 /**
- * «Прийняти як є» — ручний вимикач догенерації.
+ * Що робити зі збоєм кроку.
  *
- * Потрібен через те, як виглядає кінець ліміту зовні: виклик, обірваний на
- * півдорозі, і виклик, який усе дописав і аж тоді впрів у ліміт, дають однакову
- * помилку. Крок здебільшого розрізняє їх сам — дивиться, чи всі файли на
- * місці, — але коли не розрізнив, вирішувати має той, хто бачив кадри.
+ * «Виправити» віддає помилку моделі кроку: та отримує її текст і промпт
+ * лагодження — знайти причину, доробити недороблене, нічого зайвого не
+ * чіпати, — після чого крок, як завжди, перевіряє збірку й знімає кадри.
+ * Найчастіше це рендер кадру, якого лінт не бачить: композиція, яку забули
+ * зареєструвати, файл, що падає вже під час рендеру.
  *
- * Кнопка не оголошує крок готовим і нічого не пропускає. Вона забороняє
- * ВИКЛИКИ: крок так само перевірить збірку й зніме кадри, і композиція, яка не
- * збирається, готовою не стане.
+ * «Прийняти як є» — ручний вимикач догенерації. Потрібен через те, як
+ * виглядає кінець ліміту зовні: виклик, обірваний на півдорозі, і виклик, який
+ * усе дописав і аж тоді впрів у ліміт, дають однакову помилку. Крок здебільшого
+ * розрізняє їх сам — дивиться, чи всі файли на місці, — але коли не розрізнив,
+ * вирішувати має той, хто бачив кадри. Кнопка не оголошує крок готовим і
+ * нічого не пропускає. Вона забороняє ВИКЛИКИ: крок так само перевірить збірку
+ * й зніме кадри, і композиція, яка не збирається, готовою не стане.
  */
-function AcceptAsIs({ job, step }: { job: Job; step: Step }) {
+function FailedActions({ job, step }: { job: Job; step: Step }) {
   const accept = useAcceptScenes(job.id);
-  // Черга на сервері одна: поки задача в роботі, прийняття не приймуть — і
-  // кнопка має гаснути одразу, а не після 409 у відповідь.
-  const busy = accept.isPending || job.status === "running" || job.status === "pending";
+  const repair = useRepairScenes(job.id);
+  // Черга на сервері одна: поки задача в роботі, дій не приймуть — і кнопки
+  // мають гаснути одразу, а не після 409 у відповідь.
+  const busy =
+    accept.isPending || repair.isPending || job.status === "running" || job.status === "pending";
 
   return (
     <ActionPanel>
@@ -140,24 +148,47 @@ function AcceptAsIs({ job, step }: { job: Job; step: Step }) {
         <Alert variant="warning">
           <TriangleAlertIcon />
           <AlertTitle>Крок не дійшов до кінця</AlertTitle>
-          <AlertDescription>{step.error}</AlertDescription>
+          <AlertDescription className="break-words whitespace-pre-wrap">
+            {fmt.plain(step.error)}
+          </AlertDescription>
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center gap-1">
-        <Button variant="outline" disabled={busy} onClick={() => accept.mutate()}>
-          {accept.isPending ? "приймаю…" : "Прийняти як є"}
-        </Button>
-        <InfoTip>
-          <p>
-            Якщо кадри вище вже такі, як треба: крок перевірить збірку, зніме кадри й закінчиться —
-            без жодного виклику моделі.
-          </p>
-          <p>Якщо композиція не збирається, це не допоможе — тоді правка словами або «Переписати».</p>
-        </InfoTip>
+      <div className="flex flex-wrap items-center gap-2">
+        {step.error && (
+          <div className="flex items-center gap-1">
+            <Button disabled={busy} onClick={() => repair.mutate()}>
+              {repair.isPending ? "віддаю моделі…" : "Виправити"}
+            </Button>
+            <InfoTip>
+              <p>
+                Модель кроку отримає текст цієї помилки й полагодить композицію: знайде причину,
+                доробить недороблене, решту не чіпатиме. Далі крок, як завжди, перевірить збірку й
+                зніме кадри.
+              </p>
+              <p>
+                Це виклик моделі кроку — він витрачає ліміт так само, як правка словами. Не
+                допомогло — можна натиснути ще раз: модель побачить уже нову помилку.
+              </p>
+            </InfoTip>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1">
+          <Button variant="outline" disabled={busy} onClick={() => accept.mutate()}>
+            {accept.isPending ? "приймаю…" : "Прийняти як є"}
+          </Button>
+          <InfoTip>
+            <p>
+              Якщо кадри вище вже такі, як треба: крок перевірить збірку, зніме кадри й закінчиться —
+              без жодного виклику моделі.
+            </p>
+            <p>Якщо композиція не збирається, це не допоможе — тоді «Виправити», правка словами або «Переписати».</p>
+          </InfoTip>
+        </div>
       </div>
 
-      <ErrorNote error={accept.error} />
+      <ErrorNote error={repair.error ?? accept.error} />
     </ActionPanel>
   );
 }

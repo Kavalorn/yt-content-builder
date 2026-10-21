@@ -2,6 +2,7 @@ import type { AssetTone, AssetTrigger } from "@ycb/contracts";
 import type { Dialect } from "../../../assistant/public-api";
 import type { Act } from "../../domain/parse/timings";
 import type { Cue } from "../../domain/parse/toon";
+import type { SceneProblem } from "../../domain/scene-problem";
 import { ScriptFiles } from "../../domain/script-files";
 import { VideoAppRules, type AppKit } from "../../domain/video-app";
 
@@ -406,6 +407,38 @@ function mainItem(b: SceneBrief, kit: AppKit): string {
      and a thin progress bar of the whole film.`;
 }
 
+/** Що саме не так — словами того, хто це побачив: лінта, перевірки реєстрації чи упалого кроку. */
+function repairHead(b: SceneBrief, problem: SceneProblem): string {
+  switch (problem.source) {
+    case "lint":
+      return `The Remotion composition in ${b.srcDir} does not build. Fix it.
+
+\`${LINT}\` (eslint + tsc over this channel's folder) reports:
+"""
+${problem.text}
+"""`;
+    case "registry":
+      return `The Remotion composition in ${b.srcDir} is not registered. Fix it.
+
+\`${LINT}\` passes, but the pipeline's own check of src/Root.tsx reports:
+"""
+${problem.text}
+"""`;
+    case "error":
+      return `The Remotion composition in ${b.srcDir} is broken. Fix it.
+
+The last run of this step stopped with this error — most often it comes from rendering a
+still frame out of the composition, which is the first time anything actually renders it:
+"""
+${problem.text}
+"""
+
+Find the cause before you change anything: a composition id that src/Root.tsx does not
+register, a file that throws while rendering, a static file that is not where the code
+looks for it. \`${LINT}\` may well pass already — it does not render anything.`;
+  }
+}
+
 function rootItem(b: SceneBrief, kit: AppKit): string {
   if (kit.example) {
     return `4. Register the composition in src/Root.tsx as id="${b.compositionId}",
@@ -592,8 +625,8 @@ The composition has to build — a still frame gets rendered from it the moment 
 ${FINISHED}`;
   }
 
-  /** Промпт лагодження композиції. */
-  static repair(b: SceneBrief, problem: string, facts: SceneFacts, d: Dialect): string {
+  /** Промпт лагодження композиції — за лінтом, за реєстрацією чи за помилкою минулого заходу. */
+  static repair(b: SceneBrief, problem: SceneProblem, facts: SceneFacts, d: Dialect): string {
     const sharedBlock = facts.sharedApi
       ? `The signatures of everything in src/shared/, generated from the files themselves, so
 that a "wrong argument" error can be settled without opening anything:
@@ -605,12 +638,7 @@ ${facts.sharedApi}
 `
       : "";
 
-    return `The Remotion composition in ${b.srcDir} does not build. Fix it.
-
-\`${LINT}\` (eslint + tsc over this channel's folder) reports:
-"""
-${problem}
-"""
+    return `${repairHead(b, problem)}
 
 A previous run may have been cut off in the middle — by a session limit, a crash or a
 stop — so expect half-finished work rather than a clean codebase: a file that imports a
@@ -635,6 +663,11 @@ ${sharedBlock}Rules for this pass:
   else. If it is missing or says anything more, write it back to exactly that.`
       : ""
   }
+- src/Root.tsx must register this video as <Composition id="${b.compositionId}" …>,
+  1920x1080, fps and durationInFrames from src/${b.slug}/timeline.ts, in the same style as
+  the compositions already there. Registering is the last item of the original task, so a
+  run cut off near the end leaves it undone — and lint does not notice. If it is missing,
+  add it; change nothing else in Root.tsx.
 - Never silence an error instead of fixing it: no \`any\`, no ts-ignore, no eslint-disable,
   no deleting a variable that something actually needs.
 ${SCREEN_TEXT}

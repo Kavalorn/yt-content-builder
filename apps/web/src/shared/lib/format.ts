@@ -193,3 +193,9 @@ const monthName = new Intl.DateTimeFormat("uk-UA", { month: "short", timeZone: "
 /** Місяць ряду — `2024-05-01` → «трав. 2024». */
 export const monthLabel = (day: string) =>
   `${monthName.format(new Date(`${day}T12:00:00Z`))} ${day.slice(0, 4)}`;
+
+/** Кольори термінала (`ESC[33m`) з виводу Remotion чи npm: у тексті помилки вони видні сміттям. */
+const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
+
+/** Текст із термінала — без його кольорів. */
+export const plain = (text: string) => text.replace(ANSI, "");

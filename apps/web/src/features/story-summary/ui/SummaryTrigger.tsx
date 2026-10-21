@@ -41,7 +41,7 @@ export function SummaryTrigger({
             }${fit.access ? `; ${ACCESS_LABEL[fit.access.kind]}` : ""}. Відкрити зміст`
           : summary
             ? "відкрити короткий зміст"
-            : "короткий зміст і оцінка під канал — модель прочитає статтю";
+            : `короткий зміст і оцінка під канал — модель прочитає ${state.reads}`;
 
   return (
     <PopoverTrigger asChild>

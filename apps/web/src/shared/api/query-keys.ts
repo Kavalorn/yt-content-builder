@@ -68,6 +68,8 @@ export const qk = {
 
   /** Стрічка джерел: окремий префікс — обходиться вона своїм розкладом. */
   newsBoard: (owner: string | null, query: string) => ["news", "board", owner ?? "—", query] as const,
+  /** Хід однієї історії для великого графіка — під тим самим префіксом, що й стрічка. */
+  newsTrail: (id: string) => ["news", "trail", id] as const,
 
   /** Стрічка людей — теж своїм розкладом і своїм префіксом. */
   peopleBoard: (owner: string | null, query: string) => ["people", "board", owner ?? "—", query] as const,

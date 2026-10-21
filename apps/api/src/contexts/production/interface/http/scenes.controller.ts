@@ -24,6 +24,18 @@ export class ScenesController {
     return this.views.payload(jobId);
   }
 
+  /** «Виправити» на збої: помилку кроку отримує модель із промптом лагодження. */
+  @Post("repair")
+  @HttpCode(200)
+  async repair(@Param("id") jobId: string) {
+    try {
+      await this.scenes.requestRepair(jobId);
+    } catch (error) {
+      throw httpFailure(error);
+    }
+    return this.views.payload(jobId);
+  }
+
   @Post()
   @HttpCode(200)
   @UseInterceptors(AnyFilesInterceptor())
