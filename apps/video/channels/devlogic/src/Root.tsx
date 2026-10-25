@@ -300,6 +300,12 @@ import {
   TOTAL_DURATION as NTP_TOTAL,
   sec as ntpSec,
 } from "./next-token-prediction-is-dead-stanford-s/timeline";
+import { Main as Php8512Main } from "./php-8-5-12-patches-two-critical-rce-bugs/Main";
+import {
+  FPS as PHP_FPS,
+  TOTAL_DURATION as PHP_TOTAL,
+  sec as phpSec,
+} from "./php-8-5-12-patches-two-critical-rce-bugs/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -797,6 +803,14 @@ export const RemotionRoot: React.FC = () => {
         component={NextTokenMain}
         durationInFrames={ntpSec(NTP_TOTAL)}
         fps={NTP_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Php8512PatchesTwoCriticalRceBugs"
+        component={Php8512Main}
+        durationInFrames={phpSec(PHP_TOTAL)}
+        fps={PHP_FPS}
         width={1920}
         height={1080}
       />
