@@ -11,6 +11,7 @@ import { MusicPoolService } from "./application/music-pool.service";
 import { ThumbTemplateService } from "./application/thumb-template.service";
 import { TrackLibraryService } from "./application/track-library.service";
 import { VoiceLabService } from "./application/voice-lab.service";
+import { VoicePartsRunner } from "./application/voice-parts.runner";
 import { AssetSetDirectory } from "./infrastructure/asset-sets/asset-set.directory";
 import { OpenRouterImagesClient } from "./infrastructure/openrouter/openrouter-images.client";
 import { OpenRouterSpeechClient } from "./infrastructure/openrouter/openrouter-speech.client";
@@ -44,6 +45,7 @@ import { VoiceController } from "./interface/http/voice.controller";
     ThumbTemplateService,
     OpenRouterSpeechClient,
     VoiceSampleDirectory,
+    VoicePartsRunner,
     VoiceLabService,
     AssetSetDirectory,
     AssetLibraryService,

@@ -95,12 +95,23 @@ export type VoiceLabInput = {
   clone?: string;
   /** `provider.options`: постачальник → його власні параметри. */
   options: Record<string, Record<string, unknown>>;
+  /** По частинах між рядками `<--->`: кожна — окремий запит, запис — їхня склейка. */
+  parts?: boolean;
 };
 
 export function useStartVoiceLab() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: VoiceLabInput) => http.post<VoiceLab>("/api/voice/lab", input),
+    onSuccess: (state) => client.setQueryData(qk.voiceLab, state),
+  });
+}
+
+/** Новий дубль однієї частини запису по частинах — прогін іде так само, як «Озвучити». */
+export function useRedoVoicePart() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { take: string; part: number }) => http.post<VoiceLab>("/api/voice/lab/part", input),
     onSuccess: (state) => client.setQueryData(qk.voiceLab, state),
   });
 }

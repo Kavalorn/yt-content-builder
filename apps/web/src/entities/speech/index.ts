@@ -1,5 +1,6 @@
 export {
   useCancelVoiceLab,
+  useRedoVoicePart,
   useRefreshVoiceModels,
   useStartVoiceLab,
   useToggleVoiceFavorite,

@@ -33,6 +33,34 @@ export type SpeakResult = {
 
 export type GenerationStats = { cost: number | null; provider: string | null };
 
+/** Відмова `/audio/speech` разом із кодом: від нього залежить, повторювати запит, ділити його чи здаватись. */
+export class SpeakError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "SpeakError";
+  }
+
+  /**
+   * Постачальник не встиг. Fish Audio S2.1 Free обриває запит, що генерується
+   * довше хвилини: 499 і 504 приходили рівно на 62–64 с, а частина на 100 с
+   * звуку генерується 51–64 с — на самій межі. Той самий запит ще раз — лотерея,
+   * коротший — проходить. Тайм-аут самого клієнта — те саме.
+   */
+  static timedOut(error: unknown): boolean {
+    if (error instanceof SpeakError) return [408, 499, 504, 524].includes(error.status);
+    return error instanceof Error && error.name === "TimeoutError";
+  }
+
+  /** Збій, що минає сам: черга, перевантаження, обрив з'єднання. Решта (400, 401, 402) — ні. */
+  static transient(error: unknown): boolean {
+    if (error instanceof SpeakError) return error.status === 429 || error.status >= 500;
+    return error instanceof TypeError;
+  }
+}
+
 /**
  * `/audio/speech` OpenRouter: каталог моделей мовлення, сам виклик і його ціна.
  *
@@ -99,7 +127,7 @@ export class OpenRouterSpeechClient {
           fellBack = true;
           continue;
         }
-        throw new Error(`OpenRouter відповів ${res.status}: ${reason}`);
+        throw new SpeakError(`OpenRouter відповів ${res.status}: ${reason}`, res.status);
       }
 
       const bytes = Buffer.from(await res.arrayBuffer());

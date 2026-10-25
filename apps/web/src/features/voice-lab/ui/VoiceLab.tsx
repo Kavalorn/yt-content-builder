@@ -1,15 +1,17 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronRightIcon, ExternalLinkIcon, RefreshCwIcon, StarIcon } from "lucide-react";
-import { fileUrl, type VoiceModel, type VoiceSample } from "@/shared/api";
+import { ChevronRightIcon, ExternalLinkIcon, RefreshCwIcon, ScissorsIcon, StarIcon } from "lucide-react";
+import { fileUrl, VoiceParts, type VoiceModel, type VoiceSample } from "@/shared/api";
 import { cn, fmt, MODEL_ORDERS, modelOrder, sortModels, useNow, useStored, type ModelOrder } from "@/shared/lib";
 import {
   AudioPlayer,
   Button,
   CatalogTag,
+  Checkbox,
   ErrorNote,
   Field,
   InfoTip,
   Input,
+  Label,
   LogBox,
   LogLine,
   Note,
@@ -24,6 +26,7 @@ import {
 } from "@/shared/ui";
 import {
   useCancelVoiceLab,
+  useRedoVoicePart,
   useRefreshVoiceModels,
   useStartVoiceLab,
   useToggleVoiceFavorite,
@@ -40,8 +43,10 @@ const DEFAULT_TEXT =
   "In this video we will look at how a deployment pipeline actually works, step by step, " +
   "without the usual marketing noise.";
 
-/** Стеля сервера: довше — це вже не проба голосу. */
+/** Стеля сервера: довше — це вже не проба голосу. По частинах — та сама стеля на частину. */
 const MAX_CHARS = 10_000;
+/** По частинах — до години звуку. */
+const MAX_PARTS_CHARS = 60_000;
 const MAX_TAKES = 4;
 /** Radix не бере порожнє значення пункту — «без клону» має своє. */
 const NO_CLONE = "—";
@@ -68,6 +73,9 @@ type Shared = {
   setCount: (v: number) => void;
   scope: Scope;
   setScope: (v: Scope) => void;
+  /** По частинах між рядками `<--->`. */
+  parts: boolean;
+  setParts: (v: boolean) => void;
 };
 
 /**
@@ -97,6 +105,7 @@ export function VoiceLab() {
   const [clone, setClone] = useStored("ycb.voiceLab.clone", "");
   const [count, setCount] = useState(1);
   const [scope, setScope] = useState<Scope>("model");
+  const [storedParts, setStoredParts] = useStored("ycb.voiceLab.parts", "");
 
   const models = catalog?.models ?? [];
   const selected = models.find((m) => m.id === picked) ?? null;
@@ -125,6 +134,8 @@ export function VoiceLab() {
     setCount,
     scope,
     setScope,
+    parts: storedParts === "1",
+    setParts: (on) => setStoredParts(on ? "1" : ""),
   };
 
   return (
@@ -257,14 +268,31 @@ function ModelBench({
   hasKey: boolean;
   shared: Shared;
 }) {
-  const { text, setText, speed, setSpeed, style, setStyle, clone, setClone, count, setCount, scope, setScope } =
-    shared;
+  const {
+    text,
+    setText,
+    speed,
+    setSpeed,
+    style,
+    setStyle,
+    clone,
+    setClone,
+    count,
+    setCount,
+    scope,
+    setScope,
+    parts,
+    setParts,
+  } = shared;
 
   const { data: lab } = useVoiceLab();
   const { data: gallery = [] } = useVoiceTakes(scope === "model" ? model.id : null);
+  // Записи самої моделі — з них темп для поділу на частини, хоч би що показував перемикач.
+  const { data: own = [] } = useVoiceTakes(model.id);
   const { data: samples = [] } = useVoiceSamples();
   const start = useStartVoiceLab();
   const cancel = useCancelVoiceLab();
+  const redo = useRedoVoicePart();
 
   // Голоси в кожної моделі свої: Kore в Gemini нічого не значить для Kokoro.
   const [storedVoice, setVoice] = useStored(`ycb.voiceLab.voice:${model.id}`, "");
@@ -282,31 +310,45 @@ function ModelBench({
   const extra = parseOptions(raw);
   const options = mergeOptions(styleOptions(model, style), extra.value);
 
-  const chars = text.trim().length;
   const speedValue = speed.trim() ? Number(speed) : null;
   const speedBroken = speedValue !== null && (!Number.isFinite(speedValue) || speedValue < 0.25 || speedValue > 4);
+  const blocks = parts ? VoiceParts.blocks(text) : [];
+  const chars = parts ? blocks.reduce((sum, b) => sum + b.length, 0) : text.trim().length;
+  const longest = blocks.reduce((at, b, i) => (b.length > (blocks[at]?.length ?? 0) ? i : at), 0);
+  const pace = VoiceParts.pace(own, {
+    model: model.id,
+    voice: voice || null,
+    clone: sample?.name ?? null,
+    speed: speedValue !== null && !speedBroken ? speedValue : null,
+  });
   const problem =
-    chars > MAX_CHARS
-      ? `довше за ${MAX_CHARS} знаків`
-      : speedBroken
-        ? "швидкість — від 0.25 до 4"
-        : extra.error
-          ? `provider.options: ${extra.error}`
-          : null;
+    chars > (parts ? MAX_PARTS_CHARS : MAX_CHARS)
+      ? `довше за ${parts ? MAX_PARTS_CHARS : MAX_CHARS} знаків`
+      : parts && (blocks[longest]?.length ?? 0) > MAX_CHARS
+        ? `частина ${longest + 1} довша за ${MAX_CHARS} знаків`
+        : speedBroken
+          ? "швидкість — від 0.25 до 4"
+          : extra.error
+            ? `provider.options: ${extra.error}`
+            : null;
   const canRun = hasKey && !running && !start.isPending && chars > 0 && !problem;
+  const takes = parts ? 1 : count;
 
   const run = () => {
     if (!canRun) return;
     start.mutate({
       model: model.id,
       text,
-      count,
+      count: takes,
       options,
       ...(voice ? { voice } : {}),
       ...(speedValue !== null ? { speed: speedValue } : {}),
       ...(sample ? { clone: sample.name } : {}),
+      ...(parts ? { parts: true } : {}),
     });
   };
+  const onRedo =
+    running || redo.isPending ? undefined : (path: string, part: number) => redo.mutate({ take: path, part });
 
   const runTakes = mine ? (lab?.takes ?? []) : [];
   const pending = mine && running && lab ? Math.max(0, lab.count - lab.takes.length) : 0;
@@ -322,7 +364,7 @@ function ModelBench({
       <div className="grid gap-4">
         <Field
           label="Текст"
-          meta={`${chars} зн. · Ctrl+Enter`}
+          meta={`${chars} зн.${parts ? ` · частин ${blocks.length}` : ""} · Ctrl+Enter`}
           info="Спільний для всіх моделей — так їх і порівнюють. У «Записах» перемикач «цей текст» показує, як його прочитала кожна модель. Fish Audio розуміє ремарки в дужках: (excited), (whispering)."
         >
           <Textarea
@@ -337,6 +379,14 @@ function ModelBench({
             }}
           />
         </Field>
+
+        <PartsBar
+          on={parts}
+          onToggle={setParts}
+          blocks={blocks}
+          pace={pace}
+          onSplit={text.trim() ? () => setText(VoiceParts.split(text, pace.charsPerSec)) : undefined}
+        />
 
         {/* Під еталоном — його програвач: без `items-start` сусіднє поле розтягнулось би на цю висоту. */}
         <div className="grid items-start gap-3 sm:grid-cols-2">
@@ -392,18 +442,20 @@ function ModelBench({
             </Field>
           )}
 
-          <Field
-            label="Дублів"
-            info="Кожен дубль — окремий платний запит того самого тексту: модель щоразу читає трохи інакше. Зупинка обриває поточний запит."
-          >
-            <Input
-              type="number"
-              min={1}
-              max={MAX_TAKES}
-              value={count}
-              onChange={(e) => setCount(Math.min(MAX_TAKES, Math.max(1, Number(e.target.value) || 1)))}
-            />
-          </Field>
+          {!parts && (
+            <Field
+              label="Дублів"
+              info="Кожен дубль — окремий платний запит того самого тексту: модель щоразу читає трохи інакше. Зупинка обриває поточний запит."
+            >
+              <Input
+                type="number"
+                min={1}
+                max={MAX_TAKES}
+                value={count}
+                onChange={(e) => setCount(Math.min(MAX_TAKES, Math.max(1, Number(e.target.value) || 1)))}
+              />
+            </Field>
+          )}
         </div>
 
         <details className="group rounded-md border px-3 py-2">
@@ -426,7 +478,7 @@ function ModelBench({
           />
         </details>
 
-        <ErrorNote error={start.error ?? cancel.error} />
+        <ErrorNote error={start.error ?? cancel.error ?? redo.error} />
         {mine && !running && lab?.error && <ErrorNote error={new Error(lab.error)} />}
 
         {running && lab ? (
@@ -443,7 +495,7 @@ function ModelBench({
               Озвучити
             </Button>
             <span className="text-muted-foreground font-mono text-xs tabular-nums">
-              {estimateLine(model, chars, count)}
+              {estimateLine(model, chars, takes)}
             </span>
             {sample && <span className="text-muted-foreground text-xs">клон «{sample.name}»</span>}
             {problem && <span className="text-xs text-amber-500">{problem}</span>}
@@ -472,7 +524,7 @@ function ModelBench({
 
       {(runTakes.length > 0 || pending > 0) && (
         <Section title="Цей прогін">
-          <TakeList takes={runTakes} pending={pending} withText={false} />
+          <TakeList takes={runTakes} pending={pending} withText={false} onRedo={onRedo} />
         </Section>
       )}
 
@@ -483,7 +535,7 @@ function ModelBench({
         aside={<Segmented<Scope> value={scope} options={SCOPES} onChange={setScope} />}
       >
         {saved.length ? (
-          <TakeList takes={saved} withModel={scope !== "model"} text={text} onText={setText} />
+          <TakeList takes={saved} withModel={scope !== "model"} text={text} onText={setText} onRedo={onRedo} />
         ) : (
           <Note className="text-xs">
             {scope === "model"
@@ -536,6 +588,71 @@ function CloneField({
         {sample && <AudioPlayer src={fileUrl(sample.path)} durationSec={sample.durationSec} />}
       </div>
     </Field>
+  );
+}
+
+/**
+ * Озвучка по частинах і поділ тексту на них. Межі — рядки `<--->`, як у
+ * сценарії відео: «Розбити» ставить їх за темпом моделі, руками їх правлять.
+ * Поруч — скільки частин і скільки звучатиме кожна.
+ */
+function PartsBar({
+  on,
+  onToggle,
+  blocks,
+  pace,
+  onSplit,
+}: {
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  blocks: string[];
+  pace: { charsPerSec: number; measured: boolean };
+  /** Немає — нічого ділити. */
+  onSplit?: () => void;
+}) {
+  const secs = blocks.map((b) => b.length / pace.charsPerSec);
+  const shortest = secs.length ? Math.min(...secs) : 0;
+  const longest = secs.length ? Math.max(...secs) : 0;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+      <Checkbox id="voice-parts" checked={on} onCheckedChange={(v) => onToggle(v === true)} />
+      <Label htmlFor="voice-parts">По частинах</Label>
+      <InfoTip>
+        <p>
+          Текст ділять рядки {"<--->"} — як у сценарії відео. «Розбити» ставить межі так, щоб частина
+          звучала півтори-дві хвилини за темпом цієї моделі цим голосом, узятим з її записів. Межі, що
+          вже стоять, лишаються; правте їх руками.
+        </p>
+        <p>
+          Кожна частина — окремий запит і перевірка, як у локальній озвучці: тривалість проти
+          очікуваної, паузи всередині, кліпінг; частина з браком записується ще раз. Склейка: тиша по
+          краях геть, −23 LUFS, краї стику на рівні межі речення, між частинами 0.75 с, тон кожної
+          частини — проти решти.
+        </p>
+        <p>
+          Готові частини лежать на диску: зупинка чи збій постачальника не коштують записаного —
+          наступний прогін того самого тексту тим самим голосом бере їх звідти. «Новий дубль» у
+          частини запису переписує лише її.
+        </p>
+      </InfoTip>
+      {on && (
+        <>
+          <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={!onSplit} onClick={onSplit}>
+            <ScissorsIcon className="size-3.5" />
+            Розбити
+          </Button>
+          <span
+            className="text-muted-foreground ml-auto font-mono text-xs font-normal tabular-nums"
+            title={pace.measured ? "темп із записів цієї моделі цим голосом" : "записів ще немає — темп каналу"}
+          >
+            {blocks.length > 0 &&
+              `${blocks.length} × ${fmt.clock(shortest)}${longest - shortest >= 1 ? `–${fmt.clock(longest)}` : ""} · `}
+            {pace.measured ? "" : "≈"}
+            {pace.charsPerSec.toFixed(1)} зн/с
+          </span>
+        </>
+      )}
+    </div>
   );
 }
 

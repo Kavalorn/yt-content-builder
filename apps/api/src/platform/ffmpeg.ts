@@ -170,6 +170,24 @@ export async function grayPixels(
 }
 
 /**
+ * Звук → моно float32 заданої частоти: частини озвучки по частинах міряють і
+ * склеюють відліками. Через файл — з тієї ж причини, що й `grayPixels`.
+ */
+export async function decodePcm(src: string, rate: number, signal?: AbortSignal): Promise<Float32Array> {
+  const out = path.join(os.tmpdir(), `ycb-pcm-${randomUUID()}.f32`);
+  try {
+    await runOrThrow("ffmpeg", ["-y", "-v", "error", "-i", src, "-ac", "1", "-ar", String(rate), "-f", "f32le", out], {
+      signal,
+    });
+    const bytes = await readFile(out);
+    // Копія, а не вид на буфер: Float32Array хоче зсув, кратний чотирьом.
+    return new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  } finally {
+    await rm(out, { force: true });
+  }
+}
+
+/**
  * Тривалість звуку в секундах; `null` — ffprobe не впорався. Для MP3 з
  * пісочниці голосу: у WAV число лежить у заголовку, а MP3 без читання кадрів
  * своєї довжини не каже.

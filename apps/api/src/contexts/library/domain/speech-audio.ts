@@ -63,12 +63,30 @@ export class SpeechAudio {
     return ext ? { ext, pcm: null } : null;
   }
 
+  /**
+   * Відповідь `/audio/speech` → файл, який заграє програвач. PCM без заголовка
+   * за байтами не впізнати — але якщо його й просили (`fellBack`), це він.
+   */
+  static playable(contentType: string | null, bytes: Buffer, fellBack: boolean): { ext: string; bytes: Buffer } {
+    const format = SpeechAudio.format(contentType, bytes) ?? (fellBack ? SpeechAudio.format("audio/pcm") : null);
+    if (!format) throw new Error(`незнайомий формат звуку: ${contentType ?? "без Content-Type"}`);
+    return {
+      ext: format.ext,
+      bytes: format.pcm ? SpeechAudio.wav(bytes, format.pcm.rate, format.pcm.channels) : bytes,
+    };
+  }
+
   /** 16-бітний PCM → WAV: заголовок на 44 байти поперед тих самих зразків. */
   static wav(samples: Buffer, rate: number, channels: number): Buffer {
+    return Buffer.concat([SpeechAudio.wavHeader(samples.length, rate, channels), samples]);
+  }
+
+  /** Сам заголовок — для файлу, що пишеться шматками й дізнається свій розмір наприкінці. */
+  static wavHeader(dataBytes: number, rate: number, channels: number): Buffer {
     const blockAlign = channels * (PCM_BITS / 8);
     const head = Buffer.alloc(44);
     head.write("RIFF", 0, "ascii");
-    head.writeUInt32LE(36 + samples.length, 4);
+    head.writeUInt32LE(36 + dataBytes, 4);
     head.write("WAVE", 8, "ascii");
     head.write("fmt ", 12, "ascii");
     head.writeUInt32LE(16, 16);
@@ -79,8 +97,8 @@ export class SpeechAudio {
     head.writeUInt16LE(blockAlign, 32);
     head.writeUInt16LE(PCM_BITS, 34);
     head.write("data", 36, "ascii");
-    head.writeUInt32LE(samples.length, 40);
-    return Buffer.concat([head, samples]);
+    head.writeUInt32LE(dataBytes, 40);
+    return head;
   }
 
   /** `fish-audio/s2.1-pro` → `fish-audio__s2.1-pro`: тека на модель. */

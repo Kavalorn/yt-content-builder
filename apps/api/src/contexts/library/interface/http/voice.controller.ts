@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Post, Put, Query } from "@nestjs/common";
 import { bad } from "../../../../platform/http/errors";
-import { VoiceLabService, type VoiceLabInput } from "../../application/voice-lab.service";
+import { VoiceLabService, type VoiceLabInput, type VoicePartInput } from "../../application/voice-lab.service";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -39,6 +39,17 @@ export class VoiceController {
   async start(@Body() body: VoiceLabInput) {
     try {
       return await this.lab.start(body ?? {});
+    } catch (error) {
+      throw bad(message(error));
+    }
+  }
+
+  /** Новий дубль однієї частини запису по частинах: `{take: шлях запису, part: номер}`. */
+  @Post("lab/part")
+  @HttpCode(200)
+  async redoPart(@Body() body: VoicePartInput) {
+    try {
+      return await this.lab.redoPart(body ?? {});
     } catch (error) {
       throw bad(message(error));
     }

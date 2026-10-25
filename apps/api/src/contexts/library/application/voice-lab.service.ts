@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import {
+  VoiceParts,
   VoicePricing,
   type VoiceLab,
   type VoiceModel,
@@ -7,24 +8,26 @@ import {
   type VoiceSample,
   type VoiceTake,
 } from "@ycb/contracts";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { ttsProject } from "../../../platform/config";
+import { config, ttsProject } from "../../../platform/config";
 import { probeDuration } from "../../../platform/ffmpeg";
 import { ProviderKeyStore } from "../../assistant/public-api";
 import { SettingsService } from "../../settings/public-api";
 import { Bench } from "../domain/bench";
 import { ModelFavorites } from "../domain/model-favorites";
-import { SpeechAudio, type SpeechFormat } from "../domain/speech-audio";
+import { SpeechAudio } from "../domain/speech-audio";
 import { WavHeader } from "../domain/wav-header";
 import {
   OpenRouterSpeechClient,
+  type GenerationStats,
   type SpeakRequest,
   type SpeakResult,
 } from "../infrastructure/openrouter/openrouter-speech.client";
 import type { CatalogVoiceModel } from "../infrastructure/openrouter/speech-catalog.parser";
 import { VoiceSampleDirectory } from "../infrastructure/voice-samples/voice-sample.directory";
 import { ImageRequest } from "./image-request";
+import { VoicePartsRunner } from "./voice-parts.runner";
 
 export type VoiceLabInput = {
   model?: string;
@@ -37,6 +40,24 @@ export type VoiceLabInput = {
   clone?: unknown;
   /** Постачальник → його власні параметри (`provider.options`). */
   options?: unknown;
+  /** По частинах: текст ділять рядки `<--->`, кожна частина — окремий запит, а запис — їхня склейка. */
+  parts?: unknown;
+};
+
+/** «Новий дубль» однієї частини запису по частинах. */
+export type VoicePartInput = { take?: unknown; part?: unknown };
+
+/** З чого починається прогін по частинах — з поля сторінки чи з готового запису. */
+type PartsStart = {
+  model: string;
+  text: string;
+  voice: string | null;
+  speed: number | null;
+  clone: VoiceSample | null;
+  options: Record<string, Record<string, unknown>>;
+  redo: ReadonlySet<number>;
+  /** Запис, який новий замінить, — коли переробляють його частину. */
+  replaces: string | null;
 };
 
 type Run = Omit<SpeakRequest, "reference" | "input"> & {
@@ -51,6 +72,8 @@ const CATALOG_TTL_MS = 60 * 60 * 1000;
 const MAX_COUNT = 4;
 /** Постачальники тримають кілька тисяч знаків за раз; довше — це вже не проба голосу. */
 const MAX_CHARS = 10_000;
+/** По частинах — до години звуку; межа на одну частину та сама, `MAX_CHARS`. */
+const MAX_PARTS_CHARS = 60_000;
 const GALLERY_LIMIT = 200;
 /** Еталон їде в тілі запиту base64-ом: OpenRouter бере до 15 МіБ самого звуку. */
 const MAX_REFERENCE_BYTES = 15 * 1024 * 1024;
@@ -67,6 +90,9 @@ const COST_WAITS_MS = [4_000, 4_000, 5_000, 6_000, 8_000];
  * одному, а зупинка обриває поточний. Відповідь OpenRouter — голі байти звуку
  * без ціни, тож запис лягає з оцінкою за каталогом, а справжня ціна
  * дописується в сайдкар, щойно OpenRouter її порахує.
+ *
+ * Довгий текст іде по частинах (`parts`): кожна — окремий запит із
+ * перевіркою, запис — їхня склейка. Як саме — у `VoicePartsRunner`.
  */
 @Injectable()
 export class VoiceLabService {
@@ -81,9 +107,12 @@ export class VoiceLabService {
   };
   private loading: Promise<void> | null = null;
   private run: { model: string | null; count: number; takes: VoiceTake[] } = { model: null, count: 0, takes: [] };
+  /** Оцінка запитів прогону по частинах, поки їхньої склейки ще немає серед записів. */
+  private pending = 0;
 
   constructor(
     private readonly client: OpenRouterSpeechClient,
+    private readonly parts: VoicePartsRunner,
     private readonly samples: VoiceSampleDirectory,
     private readonly keys: ProviderKeyStore,
     private readonly settings: SettingsService,
@@ -118,7 +147,7 @@ export class VoiceLabService {
 
   status(): VoiceLab {
     // Справжня ціна доходить пізніше за запис — доти в сумі стоїть оцінка.
-    const spent = this.run.takes.reduce((sum, t) => sum + (t.cost ?? t.estimate ?? 0), 0);
+    const spent = this.run.takes.reduce((sum, t) => sum + (t.cost ?? t.estimate ?? 0), this.pending);
     return { ...this.bench.core(), ...this.run, takes: [...this.run.takes], spent };
   }
 
@@ -131,7 +160,8 @@ export class VoiceLabService {
     if (!model) throw new Error("не вибрано модель");
     const text = typeof input.text === "string" ? input.text.trim() : "";
     if (!text) throw new Error("порожній текст — моделі нічого озвучувати");
-    if (text.length > MAX_CHARS) throw new Error(`текст довший за ${MAX_CHARS} знаків — візьміть уривок`);
+    const parts = input.parts === true;
+    if (!parts && text.length > MAX_CHARS) throw new Error(`текст довший за ${MAX_CHARS} знаків — візьміть уривок`);
 
     const voice = typeof input.voice === "string" && input.voice.trim() ? input.voice.trim() : null;
     const speed = VoiceLabService.speed(input.speed);
@@ -145,12 +175,49 @@ export class VoiceLabService {
     if (clone && known && !known.providers.some((p) => p.cloning)) {
       throw new Error("модель не клонує голос — приберіть еталон");
     }
+    if (parts) {
+      return this.startParts(key, { model, text, voice, speed, clone, options, redo: new Set(), replaces: null });
+    }
     const perChar = known ? (VoicePricing.perChar(known.providers)?.min ?? null) : null;
 
     this.run = { model, count, takes: [] };
+    this.pending = 0;
     const signal = this.bench.begin({ done: 0, total: count, message: "чекаю перший запис" });
     void this.execute(key, { model, text, voice, speed, clone, options, perChar }, count, signal);
     return this.status();
+  }
+
+  /**
+   * Новий дубль однієї частини готового запису — з тими моделлю, голосом і
+   * швидкістю, що в записі, а не з тими, що зараз на сторінці. Решта частин
+   * береться з диска, склейка збирається наново й заміняє стару.
+   */
+  async redoPart(input: VoicePartInput): Promise<VoiceLab> {
+    if (this.bench.running) throw new Error("прогін уже йде");
+    const key = this.keys.get("openrouter");
+    if (!key) throw new Error("немає ключа OpenRouter — додайте його в налаштуваннях");
+
+    const file = typeof input.take === "string" ? path.resolve(input.take) : "";
+    if (!VoiceLabService.inside(file)) throw new Error("це не запис пісочниці голосу");
+    const take = await readFile(VoiceLabService.sidecarOf(file), "utf8")
+      .then((raw) => JSON.parse(raw) as VoiceTake)
+      .catch(() => null);
+    if (!take?.parts?.length) throw new Error("це не запис по частинах");
+    const n = Number(input.part);
+    if (!Number.isInteger(n) || n < 1 || n > take.parts.length) {
+      throw new Error(`у записі немає частини ${String(input.part)}`);
+    }
+
+    return this.startParts(key, {
+      model: take.model,
+      text: take.text,
+      voice: take.voice,
+      speed: take.speed ?? null,
+      clone: take.clone ? await this.samples.resolve(take.clone) : null,
+      options: take.options ?? {},
+      redo: new Set([n]),
+      replaces: file,
+    });
   }
 
   cancel(): VoiceLab {
@@ -180,6 +247,122 @@ export class VoiceLabService {
       }
     }
     return takes.sort((a, b) => b.createdAt - a.createdAt).slice(0, GALLERY_LIMIT);
+  }
+
+  private async startParts(key: string, p: PartsStart): Promise<VoiceLab> {
+    const blocks = VoiceParts.blocks(p.text);
+    if (!blocks.length) throw new Error("порожній текст — моделі нічого озвучувати");
+    const chars = blocks.reduce((sum, b) => sum + b.length, 0);
+    if (chars > MAX_PARTS_CHARS) {
+      throw new Error(`текст довший за ${MAX_PARTS_CHARS} знаків — поділіть його на кілька записів`);
+    }
+    const long = blocks.findIndex((b) => b.length > MAX_CHARS);
+    if (long !== -1) throw new Error(`частина ${long + 1} довша за ${MAX_CHARS} знаків — поставте в ній межу <--->`);
+
+    const known = this.catalog.models.find((m) => m.id === p.model);
+    const perChar = known ? (VoicePricing.perChar(known.providers)?.min ?? null) : null;
+    // Темп моделі цим голосом — з її ж записів: від нього залежить, яка тривалість частини «нормальна».
+    const pace = VoiceParts.pace(await this.gallery(p.model), {
+      model: p.model,
+      voice: p.voice,
+      clone: p.clone?.name ?? null,
+      speed: p.speed,
+    });
+
+    this.run = { model: p.model, count: 1, takes: [] };
+    this.pending = 0;
+    const signal = this.bench.begin({ done: 0, total: blocks.length + 1, message: `частина 1 з ${blocks.length}` });
+    void this.executeParts(key, p, blocks, { perChar, charsPerSec: pace.charsPerSec, measured: pace.measured }, signal);
+    return this.status();
+  }
+
+  private async executeParts(
+    key: string,
+    p: PartsStart,
+    blocks: string[],
+    rate: { perChar: number | null; charsPerSec: number; measured: boolean },
+    signal: AbortSignal,
+  ): Promise<void> {
+    const dir = path.join(VoiceLabService.OUT_DIR, SpeechAudio.folder(p.model));
+    try {
+      await mkdir(dir, { recursive: true });
+      const reference = p.clone ? await VoiceLabService.reference(p.clone) : null;
+      const chars = blocks.reduce((sum, b) => sum + b.length, 0);
+      this.bench.log(
+        [
+          p.redo.size ? `новий дубль частини ${[...p.redo].join(", ")}` : null,
+          `${blocks.length} частин · ${chars} знаків`,
+          p.voice ? `голос ${p.voice}` : "голос типовий",
+          p.clone ? `клон «${p.clone.name}»${p.clone.text ? "" : " без тексту запису"}` : null,
+          p.speed !== null ? `швидкість ${p.speed}` : null,
+          `темп ${rate.charsPerSec.toFixed(1)} зн/с${rate.measured ? "" : " (записів ще немає — число каналу)"}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+
+      const { take, sidecar, generations } = await this.parts.run(
+        {
+          key,
+          model: p.model,
+          text: p.text,
+          blocks,
+          voice: p.voice,
+          speed: p.speed,
+          clone: p.clone,
+          reference,
+          options: p.options,
+          perChar: rate.perChar,
+          secPerChar: 1 / rate.charsPerSec,
+          retries: config.tts.retries,
+          redo: p.redo,
+          dir,
+          stamp: String(Date.now()),
+        },
+        {
+          signal,
+          log: (message, level) => this.bench.log(message, level),
+          progress: (progress) => this.bench.progress(progress),
+          spent: (estimate) => {
+            this.pending += estimate;
+          },
+        },
+      );
+      this.pending = 0;
+      this.run.takes.push(take);
+      if (p.replaces && p.replaces !== take.path) await VoiceLabService.drop(p.replaces);
+      void this.settle(key, take, sidecar, generations);
+
+      const flagged = (take.parts ?? []).filter((part) => part.problems.length).map((part) => part.index);
+      this.bench.log(
+        `готово: ${blocks.length} частин, ${(take.durationSec ?? 0).toFixed(1)} с` +
+          (flagged.length ? ` · із зауваженнями: ${flagged.join(", ")}` : ""),
+        flagged.length ? "warn" : "info",
+      );
+      this.bench.progress({ done: blocks.length + 1, total: blocks.length + 1, message: "готово" });
+    } catch (error) {
+      if (!signal.aborted) this.bench.fail(error);
+      this.bench.log("готові частини лишились на диску — «Озвучити» ще раз продовжить звідси", "warn");
+    } finally {
+      this.bench.end();
+    }
+  }
+
+  /** Лише файл усередині записів пісочниці: шлях приходить запитом. */
+  private static inside(file: string): boolean {
+    const rel = path.relative(VoiceLabService.OUT_DIR, file);
+    return Boolean(file) && !rel.startsWith("..") && !path.isAbsolute(rel) && /\.(mp3|wav|ogg|opus|aac|flac)$/i.test(file);
+  }
+
+  private static sidecarOf(file: string): string {
+    return file.replace(/\.[^.\\/]+$/, ".json");
+  }
+
+  /** Стара склейка, яку замінив новий дубль частини: її звук і сайдкар. Частини лишаються. */
+  private static async drop(file: string): Promise<void> {
+    if (!VoiceLabService.inside(file)) return;
+    await rm(file, { force: true });
+    await rm(VoiceLabService.sidecarOf(file), { force: true });
   }
 
   /** Швидкість — лише множник у розумних межах; порожньо — не надсилати. */
@@ -228,7 +411,7 @@ export class VoiceLabService {
 
         const { take, sidecar } = await this.save(dir, `${began}_${i}`, run, result);
         this.run.takes.push(take);
-        void this.settle(key, take, sidecar);
+        void this.settle(key, take, sidecar, take.generationId ? [take.generationId] : []);
 
         const took = ((Date.now() - began) / 1000).toFixed(1);
         const length = take.durationSec !== null ? ` · ${take.durationSec.toFixed(1)} с звуку` : "";
@@ -251,18 +434,12 @@ export class VoiceLabService {
     run: Run,
     result: SpeakResult,
   ): Promise<{ take: VoiceTake; sidecar: string }> {
-    // PCM без заголовка за байтами не впізнати — але якщо його й просили, це він.
-    const format: SpeechFormat | null =
-      SpeechAudio.format(result.contentType, result.bytes) ??
-      (result.fellBack ? SpeechAudio.format("audio/pcm") : null);
-    if (!format) throw new Error(`незнайомий формат звуку: ${result.contentType ?? "без Content-Type"}`);
-
-    const bytes = format.pcm ? SpeechAudio.wav(result.bytes, format.pcm.rate, format.pcm.channels) : result.bytes;
-    const file = path.join(dir, `${stamp}.${format.ext}`);
+    const { ext, bytes } = SpeechAudio.playable(result.contentType, result.bytes, result.fellBack);
+    const file = path.join(dir, `${stamp}.${ext}`);
     await writeFile(file, bytes);
 
     const durationSec =
-      format.ext === "wav"
+      ext === "wav"
         ? (WavHeader.parse(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), bytes.length)
             ?.durationSec ?? null)
         : await probeDuration(file);
@@ -291,19 +468,29 @@ export class VoiceLabService {
   /**
    * Справжня ціна — зі статистики генерації, що з'являється секунд за десять.
    * Запит безкоштовний і зупинкою не обривається: запис уже є, лишилось
-   * дізнатись, скільки він коштував. Не дочекались — лишається оцінка.
+   * дізнатись, скільки він коштував. У записі по частинах генерацій багато,
+   * з переробками, — ціна їхня сума. Не дочекались хоч однієї — лишається оцінка.
    */
-  private async settle(key: string, take: VoiceTake, sidecar: string): Promise<void> {
-    if (!take.generationId) return;
+  private async settle(key: string, take: VoiceTake, sidecar: string, generations: string[]): Promise<void> {
+    if (!generations.length) return;
+    const stats = await Promise.all(generations.map((id) => this.stats(key, id)));
+    if (stats.some((s) => s === null)) return;
+    const known = stats as GenerationStats[];
+    take.cost = known.every((s) => s.cost !== null) ? known.reduce((sum, s) => sum + s.cost!, 0) : null;
+    if (!take.provider) {
+      const provider = known.find((s) => s.provider)?.provider;
+      if (provider) take.provider = provider;
+    }
+    await VoiceLabService.write(sidecar, take).catch(() => {});
+  }
+
+  private async stats(key: string, id: string): Promise<GenerationStats | null> {
     for (const wait of COST_WAITS_MS) {
       await new Promise((resolve) => setTimeout(resolve, wait));
-      const stats = await this.client.stats(key, take.generationId).catch(() => null);
-      if (!stats) continue;
-      take.cost = stats.cost;
-      if (!take.provider && stats.provider) take.provider = stats.provider;
-      await VoiceLabService.write(sidecar, take).catch(() => {});
-      return;
+      const stats = await this.client.stats(key, id).catch(() => null);
+      if (stats) return stats;
     }
+    return null;
   }
 
   private static async write(file: string, take: VoiceTake): Promise<void> {
