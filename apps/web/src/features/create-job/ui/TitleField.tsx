@@ -407,7 +407,7 @@ function Material({ ideas }: { ideas: TitleIdeasState }) {
         )}
         <p>
           Символи — увесь текст, який сервер дістав із прочитаних референсів: сторінки цілком, з відео YouTube —
-          лише опис. На {minutes} хв озвучки йде ≈{fmt.whole(made.targetSec * CHARS_PER_SEC)} символів, а щоб без
+          субтитри й опис. На {minutes} хв озвучки йде ≈{fmt.whole(made.targetSec * CHARS_PER_SEC)} символів, а щоб без
           води, фактів у референсах має бути з запасом.
         </p>
         <p>

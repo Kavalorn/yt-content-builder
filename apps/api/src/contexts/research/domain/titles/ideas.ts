@@ -85,10 +85,10 @@ const isWeb = (value: string): boolean => {
 export type ReadRef = RefLine & {
   /** Заголовок сторінки чи назва відео. */
   headline: string | null;
-  /** Текст сторінки чи опис відео. */
+  /** Текст сторінки; для відео — субтитри й опис. */
   text: string | null;
-  /** Для відео YouTube: чиє воно і як зайшло. */
-  video: { channel: string | null; outlier: number | null } | null;
+  /** Для відео YouTube: чиє воно, як зайшло і чи є в тексті його субтитри. */
+  video: { channel: string | null; outlier: number | null; transcript?: boolean } | null;
   /** Чому не прочитано. `null` — прочитано або читати не було чого. */
   failed: string | null;
 };
@@ -185,7 +185,8 @@ function refsBlock(refs: ReadRef[], targetSec: number | null, full: boolean): st
       const shown = each[i]!;
       // Обрізане — з повною довжиною: модель судить, чи вистачить матеріалу, і має знати, скільки його.
       const size = shown < ref.text.length ? ` (${ref.text.length} characters in full; the first ${shown} shown)` : "";
-      head.push(`${ref.video ? "Its description" : "Text"}${size}:\n"""\n${NewsSummaryRules.clip(ref.text, shown)}\n"""`);
+      const what = ref.video ? (ref.video.transcript ? "Its transcript, then its description" : "Its description") : "Text";
+      head.push(`${what}${size}:\n"""\n${NewsSummaryRules.clip(ref.text, shown)}\n"""`);
     }
     return head.join("\n");
   });
@@ -217,6 +218,16 @@ const TASK: Record<TitleBasis, string> = {
   title: `The working title and the author's brief are the whole idea. Write ${IDEAS} alternatives: the same topic and the same promise, but more clickable — a sharper hook, a stronger curiosity gap, clearer stakes.
 - Keep what the idea promises; do not invent facts, numbers or products it does not mention.`,
 };
+
+/**
+ * Чуже відео в референсах — тема та сама, кут свій: те, що вже зняли, глядач
+ * бачив, а YouTube має переказ за повторний вміст.
+ */
+const RIVAL_RULES = `Some references are other channels' YouTube videos on this story. They prove the topic is in demand and show what has already been said; our video takes the same story from a different angle:
+- No title promises what such a video already promises, and no angle covers the story the way it does — the same order, the same examples, the same takeaway.
+- Aim at what it missed, got wrong or only touched on: the mechanism under it, a test or comparison it did not run, what it means in practice for this channel's viewers, the strongest counter-argument, what happened since.
+- The demand is for the topic, not for a copy: its title is a source, not a template.
+- An angle may send the script to primary sources for what that video skipped — say what to find out — but it never states as fact anything the references do not contain.`;
 
 /** Найдовший кут, який ще лягає в «Опис»; довше — обрізаємо по реченню. */
 const ANGLE_MAX = 600;
@@ -359,7 +370,7 @@ export class TitleIdeaRules {
   static readonly REFS_READ = REFS_READ;
 
   /** Поле форми — у рядки. */
-  static refLines(lines: readonly unknown[]): RefLine[] {
+  static refLines(lines: readonly unknown[], max = REFS_READ): RefLine[] {
     const out: RefLine[] = [];
     const seen = new Set<string>();
 
@@ -378,7 +389,7 @@ export class TitleIdeaRules {
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(entry);
-      if (out.length >= REFS_READ) break;
+      if (out.length >= max) break;
     }
     return out;
   }
@@ -415,6 +426,7 @@ export class TitleIdeaRules {
       ...TitleIdeaRules.material(b),
       TitleIdeaRules.asksFill(b) ? fillRules(b, b.targetSec!) : "",
       TASK[b.basis],
+      (b.basis === "refs" || b.basis === "research") && b.refs.some((r) => r.video && !r.failed) ? RIVAL_RULES : "",
       `Rules for every title:
 - Language: English, always — whatever language the channel's titles, the working title, the brief or the material are in. A title in any other language is useless here.
 - Aim for 40-70 characters so it is not cut off in search; never over ${TITLE_MAX}.

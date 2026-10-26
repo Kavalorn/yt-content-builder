@@ -11,6 +11,7 @@ import { VideoNaming } from "../domain/naming";
 import { RemotionRegistry } from "../domain/remotion-registry";
 import { JobRepository } from "../infrastructure/persistence/job.repository";
 import { VideoAppDirectory } from "../infrastructure/video-apps/video-app.directory";
+import { SceneWorkspace } from "./scenes/scene-workspace";
 
 /** Тека сцен іде останньою: до неї треба зняти реєстрацію в Root.tsx. */
 const SCENES_LABEL = "сцени Remotion";
@@ -136,7 +137,9 @@ export class PurgeService {
     return [
       { label: "голос у public/", path: path.join(app.publicAudio, `${slug}-voice.wav`) },
       { label: "підкладка у public/", path: path.join(app.publicAudio, `${slug}-bed.mp3`) },
-      { label: "кадри", path: path.join(app.out, "stills", slug) },
+      // Лишки кроку сцен, що знімав кадр на акт для перегляду.
+      { label: "кадри (старі)", path: path.join(app.out, "stills", slug) },
+      { label: "позначка сцен", path: SceneWorkspace.donePath(app, slug) },
       // Лишки старого кроку мініатюри, що малював її Remotion'ом.
       { label: "матеріали мініатюри (старі)", path: path.join(app.root, "public", "thumb", slug) },
       { label: "мініатюри", path: path.join(app.out, "thumbs", slug) },

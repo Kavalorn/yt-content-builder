@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { CHARS_PER_SEC, SCRIPT_BLOCK_SPLIT } from "@ycb/contracts";
 import { PencilIcon } from "lucide-react";
 import { Button, CopyButton, ErrorNote, InfoTip, Label, Note, Textarea } from "@/shared/ui";
@@ -36,6 +37,7 @@ export function ScriptEditor({
   editable,
   draft,
   onDraft,
+  actions,
 }: {
   jobId: string;
   path: string;
@@ -44,6 +46,8 @@ export function ScriptEditor({
   /** `null` — не правимо, показуємо текст як є. */
   draft: string | null;
   onDraft: (next: string | null) => void;
+  /** Ще кнопки в шапці тексту, поруч із «Правити». */
+  actions?: ReactNode;
 }) {
   const save = useEditScript(jobId);
 
@@ -55,6 +59,7 @@ export function ScriptEditor({
             <span>Текст</span>
           </Label>
           <span className="ml-auto flex items-center gap-1">
+            {actions}
             <CopyButton value={text} label="скопіювати сценарій" />
             {editable && (
               <Button

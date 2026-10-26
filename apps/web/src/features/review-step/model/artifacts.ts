@@ -20,6 +20,15 @@ export type ScriptArtifacts = {
    * У прогонах до появи поля його немає — там усе відкрите стоїть прочитаним.
    */
   refsFailed?: { url: string; why: string }[];
+  /** Сторінки, яких людина не давала: модель знайшла й прочитала їх сама. */
+  refsFound?: string[];
+  /**
+   * Скільки тексту дали на сценарій (`chars`) проти потрібного (`needed`).
+   * `thin` — менше півтора сценарію; `find` — добір джерел був увімкнений.
+   * `retold` — знаки в субтитрах чужих відео: переказ, у `chars` не входить.
+   * Немає — обсягу не знали (сторінку дочитувала модель) або писали з пам'яті.
+   */
+  material?: { chars: number; retold?: number; needed: number; thin: boolean; find: boolean };
   /**
    * Джерела, дописані в кінець сценарію блоком `SOURCES_JSON`.
    *
@@ -41,6 +50,26 @@ export type ScriptArtifacts = {
    */
   sceneNotesPath?: string;
   sceneNotesSections?: number;
+  /** Оцінка тексту як ролика для каналу — кнопкою «Оцінити». Нове «Переписати» її прибирає. */
+  review?: ScriptReviewArtifact;
+  /** Текст до правки за оцінкою — щоб повернути його одним збереженням. */
+  beforeFixPath?: string;
+};
+
+/** Зауваження оцінки: що не так і що переписати. `block` — з одиниці; `null` — про весь текст. */
+export type ScriptIssue = { title: string; detail: string; quote: string; block: number | null };
+
+export type ScriptReviewArtifact = {
+  /** Від 1 до 10; `null` — модель числа не дала. */
+  score: number | null;
+  verdict: string;
+  strengths: string[];
+  issues: ScriptIssue[];
+  at: number;
+  model: string | null;
+  /** Коли переписано за цією оцінкою — і за якими зауваженнями, з нуля. */
+  fixedAt?: number;
+  fixed?: number[];
 };
 
 export type VoiceArtifacts = {
@@ -69,10 +98,28 @@ export type MusicArtifacts = {
 export type AssetsArtifacts = {
   voiceStatic?: string;
   bedStatic?: string;
+  /** Бренди з тексту: чий знак додано в бібліотеку, чий уже був і чий не знайшовся. */
+  logos?: BrandLogo[];
+  /** Чому знаки не шукались: сценарію немає, модель не відповіла. */
+  logosError?: string;
+};
+
+/**
+ * `added` — знак знайдено й покладено в бібліотеку; `exists` — уже був, і текст
+ * його називає; `linked` — уже був, але текст називає бренд інакше, і до файлу
+ * дописано назву; `failed` — не знайшовся ніде.
+ */
+export type BrandLogo = {
+  name: string;
+  status: "added" | "linked" | "exists" | "failed";
+  /** Назви, за якими знак знайдуть у тексті цього відео. */
+  aliases: string[];
+  file?: { set: string; name: string; path: string };
+  source?: "simple-icons" | "wikidata" | "site";
+  why?: string;
 };
 
 export type ScenesArtifacts = {
-  stills?: string[];
   acts?: { act: number; start: number; end: number }[];
   compositionId?: string;
   /** Правки, які вже внесли руками, — найдавніша перша. */

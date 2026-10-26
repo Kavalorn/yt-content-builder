@@ -1,3 +1,4 @@
+import { lastJsonObject } from "../../../platform/json-reply";
 import { DESCRIPTION_MAX, TITLE_MAX } from "./card";
 
 export type CardChapter = { i?: number; at?: unknown; title: string };
@@ -13,16 +14,13 @@ export type ParsedCard = {
 
 type Loose = Partial<Record<keyof ParsedCard, unknown>>;
 
-const CONTROL_ESCAPES: Record<string, string> = { "\n": String.raw`\n`, "\r": String.raw`\r`, "\t": String.raw`\t` };
-
 /**
- * Відповідь моделі на картку. Модель майже завжди додає абзац поза JSON,
- * тож шукаємо останній об'єкт, який розбирається. Порожній результат — не
+ * Відповідь моделі на картку — останній JSON у ній. Порожній результат — не
  * помилка: панель просто не покаже підказок.
  */
 export class CardReply {
   static parse(text: string): ParsedCard {
-    const parsed = CardReply.lastObject(text);
+    const parsed = lastJsonObject(text) as Loose | null;
     if (!parsed) return { titles: [], hook: null, chapters: [], tags: [], hashtags: [], description: null };
 
     return {
@@ -70,52 +68,5 @@ export class CardReply {
       const title = typeof c.title === "string" ? c.title.trim() : "";
       return title ? [{ i: typeof c.i === "number" ? c.i : undefined, at: c.at, title }] : [];
     });
-  }
-
-  /** Крок назад — явно: `lastIndexOf` з від'ємним індексом зациклився б на нулі. */
-  private static lastObject(text: string): Loose | null {
-    const end = text.lastIndexOf("}");
-    if (end < 0) return null;
-    for (let start = text.lastIndexOf("{", end); start >= 0; start -= 1) {
-      if (text[start] !== "{") continue;
-      const slice = text.slice(start, end + 1);
-      const value = CardReply.tryParse(slice) ?? CardReply.tryParse(CardReply.escapeControls(slice));
-      if (value && typeof value === "object") return value as Loose;
-    }
-    return null;
-  }
-
-  private static tryParse(raw: string): unknown {
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  }
-
-  /** Справжній перенос усередині рядка — формально зламаний JSON, по суті та сама відповідь. */
-  private static escapeControls(raw: string): string {
-    let out = "";
-    let inString = false;
-    let escaped = false;
-    for (const ch of raw) {
-      if (escaped) {
-        out += ch;
-        escaped = false;
-        continue;
-      }
-      if (ch === "\\") {
-        out += ch;
-        escaped = true;
-        continue;
-      }
-      if (ch === '"') {
-        inString = !inString;
-        out += ch;
-        continue;
-      }
-      out += inString && CONTROL_ESCAPES[ch] ? CONTROL_ESCAPES[ch] : ch;
-    }
-    return out;
   }
 }

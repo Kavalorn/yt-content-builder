@@ -104,14 +104,26 @@ export function VideoRetention({
       />
 
       {retention.chapters.length > 0 && (
-        <ol className="text-muted-foreground grid gap-x-6 gap-y-0.5 text-xs sm:grid-cols-2">
-          {retention.chapters.map((c) => (
-            <li key={c.at} className="flex gap-2">
-              <span className="text-foreground w-10 shrink-0 tabular-nums">{fmt.clock(c.at)}</span>
-              <span className="truncate">{c.title}</span>
-            </li>
-          ))}
-        </ol>
+        <div className="grid gap-1">
+          <div className="flex items-center gap-1 text-xs">
+            <span className="text-muted-foreground">Розділи й скільки за кожен пішло</span>
+            <InfoTip>
+              Частка тих, хто почав дивитись. Розділи наших відео — блоки сценарію, тож так видно, який акт
+              губить глядачів. Перший рахується від початку відео: у вступі йдуть найбільше з будь-якого відео.
+            </InfoTip>
+          </div>
+          <ol className="text-muted-foreground grid gap-x-6 gap-y-0.5 text-xs sm:grid-cols-2">
+            {retention.chapters.map((c) => (
+              <li key={c.at} className="flex gap-2">
+                <span className="text-foreground w-10 shrink-0 tabular-nums">{fmt.clock(c.at)}</span>
+                <span className="min-w-0 flex-1 truncate">{c.title}</span>
+                {c.loss !== null && c.loss > 0 && (
+                  <span className="text-destructive shrink-0 tabular-nums">−{fmt.percent(c.loss)}</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
     </div>
   );

@@ -4,6 +4,7 @@ import { MediaModule } from "../media/public-api";
 import { PublishingModule } from "../publishing/public-api";
 import { SettingsModule } from "../settings/public-api";
 import { AssetLibraryService } from "./application/asset-library.service";
+import { BrandLogoService } from "./application/brand-logo.service";
 import { ImageLabService } from "./application/image-lab.service";
 import { ImageRecipeRunner } from "./application/image-recipe.runner";
 import { MusicBenchService } from "./application/music-bench.service";
@@ -13,6 +14,7 @@ import { TrackLibraryService } from "./application/track-library.service";
 import { VoiceLabService } from "./application/voice-lab.service";
 import { VoicePartsRunner } from "./application/voice-parts.runner";
 import { AssetSetDirectory } from "./infrastructure/asset-sets/asset-set.directory";
+import { LogoSources } from "./infrastructure/logos/logo-sources";
 import { OpenRouterImagesClient } from "./infrastructure/openrouter/openrouter-images.client";
 import { OpenRouterSpeechClient } from "./infrastructure/openrouter/openrouter-speech.client";
 import { MusicPoolStore } from "./infrastructure/persistence/music-pool.store";
@@ -49,7 +51,9 @@ import { VoiceController } from "./interface/http/voice.controller";
     VoiceLabService,
     AssetSetDirectory,
     AssetLibraryService,
+    LogoSources,
+    BrandLogoService,
   ],
-  exports: [TrackCatalog, MusicPoolService, ThumbTemplateService, ImageRecipeRunner, AssetLibraryService],
+  exports: [TrackCatalog, MusicPoolService, ThumbTemplateService, ImageRecipeRunner, AssetLibraryService, BrandLogoService],
 })
 export class LibraryModule {}

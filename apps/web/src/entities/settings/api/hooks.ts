@@ -10,9 +10,14 @@ import type { ProfilesPayload, ProviderId, ProviderState, StepKey, StepMode } fr
  * Поки ці числа були зашиті в компонент, вони розходились із сервером мовчки.
  */
 
+/** Матеріалу замало на довжину: «авто» — модель добирає першоджерела сама, «вручну» — пише з того, що дали. */
+export type FindSources = "auto" | "manual";
+
 export type Defaults = ProfilesPayload & {
   stepModes: Record<StepKey, StepMode>;
   voice: string;
+  /** Одне на всі задачі; діє з наступного прогону кроку сценарію. */
+  findSources: FindSources;
 };
 
 /**
@@ -93,6 +98,14 @@ export function useSaveDefaults() {
   return useMutation({
     mutationFn: (input: Record<string, unknown>) =>
       http.patch<Defaults>("/api/defaults/profiles", input),
+    onSuccess: (next) => client.setQueryData(qk.defaults, next),
+  });
+}
+
+export function useSaveFindSources() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: FindSources) => http.patch<Defaults>("/api/defaults/sources", { mode }),
     onSuccess: (next) => client.setQueryData(qk.defaults, next),
   });
 }

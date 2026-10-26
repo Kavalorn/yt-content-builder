@@ -48,6 +48,12 @@ export class VoiceStep extends PipelineStep {
     return path.join(ttsProject.outputProjects, VideoNaming.dirName(videoNo), "chunks", `chunk_${String(id).padStart(4, "0")}.wav`);
   }
 
+  /** Відмічені, яких цей прогін не переозвучував; порожньо — `undefined`. */
+  static stillMarked(marked: number[] | undefined, regen: number[] | undefined): number[] | undefined {
+    const left = (marked ?? []).filter((id) => !regen?.includes(id));
+    return left.length ? left : undefined;
+  }
+
   override async isDone(ctx: StepContext): Promise<boolean> {
     const { voiceWav, toonPath, voiceRegen } = ctx.state;
     if (!voiceWav || !toonPath || voiceRegen?.length) return false;
@@ -89,6 +95,11 @@ export class VoiceStep extends PipelineStep {
       toonPath: result.toon ?? undefined,
       timelineCsv: result.timeline_csv ?? undefined,
       voiceRegen: undefined,
+      // Сервіс перегенерує кожен чанк, текст якого розійшовся з начитаним, — після
+      // вдалого прогону змінених фрагментів не лишається, хоч би що замовляли.
+      voiceEdits: undefined,
+      // Галочка знімається лише з того, що справді переозвучено цим прогоном.
+      voiceMarked: VoiceStep.stillMarked(ctx.state.voiceMarked, regen),
     });
     ctx.setArtifacts({
       wav: result.wav,

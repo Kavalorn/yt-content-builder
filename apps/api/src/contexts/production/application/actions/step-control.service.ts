@@ -35,6 +35,14 @@ export class StepControlService {
     if (step.status !== "waiting" && step.status !== "awaiting_input") {
       throw new JobRequestError(`крок у стані «${step.status}», підтверджувати нічого`);
     }
+    // Текст фрагмента вже новий, а звук ще старий: далі музика й сцени пішли б за ним.
+    const edited = Object.keys(this.jobs.state(jobId).voiceEdits ?? {});
+    if (body.step === "voice" && edited.length) {
+      throw new JobRequestError(
+        `змінені фрагменти ще не переозвучені: ${edited.map((id) => `#${id}`).join(", ")} — перегенеруйте або поверніть текст`,
+        409,
+      );
+    }
 
     if (body.musicMode) this.jobs.patch(jobId, { music_mode: body.musicMode });
     if (body.musicTrack) this.jobs.patch(jobId, { music_track: body.musicTrack });
@@ -61,6 +69,8 @@ export class StepControlService {
     if (STEP_KEYS.indexOf(from) <= STEP_KEYS.indexOf("scenes")) this.jobs.patchState(jobId, { scenesAccepted: undefined });
     // Переозвучка цілком накриває замовлений дубль окремого чанка.
     if (STEP_KEYS.indexOf(from) <= STEP_KEYS.indexOf("voice")) this.jobs.patchState(jobId, { voiceRegen: undefined });
+    // Новий сценарій — нові блоки: позначки правок і галочки фрагментів стосувались старого.
+    if (from === "script") this.jobs.patchState(jobId, { voiceEdits: undefined, voiceMarked: undefined });
     this.steps.resetFrom(jobId, from);
     this.queue.enqueue(jobId);
     this.journal.stateChanged(jobId);

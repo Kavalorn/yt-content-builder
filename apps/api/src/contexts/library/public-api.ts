@@ -16,6 +16,9 @@ export {
   type ThumbLibraryRefs,
   type ThumbPlan,
 } from "./application/asset-library.service";
+/** Знаки брендів, яких у бібліотеці ще немає, — крок «Розкладка ассетів» шукає їх сам. */
+export { BrandLogoService, type BrandVideo } from "./application/brand-logo.service";
+export type { BrandLogo, BrandLogoStatus, LogoSource } from "./domain/brand-logo";
 
 /** Порти, якими бібліотека питає виробництво; реалізує їх виробництво. */
 export { TrackUsage, type TrackUse } from "./application/ports/track-usage.port";

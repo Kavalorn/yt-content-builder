@@ -16,6 +16,7 @@ exports[`договір API > /api/defaults 1`] = `
       "xhigh",
       "max",
     ],
+    "findSources": "auto",
     "models": {
       "anthropic": {
         "безкоштовних": 0,

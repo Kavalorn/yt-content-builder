@@ -25,12 +25,13 @@ import { useThumbTemplates, useTrackPool, useVoices } from "@/entities/catalog";
 import { useCreateJob, useOpenJob } from "@/entities/job";
 import { ChannelLabel, useActiveChannel } from "@/entities/youtube";
 import { ProfileRows, standingPreset } from "@/entities/profile";
-import { defaultChoice, useDefaults } from "@/entities/settings";
+import { FindSourcesToggle, defaultChoice, useDefaults } from "@/entities/settings";
 import { STEP_ORDER, STEP_TITLES } from "@/entities/step";
 import { useDeleteDraft, useSaveDraft } from "../api/drafts";
 import { draftFilled, draftTargetSec, useDraft } from "../model/draft-store";
 import { useFullRefs } from "../model/full-refs";
 import { useAngleInDescription } from "../model/use-title-ideas";
+import { RefSearch } from "./RefSearch";
 import { ResearchField } from "./ResearchField";
 import { ScheduleStart } from "./ScheduleStart";
 import { TitleField } from "./TitleField";
@@ -235,13 +236,37 @@ export function CreateJobForm() {
               Порожньо — модель пише з пам&apos;яті.
             </p>
             <p>
+              Посилання на чуже відео YouTube — сервер бере його субтитри й опис. «10 назв» шукають тій самій темі
+              інший кут, а сценарій не переказує відео: бере з нього тему, а факти — з першоджерел.
+            </p>
+            <p>
+              «Знайти» — модель шукає в мережі першоджерела й те, чого бракує, від того, що вже тут, а без посилань —
+              від назви й опису. Знайдене додається в поле разом із приміткою — усе або по одному.
+            </p>
+            <p>
+              «Добирати» — коли в посиланнях тексту менше, ніж півтора сценарію. Авто — модель сама шукає два-три
+              першоджерела (статтю, анонс, репозиторій) і пише й з них. Вручну — лише з ваших, а журнал попередить,
+              що текст доведеться розтягувати. Перемикач один на всі задачі й діє з наступного прогону кроку
+              «Сценарій», зокрема з «Переписати».
+            </p>
+            <p>
               «Читати цілком» — для назв і оцінки назви: модель бачить статті повністю (до 120 000 символів кожну,
               200 000 разом), а не уривки. Довше, а на платних моделях — дорожче. Сценарист читає статті цілком
               завжди.
             </p>
           </>
         }
-        meta={manual ? "не потрібні" : <FullRefsToggle />}
+        meta={
+          manual ? (
+            "не потрібні"
+          ) : (
+            <span className="inline-flex items-center gap-3">
+              <FindSourcesToggle />
+              <FullRefsToggle />
+              <RefSearch />
+            </span>
+          )
+        }
       >
         <Textarea
           value={manual ? "" : draft.refs}
@@ -350,7 +375,8 @@ export function CreateJobForm() {
               Авто — крок іде далі сам. Підтвердити — чекає вашого «далі». Вручну — роботу робите ви.
             </p>
             <p>
-              Ручний сценарій іде без підтвердження: крок лише кладе текст на диск і міряє довжину.
+              Ручний сценарій крок кладе на диск, міряє й чекає вашого «далі»: там його можна оцінити й
+              виправити за оцінкою.
             </p>
             <p>Ручна мініатюра — на кроці буде поле для картинки, модель кадрів не малює.</p>
           </InfoTip>

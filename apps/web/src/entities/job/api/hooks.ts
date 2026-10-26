@@ -211,6 +211,59 @@ export function useRegenChunk(jobId: string) {
 }
 
 /**
+ * Змінені й відмічені фрагменти новими дублями: відповідь уже з кроком «у
+ * черзі», кнопки гаснуть самі. Що саме переозвучувати, сервер бере зі стану задачі.
+ */
+export function useRegenMarked(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => jobApi.regenMarked(jobId),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/**
+ * Галочки на фрагментах — у стан задачі, щоб пережили перезавантаження. Поки
+ * запит іде, картка показує `variables`: галочка ставиться одразу, а не після відповіді.
+ */
+export function useMarkChunks(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (chunks: number[]) => jobApi.markChunks(jobId, chunks),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/**
+ * Новий текст фрагмента озвучки. Він лягає в сценарій, тож перечитуються і
+ * список фрагментів (позначка «змінено»), і файл сценарію — його показує крок
+ * «Сценарій», а кешується той назавжди.
+ */
+export function useEditChunk(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ chunk, text }: { chunk: number; text: string; scriptPath?: string }) =>
+      jobApi.editChunk(jobId, chunk, text),
+    onSuccess: async (detail, { scriptPath }) => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["job", jobId, "voice-chunks"] }),
+        scriptPath ? client.invalidateQueries({ queryKey: ["file", scriptPath] }) : null,
+      ]);
+      return absorb(client, detail);
+    },
+  });
+}
+
+/** Уся озвучка новими дублями: відповідь уже з кроком «у черзі», кнопки гаснуть самі. */
+export function useRegenVoice(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => jobApi.regenVoice(jobId),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/**
  * Зберегти сценарій, виправлений у картці кроку.
  *
  * Файл сценарію кешується назавжди (`useFileText`), тож новий текст кладемо в
@@ -222,6 +275,34 @@ export function useEditScript(jobId: string) {
     mutationFn: ({ text }: { text: string; path: string }) => jobApi.editScript(jobId, text),
     onSuccess: (detail, { text, path }) => {
       client.setQueryData(["file", path], `${text.replace(/\r\n?/g, "\n").trim()}\n`);
+      return absorb(client, detail);
+    },
+  });
+}
+
+/**
+ * Оцінка сценарію моделлю. Виклик іде хвилини, і відповідь приходить, коли
+ * оцінка вже лежить в артефактах кроку.
+ */
+export function useReviewScript(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => jobApi.reviewScript(jobId),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/**
+ * Переписати сценарій за оцінкою. Новий текст пише модель на сервері, тож у
+ * кеш його не покласти: файли (`paths` — сценарій і копія до правки)
+ * перечитуються.
+ */
+export function useFixScript(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ issues }: { issues: number[]; paths: string[] }) => jobApi.fixScript(jobId, issues),
+    onSuccess: async (detail, { paths }) => {
+      await Promise.all(paths.map((path) => client.invalidateQueries({ queryKey: ["file", path] })));
       return absorb(client, detail);
     },
   });

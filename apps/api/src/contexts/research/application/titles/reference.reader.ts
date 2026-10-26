@@ -30,16 +30,24 @@ export class ReferenceReader {
     }
   }
 
-  /** Відео з нашої дошки трендів ми вже знаємо — разом із тим, як воно зайшло. */
+  /**
+   * Відео з нашої дошки трендів ми вже знаємо — разом із тим, як воно зайшло.
+   * Субтитри — попереду опису: уривок обріже хвіст, і хай це буде опис.
+   */
   private async video(base: ReadRef, id: string): Promise<ReadRef> {
     const known = this.trends.knownVideo(id);
     try {
       const page = await this.videos.read(id);
+      const text = [page.captions?.text, page.about && `Description:\n${page.about}`].filter(Boolean).join("\n\n");
       return {
         ...base,
         headline: page.title,
-        text: page.about,
-        video: { channel: page.author ?? known?.channel ?? null, outlier: known?.outlier ?? null },
+        text: text || null,
+        video: {
+          channel: page.author ?? known?.channel ?? null,
+          outlier: known?.outlier ?? null,
+          transcript: page.captions !== null,
+        },
       };
     } catch (error) {
       return known

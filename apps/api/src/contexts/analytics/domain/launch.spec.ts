@@ -185,6 +185,21 @@ describe("утримання", () => {
     expect(RetentionCurve.aboveTypical([{ at: 0.5, watch: 0.5, relative: null }])).toBeNull();
   });
 
+  it("втрата за розділ — від усіх, хто почав, і до початку наступного", () => {
+    const chapters = [
+      { at: 0, title: "Вступ" },
+      { at: 240, title: "Проблема" },
+      { at: 290, title: "Рішення" },
+    ];
+    const [intro, problem, solution] = RetentionCurve.chapterLosses(points, 600, chapters);
+    // До 240 с (40 %): 1 − 0,8. Далі 0,8 → ~0,76 на 290 с, а обрив на 50 % — уже в «Рішенні».
+    expect(intro).toBeCloseTo(0.2);
+    expect(problem).toBeCloseTo(0.8 - RetentionCurve.watchAt(points, 290, 600)!);
+    expect(solution).toBeCloseTo(RetentionCurve.watchAt(points, 290, 600)! - points.at(-1)!.watch);
+    // Крива коротша за відео — кінця розділу не знаємо.
+    expect(RetentionCurve.chapterLosses(points, 600, [{ at: 0, title: "A" }, { at: 700, title: "B" }])[1]).toBeNull();
+  });
+
   it("розділ — останній, що почався до цієї миті", () => {
     const chapters = [
       { at: 0, title: "A" },

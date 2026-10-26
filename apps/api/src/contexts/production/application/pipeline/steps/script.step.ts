@@ -2,13 +2,14 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
 import { exists, readText, writeFile } from "../../../../../platform/files";
+import { SettingsService } from "../../../../settings/public-api";
 import { VideoNaming } from "../../../domain/naming";
 import { ScriptSources } from "../../../domain/parse/sources";
 import { Timeline } from "../../../domain/parse/timings";
 import { References, type Reference } from "../../../domain/refs";
 import { ScriptFiles } from "../../../domain/script-files";
 import { JobNamingService } from "../../job-naming.service";
-import type { ResearchFile, ScriptBrief } from "../../prompts/script";
+import { ScriptPrompt, type Material, type ResearchFile, type ScriptBrief } from "../../prompts/script";
 import { ScriptMeter, type PlanCheck } from "../../script/script-meter";
 import { ScriptWriter, type ScriptReading } from "../../script/script-writer";
 import { SourceDownloader } from "../../script/source-downloader";
@@ -36,6 +37,7 @@ export class ScriptStep extends PipelineStep {
     private readonly meter: ScriptMeter,
     private readonly writer: ScriptWriter,
     private readonly downloader: SourceDownloader,
+    private readonly settings: SettingsService,
   ) {
     super();
   }
@@ -66,13 +68,17 @@ export class ScriptStep extends PipelineStep {
       assetsDir,
       refs,
       sceneNotesPath: path.join(assetsDir, ScriptFiles.SCENE_NOTES),
+      // Читається щоразу: перемкнули — і «Переписати» вже йде по-новому.
+      findSources: this.settings.flag("scriptFindSources", true),
     };
     const scriptPath = path.join(brief.assetsDir, "script-en.md");
     const project = VideoNaming.dirName(videoNo);
     await mkdir(brief.assetsDir, { recursive: true });
     ctx.log(`відео ${project}, ціль ${ctx.job.target_sec} с`);
 
-    const reading = manual ? await this.layManual(ctx, scriptPath) : await this.writeWithModel(ctx, brief, refs);
+    const { reading, material } = manual
+      ? { reading: await this.layManual(ctx, scriptPath), material: null }
+      : await this.writeWithModel(ctx, brief, refs);
     if (!(await exists(scriptPath))) {
       throw new Error(manual ? `не вийшло покласти ${scriptPath}` : `claude не створив ${scriptPath}`);
     }
@@ -97,6 +103,9 @@ export class ScriptStep extends PipelineStep {
       refsRead: manual ? [] : outcome.read,
       // Відкрите, але не прочитане: 404, пейвол, оболонка JavaScript — з причиною.
       refsFailed: manual ? [] : outcome.failed,
+      // Сторінки, яких людина не давала, — модель знайшла їх сама.
+      refsFound: reading.found,
+      material: material ?? undefined,
       chars: check.chars,
       blocks: blocks.length,
       chunks: check.chunks,
@@ -110,15 +119,27 @@ export class ScriptStep extends PipelineStep {
     ctx.progress({ done: 2, total: 2, message: "готово" });
   }
 
-  private async writeWithModel(ctx: StepContext, brief: ScriptBrief, refs: Reference[]): Promise<ScriptReading> {
+  private async writeWithModel(
+    ctx: StepContext,
+    brief: ScriptBrief,
+    refs: Reference[],
+  ): Promise<{ reading: ScriptReading; material: (Material & { find: boolean }) | null }> {
     brief.research = await ScriptStep.layResearch(ctx, brief.assetsDir);
     if (refs.length > 0) {
       ctx.log(`джерел: ${refs.length}`);
       brief.sources = await this.downloader.download(ctx, refs, path.join(brief.assetsDir, "sources"));
     }
+    const material = ScriptPrompt.material(brief);
+    const find = brief.findSources === true;
+    if (material?.thin) {
+      const retold = material.retold > 0 ? ` (і ${material.retold} у субтитрах чужого відео — це переказ)` : "";
+      const what = `матеріалу ${material.chars} знаків${retold} на сценарій у ${material.needed}`;
+      if (find) ctx.log(`${what} — модель добере першоджерела сама`);
+      else ctx.log(`${what}, а добір джерел вимкнено — текст доведеться розтягувати`, "warn");
+    }
     // Опис минулого прогону — геть: не напише модель новий — сцени не підуть за старим текстом.
     await rm(brief.sceneNotesPath, { force: true });
-    return this.writer.write(ctx, brief);
+    return { reading: await this.writer.write(ctx, brief), material: material && { ...material, find } };
   }
 
   /** Звіт дослідження — на диск, щоразу з бази: модель читає його інструментом, як і джерела. */
@@ -159,7 +180,7 @@ export class ScriptStep extends PipelineStep {
       await writeFile(scriptPath, `${text}\n`);
       ctx.log(`текст із форми: ${text.length} символів → ${scriptPath}`);
     }
-    return { opened: [], read: [], failed: new Map(), research: false };
+    return { opened: [], read: [], failed: new Map(), research: false, found: [] };
   }
 
   /**

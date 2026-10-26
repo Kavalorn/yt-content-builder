@@ -179,14 +179,17 @@ export class JobCreationService {
     return this.channels.find(channelId)!;
   }
 
-  /** Ручний текст уже погоджений тим, хто його вставив: пауза «подивіться» показала б людині її ж абзаци. */
+  /**
+   * Ручний текст чекає «далі»: до озвучки його можна оцінити й виправити за
+   * оцінкою. Раніше він ішов далі сам — пауза показала б людині її ж абзаци.
+   */
   private static modes(wanted: Record<string, StepMode> | undefined, scriptMode: ScriptMode) {
     const modes = { ...config.defaultStepModes };
     for (const key of STEP_KEYS) {
       const mode = wanted?.[key];
       if (mode === "auto" || mode === "confirm") modes[key] = mode;
     }
-    if (scriptMode === "manual") modes.script = "auto";
+    if (scriptMode === "manual") modes.script = "confirm";
     return modes;
   }
 }

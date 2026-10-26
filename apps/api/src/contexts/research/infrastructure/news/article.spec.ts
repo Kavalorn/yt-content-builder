@@ -160,21 +160,78 @@ describe("відео YouTube", () => {
 
   const OEMBED =
     "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ";
+  const WATCH = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  const PLAYER = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+  const TRACK = "https://www.youtube.com/api/timedtext?v=dQw4w9WgXcQ&lang=en";
 
-  it("назва й автор — з oEmbed, опис — з мета-тегу сторінки", async () => {
+  it("опис і субтитри — з плеєра: ручні англійські, абзацами по хвилині", async () => {
     const asked = web({
       [OEMBED]: { type: "application/json", body: JSON.stringify({ title: "I tried every TTS", author_name: "Rival" }) },
-      "https://www.youtube.com/watch?v=dQw4w9WgXcQ": {
+      [PLAYER]: {
+        type: "application/json",
+        body: JSON.stringify({
+          playabilityStatus: { status: "OK" },
+          videoDetails: { shortDescription: "Five models, one GPU.\nPaper: https://arxiv.org/abs/2610.00001", lengthSeconds: "446" },
+          captions: {
+            playerCaptionsTracklistRenderer: {
+              captionTracks: [
+                { baseUrl: `${TRACK}&kind=asr`, languageCode: "en", kind: "asr" },
+                { baseUrl: TRACK, languageCode: "en" },
+              ],
+            },
+          },
+        }),
+      },
+      [`${TRACK}&fmt=srv1`]: {
+        type: "text/xml; charset=UTF-8",
+        body:
+          '<?xml version="1.0" encoding="utf-8" ?><transcript>' +
+          '<text start="0" dur="4.2">Adobe&amp;#39;s new\nmodel</text><text start="3.1" dur="2">is &amp;quot;free&amp;quot;</text>' +
+          '<text start="30" dur="2"> </text><text start="61.5" dur="3">but the GPU bill isn&amp;#39;t.</text></transcript>',
+      },
+    });
+
+    expect(await videos.read("dQw4w9WgXcQ")).toEqual({
+      title: "I tried every TTS",
+      author: "Rival",
+      about: "Five models, one GPU.\nPaper: https://arxiv.org/abs/2610.00001",
+      lengthSec: 446,
+      captions: { language: "en", auto: false, text: `[0:00] Adobe's new model is "free"\n\n[1:01] but the GPU bill isn't.` },
+    });
+    // Опис уже є — сторінку відео не відкривали.
+    expect(asked).not.toContain(WATCH);
+  });
+
+  it("доріжка: ручна англійська → будь-яка англійська → ручна мовою ролика → розпізнана", () => {
+    const t = (languageCode: string, kind?: string) => ({ baseUrl: `${TRACK}-${languageCode}-${kind}`, languageCode, kind });
+    expect(YouTubeVideoReader.pickTrack([t("en", "asr"), t("en-GB")])).toEqual(t("en-GB"));
+    expect(YouTubeVideoReader.pickTrack([t("de"), t("en", "asr")])).toEqual(t("en", "asr"));
+    expect(YouTubeVideoReader.pickTrack([t("de"), t("uk"), t("uk", "asr")])).toEqual(t("uk"));
+    expect(YouTubeVideoReader.pickTrack([t("uk", "asr"), t("de")])).toEqual(t("uk", "asr"));
+    expect(YouTubeVideoReader.pickTrack([{ languageCode: "en" }])).toBeNull();
+  });
+
+  it("плеєр не відповів жоден — опис з мета-тегу сторінки, субтитрів немає", async () => {
+    const asked = web({
+      [OEMBED]: { type: "application/json", body: JSON.stringify({ title: "I tried every TTS", author_name: "Rival" }) },
+      [WATCH]: {
         body: '<html><head><meta property="og:description" content="Five models, one GPU."></head><body></body></html>',
       },
     });
-    expect(await videos.read("dQw4w9WgXcQ")).toEqual({ title: "I tried every TTS", author: "Rival", about: "Five models, one GPU." });
-    expect(asked).toHaveLength(2);
+    expect(await videos.read("dQw4w9WgXcQ")).toEqual({
+      title: "I tried every TTS",
+      author: "Rival",
+      about: "Five models, one GPU.",
+      lengthSec: null,
+      captions: null,
+    });
+    // Обидва клієнти плеєра спробувано.
+    expect(asked.filter((url) => url === PLAYER)).toHaveLength(2);
   });
 
   it("сторінка не віддалась — лишаються назва й автор; oEmbed не знає відео — відмова словами", async () => {
     web({ [OEMBED]: { type: "application/json", body: JSON.stringify({ title: "Назва", author_name: "Автор" }) } });
-    expect(await videos.read("dQw4w9WgXcQ")).toEqual({ title: "Назва", author: "Автор", about: null });
+    expect(await videos.read("dQw4w9WgXcQ")).toEqual({ title: "Назва", author: "Автор", about: null, lengthSec: null, captions: null });
 
     vi.restoreAllMocks();
     web({});

@@ -33,11 +33,11 @@ import { ProfileChoices } from "./application/profiles/profile-choices.service";
 import { PurgeService } from "./application/purge.service";
 import { JobQueue } from "./application/queue/job-queue.service";
 import { SceneAuthor } from "./application/scenes/scene-author";
-import { SceneStills } from "./application/scenes/scene-stills";
 import { SceneLibrary } from "./application/scenes/scene-library";
 import { SceneWorkspace } from "./application/scenes/scene-workspace";
 import { ScriptEditService } from "./application/script/script-edit.service";
 import { ScriptMeter } from "./application/script/script-meter";
+import { ScriptReviewService } from "./application/script/script-review.service";
 import { ScriptWriter } from "./application/script/script-writer";
 import { SourceDownloader } from "./application/script/source-downloader";
 import { ThumbRecipe } from "./application/thumb/thumb-recipe";
@@ -82,7 +82,6 @@ const PIPELINE = [
   SceneWorkspace,
   SceneLibrary,
   SceneAuthor,
-  SceneStills,
   ThumbFiles,
   ThumbCritic,
   ThumbRecipe,
@@ -102,6 +101,7 @@ const APPLICATION = [
   VoiceActionsService,
   PublishActionsService,
   ScriptEditService,
+  ScriptReviewService,
   EstimateService,
   PresetsService,
   ProfileChoices,

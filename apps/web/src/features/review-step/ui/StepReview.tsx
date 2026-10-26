@@ -2,8 +2,7 @@ import type { Job, Step } from "@/shared/api";
 import { fileUrl } from "@/shared/api";
 import { Note } from "@/shared/ui";
 import { hasResult, isBlocked, isStartGate } from "@/entities/step";
-import { artifactsOf, type AssetsArtifacts } from "../model/artifacts";
-import { ContinueBar } from "./ContinueBar";
+import { AssetsReview } from "./AssetsReview";
 import { StartBar } from "./StartBar";
 import { MusicReview } from "./MusicReview";
 import { PublishReview } from "./PublishReview";
@@ -130,19 +129,20 @@ export function StepReview({
     case "script":
       return <ScriptReview jobId={job.id} step={step} />;
     case "voice":
-      return <VoiceReview jobId={job.id} step={step} />;
-    case "music":
-      return <MusicReview job={job} step={step} />;
-    case "assets": {
-      const a = artifactsOf<AssetsArtifacts>(step);
       return (
-        <ContinueBar
+        <VoiceReview
           jobId={job.id}
           step={step}
-          note={[a.voiceStatic, a.bedStatic].filter(Boolean).join(" · ")}
+          jobBusy={job.status === "running" || job.status === "pending"}
+          editedIds={Object.keys(job.state.voiceEdits ?? {}).map(Number)}
+          markedIds={job.state.voiceMarked ?? []}
+          scriptPath={job.state.scriptPath}
         />
       );
-    }
+    case "music":
+      return <MusicReview job={job} step={step} />;
+    case "assets":
+      return <AssetsReview jobId={job.id} step={step} />;
     case "scenes":
       return <ScenesReview job={job} step={step} />;
     case "render":

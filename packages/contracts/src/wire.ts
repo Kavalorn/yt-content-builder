@@ -33,6 +33,10 @@ export type JobState = {
   voiceWav?: string;
   /** Чанки озвучки, замовлені новим дублем, — крок перегенерує їх наступним заходом. */
   voiceRegen?: number[];
+  /** Фрагменти, текст яких змінено після озвучки: номер → текст блоку до першої правки. */
+  voiceEdits?: Record<string, string>;
+  /** Фрагменти, відмічені галочкою на переозвучку, хоч текст у них і не мінявся. */
+  voiceMarked?: number[];
   musicWav?: string;
   musicMp3?: string;
   renderPath?: string;
@@ -400,6 +404,16 @@ export type VoiceChunk = {
   wav: string;
   similarity: number | null;
   problems: string[];
+  /**
+   * Блок сценарію, з якого зроблено чанк, — те, що правиться. `null` — блоки
+   * не збігаються з чанками один до одного (довгий блок чанкер ділить), і правити
+   * фрагмент тут нема як.
+   */
+  script: string | null;
+  /** Текст змінено після озвучки: аудіо ще старе, чанк треба перегенерувати. */
+  edited: boolean;
+  /** Текст блоку до першої правки — щоб повернути. Є лише в `edited`. */
+  original: string | null;
 };
 
 /**
@@ -1283,6 +1297,28 @@ export type TitleIdeas = {
    * модель не оцінила.
    */
   fill: { score: number; why: string; minutes: number | null } | null;
+  provider: ProviderId;
+  model: string;
+  modelTitle: string;
+  durationMs: number;
+};
+
+/** Що за сторінку знайшла модель: від неї залежить, наскільки їй вірити як джерелу. */
+export type FoundRefKind = "announcement" | "paper" | "repo" | "docs" | "benchmark" | "news" | "analysis" | "other";
+
+/**
+ * Сторінка, яку модель знайшла для відео. `note` — що звідти взяти: лягає
+ * приміткою після посилання. `opened` — модель справді відкрила її; ні —
+ * адресу варто перевірити, перш ніж додавати.
+ */
+export type FoundRef = { url: string; title: string; kind: FoundRefKind; note: string; opened: boolean };
+
+/** Референси, знайдені моделлю з кнопки біля поля «Референси». */
+export type FoundRefs = {
+  found: FoundRef[];
+  /** Від чого шукала: від референсів (і звіту), чи — коли їх немає — від назви й опису. */
+  basis: TitleIdeasBasis;
+  refs: TitleIdeasRef[];
   provider: ProviderId;
   model: string;
   modelTitle: string;

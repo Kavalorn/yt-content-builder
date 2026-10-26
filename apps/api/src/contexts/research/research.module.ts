@@ -29,6 +29,7 @@ import { ResearchOrphans } from "./application/research-orphans.service";
 import { SourceTextReader } from "./application/sources/source-text.reader";
 import { TextModelService } from "./application/text-model/text-model.service";
 import { ReferenceReader } from "./application/titles/reference.reader";
+import { RefSearchService } from "./application/titles/ref-search.service";
 import { TitleCheckService } from "./application/titles/title-check.service";
 import { TitleIdeasService } from "./application/titles/title-ideas.service";
 import { TitleMaterialReader } from "./application/titles/title-material";
@@ -64,6 +65,7 @@ import { InboxController } from "./interface/http/inbox.controller";
 import { InterestController } from "./interface/http/interest.controller";
 import { NewsController } from "./interface/http/news.controller";
 import { PeopleController } from "./interface/http/people.controller";
+import { ReferencesController } from "./interface/http/references.controller";
 import { TitlesController } from "./interface/http/titles.controller";
 import { TrendsController } from "./interface/http/trends.controller";
 import { ResearchOwner } from "./interface/http/research-owner";
@@ -71,7 +73,15 @@ import { ResearchOwner } from "./interface/http/research-owner";
 /** Контекст розвідки: тренди ніші, стрічка новин, інтерес до тем, люди, підписки й назви для нового відео. */
 @Module({
   imports: [AssistantModule, AnalyticsModule, PublishingModule, SettingsModule],
-  controllers: [TrendsController, NewsController, InterestController, PeopleController, InboxController, TitlesController],
+  controllers: [
+    TrendsController,
+    NewsController,
+    InterestController,
+    PeopleController,
+    InboxController,
+    TitlesController,
+    ReferencesController,
+  ],
   providers: [
     TrendRepository,
     NewsRepository,
@@ -112,6 +122,7 @@ import { ResearchOwner } from "./interface/http/research-owner";
     TitleMaterialReader,
     TitleIdeasService,
     TitleCheckService,
+    RefSearchService,
     InterestRepository,
     WikipediaSource,
     HackerNewsSource,

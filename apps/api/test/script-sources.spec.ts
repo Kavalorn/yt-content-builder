@@ -22,10 +22,12 @@ import { SourceDownloader } from "../src/contexts/production/application/script/
 
 const model = {
   call: vi.fn(),
-  dialectFor: vi.fn(() => ({ read: "Read", write: "Write", edit: "Edit", bash: "Bash", web: "WebFetch" })),
+  dialectFor: vi.fn(() => ({ read: "Read", write: "Write", edit: "Edit", bash: "Bash", web: "WebFetch", search: "WebSearch" })),
 };
 const research = { readSource: vi.fn() };
 const media = { callService: vi.fn() };
+/** Прапорці — як у базі, де їх ще ніхто не чіпав: діє типове значення. */
+const settings = { flag: vi.fn() };
 
 /** Назву тут не рахують: у задачі вже є і номер відео, і slug. */
 const scriptStep = new ScriptStep(
@@ -33,6 +35,7 @@ const scriptStep = new ScriptStep(
   new ScriptMeter({ call: media.callService } as never),
   new ScriptWriter(model as never),
   new SourceDownloader({ read: research.readSource } as never),
+  settings as never,
 );
 
 const MIMO = "https://mimo.xiaomi.com/mimo-v2-6";
@@ -81,6 +84,9 @@ beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "ycb-script-"));
   logs = [];
   artifacts = {};
+
+  settings.flag.mockReset();
+  settings.flag.mockImplementation((_name: string, fallback = false) => fallback);
 
   research.readSource.mockReset();
   research.readSource.mockImplementation(async (url: string) => {
@@ -166,12 +172,159 @@ describe("джерела сценарію", () => {
     expect(said).toContain(`warn: не прочиталось 1 з 3 джерел: ${PAYWALL} — Request failed with status code 403`);
   });
 
+  it("файли, прочитані шелом, — теж прочитані", async () => {
+    model.call.mockImplementation(
+      async (
+        _ctx: unknown,
+        _label: string,
+        _phase: unknown,
+        opts: { prompt: string; onToolResult?: (name: string, input: unknown, r: { ok: boolean; text: string }) => void },
+      ) => {
+        const target = /Write the result to (.+)\.\n/.exec(opts.prompt)![1]!;
+        const files = [...opts.prompt.matchAll(/Text: (\S+) \(/g)].map((m) => m[1]!);
+        await writeFile(target, `${"Перший акт. ".repeat(100)}\n<--->\n${"Другий акт. ".repeat(100)}\n`);
+        // Як у справжньому прогоні: обидва файли одним `cat`, скісні — як зручно моделі.
+        const command = `cat "${files[0]!.replaceAll("\\", "/")}" "${files[1]}"; echo ----`;
+        opts.onToolResult?.("Bash", { command }, { ok: true, text: "Introducing MiMo-V2.6 series." });
+        return { result: "готово", costUsd: 0, durationMs: 1, sessionId: null, numTurns: 1, usage: {}, model: "sonnet" };
+      },
+    );
+
+    await scriptStep.run(context());
+
+    expect(artifacts.refsRead).toEqual([MIMO, NEVER]);
+    expect(logs.some((l) => l.message.startsWith("не відкрито"))).toBe(false);
+  });
+
   it("без джерел — нічого не завантажується, і промпт про файли мовчить", async () => {
     const ctx = context();
     (ctx.job as { refs_json: string }).refs_json = "[]";
     await scriptStep.run(ctx);
     expect(research.readSource).not.toHaveBeenCalled();
     expect(promptOf()).not.toContain("SOURCES");
+  });
+});
+
+/*
+ * Одне джерело на ~1200 знаків під шестихвилинний текст — замало: модель
+ * розтягувала б його на довжину. Три джерела з `context()` сюди не годяться:
+ * одне з них сервер не прочитав, і скільки в ньому тексту, невідомо.
+ */
+describe("матеріалу замало", () => {
+  const ARXIV = "https://arxiv.org/abs/2610.00001";
+
+  const thin = () => {
+    const ctx = context();
+    (ctx.job as { refs_json: string }).refs_json = JSON.stringify([{ url: MIMO, note: "" }]);
+    return ctx;
+  };
+
+  it("авто — модель іде по першоджерела, і знайдене видно у звіті кроку", async () => {
+    model.call.mockImplementation(
+      async (
+        _ctx: unknown,
+        _label: string,
+        _phase: unknown,
+        opts: { prompt: string; onToolResult?: (name: string, input: unknown, r: { ok: boolean; text: string }) => void },
+      ) => {
+        const target = /Write the result to (.+)\.\n/.exec(opts.prompt)![1]!;
+        await writeFile(target, `${"Перший акт. ".repeat(100)}\n<--->\n${"Другий акт. ".repeat(100)}\n`);
+        opts.onToolResult?.("WebFetch", { url: ARXIV }, { ok: true, text: "MiMo-V2.6 technical report" });
+        return { result: "готово", costUsd: 0, durationMs: 1, sessionId: null, numTurns: 1, usage: {}, model: "sonnet" };
+      },
+    );
+
+    await scriptStep.run(thin());
+
+    const prompt = promptOf();
+    expect(prompt).toContain("MATERIAL IS THIN");
+    expect(prompt).toContain("Search with WebSearch");
+    expect(prompt).toContain("Build every fact on the sources below and on the sources you find.");
+    expect(prompt).toContain("every page you found yourself and used, with its URL");
+    expect(artifacts.refsFound).toEqual([ARXIV]);
+    expect(artifacts.material).toMatchObject({ thin: true, find: true });
+    const said = logs.map((l) => `${l.level}: ${l.message}`).join("\n");
+    expect(said).toMatch(/info: матеріалу \d+ знаків на сценарій у \d+ — модель добере першоджерела сама/);
+    expect(said).toContain(`info: добрано джерел: 1 — ${ARXIV}`);
+  });
+
+  it("вручну — пише з того, що дали, а журнал попереджає", async () => {
+    settings.flag.mockReturnValue(false);
+
+    await scriptStep.run(thin());
+
+    expect(promptOf()).not.toContain("MATERIAL IS THIN");
+    expect(artifacts.material).toMatchObject({ thin: true, find: false });
+    expect(logs).toContainEqual(expect.objectContaining({ level: "warn", message: expect.stringContaining("добір джерел вимкнено") }));
+  });
+
+  it("матеріалу досить — шукати нема чого", async () => {
+    research.readSource.mockImplementation(async (url: string) => ({ url, title: "MiMo", text: "MiMo benchmark. ".repeat(800), via: "page" }));
+
+    await scriptStep.run(thin());
+
+    expect(promptOf()).not.toContain("MATERIAL IS THIN");
+    expect(artifacts.material).toMatchObject({ thin: false });
+  });
+
+  it("джерело, яке сервер не прочитав, — обсягу не знаємо й не вгадуємо", async () => {
+    await scriptStep.run(context());
+
+    expect(promptOf()).not.toContain("MATERIAL IS THIN");
+    expect(artifacts.material).toBeUndefined();
+  });
+});
+
+describe("чуже відео", () => {
+  const RIVAL = "https://www.youtube.com/watch?v=rivalvid001";
+
+  const rival = (captions: { language: string; auto: boolean } | null) => {
+    research.readSource.mockImplementation(async (url: string) => ({
+      url,
+      title: "MiMo v2.6 is insane",
+      text: captions
+        ? `YouTube video: MiMo v2.6 is insane\n\nTranscript:\n\n${"[0:00] MiMo beats everything. ".repeat(400)}`
+        : "YouTube video: MiMo v2.6 is insane\n\nNo transcript: the video has no captions YouTube would give out.",
+      via: "video",
+      captions,
+    }));
+    const ctx = context();
+    (ctx.job as { refs_json: string }).refs_json = JSON.stringify([{ url: RIVAL, note: "" }]);
+    return ctx;
+  };
+
+  it("субтитри — на диск, але матеріалом не рахуються: модель іде по першоджерела й шукає свій кут", async () => {
+    await scriptStep.run(rival({ language: "en", auto: true }));
+
+    const prompt = promptOf();
+    expect(prompt).toMatch(/Text: \S+ \(\d+ characters, someone else's YouTube video\)/);
+    expect(prompt).toContain("SOMEONE ELSE'S VIDEO — Source 1 is another channel's YouTube video");
+    expect(prompt).toContain("Do not retell it.");
+    expect(prompt).toContain("MATERIAL IS THIN — apart from someone else's video");
+    expect(prompt).toContain("how your angle differs from that video's");
+    // 12 тис. знаків субтитрів на сценарій у 6 хвилин — досить, якби це був матеріал.
+    expect(artifacts.material).toMatchObject({ chars: 0, thin: true, find: true });
+    expect((artifacts.material as { retold: number }).retold).toBeGreaterThan(12_000);
+    const said = logs.map((l) => `${l.level}: ${l.message}`).join("\n");
+    expect(said).toMatch(/info: джерело 1: \d+ знаків з youtube\.com \(чуже відео, субтитри en, автоматичні\)/);
+    expect(said).toMatch(/матеріалу 0 знаків \(і \d+ у субтитрах чужого відео — це переказ\) на сценарій у \d+/);
+  });
+
+  it("субтитрів немає — журнал каже, що з відео лише назва й опис", async () => {
+    await scriptStep.run(rival(null));
+
+    expect(promptOf()).toContain("SOMEONE ELSE'S VIDEO");
+    expect(logs).toContainEqual({
+      level: "warn",
+      message: expect.stringMatching(/джерело 1: .*\(чуже відео без субтитрів — лише назва й опис\)/),
+    });
+  });
+
+  it("звичайні сторінки — без блоку про чуже відео", async () => {
+    await scriptStep.run(context());
+
+    expect(promptOf()).not.toContain("SOMEONE ELSE'S VIDEO");
+    expect(promptOf()).not.toContain("how your angle differs");
   });
 });
 
@@ -208,7 +361,8 @@ describe("звіт дослідження й опис сцен", () => {
     Object.assign(ctx.job, {
       refs_json: "[]",
       research_doc_name: "Local TTS.docx",
-      research_doc_text: `# Local TTS\n\n${"XTTS v3 needs 6 GB of VRAM. ".repeat(80).trim()}`,
+      // Звіт довший за півтора сценарію: добирати джерела тут нема чого.
+      research_doc_text: `# Local TTS\n\n${"XTTS v3 needs 6 GB of VRAM. ".repeat(400).trim()}`,
     });
     return ctx;
   }

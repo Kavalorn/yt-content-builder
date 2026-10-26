@@ -1,11 +1,20 @@
 import os from "node:os";
 import { Injectable } from "@nestjs/common";
 import { modelFits, PROVIDER_IDS, PROVIDER_TITLES, type ModelInfo, type ProviderId } from "@ycb/contracts";
-import { LimitError, ModelCallService, ModelCatalogService, type ModelResult } from "../../../assistant/public-api";
+import {
+  LimitError,
+  ModelCallService,
+  ModelCatalogService,
+  type CallOptions,
+  type ModelResult,
+} from "../../../assistant/public-api";
 import { ResearchError } from "../research.error";
 
 export type TextChoice = { provider: ProviderId; model: string };
 export type CheckedChoice = { choice: TextChoice; known: ModelInfo };
+
+/** Виклик із мережею: модель сама шукає й читає сторінки — і це довше. */
+export type WebAsk = Pick<CallOptions, "onToolResult"> & { timeoutMs: number };
 
 /** Людина дивиться на кнопку: після трьох хвилин краще сказати «не вийшло». */
 const TIMEOUT_MS = 180_000;
@@ -13,7 +22,8 @@ const TIMEOUT_MS = 180_000;
 /**
  * Модель для коротких текстових кнопок розвідки — змісту новини й назв відео.
  * Правила ті самі, що й у виборі моделі для відео; виклик — без задачі, без
- * інструментів і без міркувань.
+ * інструментів і без міркувань. Мережу — пошук і читання сторінок — дають
+ * лише тоді, коли кнопка саме по це.
  */
 @Injectable()
 export class TextModelService {
@@ -24,6 +34,12 @@ export class TextModelService {
 
   find(choice: TextChoice): Promise<ModelInfo | null> {
     return this.catalog.find(choice);
+  }
+
+  /** Чим ця модель ходить у мережу: Claude шукає й читає, pi — лише читає за адресою. */
+  webTools(choice: TextChoice): { search: string | null; fetch: string } {
+    const d = this.calls.dialectOf(choice.provider);
+    return { search: d.search, fetch: d.web };
   }
 
   parse(input: { provider?: unknown; model?: unknown }): TextChoice {
@@ -52,7 +68,7 @@ export class TextModelService {
     return { choice, known };
   }
 
-  async ask(prompt: string, label: string, choice: TextChoice): Promise<ModelResult> {
+  async ask(prompt: string, label: string, choice: TextChoice, web?: WebAsk): Promise<ModelResult> {
     try {
       return await this.calls.call(
         // Виклик не належить жодному відео: вид — лише основа, яку вибір перекриває цілком.
@@ -65,10 +81,12 @@ export class TextModelService {
           override: { ...choice, effort: null },
           needs: "text",
           tools: "none",
+          web: Boolean(web),
           thinking: false,
           // Нейтральна тека: CLAUDE.md відео-аппи до цієї роботи стосунку не має.
           cwd: os.tmpdir(),
-          timeoutMs: TIMEOUT_MS,
+          timeoutMs: web?.timeoutMs ?? TIMEOUT_MS,
+          onToolResult: web?.onToolResult,
         },
       );
     } catch (error) {

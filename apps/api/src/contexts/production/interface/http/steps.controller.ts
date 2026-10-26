@@ -3,6 +3,7 @@ import type { Response } from "express";
 import type { StepKey, StepMode } from "../../../../platform/config";
 import { StepControlService, type Approval } from "../../application/actions/step-control.service";
 import { ScriptEditService } from "../../application/script/script-edit.service";
+import { ScriptReviewService } from "../../application/script/script-review.service";
 import { JobViews } from "../../application/views/job-views.service";
 import { httpFailure } from "./http-failure";
 
@@ -15,6 +16,7 @@ export class StepsController {
   constructor(
     private readonly control: StepControlService,
     private readonly scripts: ScriptEditService,
+    private readonly reviews: ScriptReviewService,
     private readonly views: JobViews,
   ) {}
 
@@ -50,6 +52,30 @@ export class StepsController {
   async editScript(@Param("id") jobId: string, @Body() body: { text?: unknown } | undefined) {
     try {
       await this.scripts.edit(jobId, body?.text);
+    } catch (error) {
+      throw httpFailure(error, 500);
+    }
+    return this.views.payload(jobId);
+  }
+
+  /** Модель оцінює сценарій як ролик для каналу; текст не міняється. Відповідь — коли оцінка готова. */
+  @Post("script/review")
+  @HttpCode(200)
+  async reviewScript(@Param("id") jobId: string) {
+    try {
+      await this.reviews.review(jobId);
+    } catch (error) {
+      throw httpFailure(error, 500);
+    }
+    return this.views.payload(jobId);
+  }
+
+  /** Переписати сценарій за вибраними зауваженнями оцінки — лише поки крок чекає «далі». */
+  @Post("script/fix")
+  @HttpCode(200)
+  async fixScript(@Param("id") jobId: string, @Body() body: { issues?: unknown } | undefined) {
+    try {
+      await this.reviews.fix(jobId, body?.issues);
     } catch (error) {
       throw httpFailure(error, 500);
     }

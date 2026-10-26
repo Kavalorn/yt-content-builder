@@ -294,6 +294,83 @@ def undo_edge_gain(x: np.ndarray, tail_db: float, win: float, taper: float,
     return (np.asarray(x, dtype=np.float64) * 10.0 ** (-env / 20.0)).astype(np.float32)
 
 
+def quietest(x: np.ndarray, lo: float, hi: float, sr: int = SR, win_ms: float = 10.0,
+             hop_ms: float = 2.5) -> float:
+    """Секунда з найменшою енергією у [lo, hi] — місце, де різати найбезпечніше."""
+    a, b = max(0, int(lo * sr)), min(len(x), int(hi * sr))
+    win, hop = max(1, int(sr * win_ms / 1000)), max(1, int(sr * hop_ms / 1000))
+    if b - a <= win:
+        return (lo + hi) / 2
+    seg = np.asarray(x[a:b], dtype=np.float64) ** 2
+    starts = np.arange(0, len(seg) - win + 1, hop)
+    csum = np.concatenate([[0.0], np.cumsum(seg)])
+    energy = csum[starts + win] - csum[starts]
+    return (a + int(starts[int(np.argmin(energy))]) + win // 2) / sr
+
+
+def level_db(x: np.ndarray, t: float, sr: int = SR, win_ms: float = 10.0) -> float:
+    """RMS вікна навколо секунди `t`, dBFS."""
+    half = max(1, int(sr * win_ms / 2000))
+    c = int(t * sr)
+    return rms_dbfs(np.asarray(x[max(0, c - half):c + half]))
+
+
+def speech_db(x: np.ndarray, sr: int = SR, frame_ms: float = 20.0, floor_db: float = -50.0) -> float:
+    """Типовий рівень мовлення: медіана RMS кадрів, гучніших за тишу."""
+    n = max(1, int(sr * frame_ms / 1000))
+    frames = np.asarray(x[: len(x) // n * n], dtype=np.float64).reshape(-1, n)
+    if frames.size == 0:
+        return -120.0
+    levels = 10 * np.log10(np.maximum(np.mean(frames ** 2, axis=1), 1e-12))
+    loud = levels[levels > floor_db]
+    return float(np.median(loud)) if loud.size else -120.0
+
+
+def insert_pauses(x: np.ndarray, seams: list, pause_sec: float, sr: int = SR,
+                  search_sec: float = 0.04, wide_sec: float = 0.08, max_level_db: float = -15.0,
+                  fade_ms: float = 6.0, min_add: float = 0.05) -> tuple:
+    """Тиша на межах речень, де модель не зробила паузи.
+
+    `seams` — [(кінець речення, початок наступного)] у секундах цього аудіо. Різ —
+    у найтихішому місці між ними (±`search_sec`: межі слів від вирівнювання точні
+    до кадру, 20 мс), з мікро-фейдами по обидва боки, щоб не клацало. Тиші
+    додається стільки, щоб пауза разом із тією, що вже є, стала `pause_sec`.
+
+    Різ лише в провалі, тихішому за мовлення на `max_level_db`: буває, модель злила
+    два слова в один звук («from‿one»), і тиша посеред нього звучала б як обрив
+    запису. Тоді пошук ширшає до ±`wide_sec`; не знайшлось і там — межа лишається
+    як була і йде в `skipped`.
+
+    Повертає (нове аудіо, [{at, added}], [{at, level}]) — `at` у секундах ВИХІДНОГО аудіо.
+    """
+    x = np.array(x, dtype=np.float32)          # копія: фейди пишуться в неї, не в чуже
+    fade = max(1, int(sr * fade_ms / 1000))
+    speech = speech_db(x, sr)
+    pieces, done, skipped, prev = [], [], [], 0
+    for end, start in sorted(seams):
+        add = pause_sec - max(0.0, start - end)
+        if add < min_add:
+            continue
+        at = quietest(x, end - search_sec, start + search_sec, sr)
+        if level_db(x, at, sr) - speech > max_level_db:
+            at = quietest(x, end - wide_sec, start + wide_sec, sr)
+        level = level_db(x, at, sr) - speech
+        if level > max_level_db:
+            skipped.append(dict(at=round(at, 3), level=round(level, 1)))
+            continue
+        cut = int(round(at * sr))
+        if cut - fade < prev or cut + fade > len(x):
+            continue
+        head = x[prev:cut].copy()
+        head[-fade:] *= np.linspace(1.0, 0.0, fade, dtype=np.float32)
+        pieces += [head, np.zeros(int(round(add * sr)), dtype=np.float32)]
+        x[cut:cut + fade] *= np.linspace(0.0, 1.0, fade, dtype=np.float32)
+        done.append(dict(at=round(cut / sr, 3), added=round(add, 3)))
+        prev = cut
+    pieces.append(x[prev:])
+    return (np.concatenate(pieces) if done else x), done, skipped
+
+
 # ── аналіз ─────────────────────────────────────────────────────────────────────
 def longest_inner_silence(x: np.ndarray, sr: int = SR, top_db: float = 40.0) -> float:
     """Найдовша пауза всередині фрагмента (с). Довга пауза = модель «зависла»."""

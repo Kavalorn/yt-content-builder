@@ -16,6 +16,8 @@ const FLAG_KEYS = {
   claudeAutoUpdate: "claude_auto_update",
   /** Крок мініатюри з шаблоном у режимі `авто`: Клод перевіряє напис на кадрах. */
   thumbClaudeCheck: "thumb_claude_check",
+  /** Крок сценарію: матеріалу замало на довжину — модель сама добирає першоджерела. */
+  scriptFindSources: "script_find_sources",
 } as const;
 
 export type FlagName = keyof typeof FLAG_KEYS;

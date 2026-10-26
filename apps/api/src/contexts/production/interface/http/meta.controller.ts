@@ -67,7 +67,20 @@ export class MetaController {
       ...(await this.choices.payload(this.profiles.defaults())),
       stepModes: config.defaultStepModes,
       voice: config.tts.voice,
+      findSources: this.settings.flag("scriptFindSources", true) ? "auto" : "manual",
     };
+  }
+
+  /**
+   * Добирати першоджерела, коли матеріалу замало: «авто» — модель шукає сама,
+   * «вручну» — пише з того, що дали. Одне на всі задачі й діє з наступного
+   * прогону кроку — зокрема з «Переписати».
+   */
+  @Patch("defaults/sources")
+  setFindSources(@Body() body: { mode?: unknown }) {
+    if (body?.mode !== "auto" && body?.mode !== "manual") throw bad("режим добору — auto або manual");
+    this.settings.setFlag("scriptFindSources", body.mode === "auto");
+    return this.defaults();
   }
 
   /** Перевірка та сама, що в картці задачі: інакше тут можна було б завести вибір, який панель не прийняла б. */

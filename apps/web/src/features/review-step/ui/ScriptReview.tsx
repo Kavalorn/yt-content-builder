@@ -4,10 +4,12 @@ import { ChevronDownIcon, ChevronRightIcon, FileTextIcon } from "lucide-react";
 import type { Step } from "@/shared/api";
 import { fetchText, useFileText } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
-import { Badge, Button, InfoTip, Label, Stat, Stats } from "@/shared/ui";
-import { useRetryStep } from "@/entities/job";
+import { Badge, Button, ErrorNote, InfoTip, Label, Stat, Stats } from "@/shared/ui";
+import { useFixScript, useRetryStep, useReviewScript } from "@/entities/job";
+import { FindSourcesToggle } from "@/entities/settings";
 import { artifactsOf, type ScriptArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
+import { ReviewButton, ScriptCritique } from "./ScriptCritique";
 import { ScriptEditor } from "./ScriptEditor";
 
 /**
@@ -20,15 +22,23 @@ import { ScriptEditor } from "./ScriptEditor";
  * Текст правиться просто тут, поки крок чекає «далі»: збережене лягає у файл і
  * міряється тим самим чанкером. Для свого тексту переписувати нема кому, тож
  * замість «Переписати» — «Переміряти»: перечитати файл із диска.
+ *
+ * «Оцінити» — модель читає текст як редактор ролика для каналу; за вибраними
+ * зауваженнями вона ж і переписує, поки крок чекає. Поки переписує, текст не
+ * правиться і «далі» не тиснеться: інакше в озвучку пішов би старий.
  */
 export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
   const a = artifactsOf<ScriptArtifacts>(step);
   const { data: text } = useFileText(a.scriptPath);
   const retry = useRetryStep(jobId);
+  const review = useReviewScript(jobId);
+  const fix = useFixScript(jobId);
   /** Текст, який зараз правлять. `null` — не правлять. */
   const [draft, setDraft] = useState<string | null>(null);
-  const editable = step.status === "waiting" && Boolean(a.scriptPath);
+  const waiting = step.status === "waiting" && Boolean(a.scriptPath);
+  const editable = waiting && !fix.isPending;
   const dirty = draft !== null && editable;
+  const modelBusy = review.isPending || fix.isPending;
 
   const drift =
     a.estimatedSec && a.targetSec
@@ -46,6 +56,40 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
           {drift !== 0 && ` (${drift > 0 ? "+" : ""}${drift}%)`}
         </Stat>
       </Stats>
+
+      {!a.manual && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Label asChild>
+            <span>Матеріал</span>
+          </Label>
+          {a.material && (
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {a.material.chars.toLocaleString("uk-UA")} знаків на сценарій у{" "}
+              {a.material.needed.toLocaleString("uk-UA")}
+              {Boolean(a.material.retold) && ` · чуже відео: ${a.material.retold!.toLocaleString("uk-UA")}`}
+            </span>
+          )}
+          {a.material?.thin && <Badge variant="warning">замало</Badge>}
+          <span className="ml-auto flex items-center gap-1">
+            <FindSourcesToggle />
+            <InfoTip side="left">
+              <p>
+                Тексту в посиланнях і дослідженні проти довжини сценарію. Менше ніж півтора сценарію —
+                «замало»: тоді модель розтягує текст на довжину.
+              </p>
+              <p>
+                Субтитри чужого відео сюди не входять: це переказ. Модель бере з нього тему й те, що вже сказано,
+                а факти звіряє з першоджерелами.
+              </p>
+              <p>
+                Авто — у такому разі модель сама шукає два-три першоджерела й пише й з них. Вручну — лише з
+                того, що дали.
+              </p>
+              <p>Перемикач один на всі задачі; «Переписати» піде вже з ним.</p>
+            </InfoTip>
+          </span>
+        </div>
+      )}
 
       {a.research && (
         <div className="grid gap-1.5">
@@ -114,6 +158,33 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
         </div>
       )}
 
+      {(a.refsFound?.length ?? 0) > 0 && (
+        <div className="grid gap-1.5">
+          <div className="flex items-center gap-1">
+            <Label asChild>
+              <span>Добрані джерела</span>
+            </Label>
+            <InfoTip>Сторінки, яких не було в референсах: модель знайшла й прочитала їх сама.</InfoTip>
+          </div>
+          {a.refsFound!.map((url) => (
+            <div
+              className="bg-sunken flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border-l-2 border-l-primary/40 p-2 text-xs"
+              key={url}
+            >
+              <a
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                title={url}
+                className="text-primary max-w-full truncate hover:underline"
+              >
+                {url}
+              </a>
+            </div>
+          ))}
+        </div>
+      )}
+
       {(a.sources?.length ?? 0) > 0 && (
         <div className="grid gap-1.5">
           <div className="flex items-center gap-1">
@@ -153,6 +224,35 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
           editable={editable}
           draft={editable ? draft : null}
           onDraft={setDraft}
+          actions={
+            <ReviewButton
+              pending={review.isPending}
+              disabled={modelBusy || dirty}
+              onClick={() => review.mutate()}
+            />
+          }
+        />
+      )}
+
+      <ErrorNote error={review.error ?? fix.error} />
+
+      {a.review && text !== undefined && a.scriptPath && (
+        <ScriptCritique
+          key={`${a.review.at}-${a.review.fixedAt ?? 0}`}
+          jobId={jobId}
+          review={a.review}
+          text={text}
+          scriptPath={a.scriptPath}
+          beforeFixPath={a.beforeFixPath}
+          waiting={waiting}
+          locked={modelBusy || dirty}
+          fixing={fix.isPending}
+          onFix={(issues) =>
+            fix.mutate({
+              issues,
+              paths: [a.scriptPath!, ...(a.beforeFixPath ? [a.beforeFixPath] : [])],
+            })
+          }
         />
       )}
 
@@ -162,12 +262,18 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
         jobId={jobId}
         step={step}
         label="Годиться, далі"
-        blocked={dirty ? "спершу збережіть або скасуйте правку тексту" : undefined}
+        blocked={
+          dirty
+            ? "спершу збережіть або скасуйте правку тексту"
+            : fix.isPending
+              ? "модель переписує текст"
+              : undefined
+        }
       >
         <span className="flex items-center gap-1">
           <Button
             variant="outline"
-            disabled={retry.isPending || dirty}
+            disabled={retry.isPending || dirty || modelBusy}
             onClick={() => retry.mutate("script")}
           >
             {a.manual ? "Переміряти" : "Переписати"}

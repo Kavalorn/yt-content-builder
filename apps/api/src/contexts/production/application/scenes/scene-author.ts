@@ -14,12 +14,11 @@ export type ModelChoice = NonNullable<JobState["scenesFixProfile"]> | null;
 type Trust = "files" | "mark";
 
 /**
- * Одна сесія кроку сцен із моделлю: що вона чіпала (для перезйомки кадрів)
- * і чи сказала, що закінчила. Ліміт, що прийшов після роботи, — не обрив:
- * вирішують файли, а для дрібних викликів — мітка `DONE_MARK`.
+ * Одна сесія кроку сцен із моделлю: що вона чіпає і чи сказала, що закінчила.
+ * Ліміт, що прийшов після роботи, — не обрив: вирішують файли, а для дрібних
+ * викликів — мітка `DONE_MARK`.
  */
 export class SceneSession {
-  readonly touched = new Set<string>();
   private saidDone = false;
 
   constructor(
@@ -86,7 +85,7 @@ export class SceneSession {
           : `${what}: ліміт, але на диску все, що мало бути`,
         "warn",
       );
-      this.ctx.log("догенерацію не запускаю — перевіряю збірку й знімаю кадри");
+      this.ctx.log("догенерацію не запускаю — перевіряю збірку");
       return error;
     }
   }
@@ -96,8 +95,6 @@ export class SceneSession {
     const f = input as { file_path?: string; path?: string } | undefined;
     const file = f?.file_path ?? f?.path;
     if ((name === this.dialect.write || name === this.dialect.edit) && file) {
-      // Відносний шлях — від теки каналу, а не від нашої.
-      this.touched.add(path.resolve(this.ctx.app.root, file));
       this.ctx.log(`${name}: ${path.basename(file)}`, "debug");
     }
   }

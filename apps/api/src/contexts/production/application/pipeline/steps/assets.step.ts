@@ -2,7 +2,8 @@ import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
 import { toMp3 } from "../../../../../platform/ffmpeg";
-import { exists } from "../../../../../platform/files";
+import { exists, readText } from "../../../../../platform/files";
+import { BrandLogoService, type BrandLogo } from "../../../../library/public-api";
 import { VideoNaming } from "../../../domain/naming";
 import { PipelineStep, type StepContext } from "../pipeline-step";
 
@@ -10,10 +11,17 @@ import { PipelineStep, type StepContext } from "../pipeline-step";
  * Крок 4: розкласти готове туди, де його чекає Remotion. Голос — у
  * `public/audio/` (`staticFile()` бачить лише `public/`), підкладка — туди ж
  * у mp3 (float-оригінал важить сотні мегабайтів), тайминги — у `base_assets/`.
+ *
+ * І знаки брендів, яких у бібліотеці ще немає: сцени йдуть наступними й
+ * беруть знаки з бібліотеки за згадкою — тож доданий тут знак вони підхоплять самі.
  */
 @Injectable()
 export class AssetsStep extends PipelineStep {
   readonly key = "assets" as const;
+
+  constructor(private readonly logos: BrandLogoService) {
+    super();
+  }
 
   override async isDone(ctx: StepContext): Promise<boolean> {
     const { voiceWav, musicMp3 } = ctx.state;
@@ -32,12 +40,12 @@ export class AssetsStep extends PipelineStep {
     await mkdir(dir, { recursive: true });
     await mkdir(ctx.app.publicAudio, { recursive: true });
 
-    ctx.progress({ done: 0, total: 3, message: "копіюю голос" });
+    ctx.progress({ done: 0, total: 4, message: "копіюю голос" });
     const voiceDest = path.join(ctx.app.publicAudio, `${slug}-voice.wav`);
     await copyFile(voiceWav, voiceDest);
     ctx.log(`голос → ${voiceDest}`);
 
-    ctx.progress({ done: 1, total: 3, message: "копіюю тайминги" });
+    ctx.progress({ done: 1, total: 4, message: "копіюю тайминги" });
     const copied: string[] = [];
     for (const src of [toonPath, timelineCsv]) {
       if (!src) continue;
@@ -47,12 +55,15 @@ export class AssetsStep extends PipelineStep {
     }
     ctx.log(`тайминги → ${copied.join(", ") || "нічого"}`);
 
-    ctx.progress({ done: 2, total: 3, message: "перекодовую підкладку в mp3" });
+    ctx.progress({ done: 2, total: 4, message: "перекодовую підкладку в mp3" });
     const bedDest = path.join(ctx.app.publicAudio, `${slug}-bed.mp3`);
     await toMp3(musicWav, bedDest, "192k", ctx.signal);
     ctx.log(`підкладка → ${bedDest}`);
-
     ctx.patch({ musicMp3: bedDest });
+
+    ctx.progress({ done: 3, total: 4, message: "шукаю логотипи брендів" });
+    const logos = await this.findLogos(ctx);
+
     ctx.setArtifacts({
       voice: voiceDest,
       bed: bedDest,
@@ -60,7 +71,33 @@ export class AssetsStep extends PipelineStep {
       // Відносно public/ — у такому вигляді вони підуть у Main.tsx.
       voiceStatic: `audio/${slug}-voice.wav`,
       bedStatic: `audio/${slug}-bed.mp3`,
+      ...logos,
     });
-    ctx.progress({ done: 3, total: 3, message: "готово" });
+    ctx.progress({ done: 4, total: 4, message: "готово" });
+  }
+
+  /** Знаки — підмога, а не умова: без них сцени малюються, як малювались. */
+  private async findLogos(ctx: StepContext): Promise<{ logos?: BrandLogo[]; logosError?: string }> {
+    const script = ctx.state.scriptPath ? await readText(ctx.state.scriptPath).catch(() => "") : "";
+    if (!script.trim()) {
+      ctx.log("сценарію немає — логотипи не шукались", "warn");
+      return { logosError: "сценарію немає" };
+    }
+    try {
+      const logos = await this.logos.forVideo(ctx, { title: ctx.job.title, script, cwd: ctx.app.root }, (line) =>
+        ctx.log(`логотипи: ${line}`),
+      );
+      const count = (status: BrandLogo["status"]) => logos.filter((l) => l.status === status).length;
+      ctx.log(
+        `логотипи: додано ${count("added")}, уже були ${count("exists") + count("linked")}, не знайшлось ${count("failed")}`,
+        count("failed") ? "warn" : "info",
+      );
+      return { logos };
+    } catch (error) {
+      if (ctx.signal.aborted) throw error;
+      const why = error instanceof Error ? error.message : String(error);
+      ctx.log(`логотипи не шукались: ${why}`, "warn");
+      return { logosError: why };
+    }
   }
 }

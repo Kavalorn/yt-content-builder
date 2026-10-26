@@ -1,9 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import { modelFits, type Ability, type Profile } from "@ycb/contracts";
+import { modelFits, type Ability, type Profile, type ProviderId } from "@ycb/contracts";
 import { config, defaultVideoApp, type ProfileKey } from "../../../../platform/config";
 import { UnfitModelError } from "../../domain/catalog/unfit-model.error";
-import type { Dialect } from "../../domain/engine/dialect";
-import type { CallSpec, ModelResult } from "../../domain/engine/model-engine";
+import { Dialect } from "../../domain/engine/dialect";
+import { ModelEngine, type CallSpec, type ModelResult } from "../../domain/engine/model-engine";
 import { CallLogRepository } from "../../domain/ports/call-log.port";
 import { JobProfiles, type SessionPhase } from "../../domain/ports/job-profiles.port";
 import { ModelCatalogService } from "../catalog/model-catalog.service";
@@ -55,6 +55,11 @@ export class ModelCallService {
 
   dialectFor(jobId: string | null, key: ProfileKey): Dialect {
     return this.profiles.dialectFor(jobId, key);
+  }
+
+  /** Імена інструментів моделі, вибраної на один виклик, — не тієї, що в профілі. */
+  dialectOf(provider: ProviderId): Dialect {
+    return Dialect.of(ModelEngine.idFor(provider));
   }
 
   private async ensureFits(profile: Profile, needs: Ability): Promise<void> {

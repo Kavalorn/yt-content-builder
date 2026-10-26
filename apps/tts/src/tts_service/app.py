@@ -277,6 +277,36 @@ def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool,
     return metas
 
 
+def fix_pauses(q, cfg, chunks, metas) -> int:
+    """Пауза після крапки там, де модель її проскочила (`qwen3tts.pauses`).
+
+    До склейки: і фінал, і таймінги слів мають бачити вже виправлене аудіо.
+    Чанк, перевірений минулим прогоном, вдруге не чіпається — у нього є `runons`.
+    """
+    if not cfg.fix_runons:
+        return 0
+    todo = [(c, m) for c, m in zip(chunks, metas) if m is not None and "runons" not in m]
+    total = 0
+    for i, (chunk, meta) in enumerate(todo):
+        check_cancel()
+        emit("progress", stage="pauses", done=i, total=len(todo), message="шукаю проскочені крапки")
+        fixed = q.fix_chunk(cfg, chunk, meta)
+        total += len(fixed)
+        if fixed:
+            log(f"чанк #{chunk.id:04d}: пауза після крапки ×{len(fixed)} — {_seams(fixed)}")
+        if meta.get("runons_skipped"):
+            log(f"чанк #{chunk.id:04d}: крапку проскочено, але слова злиті в один звук — "
+                f"різати нема де, лишилось як є: {_seams(meta['runons_skipped'])}", level="warn")
+    if todo:
+        log(f"паузи після крапок: вставлено {total} у {len(todo)} чанках")
+    return total
+
+
+def _seams(found: list[dict]) -> str:
+    """Межі речень для журналу: кінець одного ‖ початок наступного."""
+    return "; ".join(f"«…{f['before'][-32:]}» ‖ «{f['after'][:32]}…»" for f in found)
+
+
 # ── операції ────────────────────────────────────────────────────────────────
 
 @svc.op("plan")
@@ -325,6 +355,9 @@ def synthesize(body: dict) -> dict:
     svc.unload()
 
     check_cancel()
+    runons = fix_pauses(q, cfg, chunks, metas)
+
+    check_cancel()
     emit("progress", stage="assemble", done=0, total=2, message="склеюю чанки")
     final_wav = q.assemble(cfg, chunks)
     emit("artifact", key="wav", path=str(final_wav))
@@ -356,4 +389,5 @@ def synthesize(body: dict) -> dict:
         "words": len(timing.get("words") or []),
         "chunks": [chunk_summary(m) for m in metas],
         "chunks_with_problems": problems,
+        "runons_fixed": runons,
     }

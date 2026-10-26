@@ -165,6 +165,27 @@ describe("промпт назв", () => {
     expect(prompt).not.toContain("<narration>");
   });
 
+  it("чуже відео з субтитрами: та сама тема — інший кут", () => {
+    const video = ref({
+      url: "https://www.youtube.com/watch?v=abcdefghijk",
+      headline: "I tried every TTS",
+      text: "[0:00] Five models on one GPU.",
+      video: { channel: "Rival", outlier: 4.2, transcript: true },
+    });
+    const prompt = TitleIdeaRules.prompt(brief({ basis: "refs", refs: [video] }));
+    expect(prompt).toContain("Its transcript, then its description:");
+    expect(prompt).toContain("Some references are other channels' YouTube videos on this story.");
+    expect(prompt).toContain("No title promises what such a video already promises");
+    expect(prompt).toContain("never states as fact anything the references do not contain");
+
+    // Непрочитане відео — лише адреса: кут шукати нема від чого.
+    const failed = TitleIdeaRules.prompt(brief({ basis: "refs", refs: [{ ...video, text: null, failed: "приватне" }] }));
+    expect(failed).not.toContain("Some references are other channels' YouTube videos");
+    // Без відео — без правил про нього.
+    const pages = TitleIdeaRules.prompt(brief({ basis: "refs", refs: [ref({ url: "https://blog.example/tts", text: "XTTS" })] }));
+    expect(pages).not.toContain("other channels' YouTube videos");
+  });
+
   it("з назви: без референсів, та сама обіцянка — гостріший гачок; назви — англійською, хоч робоча й українська", () => {
     const prompt = TitleIdeaRules.prompt(brief({}));
     expect(prompt).toContain("Working title: Локальний TTS для оповідань");

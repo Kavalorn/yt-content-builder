@@ -18,7 +18,7 @@ const OUTRO_SEC = 7;
 
 /**
  * Тека композиції відео: бриф для моделі, факти з диска, що вже написано,
- * чого бракує і які кадри перезнімати після правки.
+ * чого бракує і чи крок уже дійшов до кінця.
  */
 @Injectable()
 export class SceneWorkspace {
@@ -126,36 +126,11 @@ export class SceneWorkspace {
   }
 
   /**
-   * Які кадри перезнімати після правки — за тим, які файли модель чіпала.
-   * Усе, що не належить одному актові, міняє картинку будь-де: `null` — знімаємо все.
+   * Позначка, що крок дійшов до кінця: композиція збирається й зареєстрована.
+   * Кладеться останньою, тож обірвана робота не оголосить крок зробленим.
    */
-  static reshoot(brief: SceneBrief, touched: Set<string>): Set<string> | null {
-    if (touched.size === 0) return null;
-    const scenes = path.resolve(brief.srcDir, "scenes");
-    const names = new Set<string>();
-    for (const file of touched) {
-      const base = path.basename(file);
-      // Записник відео на картинку не впливає.
-      if (base === "VIDEO.md") continue;
-      if (path.dirname(file) !== scenes) return null;
-      if (/^outro/i.test(base)) {
-        names.add("outro");
-        continue;
-      }
-      const act = /^Act(\d+)/i.exec(base)?.[1];
-      if (!act) return null;
-      names.add(SceneWorkspace.shotName(Number(act)));
-    }
-    return names;
-  }
-
-  static stillPath(app: VideoApp, slug: string, name: string): string {
-    return path.join(app.out, "stills", slug, `${name}.png`);
-  }
-
-  /** Ім'я кадру акта — воно ж ключ у планах перезйомки. */
-  static shotName(act: number): string {
-    return `act-${String(act).padStart(2, "0")}`;
+  static donePath(app: VideoApp, slug: string): string {
+    return path.join(app.out, "scenes", `${slug}.ok`);
   }
 
   /** Лише імена: відкрити потрібне модель уміє сама. */

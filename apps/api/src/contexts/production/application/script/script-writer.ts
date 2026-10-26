@@ -7,8 +7,11 @@ import { ScriptPrompt, type ScriptBrief } from "../prompts/script";
 type Reading = { opened: Set<string>; read: Set<string>; failed: Map<string, string>; research: boolean };
 type ToolResult = { ok: boolean; text: string };
 
-/** Що модель зробила з джерелами — і чи відкрила звіт дослідження. */
-export type ScriptReading = RefReading & { research: boolean };
+/**
+ * Що модель зробила з джерелами — і чи відкрила звіт дослідження. `found` —
+ * прочитані сторінки, яких людина не давала: модель знайшла їх сама.
+ */
+export type ScriptReading = RefReading & { research: boolean; found: string[] };
 
 /**
  * Текст пише модель — і лишає слід, що вона зробила з джерелами. Виклик
@@ -37,7 +40,9 @@ export class ScriptWriter {
     });
 
     ScriptWriter.report(ctx, brief, reading);
-    return reading;
+    const found = [...reading.read].filter((url) => !brief.refs.some((ref) => url.startsWith(ref.url)));
+    if (found.length > 0) ctx.log(`добрано джерел: ${found.length} — ${found.join(", ")}`);
+    return { ...reading, found };
   }
 
   /** Завантажене сервером: ім'я файлу → посилання; не завантажене — поки «не прочиталось». */
@@ -73,17 +78,17 @@ export class ScriptWriter {
     if (name === "Read" || name === "read") {
       const args = (input ?? {}) as { file_path?: string; path?: string };
       const file = args.file_path ?? args.path;
-      const research = brief.research;
-      if (file && research && ScriptWriter.baseName(file) === ScriptWriter.baseName(research.file)) {
-        if (result.ok && !reading.research) ctx.log(`читаю дослідження: ${research.name}`, "debug");
-        reading.research ||= result.ok;
-        return;
+      if (file) ScriptWriter.readLocal(ctx, reading, byFile, brief, ScriptWriter.baseName(file), result.ok);
+      return;
+    }
+    // Файли модель охоче читає й шелом — `cat` одразу кількох. Без цього
+    // прочитане так виглядало б невідкритим, і журнал скаржився б на рівному місці.
+    if (name === "Bash" || name === "bash") {
+      const command = ((input ?? {}) as { command?: string }).command?.toLowerCase() ?? "";
+      const research = brief.research ? [ScriptWriter.baseName(brief.research.file)] : [];
+      for (const base of [...byFile.keys(), ...research]) {
+        if (command.includes(base)) ScriptWriter.readLocal(ctx, reading, byFile, brief, base, result.ok);
       }
-      const url = file ? byFile.get(ScriptWriter.baseName(file)) : undefined;
-      if (!url || !result.ok || reading.read.has(url)) return;
-      reading.opened.add(url);
-      reading.read.add(url);
-      ctx.log(`читаю завантажене: ${url}`, "debug");
       return;
     }
     if (name !== "WebFetch") return;
@@ -97,6 +102,28 @@ export class ScriptWriter {
       reading.failed.set(url, why);
       ctx.log(`не прочиталось: ${url} — ${why}`, "debug");
     }
+  }
+
+  /** Відкритий файл на диску — звіт дослідження чи завантажене сервером джерело. */
+  private static readLocal(
+    ctx: StepContext,
+    reading: Reading,
+    byFile: Map<string, string>,
+    brief: ScriptBrief,
+    base: string,
+    ok: boolean,
+  ): void {
+    const research = brief.research;
+    if (research && base === ScriptWriter.baseName(research.file)) {
+      if (ok && !reading.research) ctx.log(`читаю дослідження: ${research.name}`, "debug");
+      reading.research ||= ok;
+      return;
+    }
+    const url = byFile.get(base);
+    if (!url || !ok || reading.read.has(url)) return;
+    reading.opened.add(url);
+    reading.read.add(url);
+    ctx.log(`читаю завантажене: ${url}`, "debug");
   }
 
   /** Мовчазний недобір джерел: половина списку лишилась непрочитаною. */

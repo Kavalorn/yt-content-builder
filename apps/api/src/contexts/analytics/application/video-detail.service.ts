@@ -92,9 +92,10 @@ export class VideoDetailService {
   ): AnalyticsRetention | null {
     const points = (slice?.rows ?? []) as RetentionPoint[];
     if (!slice || points.length === 0) return null;
+    const losses = RetentionCurve.chapterLosses(points, durationSec, chapters);
     return {
       points,
-      chapters,
+      chapters: chapters.map((c, i) => ({ ...c, loss: losses[i] ?? null })),
       hold30: RetentionCurve.watchAt(points, 30, durationSec),
       drops: RetentionCurve.dropsOf(points, durationSec, chapters),
       aboveTypical: RetentionCurve.aboveTypical(points),

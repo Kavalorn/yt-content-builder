@@ -158,6 +158,24 @@ def _sentences(text: str, words: list) -> list:
     return out if pos == len(words) else []      # розбіжність — краще без таблиці
 
 
+def sentence_seams(text: str, words: list) -> list:
+    """Межі речень чанка за вирівняними словами: де закінчилось одне й почалось наступне.
+
+    Поділ на речення — той самий, що в `.toon`. `score` — менша з упевненостей двох
+    слів на межі: слово з інтерпольованим часом (score 0) межу не підтверджує.
+    Розбіжність кількості слів — порожньо: краще нічого не чіпати, ніж різати навмання.
+    """
+    out, pos = [], 0
+    sents = split_sentences(text)
+    for i, s in enumerate(sents):
+        pos += len(s.split())
+        if i + 1 < len(sents) and 0 < pos < len(words):
+            a, b = words[pos - 1], words[pos]
+            out.append(dict(end=a["end"], start=b["start"], score=min(a["score"], b["score"]),
+                            before=s, after=sents[i + 1]))
+    return out if pos == len(words) else []
+
+
 def word_times(cfg, chunks: list, *, name: str = None, save: bool = True,
                sentences: bool = True, device=None, verbose: bool = True) -> dict:
     """Мітки на кожне слово фінального аудіо → `final/<name>.toon` (+ повертає dict).

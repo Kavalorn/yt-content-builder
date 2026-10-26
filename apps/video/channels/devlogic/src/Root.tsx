@@ -306,6 +306,12 @@ import {
   TOTAL_DURATION as PHP_TOTAL,
   sec as phpSec,
 } from "./php-8-5-12-patches-two-critical-rce-bugs/timeline";
+import { Main as OldCnnMain } from "./a-10-year-old-cnn-beat-gpt-6-astra-and-c/Main";
+import {
+  FPS as CNN_FPS,
+  TOTAL_DURATION as CNN_TOTAL,
+  sec as cnnSec,
+} from "./a-10-year-old-cnn-beat-gpt-6-astra-and-c/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -811,6 +817,14 @@ export const RemotionRoot: React.FC = () => {
         component={Php8512Main}
         durationInFrames={phpSec(PHP_TOTAL)}
         fps={PHP_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="A10YearOldCnnBeatGpt6AstraAndC"
+        component={OldCnnMain}
+        durationInFrames={cnnSec(CNN_TOTAL)}
+        fps={CNN_FPS}
         width={1920}
         height={1080}
       />

@@ -47,6 +47,7 @@ ${
 - every chapter is a NUMBER in brackets; we substitute the timecode ourselves;
 - the first chapter must be section [${b.sections[0]!.i}] — that is the start of the video;
 - a chapter title is 2-6 words about the substance of the section, not a retelling of its first sentence. In the language of the narration, e.g. "Як працює MoE", "Тести на llama.cpp", "Обмеження й відомі баги";
+- a chapter title names the topic of the section, not its result: "Тести на llama.cpp", not "llama.cpp удвічі швидший" — the chapters are in the description too and must not spoil the video;
 - the first chapter is the intro, the last is the summary or the outro;
 - chapter titles do not repeat each other and together read as the contents of the video.`
       : "Do not make chapters: there are no timed sections, and invented timecodes lead nowhere.";
@@ -81,12 +82,16 @@ Titles (three of them):
 - up to 100 characters, no ALL CAPS throughout, no emoji, no clickbait like "the shocking truth";
 - the three must differ in angle, not be three retellings of one.
 
-The hook is the first paragraph of the description — what is visible under the player and in search:
-- 1-3 sentences, 200-400 characters, in the same language as the narration;
-- concrete detail from the video itself: what exactly is examined, whose it is, what it was tested on, what came out of it;
-- call things by their names — models, hardware, versions, the numbers from the narration;
-- one solid paragraph, no line breaks, no hashtags, no links, no emoji;
-- opening with "In this video..." is allowed, but concrete detail must follow immediately, not "we will look at the topic in detail".
+The hook is the first paragraph of the description — what is visible under the player and in search. Its job is to make the viewer press play, not to replace the video: it raises the question the video answers and leaves the answer inside.
+- exactly ONE sentence, up to 200 characters, in the same language as the narration;
+- never give the outcome away: no verdicts, no winners, no final numbers, no conclusions, no "it turned out that...". If the video measures or compares something, say what is put to the test, not what came out of it;
+- build the intrigue on a concrete tension from the video — a claim worth checking, a contradiction, a problem with no obvious fix, a result that surprised even the author — hinted at, not resolved;
+- stay concrete so search finds it: call things by their names — models, hardware, versions, what exactly is examined;
+- do not list everything the video covers: one thread, the rest stays for the viewer to find;
+- no clickbait wording like "you won't believe" or "shocking", and no empty "we will look at the topic in detail";
+- do not open with "In this video..." — open straight with the tension;
+- no line breaks, no hashtags, no links, no emoji;
+- if the current description gives the outcome away, rewrite it rather than keep it.
 
 ${chapters}
 

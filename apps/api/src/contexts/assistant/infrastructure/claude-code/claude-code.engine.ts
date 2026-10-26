@@ -50,8 +50,9 @@ export class ClaudeCodeEngine implements ModelEngine {
       sessionId: spec.sessionId,
       appendSystemPrompt: spec.appendSystemPrompt,
       // «Без інструментів» — буквально: у промпті такого виклику буває чужий текст.
-      tools: spec.tools === "none" ? [] : undefined,
-      allowedTools: ClaudeCodeEngine.allowedTools(spec.tools),
+      // З мережею — лише пошук і читання сторінок, як і під pi.
+      tools: spec.tools === "none" ? (spec.web ? WEB_TOOLS : []) : undefined,
+      allowedTools: spec.tools === "none" && spec.web ? WEB_TOOLS : ClaudeCodeEngine.allowedTools(spec.tools),
       disallowedTools: spec.web ? UNUSED_TOOLS : [...UNUSED_TOOLS, ...WEB_TOOLS],
       settings: spec.thinking === false ? { alwaysThinkingEnabled: false } : undefined,
       strictMcpConfig: true,

@@ -30,6 +30,9 @@ export class ScriptEditError extends Error {
  * Правка сценарію руками в картці кроку, поки він чекає «далі»: текст лягає
  * в той самий файл і міряється тим самим чанкером. Коли озвучка вже пішла,
  * новий текст розійшовся б із начитаним — тому лише на паузі.
+ *
+ * Другий вхід — `rewrite`: правка фрагмента вже на кроці озвучки. Там текст і
+ * звук розходяться свідомо, до переозвучки, і стежить за цим крок озвучки.
  */
 @Injectable()
 export class ScriptEditService {
@@ -40,17 +43,41 @@ export class ScriptEditService {
     private readonly meter: ScriptMeter,
   ) {}
 
-  async edit(jobId: string, raw: unknown): Promise<void> {
-    const { step, state, scriptPath } = await this.editable(jobId);
-    const text = ScriptEditService.text(raw);
+  /**
+   * `how` — ким виправлено, для журналу; `artifacts` — що ще змінилось у
+   * картці кроку разом із текстом (оцінка, за якою переписано).
+   */
+  async edit(jobId: string, raw: unknown, by: { how?: string; artifacts?: Record<string, unknown> } = {}): Promise<void> {
+    await this.write(jobId, await this.editable(jobId), ScriptEditService.text(raw), { ...by, gauge: true });
+  }
 
+  /**
+   * Новий текст сценарію з іншого кроку — правка фрагмента озвучки. Крок
+   * «Сценарій» тут уже пройдено, тож паузи не вимагаємо, а за звук відповідає
+   * той, хто кличе: аудіо переозвучиться наступним прогоном озвучки. Замір — за
+   * темпом, без чанкера: людина чекає біля поля, а сервіс озвучки піднімається
+   * десятки секунд.
+   */
+  async rewrite(jobId: string, raw: unknown, how: string): Promise<void> {
+    await this.write(jobId, await this.present(jobId), ScriptEditService.text(raw), { how, gauge: false });
+  }
+
+  private async write(
+    jobId: string,
+    { step, state, scriptPath }: { step: JobStep; state: JobState; scriptPath: string },
+    text: string,
+    by: { how?: string; artifacts?: Record<string, unknown>; gauge: boolean },
+  ): Promise<void> {
     await writeFile(scriptPath, `${text}\n`);
     const blocks = await this.meter.blocks(scriptPath);
-    const { check, guessed } = await this.measure(jobId, state, scriptPath, blocks);
+    const { check, guessed } = by.gauge
+      ? await this.measure(jobId, state, scriptPath, blocks)
+      : { check: ScriptEditService.estimate(blocks), guessed: true };
 
     this.steps.setArtifacts(jobId, "script", {
       // Джерела й звіт моделі лишаються: змінився лише текст.
       ...ScriptEditService.artifacts(step),
+      ...by.artifacts,
       chars: check.chars,
       blocks: blocks.length,
       chunks: check.chunks,
@@ -63,7 +90,7 @@ export class ScriptEditService {
     this.journal.log(
       jobId,
       "script",
-      `сценарій виправлено вручну: ${check.chars} символів, ${blocks.length} блоків, ${check.chunks} чанків, ` +
+      `сценарій виправлено ${by.how ?? "вручну"}: ${check.chars} символів, ${blocks.length} блоків, ${check.chunks} чанків, ` +
         `${guessed ? "≈" : "~"}${Math.round(check.estimatedSec)} с`,
     );
     const oversized = blocks.filter((b) => b.length > BLOCK_SPLIT_AT).length;
@@ -78,13 +105,20 @@ export class ScriptEditService {
     this.journal.stateChanged(jobId);
   }
 
-  private async editable(jobId: string): Promise<{ step: JobStep; state: JobState; scriptPath: string }> {
+  /** Крок чекає «далі», і файл сценарію на місці; інакше — відмова з причиною. */
+  async editable(jobId: string): Promise<{ step: JobStep; state: JobState; scriptPath: string }> {
+    const target = await this.present(jobId);
+    if (target.step.status !== "waiting") {
+      throw new ScriptEditError(`сценарій правиться, поки крок чекає на «далі», а зараз він у стані «${target.step.status}»`, 409);
+    }
+    return target;
+  }
+
+  /** Файл сценарію на місці — стан кроку не важить. */
+  private async present(jobId: string): Promise<{ step: JobStep; state: JobState; scriptPath: string }> {
     if (!this.jobs.get(jobId)) throw new ScriptEditError("немає такої задачі", 404);
     const step = this.steps.get(jobId, "script");
     if (!step) throw new ScriptEditError("у задачі немає кроку сценарію", 404);
-    if (step.status !== "waiting") {
-      throw new ScriptEditError(`сценарій правиться, поки крок чекає на «далі», а зараз він у стані «${step.status}»`, 409);
-    }
     const state = this.jobs.state(jobId);
     const scriptPath = state.scriptPath;
     if (!scriptPath || state.videoNo === undefined || !(await exists(scriptPath))) {
@@ -117,7 +151,7 @@ export class ScriptEditService {
     return text;
   }
 
-  private static artifacts(step: JobStep): Record<string, unknown> {
+  static artifacts(step: JobStep): Record<string, unknown> {
     try {
       return JSON.parse(step.artifacts_json ?? "{}") as Record<string, unknown>;
     } catch {

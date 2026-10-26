@@ -198,8 +198,21 @@ export const jobApi = {
   voiceChunks: (id: string) => http.get<VoiceChunk[]>(`/api/jobs/${id}/voice/chunks`),
   /** Новий дубль одного чанка — задача стає в чергу з кроку озвучки. */
   regenChunk: (id: string, chunk: number) => http.post<JobDetail>(`/api/jobs/${id}/voice/chunks/${chunk}`),
+  /** Уся озвучка наново — кожен чанк новим дублем. */
+  regenVoice: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/voice/chunks`),
+  /** Змінені й відмічені галочкою фрагменти — новими дублями одним прогоном. */
+  regenMarked: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/voice/chunks/marked`),
+  /** Галочки на фрагментах — увесь список відмічених; порожній знімає всі. */
+  markChunks: (id: string, chunks: number[]) => http.put<JobDetail>(`/api/jobs/${id}/voice/chunks/marked`, { chunks }),
+  /** Новий текст фрагмента — у сценарій; звук лишається старим до переозвучки. */
+  editChunk: (id: string, chunk: number, text: string) =>
+    http.put<JobDetail>(`/api/jobs/${id}/voice/chunks/${chunk}`, { text }),
   /** Сценарій, виправлений у картці, — у файл і на замір чанкером. */
   editScript: (id: string, text: string) => http.put<JobDetail>(`/api/jobs/${id}/script`, { text }),
+  /** Оцінка сценарію моделлю: відповідь приходить, коли оцінка вже в артефактах кроку. */
+  reviewScript: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/script/review`),
+  /** Переписати сценарій за вибраними зауваженнями оцінки — номери з нуля. */
+  fixScript: (id: string, issues: number[]) => http.post<JobDetail>(`/api/jobs/${id}/script/fix`, { issues }),
   /** Замітка: сам текст або текст із картинками. */
   addNote: (id: string, input: NoteInput) => {
     if (!input.shots?.length) {

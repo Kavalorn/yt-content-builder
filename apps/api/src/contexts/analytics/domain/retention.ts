@@ -52,6 +52,21 @@ export class RetentionCurve {
   }
 
   /**
+   * Скільки глядачів пішло за кожен розділ — частка тих, хто почав дивитись.
+   *
+   * Розділи наших відео — це блоки сценарію, тож так видно, який акт тримає, а
+   * який губить. Перший рахується від усіх, хто почав: найбільше йдуть саме у
+   * вступі, і саме це число ми хочемо бачити. `null` — крива туди не дістає.
+   */
+  static chapterLosses(points: RetentionPoint[], durationSec: number, chapters: Chapter[]): (number | null)[] {
+    return chapters.map((c, i) => {
+      const start = i === 0 && c.at === 0 ? 1 : RetentionCurve.watchAt(points, c.at, durationSec);
+      const end = RetentionCurve.watchAt(points, chapters[i + 1]?.at ?? durationSec, durationSec);
+      return start === null || end === null ? null : start - end;
+    });
+  }
+
+  /**
    * Де глядачі йдуть найшвидше.
    *
    * Найбільші втрати між сусідніми точками — не поруч одна з одною: три сусідні

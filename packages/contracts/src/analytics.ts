@@ -264,8 +264,11 @@ export type AnalyticsBoard = {
  */
 export type AnalyticsRetention = {
   points: { at: number; watch: number; relative: number | null }[];
-  /** Розділи з опису відео, секунди від початку. */
-  chapters: { at: number; title: string }[];
+  /**
+   * Розділи з опису відео, секунди від початку. `loss` — скільки глядачів
+   * пішло за розділ, частка тих, хто почав; `null` — крива туди не дістає.
+   */
+  chapters: { at: number; title: string; loss: number | null }[];
   /** Скільки лишається через 30 секунд. */
   hold30: number | null;
   /** Де глядачі йдуть найшвидше, крім самого початку. */

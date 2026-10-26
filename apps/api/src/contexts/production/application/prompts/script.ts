@@ -30,7 +30,24 @@ export type ScriptBrief = {
   research?: ResearchFile | null;
   /** Куди модель пише опис сцен — разом із текстом, другим файлом. */
   sceneNotesPath: string;
+  /** Матеріалу замало на довжину — добирати першоджерела самій. Ні — писати з того, що дали. */
+  findSources?: boolean;
 };
+
+/**
+ * Скільки тексту дали на сценарій і скільки його треба. `retold` — знаки в
+ * субтитрах чужих відео: це переказ, а не першоджерело, і в `chars` не йде.
+ */
+export type Material = { chars: number; retold: number; needed: number; thin: boolean };
+
+/**
+ * Матеріалу менше, ніж півтора сценарію, — і модель розтягує його на довжину.
+ *
+ * На DevLogic так було з 13 із 27 відео (жовтень 2026): прес-реліз на 5,8 тис.
+ * знаків ставав сценарієм на 6,4 тис. Одне з найкращих за утриманням — те, де
+ * модель сама пішла по першоджерела.
+ */
+const THIN_RATIO = 1.5;
 
 /** Джерело на диску — або причина, чому сервер його не завантажив. */
 export type SourceFile =
@@ -64,9 +81,10 @@ function sourcesBlock(refs: Reference[], d: Dialect, files?: SourceFile[]): stri
       const head = `${i + 1}. ${r.url}${r.note ? ` — ${r.note}` : ""}`;
       const f = local?.[i];
       if (!f) return head;
-      return f.file !== null
-        ? `${head}\n   Text: ${f.file} (${f.chars} characters${f.via === "browser" ? ", rendered in a browser" : ""})`
-        : `${head}\n   Not downloaded (${f.why}). Fetch it yourself with ${d.web}.`;
+      if (f.file === null) return `${head}\n   Not downloaded (${f.why}). Fetch it yourself with ${d.web}.`;
+      const kind =
+        f.via === "browser" ? ", rendered in a browser" : f.via === "video" ? ", someone else's YouTube video" : "";
+      return `${head}\n   Text: ${f.file} (${f.chars} characters${kind})`;
     })
     .join("\n");
 
@@ -142,6 +160,95 @@ dates, mechanisms and concrete examples come from there, not from memory.
 }
 
 /**
+ * Чуже відео серед джерел — карта теми, а не джерело фактів і не план: те,
+ * що вже зняли, глядач бачив, а переказ YouTube вважає повторним вмістом.
+ */
+function rivalBlock(files: SourceFile[] | undefined): string {
+  const which = (files ?? []).flatMap((f, i) => (f.file !== null && f.via === "video" ? [i + 1] : []));
+  if (which.length === 0) return "";
+  const these = which.length === 1 ? `Source ${which[0]} is` : `Sources ${which.join(", ")} are`;
+  return `
+SOMEONE ELSE'S VIDEO — ${these} another channel's YouTube video on this story: its
+description and, where YouTube gives it out, its transcript. It shows what has already
+been said and which claims are going around. It is not what this video is.
+
+- Use it as a map: what the story is, which facts and claims it rests on, what it covered
+  and in what order, and what it skipped, got wrong or only touched on.
+- Do not retell it. Do not follow its structure, its order, its examples, its jokes or its
+  turns of phrase: a viewer who has seen it must get something new from ours.
+- Take a different angle on the same story: the one the BRIEF sets. If the BRIEF sets
+  none, pick one that video did not take — what it missed, the mechanism under it, what
+  it means in practice for this channel's viewer, where it is wrong, a test or comparison
+  it did not make. The video still delivers what the TITLE promises.
+- Its figures and claims are a retelling: use one only when another source confirms it
+  or you are certain of it; otherwise leave it out. Auto-generated captions mishear names,
+  products and numbers: take their spelling from a written source.
+- Do not mention that video or its channel unless the BRIEF asks for a reply to it.
+`;
+}
+
+/** Матеріалу мало: перед текстом — по першоджерела, а не по воду. */
+function findMoreBlock(m: Material, d: Dialect): string {
+  const how = d.search
+    ? `Search with ${d.search}, then read each page with ${d.web}.`
+    : `You have no search tool: open the pages you can name with ${d.web} — the project's own
+  site or repository, the paper, the original announcement.`;
+  const given =
+    m.retold > 0
+      ? `apart from someone else's video, which is a retelling and not a source, what you
+were given holds about ${m.chars} characters`
+      : `what you were given holds about ${m.chars} characters`;
+  return `
+MATERIAL IS THIN — ${given}, and this script
+needs about ${m.needed}. Stretched over that length it turns into repetition and filler, so
+before you write, find more:
+
+- Find two or three primary sources on exactly this story: the original announcement,
+  paper, benchmark page, repository, changelog or first-hand report, not other people's
+  retellings of it. ${how}
+- What you find counts as material: every rule above about the material you were given
+  applies to it.
+- Go deeper into this one story rather than wider into neighbouring news: the video still
+  tells the story the TITLE and BRIEF promise.
+- If nothing you find adds real facts, do not invent any: write from what there is.
+`;
+}
+
+/**
+ * Вступ — окрема робота, а не «перший блок із п'яти».
+ *
+ * На DevLogic блок 1 (~70 с) забирає в середньому половину глядачів, усі
+ * наступні разом — чверть (28 відео, жовтень 2026). Найменше втрачали відео,
+ * що починались зі ставки для людини; найбільше — ті, що починались з
+ * механізму, методики чи передісторії.
+ */
+function openingBlock(): string {
+  const hook = Math.round(20 * CHARS_PER_SEC);
+  return `
+OPENING — most of the audience a video loses, it loses in block 1, and the steepest part
+of that is the first twenty seconds. Treat the opening as its own job:
+
+- Write it last. Work out the rest of the video first, then build block 1 from the
+  strongest material you found: the opening comes from the video, not the other way round.
+- The first sentence delivers what the TITLE promises: the news, the result, the claim
+  itself, not the background to it. Whoever clicked that title must know within two
+  sentences that this is the video they wanted.
+- Within the first twenty seconds (about ${hook} characters) the viewer knows why it
+  matters to them: what it changes, costs, breaks or makes possible for someone like them.
+- Lead with a consequence or a concrete moment, not with a mechanism, a definition, a
+  method or a history. How it works is what the rest of the video is for; what is at stake
+  is why anyone stays to hear it.
+- If the title asks a question, make it clear early that the answer is coming and worth
+  waiting for. Do not spend the opening on how the question will be answered.
+- Leave one question open in block 1 that a later block pays off.
+- No throat-clearing: no "in this video we will look at", no channel intro, no "before we
+  get into it".
+- Once the whole script is written, reread its first ${hook} characters against these
+  points and rewrite them if any one fails.
+`;
+}
+
+/**
  * Опис сцен — другий файл того ж виклику. Модель сцен бачить начитку й
  * конституцію каналу, але не джерела: точні цифри для графіка, імена для
  * логотипів і цитати з автором доїжджають до неї лише так.
@@ -177,13 +284,38 @@ export class ScriptPrompt {
 
   static readonly MIN_BLOCK_CHARS = MIN_BLOCK_CHARS;
 
+  /**
+   * Скільки тексту дали на сценарій. `null` — не знаємо: писати з пам'яті
+   * просили навмисно або якесь джерело модель дочитуватиме сама. Чуже відео
+   * матеріалом не рахується: по факти з нього однаково йти до першоджерел.
+   */
+  static material(b: ScriptBrief): Material | null {
+    if (b.refs.length === 0 && !b.research) return null;
+    const files = b.sources ?? [];
+    if (b.refs.length > 0 && (files.length !== b.refs.length || files.some((f) => f.file === null))) return null;
+    let chars = b.research?.chars ?? 0;
+    let retold = 0;
+    for (const f of files) {
+      if (f.file === null) continue;
+      if (f.via === "video") retold += f.chars;
+      else chars += f.chars;
+    }
+    const needed = blockPlan(b.targetSec).chars;
+    return { chars, retold, needed, thin: chars < needed * THIN_RATIO };
+  }
+
   static build(b: ScriptBrief, d: Dialect): string {
     const { chars, blocks, perBlock } = blockPlan(b.targetSec);
     const scriptPath = path.join(b.assetsDir, "script-en.md");
     const grounded = b.refs.length > 0 || Boolean(b.research);
+    const material = ScriptPrompt.material(b);
+    const findMore = b.findSources === true && material?.thin === true;
+    const rival = rivalBlock(b.sources);
     const report = [
       b.refs.length > 0 ? "which sources you actually used and which failed to load" : "",
       b.research ? "which parts of the research you built the video on" : "",
+      findMore ? "every page you found yourself and used, with its URL" : "",
+      rival ? "how your angle differs from that video's, and which of its claims you confirmed and which you dropped" : "",
     ].filter(Boolean);
 
     return `Write the narration script for a YouTube video.
@@ -194,9 +326,11 @@ TARGET LENGTH: ${Math.round(b.targetSec / 60)} minutes (${b.targetSec} seconds)
 
 Read CLAUDE.md in this repository first and follow its rules — especially rules 4, 12
 and 14. ${
-    grounded ? `Build every fact on the ${b.research ? "research" : "sources"} below.` : "Use what you know."
+    grounded
+      ? `Build every fact on the ${b.research ? "research" : "sources"} below${findMore ? " and on the sources you find" : ""}.`
+      : "Use what you know."
   } Do not invent specific figures you are not sure of.
-${researchBlock(b.research, d)}${sourcesBlock(b.refs, d, b.sources)}
+${researchBlock(b.research, d)}${sourcesBlock(b.refs, d, b.sources)}${rival}${findMore ? findMoreBlock(material!, d) : ""}
 Write the result to ${scriptPath}.
 
 FORMAT — this is fed straight into a TTS model, so the file is a performance score,
@@ -223,13 +357,12 @@ SPEAKABILITY:
   Write "zero point six billion", not "0.6B". Write "Apache two point zero".
 - Punctuation is timing. A comma is a short breath, a full stop a real pause, a dash
   buys hesitation. Use it deliberately.
-
+${openingBlock()}
 CONTENT:
 
-- Block 1 is the retention gate. Put your best material there — a concrete, specific,
-  surprising opening. No throat-clearing, no "in this video we will look at".
-- Exactly one call to like the video and subscribe — both in the same breath, once,
-  somewhere natural in the middle. Not at the start.
+- No call to like, subscribe, comment or follow anywhere in the narration — not in the
+  middle, not at the start, not at the end. The video's end card asks for that on screen,
+  without words.
 - No filler. If a sentence does not carry information or tension, cut it.
 ${sceneNotesBlock(b.sceneNotesPath, blocks)}
 Write both files and then report the total character count and the count for each block${

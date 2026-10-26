@@ -153,12 +153,11 @@ function spelledOut(texts: string[]): string {
 ${pairs}`;
 }
 
-/** І про кадри: їх знімає крок, а не модель. */
-const NO_STILLS = `- Do not render stills, and do not open any PNG. The pipeline renders one still per act
-  plus the outro the moment you stop, and shows them to a person who then asks for changes
-  in words. Rendering them yourself repeats work that is about to happen anyway — the last
-  video spent sixteen \`remotion still\` runs on it — and reading them back puts two
-  megabytes of image into a context that every later turn has to carry.`;
+/** І про кадри: моделі їх не знімати й не розглядати. */
+const NO_STILLS = `- Do not render stills or video, and do not open any PNG. The render step makes the film
+  after you stop; rendering pieces of it yourself repeats that work — one video spent
+  sixteen \`remotion still\` runs on it — and reading an image back puts megabytes into a
+  context that every later turn has to carry.`;
 
 /** Слово моделі про те, що роботу завершено. */
 const DONE_MARK = "SCENES-COMPLETE";
@@ -427,8 +426,7 @@ ${problem.text}
     case "error":
       return `The Remotion composition in ${b.srcDir} is broken. Fix it.
 
-The last run of this step stopped with this error — most often it comes from rendering a
-still frame out of the composition, which is the first time anything actually renders it:
+The last run of this step stopped with this error:
 """
 ${problem.text}
 """
@@ -621,7 +619,7 @@ ${SCREEN_TEXT}
 
 Finally, run \`${LINT}\` yourself and keep fixing until it passes. Fix the code, not
 the types: no \`any\`, no ts-ignore, and do not delete a scene to make an error go away.
-The composition has to build — a still frame gets rendered from it the moment you finish.
+The composition has to build — the film gets rendered from it after you finish.
 ${FINISHED}`;
   }
 
@@ -674,8 +672,8 @@ ${SCREEN_TEXT}
 ${editing(d)}
 ${NO_STILLS}
 
-Finally run \`${LINT}\` and keep going until it passes. A still gets rendered from this
-composition the second you stop.
+Finally run \`${LINT}\` and keep going until it passes. The film gets rendered from this
+composition after you stop.
 ${FINISHED}`;
   }
 
@@ -705,9 +703,8 @@ boundaries and ${b.toonPath} the sentence timings — open them only if the chan
 timing, and even then look only at the act you are changing. Both cover the whole video
 and are large.`;
 
-    return `The Remotion composition in ${b.srcDir} is finished and it builds: \`${LINT}\` passes
-and a still frame has been rendered out of every act. Someone has now watched those frames
-and the preview, and asks for one thing to be changed.
+    return `The Remotion composition in ${b.srcDir} is finished and it builds: \`${LINT}\` passes.
+Someone has now watched it in the preview and asks for one thing to be changed.
 
 Their words, verbatim:
 """
@@ -763,9 +760,8 @@ ${NO_STILLS}
 Then run \`${LINT}\` — once, when the edits are done, not after each one: it runs eslint
 and tsc over every video of this channel and takes minutes. Fix what it says about the files
 you touched and keep going until those are clean. If it complains about a file you never
-opened, that error was already there: leave it alone and name it in your final message. Stills
-get re-rendered from this composition the second you stop, and the person who asked is waiting
-to look at them.
+opened, that error was already there: leave it alone and name it in your final message. The
+person who asked is waiting to look at the result.
 ${FINISHED}`;
   }
 }
