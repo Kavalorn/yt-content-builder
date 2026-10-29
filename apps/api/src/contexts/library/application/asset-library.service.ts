@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { AssetFile, AssetProbeHit, AssetSet, AssetTarget, AssetTrigger } from "@ycb/contracts";
 import type { Upload } from "../../../platform/upload";
+import type { LabelKind } from "../domain/asset-set";
 import { MentionIndex } from "../domain/mentions";
 import { AssetSetDirectory } from "../infrastructure/asset-sets/asset-set.directory";
 import { RemoteImage } from "../infrastructure/asset-sets/remote-image";
@@ -82,6 +83,16 @@ export class AssetLibraryService {
     return this.addFile(id, await RemoteImage.fetch(url, hint, maxBytes));
   }
 
+  /** Свій файл на місце наявного — з тими самими назвами. */
+  async replaceFile(id: string, name: string, file: Upload): Promise<AssetSet[]> {
+    await this.dir.replaceFile(id, name, file);
+    return this.list();
+  }
+
+  async replaceFileFromUrl(id: string, name: string, url: string, hint: string, maxBytes: number): Promise<AssetSet[]> {
+    return this.replaceFile(id, name, await RemoteImage.fetch(url, hint, maxBytes));
+  }
+
   async removeFile(id: string, name: string): Promise<AssetSet[]> {
     if (!(await this.dir.removeFile(id, name))) throw new Error("немає такого файлу в наборі");
     return this.list();
@@ -89,6 +100,12 @@ export class AssetLibraryService {
 
   async setAliases(id: string, name: string, aliases: unknown): Promise<AssetSet[]> {
     await this.dir.setAliases(id, name, aliases);
+    return this.list();
+  }
+
+  /** Теги (емоції) чи категорії файлу — мітки для пошуку на сторінці. */
+  async setLabels(id: string, name: string, kind: LabelKind, labels: unknown): Promise<AssetSet[]> {
+    await this.dir.setLabels(id, name, kind, labels);
     return this.list();
   }
 
@@ -107,14 +124,14 @@ export class AssetLibraryService {
 
   /**
    * Файли для кроку: з наборів, підкладених цьому кроку, — усі (`always`) або
-   * ті, чию назву знайдено в назві, описі чи сценарії (`mention`). Сценам — у
-   * порядку появи, мініатюрі — за вагою: назва відео, опис, частота.
+   * ті, чию назву знайдено в назві, описі чи сценарії (`mention`); `never` — жодного.
+   * Сценам — у порядку появи, мініатюрі — за вагою: назва відео, опис, частота.
    */
   async pick(target: AssetTarget, src: AssetSources): Promise<PickedSet[]> {
     const out: PickedSet[] = [];
     for (const set of await this.list()) {
       const use = set[target];
-      if (!use.on || set.files.length === 0) continue;
+      if (!use.on || set.trigger === "never" || set.files.length === 0) continue;
       const files =
         set.trigger === "always"
           ? set.files.map((file) => AssetLibraryService.bare(file))

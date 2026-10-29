@@ -11,6 +11,7 @@
 export type StepKey =
   | "script"
   | "voice"
+  | "storyboard"
   | "music"
   | "assets"
   | "scenes"
@@ -21,6 +22,9 @@ export type StepKey =
 export const STEP_KEYS: StepKey[] = [
   "script",
   "voice",
+  // Опис сцен для тексту, що прийшов без нього, — вставленого руками. Є опис
+  // від сценариста — крок нічого не робить.
+  "storyboard",
   "music",
   "assets",
   "scenes",
@@ -59,6 +63,7 @@ export const LANES: Lane[] = ["tail", "render", "main"];
 export const STEP_LANE: Record<StepKey, Lane> = {
   script: "main",
   voice: "main",
+  storyboard: "main",
   music: "main",
   assets: "main",
   scenes: "main",

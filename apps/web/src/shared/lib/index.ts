@@ -10,3 +10,4 @@ export {
 export { countStep, useGoBack } from "./use-go-back";
 export { useNow } from "./use-now";
 export { readStored, useStored, writeStored } from "./use-stored";
+export { dataUrlFile, readDrop, type Dropped } from "./dropped";

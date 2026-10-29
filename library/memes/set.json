@@ -1,0 +1,993 @@
+{
+  "name": "Меми",
+  "trigger": "never",
+  "scenes": {
+    "on": false,
+    "prompt": ""
+  },
+  "thumb": {
+    "on": false,
+    "prompt": "These are popular meme templates. Recreate the meme's composition, pose and facial expression in the thumbnail's own style: do not paste the original photo and do not copy the meme's captions — the thumbnail keeps its own text."
+  },
+  "aliases": {
+    "drake-hotline-bling.jpg": [
+      "Drake Hotline Bling",
+      "Drake meme"
+    ],
+    "two-buttons.jpg": [
+      "Two Buttons",
+      "Daily Struggle"
+    ],
+    "distracted-boyfriend.jpg": [
+      "Distracted Boyfriend"
+    ],
+    "bernie-once-again-asking.jpg": [
+      "Bernie I Am Once Again Asking For Your Support",
+      "Bernie once again asking"
+    ],
+    "uno-draw-25.jpg": [
+      "UNO Draw 25 Cards"
+    ],
+    "always-has-been.png": [
+      "Always Has Been",
+      "Wait, it's all Ohio"
+    ],
+    "left-exit-12-off-ramp.jpg": [
+      "Left Exit 12 Off Ramp",
+      "Car swerving exit"
+    ],
+    "anakin-padme.png": [
+      "Anakin Padme 4 Panel",
+      "For the better, right?"
+    ],
+    "epic-handshake.jpg": [
+      "Epic Handshake"
+    ],
+    "grus-plan.jpg": [
+      "Gru's Plan"
+    ],
+    "disaster-girl.jpg": [
+      "Disaster Girl"
+    ],
+    "running-away-balloon.jpg": [
+      "Running Away Balloon"
+    ],
+    "waiting-skeleton.jpg": [
+      "Waiting Skeleton"
+    ],
+    "sad-pablo-escobar.jpg": [
+      "Sad Pablo Escobar"
+    ],
+    "x-everywhere.jpg": [
+      "X, X Everywhere",
+      "Buzz Lightyear everywhere"
+    ],
+    "trade-offer.jpg": [
+      "Trade Offer"
+    ],
+    "change-my-mind.jpg": [
+      "Change My Mind"
+    ],
+    "woman-yelling-at-cat.jpg": [
+      "Woman Yelling At Cat"
+    ],
+    "yall-got-any-more.jpg": [
+      "Y'all Got Any More Of That"
+    ],
+    "batman-slapping-robin.jpg": [
+      "Batman Slapping Robin"
+    ],
+    "ancient-aliens.jpg": [
+      "Ancient Aliens",
+      "Aliens guy"
+    ],
+    "mocking-spongebob.jpg": [
+      "Mocking Spongebob"
+    ],
+    "is-this-a-pigeon.jpg": [
+      "Is This A Pigeon"
+    ],
+    "bike-fall.jpg": [
+      "Bike Fall"
+    ],
+    "zero-days-without.png": [
+      "0 days without (Lenny, Simpsons)",
+      "Zero days without"
+    ],
+    "one-does-not-simply.jpg": [
+      "One Does Not Simply"
+    ],
+    "buff-doge-vs-cheems.png": [
+      "Buff Doge vs. Cheems"
+    ],
+    "same-picture.jpg": [
+      "They're The Same Picture"
+    ],
+    "absolute-cinema.png": [
+      "Absolute Cinema"
+    ],
+    "expanding-brain.jpg": [
+      "Expanding Brain",
+      "Galaxy Brain"
+    ],
+    "squidward-window.jpg": [
+      "Squidward window"
+    ],
+    "tuxedo-winnie-the-pooh.png": [
+      "Tuxedo Winnie The Pooh"
+    ],
+    "this-is-fine.jpg": [
+      "This Is Fine",
+      "Dog in burning room"
+    ],
+    "megamind-peeking.png": [
+      "Megamind peeking"
+    ],
+    "monkey-puppet.jpg": [
+      "Monkey Puppet",
+      "Awkward look monkey"
+    ],
+    "roll-safe.jpg": [
+      "Roll Safe Think About It"
+    ],
+    "hide-the-pain-harold.jpg": [
+      "Hide the Pain Harold"
+    ],
+    "two-guys-on-a-bus.jpg": [
+      "Two guys on a bus"
+    ],
+    "clown-makeup.jpg": [
+      "Clown Applying Makeup"
+    ],
+    "spiderman-pointing.jpg": [
+      "Spider-Man pointing at Spider-Man"
+    ],
+    "evil-kermit.jpg": [
+      "Evil Kermit"
+    ],
+    "panik-kalm-panik.png": [
+      "Panik Kalm Panik"
+    ],
+    "surprised-pikachu.jpg": [
+      "Surprised Pikachu"
+    ],
+    "laughing-leo.png": [
+      "Laughing Leo"
+    ],
+    "inhaling-seagull.jpg": [
+      "Inhaling Seagull"
+    ],
+    "scooby-doo-mask-reveal.jpg": [
+      "Scooby Doo mask reveal"
+    ],
+    "sleeping-shaq.jpg": [
+      "Sleeping Shaq"
+    ],
+    "domino-effect.jpg": [
+      "Domino Effect"
+    ],
+    "futurama-fry.jpg": [
+      "Futurama Fry",
+      "Not sure if"
+    ],
+    "im-the-captain-now.jpg": [
+      "I'm The Captain Now"
+    ],
+    "leonardo-dicaprio-cheers.jpg": [
+      "Leonardo DiCaprio Cheers"
+    ],
+    "gus-fring-not-the-same.png": [
+      "Gus Fring we are not the same",
+      "We are not the same"
+    ],
+    "the-rock-driving.jpg": [
+      "The Rock Driving"
+    ],
+    "american-chopper-argument.jpg": [
+      "American Chopper Argument"
+    ],
+    "charlie-conspiracy.jpg": [
+      "Charlie Conspiracy",
+      "Pepe Silvia"
+    ],
+    "grant-gustin-over-grave.png": [
+      "Grant Gustin over grave"
+    ],
+    "bell-curve.png": [
+      "Bell Curve",
+      "Midwit meme",
+      "IQ bell curve"
+    ],
+    "something-of-a-scientist.jpg": [
+      "You know, I'm something of a scientist myself"
+    ],
+    "boardroom-meeting.jpg": [
+      "Boardroom Meeting Suggestion"
+    ],
+    "scroll-of-truth.jpg": [
+      "The Scroll Of Truth"
+    ],
+    "flex-tape.png": [
+      "Flex Tape"
+    ],
+    "friendship-ended.jpg": [
+      "Friendship ended"
+    ],
+    "oprah-you-get-a.jpg": [
+      "Oprah You Get A"
+    ],
+    "imagination-spongebob.jpg": [
+      "Imagination Spongebob"
+    ],
+    "really-right-in-front-of-my-x.webp": [
+      "Really? Right In Front Of My X?",
+      "Right In Front Of My Salad (Flork)",
+      "Really? Right in front of my pancit?",
+      "Flork disgusted"
+    ],
+    "hey-man-you-see-that-guy-over-there.webp": [
+      "Hey Man You See That Guy Over There",
+      "See That Guy Over There",
+      "Hey You See That Guy Over There",
+      "Flork sock puppets"
+    ],
+    "well-give-me-some.png": [
+      "Well Give Me Some",
+      "Give Me Some",
+      "Flork give me some"
+    ],
+    "flork-kick.jpg": [
+      "Flork Kick",
+      "Kick Off Cliff",
+      "Flork Kick Off Cliff",
+      "Flork Cliff"
+    ],
+    "i-could-have-saved-her.jpg": [
+      "I Could Have Saved Her",
+      "I Could Have Saved Him",
+      "Flork gym poster",
+      "Flork weightlifter"
+    ],
+    "flork-thumbs-up.png": [
+      "Flork Thumbs Up",
+      "Thumbs Up Flork"
+    ],
+    "flork-mad.jpg": [
+      "Flork Mad",
+      "Angry Flork",
+      "Flork Angry"
+    ],
+    "flork-praying.webp": [
+      "Flork Praying",
+      "Praying Flork"
+    ],
+    "trollface.jpg": [
+      "Trollface",
+      "Problem?",
+      "You Mad Bro"
+    ],
+    "rage-guy.jpg": [
+      "Rage Guy",
+      "FFFFUUUU Guy",
+      "Rage Face",
+      "FUUU"
+    ],
+    "me-gusta.jpg": [
+      "Me Gusta",
+      "Me Gusta Face",
+      "Me Gusta Guy"
+    ],
+    "forever-alone.jpg": [
+      "Forever Alone",
+      "Forever Alone Guy",
+      "Forever Alone Face"
+    ],
+    "y-u-no.jpg": [
+      "Y U No",
+      "Y U No Guy",
+      "Why You No"
+    ],
+    "challenge-accepted.jpg": [
+      "Challenge Accepted",
+      "Challenge Accepted Rage Face",
+      "Challenge Accepted Guy"
+    ],
+    "okay-guy.jpg": [
+      "Okay Guy",
+      "Okay Face",
+      "Okay Rage Face"
+    ],
+    "yao-ming-face.jpg": [
+      "Yao Ming Face",
+      "Yao Ming Meme",
+      "Yao Ming Laughing"
+    ]
+  },
+  "tags": {
+    "drake-hotline-bling.jpg": [
+      "вибір",
+      "порівняння",
+      "відраза",
+      "схвалення"
+    ],
+    "two-buttons.jpg": [
+      "вибір",
+      "тривога",
+      "розгубленість"
+    ],
+    "distracted-boyfriend.jpg": [
+      "спокуса",
+      "зрада",
+      "заміна",
+      "вибір"
+    ],
+    "bernie-once-again-asking.jpg": [
+      "втома",
+      "повтор",
+      "прохання"
+    ],
+    "uno-draw-25.jpg": [
+      "впертість",
+      "заперечення",
+      "вибір"
+    ],
+    "always-has-been.png": [
+      "шок",
+      "викриття",
+      "зрада"
+    ],
+    "left-exit-12-off-ramp.jpg": [
+      "вибір",
+      "заміна",
+      "імпульсивність"
+    ],
+    "anakin-padme.png": [
+      "тривога",
+      "страх",
+      "наївність"
+    ],
+    "epic-handshake.jpg": [
+      "угода",
+      "єдність",
+      "радість"
+    ],
+    "grus-plan.jpg": [
+      "провал",
+      "шок",
+      "план"
+    ],
+    "disaster-girl.jpg": [
+      "зловтіха",
+      "хаос",
+      "хитрість"
+    ],
+    "running-away-balloon.jpg": [
+      "втрата",
+      "сум",
+      "відволікання"
+    ],
+    "waiting-skeleton.jpg": [
+      "очікування",
+      "нетерпіння",
+      "втома"
+    ],
+    "sad-pablo-escobar.jpg": [
+      "сум",
+      "самотність",
+      "нудьга",
+      "розчарування"
+    ],
+    "x-everywhere.jpg": [
+      "захоплення",
+      "подив",
+      "надлишок"
+    ],
+    "trade-offer.jpg": [
+      "угода",
+      "хитрість",
+      "впевненість"
+    ],
+    "change-my-mind.jpg": [
+      "впевненість",
+      "суперечка",
+      "провокація"
+    ],
+    "woman-yelling-at-cat.jpg": [
+      "злість",
+      "конфлікт",
+      "нерозуміння",
+      "суперечка"
+    ],
+    "yall-got-any-more.jpg": [
+      "залежність",
+      "нетерпіння",
+      "захоплення"
+    ],
+    "batman-slapping-robin.jpg": [
+      "роздратування",
+      "злість",
+      "конфлікт"
+    ],
+    "ancient-aliens.jpg": [
+      "змова",
+      "абсурд",
+      "впевненість"
+    ],
+    "mocking-spongebob.jpg": [
+      "насмішка",
+      "сарказм",
+      "зверхність"
+    ],
+    "is-this-a-pigeon.jpg": [
+      "нерозуміння",
+      "розгубленість",
+      "наївність"
+    ],
+    "bike-fall.jpg": [
+      "провал",
+      "звинувачення",
+      "самообман"
+    ],
+    "zero-days-without.png": [
+      "повтор",
+      "провал",
+      "іронія"
+    ],
+    "one-does-not-simply.jpg": [
+      "скепсис",
+      "впевненість",
+      "складність"
+    ],
+    "buff-doge-vs-cheems.png": [
+      "порівняння",
+      "ностальгія",
+      "зверхність"
+    ],
+    "same-picture.jpg": [
+      "скепсис",
+      "порівняння",
+      "однаковість"
+    ],
+    "absolute-cinema.png": [
+      "захоплення",
+      "радість",
+      "перемога"
+    ],
+    "expanding-brain.jpg": [
+      "іронія",
+      "порівняння",
+      "зверхність"
+    ],
+    "squidward-window.jpg": [
+      "заздрість",
+      "самотність",
+      "сум"
+    ],
+    "tuxedo-winnie-the-pooh.png": [
+      "зверхність",
+      "порівняння",
+      "гордість"
+    ],
+    "this-is-fine.jpg": [
+      "заперечення",
+      "паніка",
+      "хаос",
+      "самообман"
+    ],
+    "megamind-peeking.png": [
+      "цікавість",
+      "хитрість",
+      "підозра"
+    ],
+    "monkey-puppet.jpg": [
+      "ніяковість",
+      "сором",
+      "уникання"
+    ],
+    "roll-safe.jpg": [
+      "хитрість",
+      "впевненість",
+      "іронія"
+    ],
+    "hide-the-pain-harold.jpg": [
+      "самообман",
+      "втома",
+      "біль"
+    ],
+    "two-guys-on-a-bus.jpg": [
+      "сум",
+      "радість",
+      "порівняння"
+    ],
+    "clown-makeup.jpg": [
+      "самообман",
+      "іронія",
+      "провал"
+    ],
+    "spiderman-pointing.jpg": [
+      "звинувачення",
+      "однаковість",
+      "розгубленість"
+    ],
+    "evil-kermit.jpg": [
+      "спокуса",
+      "хитрість",
+      "конфлікт"
+    ],
+    "panik-kalm-panik.png": [
+      "паніка",
+      "полегшення",
+      "страх"
+    ],
+    "surprised-pikachu.jpg": [
+      "подив",
+      "шок",
+      "іронія"
+    ],
+    "laughing-leo.png": [
+      "сміх",
+      "насмішка",
+      "зверхність"
+    ],
+    "inhaling-seagull.jpg": [
+      "злість",
+      "роздратування",
+      "паніка"
+    ],
+    "scooby-doo-mask-reveal.jpg": [
+      "викриття",
+      "подив",
+      "змова"
+    ],
+    "sleeping-shaq.jpg": [
+      "нудьга",
+      "цікавість",
+      "байдужість"
+    ],
+    "domino-effect.jpg": [
+      "хаос",
+      "наслідки",
+      "провал"
+    ],
+    "futurama-fry.jpg": [
+      "підозра",
+      "скепсис",
+      "розгубленість"
+    ],
+    "im-the-captain-now.jpg": [
+      "перемога",
+      "впевненість",
+      "заміна"
+    ],
+    "leonardo-dicaprio-cheers.jpg": [
+      "радість",
+      "сарказм",
+      "перемога"
+    ],
+    "gus-fring-not-the-same.png": [
+      "зверхність",
+      "впевненість",
+      "порівняння"
+    ],
+    "the-rock-driving.jpg": [
+      "шок",
+      "тривога",
+      "подив"
+    ],
+    "american-chopper-argument.jpg": [
+      "суперечка",
+      "злість",
+      "конфлікт"
+    ],
+    "charlie-conspiracy.jpg": [
+      "змова",
+      "паніка",
+      "одержимість"
+    ],
+    "grant-gustin-over-grave.png": [
+      "сум",
+      "ностальгія",
+      "втрата"
+    ],
+    "bell-curve.png": [
+      "іронія",
+      "зверхність",
+      "порівняння"
+    ],
+    "something-of-a-scientist.jpg": [
+      "гордість",
+      "іронія",
+      "впевненість"
+    ],
+    "boardroom-meeting.jpg": [
+      "злість",
+      "нерозуміння",
+      "провал"
+    ],
+    "scroll-of-truth.jpg": [
+      "заперечення",
+      "розчарування",
+      "викриття"
+    ],
+    "flex-tape.png": [
+      "самообман",
+      "провал",
+      "впевненість"
+    ],
+    "friendship-ended.jpg": [
+      "заміна",
+      "зрада",
+      "розчарування"
+    ],
+    "oprah-you-get-a.jpg": [
+      "радість",
+      "захоплення",
+      "надлишок"
+    ],
+    "imagination-spongebob.jpg": [
+      "захоплення",
+      "іронія",
+      "радість"
+    ],
+    "really-right-in-front-of-my-x.webp": [
+      "відраза",
+      "роздратування",
+      "звинувачення",
+      "абсурд"
+    ],
+    "hey-man-you-see-that-guy-over-there.webp": [
+      "насмішка",
+      "звинувачення",
+      "змова",
+      "зверхність"
+    ],
+    "well-give-me-some.png": [
+      "заздрість",
+      "спокуса",
+      "прохання",
+      "цікавість"
+    ],
+    "flork-kick.jpg": [
+      "злість",
+      "полегшення",
+      "уникання",
+      "відмова"
+    ],
+    "i-could-have-saved-her.jpg": [
+      "самообман",
+      "втрата",
+      "сум",
+      "одержимість"
+    ],
+    "flork-thumbs-up.png": [
+      "схвалення",
+      "іронія",
+      "сарказм",
+      "впевненість"
+    ],
+    "flork-mad.jpg": [
+      "злість",
+      "роздратування",
+      "розчарування"
+    ],
+    "flork-praying.webp": [
+      "прохання",
+      "тривога",
+      "очікування",
+      "надія"
+    ],
+    "trollface.jpg": [
+      "провокація",
+      "насмішка",
+      "зловтіха",
+      "хитрість"
+    ],
+    "rage-guy.jpg": [
+      "злість",
+      "роздратування",
+      "провал"
+    ],
+    "me-gusta.jpg": [
+      "спокуса",
+      "схвалення",
+      "захоплення",
+      "абсурд"
+    ],
+    "forever-alone.jpg": [
+      "самотність",
+      "сум",
+      "розчарування"
+    ],
+    "y-u-no.jpg": [
+      "роздратування",
+      "звинувачення",
+      "нерозуміння",
+      "нетерпіння"
+    ],
+    "challenge-accepted.jpg": [
+      "впевненість",
+      "виклик",
+      "впертість",
+      "гордість"
+    ],
+    "okay-guy.jpg": [
+      "сум",
+      "розчарування",
+      "змирення"
+    ],
+    "yao-ming-face.jpg": [
+      "насмішка",
+      "зверхність",
+      "сміх",
+      "скепсис"
+    ]
+  },
+  "categories": {
+    "absolute-cinema.png": [
+      "знаменитості",
+      "реакції"
+    ],
+    "always-has-been.png": [
+      "класика"
+    ],
+    "american-chopper-argument.jpg": [
+      "кіно й серіали"
+    ],
+    "anakin-padme.png": [
+      "кіно й серіали"
+    ],
+    "ancient-aliens.jpg": [
+      "кіно й серіали",
+      "класика"
+    ],
+    "batman-slapping-robin.jpg": [
+      "класика"
+    ],
+    "bell-curve.png": [
+      "wojak"
+    ],
+    "bernie-once-again-asking.jpg": [
+      "знаменитості"
+    ],
+    "bike-fall.jpg": [
+      "класика"
+    ],
+    "boardroom-meeting.jpg": [
+      "класика"
+    ],
+    "buff-doge-vs-cheems.png": [
+      "тварини"
+    ],
+    "change-my-mind.jpg": [
+      "знаменитості"
+    ],
+    "charlie-conspiracy.jpg": [
+      "кіно й серіали"
+    ],
+    "clown-makeup.jpg": [
+      "класика"
+    ],
+    "disaster-girl.jpg": [
+      "класика"
+    ],
+    "distracted-boyfriend.jpg": [
+      "стокові фото"
+    ],
+    "domino-effect.jpg": [
+      "класика"
+    ],
+    "drake-hotline-bling.jpg": [
+      "знаменитості"
+    ],
+    "epic-handshake.jpg": [
+      "кіно й серіали"
+    ],
+    "evil-kermit.jpg": [
+      "мультфільми"
+    ],
+    "expanding-brain.jpg": [
+      "класика"
+    ],
+    "flex-tape.png": [
+      "класика"
+    ],
+    "friendship-ended.jpg": [
+      "класика"
+    ],
+    "futurama-fry.jpg": [
+      "мультфільми",
+      "класика"
+    ],
+    "grant-gustin-over-grave.png": [
+      "кіно й серіали"
+    ],
+    "grus-plan.jpg": [
+      "мультфільми"
+    ],
+    "gus-fring-not-the-same.png": [
+      "кіно й серіали"
+    ],
+    "hide-the-pain-harold.jpg": [
+      "стокові фото"
+    ],
+    "im-the-captain-now.jpg": [
+      "кіно й серіали"
+    ],
+    "imagination-spongebob.jpg": [
+      "мультфільми"
+    ],
+    "inhaling-seagull.jpg": [
+      "тварини"
+    ],
+    "is-this-a-pigeon.jpg": [
+      "аніме"
+    ],
+    "laughing-leo.png": [
+      "знаменитості",
+      "реакції"
+    ],
+    "left-exit-12-off-ramp.jpg": [
+      "класика"
+    ],
+    "leonardo-dicaprio-cheers.jpg": [
+      "знаменитості",
+      "реакції"
+    ],
+    "megamind-peeking.png": [
+      "мультфільми",
+      "реакції"
+    ],
+    "mocking-spongebob.jpg": [
+      "мультфільми"
+    ],
+    "monkey-puppet.jpg": [
+      "тварини",
+      "реакції"
+    ],
+    "one-does-not-simply.jpg": [
+      "кіно й серіали",
+      "класика"
+    ],
+    "oprah-you-get-a.jpg": [
+      "знаменитості"
+    ],
+    "panik-kalm-panik.png": [
+      "класика"
+    ],
+    "roll-safe.jpg": [
+      "реакції"
+    ],
+    "running-away-balloon.jpg": [
+      "класика"
+    ],
+    "sad-pablo-escobar.jpg": [
+      "кіно й серіали"
+    ],
+    "same-picture.jpg": [
+      "кіно й серіали"
+    ],
+    "scooby-doo-mask-reveal.jpg": [
+      "мультфільми"
+    ],
+    "scroll-of-truth.jpg": [
+      "класика"
+    ],
+    "sleeping-shaq.jpg": [
+      "знаменитості",
+      "спорт"
+    ],
+    "something-of-a-scientist.jpg": [
+      "кіно й серіали"
+    ],
+    "spiderman-pointing.jpg": [
+      "мультфільми"
+    ],
+    "squidward-window.jpg": [
+      "мультфільми"
+    ],
+    "surprised-pikachu.jpg": [
+      "аніме",
+      "реакції"
+    ],
+    "the-rock-driving.jpg": [
+      "знаменитості"
+    ],
+    "this-is-fine.jpg": [
+      "класика"
+    ],
+    "trade-offer.jpg": [
+      "класика"
+    ],
+    "tuxedo-winnie-the-pooh.png": [
+      "мультфільми"
+    ],
+    "two-buttons.jpg": [
+      "класика"
+    ],
+    "two-guys-on-a-bus.jpg": [
+      "класика"
+    ],
+    "uno-draw-25.jpg": [
+      "класика"
+    ],
+    "waiting-skeleton.jpg": [
+      "класика"
+    ],
+    "woman-yelling-at-cat.jpg": [
+      "тварини",
+      "кіно й серіали"
+    ],
+    "x-everywhere.jpg": [
+      "мультфільми"
+    ],
+    "yall-got-any-more.jpg": [
+      "кіно й серіали"
+    ],
+    "zero-days-without.png": [
+      "мультфільми"
+    ],
+    "really-right-in-front-of-my-x.webp": [
+      "комікси",
+      "реакції"
+    ],
+    "hey-man-you-see-that-guy-over-there.webp": [
+      "комікси"
+    ],
+    "well-give-me-some.png": [
+      "комікси",
+      "реакції"
+    ],
+    "flork-kick.jpg": [
+      "комікси",
+      "реакції"
+    ],
+    "i-could-have-saved-her.jpg": [
+      "комікси",
+      "аніме"
+    ],
+    "flork-thumbs-up.png": [
+      "комікси",
+      "реакції"
+    ],
+    "flork-mad.jpg": [
+      "комікси",
+      "реакції"
+    ],
+    "flork-praying.webp": [
+      "комікси",
+      "реакції"
+    ],
+    "trollface.jpg": [
+      "комікси",
+      "класика"
+    ],
+    "rage-guy.jpg": [
+      "комікси",
+      "класика"
+    ],
+    "me-gusta.jpg": [
+      "комікси",
+      "класика"
+    ],
+    "forever-alone.jpg": [
+      "комікси",
+      "класика"
+    ],
+    "y-u-no.jpg": [
+      "комікси",
+      "класика"
+    ],
+    "challenge-accepted.jpg": [
+      "комікси",
+      "класика"
+    ],
+    "okay-guy.jpg": [
+      "комікси",
+      "класика"
+    ],
+    "yao-ming-face.jpg": [
+      "комікси",
+      "класика"
+    ]
+  }
+}

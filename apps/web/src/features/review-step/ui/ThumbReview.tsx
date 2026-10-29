@@ -28,7 +28,8 @@ import { ThumbVariants } from "./ThumbVariants";
  *
  * Ще одна дорога — чат Gemini (`ThumbGemini`): кнопка відкриває вкладку з
  * промптом і еталонами, а готова картинка вертається сюди кнопкою розширення
- * на ній або своїм файлом.
+ * на ній або своїм файлом. Готову мініатюру туди ж можна віднести на правку —
+ * самим файлом, без тексту.
  *
  * `manual` — картинку дає людина: головне тут поле для файлу. Платні кадри
  * лише за явною кнопкою «Згенерувати моделлю», і вона ж перемикає крок на
@@ -237,7 +238,7 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         </Note>
 
         {preview}
-        <ThumbGemini job={job} />
+        <ThumbGemini job={job} thumb={a.path} />
         {picker}
         <ErrorNote error={refused ?? upload.error} />
 
@@ -380,7 +381,7 @@ export function ThumbReview({ job, step }: { job: Job; step: Step }) {
         </div>
       )}
 
-      <ThumbGemini job={job} className="border-t pt-4" />
+      <ThumbGemini job={job} thumb={a.path} className="border-t pt-4" />
       {picker}
       <ErrorNote error={refused ?? upload.error} />
 

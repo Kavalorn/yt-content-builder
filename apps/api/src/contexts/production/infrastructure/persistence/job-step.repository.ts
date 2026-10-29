@@ -15,13 +15,33 @@ export class JobStepRepository {
   /**
    * Догін рядків кроків у задачах, створених до появи нового ключа, і
    * вирівнювання `idx` під `STEP_KEYS`. Ідемпотентний: на другому старті — нуль записів.
+   *
+   * Задача, що вже пішла далі нового кроку, отримує його пропущеним: інакше
+   * перший же її прогін — хоч перемалювати мініатюру — покликав би модель на
+   * крок, якого відео не потребує.
    */
   backfill(): void {
     this.db.transaction((tx) => {
       for (const { id } of tx.select({ id: jobs.id }).from(jobs).all()) {
+        const have = new Map(
+          tx
+            .select({ key: jobSteps.key, status: jobSteps.status })
+            .from(jobSteps)
+            .where(eq(jobSteps.jobId, id))
+            .all()
+            .map((row) => [row.key, row.status]),
+        );
         STEP_KEYS.forEach((key, idx) => {
+          if (have.has(key)) return;
+          const passed = STEP_KEYS.slice(idx + 1).some((later) => (have.get(later) ?? "pending") !== "pending");
           tx.insert(jobSteps)
-            .values({ jobId: id, key, idx, mode: config.defaultStepModes[key] ?? "auto", status: "pending" })
+            .values({
+              jobId: id,
+              key,
+              idx,
+              mode: config.defaultStepModes[key] ?? "auto",
+              status: passed ? "skipped" : "pending",
+            })
             .onConflictDoNothing()
             .run();
         });

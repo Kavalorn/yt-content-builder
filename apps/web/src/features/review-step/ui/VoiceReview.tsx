@@ -14,11 +14,13 @@ import {
   InfoTip,
   Label,
   Note,
+  Segmented,
   Stat,
   Stats,
   Textarea,
 } from "@/shared/ui";
 import {
+  useChooseTake,
   useEditChunk,
   useMarkChunks,
   useRegenChunk,
@@ -33,6 +35,14 @@ import { ContinueBar } from "./ContinueBar";
 const GPU_PER_AUDIO_SEC = 4;
 /** Довший фрагмент чанкер поділить — і номери всіх наступних чанків зсунуться; сервер такого не прийме. */
 const BLOCK_SPLIT_AT = 3150;
+/** Скільки дублів замовити за раз: більше людина однаково не переслухає. */
+const TAKE_OPTIONS = [
+  { value: "1", label: "×1" },
+  { value: "2", label: "×2" },
+  { value: "3", label: "×3" },
+  { value: "4", label: "×4" },
+] as const;
+type TakeCount = (typeof TAKE_OPTIONS)[number]["value"];
 
 /**
  * Озвучка перед «далі»: склейка цілком і кожен чанк окремо.
@@ -49,6 +59,10 @@ const BLOCK_SPLIT_AT = 3150;
  * самим прогоном, що й змінені. Змінені відмічені завжди: без переозвучки «далі»
  * однаково не пустить. Галочки лежать у стані задачі й переживають
  * перезавантаження; знімає їх прогін, що ці фрагменти переозвучив.
+ *
+ * Переозвучити можна й кількома дублями одразу (×2…×4): кожен — окремий прохід
+ * моделі з власним seed. У склейку йде перший, а в рядку фрагмента — усі, щоб
+ * переслухати й обрати; вибір перескладає озвучку без генерації.
  */
 export function VoiceReview({
   jobId,
@@ -81,6 +95,9 @@ export function VoiceReview({
     mark.reset();
     mark.mutate(marked.includes(id) ? marked.filter((x) => x !== id) : [...marked, id]);
   };
+  /** Скільки дублів замовляти — і для відмічених разом, і для «Новий дубль» окремого фрагмента. */
+  const [takeCount, setTakeCount] = useState<TakeCount>("1");
+  const takes = Number(takeCount);
 
   const actions = (
     <>
@@ -90,6 +107,7 @@ export function VoiceReview({
           waiting={waiting}
           edited={editedIds.length}
           picked={picked.length}
+          takes={takes}
           disabled={jobBusy}
         />
       )}
@@ -124,6 +142,8 @@ export function VoiceReview({
         scriptPath={scriptPath}
         picked={picked}
         onToggle={toggle}
+        takeCount={takeCount}
+        onTakeCount={setTakeCount}
       />
       <ErrorNote error={mark.error} />
 
@@ -153,6 +173,7 @@ function RegenMarked({
   waiting,
   edited,
   picked,
+  takes,
   disabled,
 }: {
   jobId: string;
@@ -161,11 +182,13 @@ function RegenMarked({
   edited: number;
   /** Скільки відмічено галочкою серед незмінених. */
   picked: number;
+  /** Скільки дублів кожного. */
+  takes: number;
   disabled: boolean;
 }) {
   const regen = useRegenMarked(jobId);
   const [ask, setAsk] = useState(false);
-  const run = () => regen.mutate(undefined, { onSuccess: () => setAsk(false) });
+  const run = () => regen.mutate(takes, { onSuccess: () => setAsk(false) });
 
   return (
     <span className="flex items-center gap-1">
@@ -179,11 +202,12 @@ function RegenMarked({
         }}
       >
         <RefreshCwIcon className="size-4" />
-        Перегенерувати {markedLabel(edited, picked)} ({edited + picked})
+        Перегенерувати {markedLabel(edited, picked)} ({edited + picked}){takes > 1 && ` ×${takes}`}
       </Button>
       <InfoTip>
         Змінені фрагменти й ті, що відмічено галочкою, — кожен новим дублем, одним прогоном. Решта лишається як
-        є, склейка й таймінги слів перераховуються. Після цього озвучка знову чекає «далі».
+        є, склейка й таймінги слів перераховуються. Після цього озвучка знову чекає «далі». З ×2…×4 кожен
+        фрагмент отримає стільки дублів: у склейці перший, обрати інший можна в рядку фрагмента.
       </InfoTip>
       <ErrorNote error={waiting ? regen.error : null} />
       <ConfirmDialog
@@ -282,6 +306,8 @@ function ChunkList({
   scriptPath,
   picked,
   onToggle,
+  takeCount,
+  onTakeCount,
 }: {
   jobId: string;
   step: Step;
@@ -292,13 +318,21 @@ function ChunkList({
   /** Відмічені для переозвучки серед незмінених. */
   picked: number[];
   onToggle: (id: number) => void;
+  /** Скільки дублів замовляти. */
+  takeCount: TakeCount;
+  onTakeCount: (next: TakeCount) => void;
 }) {
   const waiting = step.status === "waiting";
   const [open, setOpen] = useState(waiting);
   const chunks = useVoiceChunks(jobId, step.started_at);
   const regen = useRegenChunk(jobId);
+  const choose = useChooseTake(jobId);
+  /** Дубль, обраний на вже прийнятій озвучці: спершу питаємо — кроки після неї пройдуть наново. */
+  const [ask, setAsk] = useState<{ chunk: number; take: number } | null>(null);
   const list = chunks.data ?? [];
   const edited = list.filter((c) => c.edited).length;
+  /** Згенеровані останнім прогоном наново — щоб після переозвучки було видно, що саме змінилось. */
+  const fresh = new Set(artifactsOf<VoiceArtifacts>(step).regenerated ?? []);
 
   if (chunks.isSuccess && list.length === 0) return null;
 
@@ -331,16 +365,34 @@ function ChunkList({
             Галочка — переозвучити фрагмент, навіть якщо текст не мінявся. Змінені відмічені завжди.
             «Перегенерувати змінені й відмічені» переозвучує їх усі одним прогоном.
           </p>
+          <p>
+            «Перегенеровано» — фрагменти, які останній прогін озвучки згенерував наново; решту він узяв із
+            диска як були. Після першої озвучки позначки немає.
+          </p>
+          <p>
+            ×1…×4 — скільки дублів генерувати за раз, і для «Новий дубль», і для відмічених. Кожен дубль —
+            окремий прохід моделі, тож ×3 — утричі довше. У склейку йде перший; усі дублі видно в рядку
+            фрагмента, і «обрати» ставить у склейку інший — без генерації, лише перескладанням.
+          </p>
         </InfoTip>
+        {fresh.size > 0 && (
+          <Badge className="bg-success text-success-foreground ml-1">перегенеровано: {fresh.size}</Badge>
+        )}
         {edited > 0 && <Badge className="ml-1">змінено: {edited}</Badge>}
         {picked.length > 0 && (
           <Badge variant="secondary" className="ml-1">
             відмічено: {picked.length}
           </Badge>
         )}
-        {list.length > 0 && (
-          <span className="text-muted-foreground ml-auto text-xs tabular-nums">{list.length}</span>
-        )}
+        <span className="ml-auto flex items-center gap-2">
+          {editable && (
+            <span className="flex items-center gap-1" title="скільки дублів генерувати за раз">
+              <span className="text-muted-foreground text-xs">дублів</span>
+              <Segmented<TakeCount> value={takeCount} options={TAKE_OPTIONS} onChange={onTakeCount} />
+            </span>
+          )}
+          {list.length > 0 && <span className="text-muted-foreground text-xs tabular-nums">{list.length}</span>}
+        </span>
       </div>
 
       {open && (
@@ -351,20 +403,38 @@ function ChunkList({
               jobId={jobId}
               chunk={c}
               version={version}
-              onRegen={waiting ? () => regen.mutate(c.id) : undefined}
-              busy={regen.isPending}
+              onRegen={waiting ? () => regen.mutate({ chunk: c.id, takes: Number(takeCount) }) : undefined}
+              busy={regen.isPending || choose.isPending}
               editable={editable}
               scriptPath={scriptPath}
               picked={c.edited || picked.includes(c.id)}
+              fresh={fresh.has(c.id)}
               onToggle={() => onToggle(c.id)}
+              onChoose={(take) => {
+                choose.reset();
+                if (waiting) choose.mutate({ chunk: c.id, take });
+                else setAsk({ chunk: c.id, take });
+              }}
             />
           ))}
           {list.length > 0 && list.every((c) => c.script === null) && editable && (
             <Note className="text-xs">чанки не збігаються з блоками сценарію — правки тут немає</Note>
           )}
-          <ErrorNote error={chunks.error ?? regen.error} />
+          <ErrorNote error={chunks.error ?? regen.error ?? (waiting ? choose.error : null)} />
         </div>
       )}
+
+      <ConfirmDialog
+        open={ask !== null}
+        title={ask ? `Поставити дубль ${ask.take} фрагмента #${ask.chunk}?` : ""}
+        action="Поставити"
+        busy={choose.isPending}
+        error={choose.error}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => ask && choose.mutate(ask, { onSuccess: () => setAsk(null) })}
+      >
+        Музика, сцени й усе після озвучки пройдуть наново.
+      </ConfirmDialog>
     </div>
   );
 }
@@ -379,6 +449,8 @@ function ChunkRow({
   scriptPath,
   picked,
   onToggle,
+  fresh,
+  onChoose,
 }: {
   jobId: string;
   chunk: VoiceChunk;
@@ -391,6 +463,10 @@ function ChunkRow({
   /** Піде в «перегенерувати змінені й відмічені»: змінений — завжди. */
   picked: boolean;
   onToggle: () => void;
+  /** Згенерований останнім прогоном наново. */
+  fresh: boolean;
+  /** Поставити в склейку інший дубль. */
+  onChoose: (take: number) => void;
 }) {
   const [full, setFull] = useState(false);
   /** Текст, який зараз правлять. `null` — не правлять. */
@@ -413,7 +489,11 @@ function ChunkRow({
       className={cn(
         "grid gap-1.5 rounded-md border px-3 py-2",
         // Змінений і відмічений — однаково: обидва підуть у переозвучку.
-        picked ? "border-l-primary bg-primary/5 border-l-2" : c.problems.length > 0 && "border-l-warning border-l-2",
+        picked
+          ? "border-l-primary bg-primary/5 border-l-2"
+          : fresh
+            ? "border-l-success bg-success/10 border-l-2"
+            : c.problems.length > 0 && "border-l-warning border-l-2",
       )}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -438,6 +518,11 @@ function ChunkRow({
             </Badge>
           ))}
           {c.edited && <Badge title="аудіо ще зі старим текстом — перегенеруйте фрагмент">текст змінено</Badge>}
+          {fresh && (
+            <Badge className="bg-success text-success-foreground" title="згенеровано останнім прогоном озвучки">
+              перегенеровано
+            </Badge>
+          )}
         </div>
         <AudioPlayer
           key={version}
@@ -480,6 +565,43 @@ function ChunkRow({
           </Button>
         )}
       </div>
+
+      {c.takes.length > 1 && (
+        <div className="bg-sunken grid gap-1 rounded-md border p-1.5">
+          {c.takes.map((t) => (
+            <div key={t.take} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-muted-foreground flex w-36 shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums">
+                <span className={cn(t.chosen && "text-foreground")}>дубль {t.take}</span>
+                {t.similarity !== null && <span title="схожість із еталоном голосу">sim {t.similarity.toFixed(3)}</span>}
+              </span>
+              <AudioPlayer
+                key={version}
+                className="min-w-48 flex-1"
+                src={`${fileUrl(t.wav)}&v=${version}`}
+                durationSec={t.duration}
+              />
+              {t.problems.map((p) => (
+                <Badge key={p} variant="warning">
+                  {p}
+                </Badge>
+              ))}
+              {t.chosen ? (
+                <Badge variant="outline">у склейці</Badge>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-xs"
+                  disabled={!editable || busy}
+                  onClick={() => onChoose(t.take)}
+                >
+                  обрати
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {draft === null ? (
         <button

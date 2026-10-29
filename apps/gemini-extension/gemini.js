@@ -446,6 +446,12 @@ async function run(job) {
     lines.push("– картинок не вибрано");
   }
 
+  // «Редагувати в Gemini» шле саму мініатюру: поле лишається порожнім, текст пише людина.
+  if (!job.prompt?.trim()) {
+    lines.push("– без тексту");
+    report(lines, failed);
+    return;
+  }
   const inserted = await insertPrompt(job.prompt);
   note(inserted, "промпт", "промпт не вставився — скопіюйте й вставте");
   report(lines, failed, inserted ? [] : [{ label: "Скопіювати промпт", text: () => job.prompt }]);

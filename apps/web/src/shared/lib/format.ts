@@ -141,6 +141,18 @@ export const whole = (n: number): string => Math.round(n).toLocaleString("uk-UA"
 export const delta = (n: number): string =>
   n === 0 ? "0" : `${n > 0 ? "+" : "−"}${whole(Math.abs(n))}`;
 
+/**
+ * Дохід каналу: «$1 234,56», а від тисячі — без центів.
+ *
+ * Не `money`: та — для витрат на моделі, де важить кожен цент і сума мала.
+ * Тут розряди потрібніші за центи, і кома — як у решті чисел аналітики.
+ */
+export const dollars = (usd: number): string =>
+  `$${usd.toLocaleString("uk-UA", {
+    minimumFractionDigits: usd >= 1000 ? 0 : 2,
+    maximumFractionDigits: usd >= 1000 ? 0 : 2,
+  })}`;
+
 /** Частка у відсотках із однією цифрою після коми: «4,7 %». */
 export const percent = (part: number): string =>
   `${(part * 100).toLocaleString("uk-UA", { maximumFractionDigits: 1 })} %`;

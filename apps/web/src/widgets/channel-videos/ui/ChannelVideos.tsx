@@ -36,6 +36,9 @@ import { rangeName } from "@/entities/analytics";
  * Натиснута назва веде на сторінку відео: утримання з розділами, старт по днях,
  * звідки приходять.
  *
+ * Дохід і RPM — лише в каналу, якому Google віддає гроші: без монетизації цих
+ * колонок немає зовсім.
+ *
  * Без аналітики таблиця живе лічильниками — як і раніше: перегляди, темп,
  * приріст за добу.
  */
@@ -49,6 +52,8 @@ type Column = {
   /** Чим сортувати; `null` — значення немає, рядок іде в кінець. */
   sort: (v: Row) => number | null;
   cell: (v: Row) => ReactNode;
+  /** Колонка доходу — є лише там, де Google віддає гроші. */
+  money?: boolean;
 };
 
 const dash = <span className="text-muted-foreground">—</span>;
@@ -148,6 +153,29 @@ const DEEP: Column[] = [
       ),
   },
   {
+    key: "revenue",
+    label: "Дохід",
+    hint: "орієнтовний дохід відео після частки YouTube, у доларах — за проміжок",
+    sort: (v) => v.period?.revenue ?? null,
+    cell: (v) => (v.period?.revenue != null ? fmt.dollars(v.period.revenue) : dash),
+    money: true,
+  },
+  {
+    key: "rpm",
+    label: "RPM",
+    hint: "дохід на тисячу переглядів відео — за проміжок",
+    sort: (v) => v.period?.rpm ?? null,
+    cell: (v) =>
+      v.period?.rpm != null ? (
+        <span title={v.period.playbackCpm != null ? `CPM ${fmt.dollars(v.period.playbackCpm)}` : undefined}>
+          {fmt.dollars(v.period.rpm)}
+        </span>
+      ) : (
+        dash
+      ),
+    money: true,
+  },
+  {
     key: "launch",
     label: "Старт",
     hint: "перегляди за перші дні після виходу проти десяти попередніх відео за ті самі дні",
@@ -216,7 +244,9 @@ export function ChannelVideos({
   /** Підсумки каналу за той самий проміжок — щоб сказати, скільки відписок дісталося відео. */
   channel?: AnalyticsTotals | null;
 }) {
-  const columns = range ? DEEP : LIVE;
+  // Каналу без монетизації колонки доходу були б стовпцями прочерків.
+  const earning = videos.some((v) => v.period?.revenue != null);
+  const columns = range ? DEEP.filter((c) => !c.money || earning) : LIVE;
   const unsubs = videos.reduce((sum, v) => sum + (v.period?.subsLost ?? 0), 0);
   const [sort, setSort] = useState<{ key: string; desc: boolean }>({ key: "views", desc: true });
 

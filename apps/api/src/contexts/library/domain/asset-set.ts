@@ -6,13 +6,18 @@ const NAME_MAX = 80;
 const PROMPT_MAX = 4000;
 const ALIAS_MAX = 60;
 const ALIASES_MAX = 24;
+const TAG_MAX = 40;
+const TAGS_MAX = 20;
 const FILE = /\.(svg|png|jpe?g|webp)$/i;
 const RASTER = /\.(png|jpe?g|webp)$/i;
 const ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const TRIGGERS: readonly AssetTrigger[] = ["mention", "always"];
+const TRIGGERS: readonly AssetTrigger[] = ["mention", "always", "never"];
 
-/** Що лежить у `set.json` набору: налаштування й назви файлів, заданих руками. */
-export type AssetManifest = AssetSetInput & { aliases: Record<string, string[]> };
+/** Списки міток файлу для пошуку на сторінці: емоції й категорії. */
+export type LabelKind = "tags" | "categories";
+
+/** Що лежить у `set.json` набору: налаштування, назви файлів, заданих руками, і мітки файлів. */
+export type AssetManifest = AssetSetInput & { aliases: Record<string, string[]> } & Record<LabelKind, Record<string, string[]>>;
 
 /** Кирилиця в імені теки — латиницею: тека стає частиною шляху в `public/` відео. */
 const TRANSLIT: Record<string, string> = {
@@ -37,6 +42,19 @@ export class AssetSetRules {
 
   static isRaster(name: string): boolean {
     return RASTER.test(name);
+  }
+
+  /**
+   * Набір знаків брендів: тека `logos` або набір з «лого» в назві, що не йде
+   * «завжди» — той скоріше знак каналу. Вимкнений («ніколи») лишається собою.
+   */
+  static isLogoSet(set: { id: string; name: string; trigger: AssetTrigger }): boolean {
+    return set.id === "logos" || (set.trigger !== "always" && /лого|logo/i.test(set.name));
+  }
+
+  /** Набір мемів: тека `memes` або набір з «мем» у назві — у ньому Claude шукає меми за запитом. */
+  static isMemeSet(set: { id: string; name: string }): boolean {
+    return set.id === "memes" || /мем|meme/i.test(set.name);
   }
 
   /** Через це ім'я приходить і видалення: `..\..\config.json` зрізається до імені файлу. */
@@ -86,15 +104,41 @@ export class AssetSetRules {
     } catch {
       input = AssetSetRules.normalize({ name: id });
     }
-    const aliases: Record<string, string[]> = {};
-    if (r.aliases && typeof r.aliases === "object" && !Array.isArray(r.aliases)) {
-      for (const [file, list] of Object.entries(r.aliases as Record<string, unknown>)) {
-        const name = AssetSetRules.safeFile(file);
-        const clean = AssetSetRules.aliases(list);
-        if (name && clean.length) aliases[name] = clean;
-      }
+    return {
+      ...input,
+      aliases: AssetSetRules.perFile(r.aliases, AssetSetRules.aliases),
+      tags: AssetSetRules.perFile(r.tags, AssetSetRules.tags),
+      categories: AssetSetRules.perFile(r.categories, AssetSetRules.tags),
+    };
+  }
+
+  /**
+   * Мітки файлу — теги й категорії — для пошуку на сторінці. Малими літерами:
+   * «Страх» і «страх» мають бути однією міткою у фільтрі, а не двома.
+   */
+  static tags(raw: unknown): string[] {
+    if (!Array.isArray(raw)) return [];
+    const out: string[] = [];
+    for (const item of raw) {
+      if (typeof item !== "string") continue;
+      const tag = item.trim().replace(/\s+/g, " ").toLowerCase().slice(0, TAG_MAX);
+      if (!tag || out.includes(tag)) continue;
+      out.push(tag);
+      if (out.length >= TAGS_MAX) break;
     }
-    return { ...input, aliases };
+    return out;
+  }
+
+  /** `{ файл: [...] }` з `set.json`: криві імена й порожні списки відкидаються. */
+  private static perFile(raw: unknown, clean: (list: unknown) => string[]): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    for (const [file, list] of Object.entries(raw as Record<string, unknown>)) {
+      const name = AssetSetRules.safeFile(file);
+      const values = clean(list);
+      if (name && values.length) out[name] = values;
+    }
+    return out;
   }
 
   /**

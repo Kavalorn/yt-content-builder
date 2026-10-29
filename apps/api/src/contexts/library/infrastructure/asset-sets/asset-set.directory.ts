@@ -6,7 +6,9 @@ import { assetLibraryDir } from "../../../../platform/config";
 import { exists, writeFile } from "../../../../platform/files";
 import { svgToPng } from "../../../../platform/raster";
 import type { Upload } from "../../../../platform/upload";
-import { AssetSetRules, SvgTone, type AssetManifest } from "../../domain/asset-set";
+import { AssetSetRules, SvgTone, type AssetManifest, type LabelKind } from "../../domain/asset-set";
+
+const LABEL_KINDS: readonly LabelKind[] = ["tags", "categories"];
 
 /** Сторона растрової копії SVG: моделі картинок більшого не треба. */
 const RASTER_SIDE = 1024;
@@ -56,13 +58,21 @@ export class AssetSetDirectory {
     const taken = new Set((await readdir(this.root).catch(() => [] as string[])).map((n) => n.toLowerCase()));
     const id = AssetSetRules.folder(input.name, taken);
     await mkdir(this.dir(id), { recursive: true });
-    await this.writeManifest(id, { ...input, aliases: {} });
+    await this.writeManifest(id, { ...input, aliases: {}, tags: {}, categories: {} });
     return id;
   }
 
   async update(id: string, raw: unknown): Promise<void> {
     const manifest = await this.manifest(await this.need(id));
     await this.writeManifest(id, { ...manifest, ...AssetSetRules.normalize(raw) });
+  }
+
+  /** Набір знаків брендів; немає — заводиться такий, що йде сценам за згадкою. */
+  async logoSet(): Promise<string> {
+    const sets = await this.list();
+    const known = sets.find((s) => s.id === "logos") ?? sets.find((s) => AssetSetRules.isLogoSet(s));
+    if (known) return known.id;
+    return this.create({ name: "Логотипи", trigger: "mention", scenes: { on: true, prompt: "" }, thumb: { on: false, prompt: "" } });
   }
 
   /** Тека зі всіма файлами — назавжди: сторінка питає підтвердження до цього. */
@@ -83,6 +93,38 @@ export class AssetSetDirectory {
     return unique;
   }
 
+  /**
+   * Інший файл на місце наявного — з тими самими назвами й мітками: сцени
+   * знайдуть його за тим самим збігом. Ім'я лишається, міняється хіба
+   * розширення; новий не записався — старий повертається на місце.
+   */
+  async replaceFile(id: string, rawName: string, file: Upload): Promise<string> {
+    const set = await this.get(await this.need(id));
+    const old = set?.files.find((f) => f.name === AssetSetRules.safeFile(rawName));
+    if (!set || !old) throw new Error("немає такого файлу в наборі");
+    const ext = path.extname(AssetSetRules.safeFile(file.name) ?? "").toLowerCase();
+    if (!ext) throw new Error("файл набору має бути svg, png, jpg або webp");
+
+    const backup = await readFile(old.path);
+    // Спершу геть старий: інакше новий з тим самим ім'ям ліг би поруч як `-2`.
+    await this.removeFile(set.id, old.name);
+    try {
+      const saved = await this.saveFile(set.id, { ...file, name: `${path.basename(old.name, path.extname(old.name))}${ext}` });
+      await this.setAliases(set.id, saved, old.aliases);
+      await this.keepLabels(set.id, saved, old);
+      return saved;
+    } catch (error) {
+      const back = await this.saveFile(set.id, { name: old.name, size: backup.length, bytes: backup });
+      if (!old.auto) await this.setAliases(set.id, back, old.aliases);
+      await this.keepLabels(set.id, back, old);
+      throw error;
+    }
+  }
+
+  private async keepLabels(id: string, name: string, old: AssetFile): Promise<void> {
+    for (const kind of LABEL_KINDS) if (old[kind].length) await this.setLabels(id, name, kind, old[kind]);
+  }
+
   async removeFile(id: string, rawName: string): Promise<boolean> {
     const dir = this.dir(await this.need(id));
     const name = AssetSetRules.safeFile(rawName);
@@ -94,9 +136,17 @@ export class AssetSetDirectory {
     }
     await rm(this.rasterPath(id, name), { force: true });
     const manifest = await this.manifest(id);
-    if (manifest.aliases[name]) {
-      const { [name]: _gone, ...rest } = manifest.aliases;
-      await this.writeManifest(id, { ...manifest, aliases: rest });
+    if (manifest.aliases[name] || manifest.tags[name] || manifest.categories[name]) {
+      const without = (map: Record<string, string[]>) => {
+        const { [name]: _gone, ...rest } = map;
+        return rest;
+      };
+      await this.writeManifest(id, {
+        ...manifest,
+        aliases: without(manifest.aliases),
+        tags: without(manifest.tags),
+        categories: without(manifest.categories),
+      });
     }
     return true;
   }
@@ -110,6 +160,17 @@ export class AssetSetDirectory {
     const aliases = AssetSetRules.aliases(raw);
     const { [name]: _old, ...rest } = manifest.aliases;
     await this.writeManifest(id, { ...manifest, aliases: aliases.length ? { ...rest, [name]: aliases } : rest });
+  }
+
+  /** Теги чи категорії файлу; порожній список — їх у файлу немає. */
+  async setLabels(id: string, rawName: string, kind: LabelKind, raw: unknown): Promise<void> {
+    const dir = this.dir(await this.need(id));
+    const name = AssetSetRules.safeFile(rawName);
+    if (!name || !(await exists(path.join(dir, name)))) throw new Error("немає такого файлу в наборі");
+    const manifest = await this.manifest(id);
+    const labels = AssetSetRules.tags(raw);
+    const { [name]: _old, ...rest } = manifest[kind];
+    await this.writeManifest(id, { ...manifest, [kind]: labels.length ? { ...rest, [name]: labels } : rest });
   }
 
   /**
@@ -132,11 +193,23 @@ export class AssetSetDirectory {
     const manifest = await this.manifest(id);
     const dir = this.dir(id);
     const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => AssetSetRules.isFile(n)).sort();
-    const files = await Promise.all(names.map((name) => this.file(dir, name, manifest.aliases[name])));
+    const files = await Promise.all(
+      names.map((name) =>
+        this.file(dir, name, manifest.aliases[name], {
+          tags: manifest.tags[name] ?? [],
+          categories: manifest.categories[name] ?? [],
+        }),
+      ),
+    );
     return { id, name: manifest.name, trigger: manifest.trigger, scenes: manifest.scenes, thumb: manifest.thumb, files };
   }
 
-  private async file(dir: string, name: string, aliases: string[] | undefined): Promise<AssetFile> {
+  private async file(
+    dir: string,
+    name: string,
+    aliases: string[] | undefined,
+    labels: Record<LabelKind, string[]>,
+  ): Promise<AssetFile> {
     const full = path.join(dir, name);
     const bytes = await stat(full)
       .then((s) => s.size)
@@ -149,8 +222,8 @@ export class AssetSetDirectory {
       tone = svg ? SvgTone.of(svg) : null;
     }
     return aliases?.length
-      ? { name, path: full, bytes, aliases, auto: false, tone }
-      : { name, path: full, bytes, aliases: AssetSetRules.autoAliases(name, title), auto: true, tone };
+      ? { name, path: full, bytes, aliases, auto: false, ...labels, tone }
+      : { name, path: full, bytes, aliases: AssetSetRules.autoAliases(name, title), auto: true, ...labels, tone };
   }
 
   private async manifest(id: string): Promise<AssetManifest> {
@@ -164,8 +237,11 @@ export class AssetSetDirectory {
     return AssetSetRules.manifest(parsed, id);
   }
 
+  /** Порожні мітки не пишуться: набори, яким вони ні до чого, лишаються такими, як були. */
   private async writeManifest(id: string, manifest: AssetManifest): Promise<void> {
-    await writeFile(path.join(this.dir(id), AssetSetRules.MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+    const out: Partial<AssetManifest> = { ...manifest };
+    for (const kind of LABEL_KINDS) if (Object.keys(manifest[kind]).length === 0) delete out[kind];
+    await writeFile(path.join(this.dir(id), AssetSetRules.MANIFEST), `${JSON.stringify(out, null, 2)}\n`);
   }
 
   private async need(id: string): Promise<string> {

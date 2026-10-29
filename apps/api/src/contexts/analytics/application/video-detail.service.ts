@@ -37,6 +37,7 @@ export class VideoDetailService {
     const last = this.videos.lastChannelDay(id);
     const sync = this.analytics.syncOf(id);
     const reachCover = { from: sync?.reachFrom ?? null, to: sync?.reachTo ?? null };
+    const revenueCover = { from: sync?.revenueFrom ?? null, to: sync?.revenueTo ?? null };
     const deep = this.deepLoader.load(id);
 
     const video = VideoTable.build(rows, {
@@ -44,6 +45,7 @@ export class VideoDetailService {
       through,
       range: null,
       reachCover,
+      revenueCover,
       deep,
       yesterday: last ? this.videos.videosOnDay(ViewStats.dayBefore(last.day)) : new Map(),
       pace: VideoTable.pace(rows, now),
@@ -61,7 +63,12 @@ export class VideoDetailService {
 
     const traffic = this.analytics.slicesOf(id, videoId);
     const rowsOf = (kind: string) => traffic.get(`${kind}:all`)?.rows as SliceRow[] | undefined;
-    const days = has ? PeriodTotals.series(published, through, stats, deep.reach.get(videoId) ?? [], reachCover) : [];
+    const days = has
+      ? PeriodTotals.series(published, through, stats, deep.reach.get(videoId) ?? [], reachCover, {
+          rows: deep.revenue.get(videoId) ?? [],
+          cover: revenueCover,
+        })
+      : [];
     const bucket =
       has && AnalyticsDays.between(published, through) + 1 > PeriodTotals.MONTHLY_AFTER_DAYS ? "month" : "day";
 

@@ -172,6 +172,43 @@ export function AnalyticsAccess({ channel, deep }: { channel: YouTubeChannel | n
     );
   }
 
+  /*
+   * Дохід — лише каналу, якого позначили монетизованим: іншим грошова галочка
+   * на згоді нічого не дасть, і просити її там — зайвий шум.
+   */
+  if (channel.settings.monetize && deep.revenue.state === "consent") {
+    return (
+      <section className={cn(FRAME, "border-primary/40")}>
+        <h3 className="flex items-center gap-1 text-base font-semibold">
+          Підключіть дохід
+          <InfoTip>
+            Дохід, RPM і CPM Google віддає лише за окремою галочкою на згоді — переглядом грошових
+            звітів YouTube Analytics. Перепідключіть канал тим самим акаунтом
+            {channel.email ? ` (${channel.email})` : ""}, лишивши її. Решта аналітики лишиться як є.
+          </InfoTip>
+        </h3>
+        <span>
+          <Button size="sm" disabled={consent.busy} onClick={() => consent.open(channel.id)}>
+            {consent.waitingFor(channel.id) ? "чекаю згоди…" : "Перепідключити канал"}
+          </Button>
+        </span>
+        <ErrorNote error={consent.error} />
+      </section>
+    );
+  }
+
+  if (channel.settings.monetize && (deep.revenue.state === "partner" || deep.revenue.state === "error")) {
+    return (
+      <Note className="text-warning flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="flex items-center gap-1">
+          Дохід не оновився
+          <InfoTip>{sentence(deep.revenue.note, "Google не віддав звіту про дохід")}</InfoTip>
+        </span>
+        {again}
+      </Note>
+    );
+  }
+
   // Усе гаразд — але поки йде оновлення, про це варто сказати тихо.
   if (deep.running) {
     return (

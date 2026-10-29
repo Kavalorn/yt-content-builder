@@ -46,9 +46,9 @@ const fixture = async () => {
   );
   // Позиція визначається першим НЕзробленим кроком: script→main, render→render,
   // thumb→tail. Тому кожній задачі закривається свій відрізок початку списку.
-  done.run("main-started", 0); // зроблено сценарій → далі озвучка, смуга main
-  done.run("render", 4); // зроблено все до рендеру → смуга render
-  done.run("tail", 5); // зроблено й рендер → лишилась мініатюра, смуга tail
+  done.run("main-started", STEP_KEYS.indexOf("script")); // зроблено сценарій → далі озвучка, смуга main
+  done.run("render", STEP_KEYS.indexOf("scenes")); // зроблено все до рендеру → смуга render
+  done.run("tail", STEP_KEYS.indexOf("render")); // зроблено й рендер → лишилась мініатюра, смуга tail
 };
 
 /**

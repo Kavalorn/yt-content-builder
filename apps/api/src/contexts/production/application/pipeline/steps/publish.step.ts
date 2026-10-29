@@ -80,6 +80,7 @@ export class PublishStep extends PipelineStep {
       publishedAt: Date.now(),
       publishStatus: uploaded.privacyStatus,
       publishThumbOk: thumbOk,
+      publishMonetizedAt: undefined,
     });
     await this.collectAbTest(ctx, uploaded, card, channel, thumb);
 
@@ -93,6 +94,7 @@ export class PublishStep extends PipelineStep {
       scheduledAt: uploaded.publishAt,
       uploadStatus: uploaded.uploadStatus,
       thumbOk,
+      monetize: card.monetize ? PublishStep.monetization(uploaded.id, true, null) : null,
       problems: [],
     });
     ctx.log(
@@ -101,6 +103,18 @@ export class PublishStep extends PipelineStep {
         : `на каналі, ${PRIVACY_LABELS[card.privacy]}`,
     );
     ctx.log("обробка на боці YouTube триває ще кілька хвилин — до неї відео доступне не всім");
+    if (card.monetize) {
+      ctx.log(`монетизацію API не вмикає — увімкніть її в Studio: ${YouTubeUrls.monetization(uploaded.id)}`, "warn");
+    }
+  }
+
+  /**
+   * Монетизація викладеного відео — для панелі: просили її, коли позначили
+   * ввімкненою і де вмикати. Без монетизації в картці — `null`, як і у відео,
+   * викладених до неї: показувати нічого.
+   */
+  static monetization(videoId: string, wanted: boolean, at: number | null) {
+    return { wanted, at, studioUrl: YouTubeUrls.monetization(videoId) };
   }
 
   /**
@@ -140,6 +154,7 @@ export class PublishStep extends PipelineStep {
       configured: status.configured,
       authProblem: status.problem ?? channel?.problem ?? null,
       titleIdeas: ctx.state.publishTitleIdeas ?? [],
+      hookIdeas: ctx.state.publishHookIdeas ?? [],
       testThumbs: ctx.state.thumbTest ?? [],
       problems: CardRules.problems(card),
     };

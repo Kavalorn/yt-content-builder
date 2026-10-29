@@ -26,6 +26,12 @@ describe("AssetSetRules", () => {
     });
   });
 
+  it("«ніколи» зберігається; вимкнений набір логотипів лишається набором логотипів", () => {
+    expect(AssetSetRules.normalize({ name: "Logos", trigger: "never" }).trigger).toBe("never");
+    expect(AssetSetRules.isLogoSet({ id: "lohotypy", name: "Логотипи", trigger: "never" })).toBe(true);
+    expect(AssetSetRules.isLogoSet({ id: "brand", name: "Лого каналу", trigger: "always" })).toBe(false);
+  });
+
   it("set.json, написаний руками й з помилками, не коштує набору", () => {
     const manifest = AssetSetRules.manifest(
       { name: "", trigger: "always", thumb: { on: true, prompt: " corner " }, aliases: { "openai.svg": ["GPT", "gpt", ""], "../x.svg": ["X"] } },
@@ -37,6 +43,27 @@ describe("AssetSetRules", () => {
       scenes: { on: false, prompt: "" },
       thumb: { on: true, prompt: "corner" },
       aliases: { "openai.svg": ["GPT"], "x.svg": ["X"] },
+      tags: {},
+      categories: {},
+    });
+  });
+
+  it("теги: малими літерами, без повторів і порожніх, не більше двох десятків", () => {
+    expect(AssetSetRules.tags([" Страх ", "страх", "", 7, "Подив   і  шок"])).toEqual(["страх", "подив і шок"]);
+    expect(AssetSetRules.tags("страх")).toEqual([]);
+    expect(AssetSetRules.tags(Array.from({ length: 30 }, (_, i) => `t${i}`))).toHaveLength(20);
+  });
+
+  it("теги в set.json — за файлом, криві імена й порожні списки відкидаються", () => {
+    const m = AssetSetRules.manifest(
+      { name: "Меми", tags: { "drake.jpg": ["Вибір"], "fine.jpg": [], "notes.txt": ["x"], ".raster": ["x"] } },
+      "memes",
+    );
+    expect(m.tags).toEqual({ "drake.jpg": ["вибір"] });
+    expect(AssetSetRules.manifest({ name: "Логотипи" }, "logos").tags).toEqual({});
+    // Категорії — за тим самим правилом.
+    expect(AssetSetRules.manifest({ name: "Меми", categories: { "drake.jpg": ["Знаменитості", ""] } }, "memes").categories).toEqual({
+      "drake.jpg": ["знаменитості"],
     });
   });
 

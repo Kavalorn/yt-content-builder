@@ -3,7 +3,7 @@ import { readText } from "../../../../platform/files";
 import { ModelCallService, type CallContext } from "../../../assistant/public-api";
 import type { Job, JobState } from "../../../production/public-api";
 import { DESCRIPTION_MAX, type Card } from "../../domain/card";
-import { CardPrompt } from "../../domain/card-prompt";
+import { CardPrompt, type HookAsk, type PublishBrief } from "../../domain/card-prompt";
 import { CardReply } from "../../domain/card-reply";
 import { Description, type Chapter } from "../../domain/description";
 import { ProductionGateway } from "../ports/production.gateway";
@@ -13,12 +13,23 @@ import { CardService } from "./card.service";
 const EXCERPT_CHARS = 6000;
 const TIMEOUT_MS = 600_000;
 
-export type CardSuggestion = { titles: string[]; description: string | null; tags: string[] };
+type Brief = { job: Job; state: JobState; card: Card };
+
+export type CardSuggestion = {
+  titles: string[];
+  /** Варіанти першого рядка опису. Опис складено з першого з них. */
+  hooks: string[];
+  description: string | null;
+  tags: string[];
+};
 
 /**
  * Назви, опис і теги від моделі — кнопкою. Опис збирає наш код: модель дає
- * обіцянку, назви розділів за номером секції й хештеги, а таймкоди, пошту й
+ * обіцянки, назви розділів за номером секції й хештеги, а таймкоди, пошту й
  * джерела ставимо ми — вигадати таймкод модель не може.
+ *
+ * Обіцянок кілька, а в опис іде перша: решта — на вибір під полем, і
+ * поміняти перший рядок — це правка тексту, а не ще один виклик моделі.
  */
 @Injectable()
 export class CardSuggester {
@@ -29,34 +40,12 @@ export class CardSuggester {
     private readonly production: ProductionGateway,
   ) {}
 
-  async suggest(ctx: CallContext, brief: { job: Job; state: JobState; card: Card }): Promise<CardSuggestion> {
-    const excerpt = brief.state.scriptPath
-      ? (await readText(brief.state.scriptPath).catch(() => "")).slice(0, EXCERPT_CHARS)
-      : "";
-    const durationSec = brief.state.voiceSec ?? null;
-    const { sections, fromScript } = await this.sections.of(brief.state);
+  async suggest(ctx: CallContext, brief: Brief): Promise<CardSuggestion> {
+    const b = await this.briefOf(brief);
+    const { sections, durationSec } = b;
     const sources = await this.sections.sources(brief.job, brief.state);
 
-    const res = await this.calls.call(ctx, "publish-card", null, {
-      prompt: CardPrompt.build({
-        title: brief.job.title,
-        description: brief.job.description,
-        sections,
-        fromScript,
-        excerpt,
-        durationSec,
-        currentTitle: brief.card.title,
-        currentDescription: brief.card.description,
-      }),
-      profile: "publish",
-      needs: "text",
-      tools: "none",
-      // CLAUDE.md теки каналу — пам'ять проєкту: картка пишеться під нішу каналу.
-      cwd: this.production.appRoot(brief.job),
-      timeoutMs: TIMEOUT_MS,
-    });
-
-    const parsed = CardReply.parse(res.result);
+    const parsed = CardReply.parse(await this.ask(ctx, "publish-card", brief.job, CardPrompt.build(b)));
     const starts = sections.map((s) => s.at);
     const chapters = parsed.chapters.flatMap<Chapter>((c) => {
       const at = CardReply.chapterAt(c, starts);
@@ -66,9 +55,10 @@ export class CardSuggester {
     const contact = this.cards.contactFor(brief.job);
     // Опис рядком — стара форма відповіді й запасний вихід без обіцянки.
     const fallback = parsed.description ? Description.withContact(parsed.description, contact) : null;
-    const description = parsed.hook
+    const hook = parsed.hooks[0];
+    const description = hook
       ? Description.compose({
-          hook: parsed.hook,
+          hook,
           chapters,
           sources,
           hashtags: parsed.hashtags.length ? parsed.hashtags : parsed.tags,
@@ -79,8 +69,50 @@ export class CardSuggester {
 
     return {
       titles: parsed.titles,
+      hooks: parsed.hooks,
       description: description ? description.slice(0, DESCRIPTION_MAX) : null,
       tags: parsed.tags,
     };
+  }
+
+  /**
+   * Ще варіанти першого рядка — і нічого більше: назви, розділи й теги вже
+   * стоять, і перекручувати їх заради одного рядка нема чого. Те, що модель
+   * усе ж повторила, відкидаємо.
+   */
+  async hooks(ctx: CallContext, brief: Brief, ask: HookAsk): Promise<string[]> {
+    const prompt = CardPrompt.hooks(await this.briefOf(brief), ask);
+    const seen = new Set(ask.avoid.map((h) => h.toLowerCase()));
+    return CardReply.parse(await this.ask(ctx, "publish-hooks", brief.job, prompt)).hooks.filter(
+      (h) => !seen.has(h.toLowerCase()),
+    );
+  }
+
+  private async briefOf({ job, state, card }: Brief): Promise<PublishBrief> {
+    const excerpt = state.scriptPath ? (await readText(state.scriptPath).catch(() => "")).slice(0, EXCERPT_CHARS) : "";
+    const { sections, fromScript } = await this.sections.of(state);
+    return {
+      title: job.title,
+      description: job.description,
+      sections,
+      fromScript,
+      excerpt,
+      durationSec: state.voiceSec ?? null,
+      currentTitle: card.title,
+      currentDescription: card.description,
+    };
+  }
+
+  private async ask(ctx: CallContext, label: string, job: Job, prompt: string): Promise<string> {
+    const res = await this.calls.call(ctx, label, null, {
+      prompt,
+      profile: "publish",
+      needs: "text",
+      tools: "none",
+      // CLAUDE.md теки каналу — пам'ять проєкту: картка пишеться під нішу каналу.
+      cwd: this.production.appRoot(job),
+      timeoutMs: TIMEOUT_MS,
+    });
+    return res.result;
   }
 }

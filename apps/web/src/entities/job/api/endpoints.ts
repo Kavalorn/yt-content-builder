@@ -124,6 +124,8 @@ export type PublishInput = {
   publishAt?: string | null;
   categoryId?: string;
   madeForKids?: boolean;
+  /** У картці — вмикати монетизацію; для `monetized` — увімкнули в Studio чи відмовились. */
+  monetize?: boolean;
   /** Назви B і C для A/B-тесту в Studio. На канал через API не їдуть. */
   titleTest?: string[];
   /** Канал, на який перевести відео, — для дії `channel`. */
@@ -133,17 +135,24 @@ export type PublishInput = {
    * міняється місцями з попереднім. Картинка й назва їдуть разом: варіант — це один кейс.
    */
   variant?: number;
+  /** Для `rehook`: чого хочеться від нових варіантів першого рядка, своїми словами. */
+  note?: string;
   action?:
     | "save"
     | "describe"
     | "retitle"
+    | "rehook"
     | "publish"
     | "again"
     | "reschedule"
     | "channel"
     | "promote"
-    | "swap";
+    | "swap"
+    | "monetized";
 };
+
+/** Свій знак бренду: файл із диска або адреса картинки зі сторінки в браузері. */
+export type LogoReplacement = { brand: string; file: File } | { brand: string; url: string; name: string };
 
 export const jobApi = {
   health: () => http.get<Health>("/api/health"),
@@ -190,6 +199,14 @@ export const jobApi = {
   /** Своя картинка для кадру — референсом моделі після шаблонних. */
   uploadThumbImage: (id: string, file: File) =>
     http.upload<JobDetail>(`/api/jobs/${id}/thumb/image`, file),
+  /** Свій знак бренду зі звіту «Розкладки ассетів»: файлом чи картинкою зі сторінки в браузері. */
+  replaceLogo: (id: string, input: LogoReplacement) => {
+    if ("url" in input) return http.post<JobDetail>(`/api/jobs/${id}/logos/replace/url`, input);
+    const body = new FormData();
+    body.set("brand", input.brand);
+    body.set("file", input.file);
+    return http.form<JobDetail>(`/api/jobs/${id}/logos/replace`, body);
+  },
   publish: (id: string, input: PublishInput) =>
     http.post<JobDetail>(`/api/jobs/${id}/publish`, input),
   ab: (id: string, input: AbInput) => http.post<JobDetail>(`/api/jobs/${id}/ab`, input),
@@ -197,11 +214,16 @@ export const jobApi = {
   /** Чанки озвучки: межі у склейці, текст, оцінка QC. */
   voiceChunks: (id: string) => http.get<VoiceChunk[]>(`/api/jobs/${id}/voice/chunks`),
   /** Новий дубль одного чанка — задача стає в чергу з кроку озвучки. */
-  regenChunk: (id: string, chunk: number) => http.post<JobDetail>(`/api/jobs/${id}/voice/chunks/${chunk}`),
+  /** Новий дубль чанка — чи кілька (`takes`), щоб потім обрати найкращий. */
+  regenChunk: (id: string, chunk: number, takes = 1) =>
+    http.post<JobDetail>(`/api/jobs/${id}/voice/chunks/${chunk}`, { takes }),
+  /** Обрати дубль чанка: він стане в склейку, таймінги перерахуються без генерації. */
+  chooseTake: (id: string, chunk: number, take: number) =>
+    http.post<JobDetail>(`/api/jobs/${id}/voice/chunks/${chunk}/take`, { take }),
   /** Уся озвучка наново — кожен чанк новим дублем. */
   regenVoice: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/voice/chunks`),
   /** Змінені й відмічені галочкою фрагменти — новими дублями одним прогоном. */
-  regenMarked: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/voice/chunks/marked`),
+  regenMarked: (id: string, takes = 1) => http.post<JobDetail>(`/api/jobs/${id}/voice/chunks/marked`, { takes }),
   /** Галочки на фрагментах — увесь список відмічених; порожній знімає всі. */
   markChunks: (id: string, chunks: number[]) => http.put<JobDetail>(`/api/jobs/${id}/voice/chunks/marked`, { chunks }),
   /** Новий текст фрагмента — у сценарій; звук лишається старим до переозвучки. */

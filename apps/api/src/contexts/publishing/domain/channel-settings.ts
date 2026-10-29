@@ -8,7 +8,7 @@ import {
   type Privacy,
 } from "@ycb/contracts";
 
-/** Своє в кожного каналу: мова, категорія, приватність, стиль підкладки, ніша. */
+/** Своє в кожного каналу: мова, категорія, приватність, стиль підкладки, ніша, монетизація. */
 
 /** Як налаштування лежать у рядку каналу: `null` — як у конфігу. */
 export type StoredSettings = { [K in ChannelSettingKey]: ChannelSettings[K] | null };
@@ -111,6 +111,11 @@ export class ChannelSettingsRules {
         return { ok: false, error: "години виходу — сім значень «ГГ:ХХ», з понеділка" };
       }
       out.publishTimes = [...body.publishTimes];
+    }
+
+    if (body.monetize !== undefined) {
+      if (typeof body.monetize !== "boolean") return { ok: false, error: "монетизація — так чи ні" };
+      out.monetize = body.monetize;
     }
 
     return { ok: true, value: out };

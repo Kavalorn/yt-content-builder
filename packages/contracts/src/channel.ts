@@ -84,6 +84,10 @@ export const DEFAULT_PUBLISH_TIMES = ["14:00", "14:00", "14:00", "12:00", "12:00
  *
  * `publishTimes` — година виходу на кожен день тижня, пн…нд, `"HH:MM"` у
  * `PUBLISH_ZONE`. Її підставляє відкладена публікація, щойно обрали день.
+ *
+ * `monetize` — канал у Партнерській програмі YouTube: картка нового відео
+ * стоїть із галочкою монетизації. Саму монетизацію API не вмикає — після
+ * вивантаження крок дає посилання на неї в Studio й чекає позначки.
  */
 export type ChannelSettings = {
   language: string;
@@ -93,6 +97,7 @@ export type ChannelSettings = {
   musicBpm: number;
   niche: string;
   publishTimes: string[];
+  monetize: boolean;
 };
 
 export type ChannelSettingKey = keyof ChannelSettings;
@@ -105,6 +110,7 @@ export const CHANNEL_SETTING_KEYS: ChannelSettingKey[] = [
   "musicBpm",
   "niche",
   "publishTimes",
+  "monetize",
 ];
 
 /**

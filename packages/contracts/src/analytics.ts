@@ -51,6 +51,24 @@ export type AnalyticsTotals = {
    * попереднім проміжком не можна.
    */
   reachDays: number;
+  /**
+   * Орієнтовний дохід, долари — те, що лишається каналу після частки YouTube.
+   * `null` — звітів про дохід за цей проміжок немає: канал не в Партнерській
+   * програмі або згода без грошового скоупу. Нуль — монетизація є, грошей не було.
+   */
+  revenue: number | null;
+  /** З нього — від реклами. */
+  adRevenue: number | null;
+  /** З нього — від YouTube Premium. */
+  premiumRevenue: number | null;
+  /** Дохід на тисячу переглядів — RPM, як у Studio. */
+  rpm: number | null;
+  /** Валовий дохід реклами на тисячу монетизованих відтворень — «CPM за відтвореннями» Studio. */
+  playbackCpm: number | null;
+  /** Відтворення, на яких показали хоч одну рекламу. */
+  monetizedPlaybacks: number | null;
+  /** Скільки днів проміжку покривають звіти про дохід — як `reachDays` для показів. */
+  revenueDays: number;
 };
 
 /** Крок ряду: день чи місяць. */
@@ -68,6 +86,8 @@ export type AnalyticsPoint = {
   subsLost: number;
   impressions: number | null;
   ctr: number | null;
+  /** Орієнтовний дохід, долари. `null` — день поза звітами про дохід. */
+  revenue: number | null;
 };
 
 /** Проміжок, який реально взято: кінець — останній день, за який у Google вже є числа. */
@@ -118,6 +138,17 @@ export type AnalyticsDeep = {
     enableUrl: string | null;
     /** Коли чекати перших чисел, якщо ще чекаємо. */
     expectedAt: number | null;
+    since: string | null;
+    through: string | null;
+  };
+  /**
+   * Дохід — теж окремою долею: його питають грошовим скоупом, і Google віддає
+   * його лише каналам Партнерської програми. `partner` — канал не в ній (або
+   * Google ще не бачить монетизації), `consent` — згода без грошового скоупу.
+   */
+  revenue: {
+    state: "ok" | "waiting" | "consent" | "partner" | "off" | "error";
+    note: string | null;
     since: string | null;
     through: string | null;
   };

@@ -191,6 +191,16 @@ export class Description {
     return `${body.slice(0, para)}\n\n${block}\n${body.slice(para)}`;
   }
 
+  /**
+   * Верхній рядок — обіцянка під плеєром. Якщо опис починається з блоку, який
+   * складаємо ми (пошта, таймкоди, джерела, хештеги), обіцянки в ньому немає.
+   */
+  static hookOf(text: string): string {
+    const first = text.trimStart().split("\n", 1)[0]!.trim();
+    const own = [CONTACT_HEADING, TIMESTAMPS_HEADING, SOURCES_HEADING].some((h) => first.startsWith(h));
+    return own || /^#\S/u.test(first) ? "" : first;
+  }
+
   /** Прибрати блок пошти. */
   static withoutContact(text: string): string {
     const found = findContact(text);

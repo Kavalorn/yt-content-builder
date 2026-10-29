@@ -26,6 +26,8 @@ export type Card = {
   publishAt: string | null;
   categoryId: string;
   madeForKids: boolean;
+  /** Увімкнути монетизацію. API її не вмикає — після вивантаження крок веде в Studio. */
+  monetize: boolean;
   /** Назви B і C для A/B-тесту — під своїми мініатюрами; порожня — «як у A». */
   titleTest: string[];
 };
@@ -38,6 +40,7 @@ export type CardInput = {
   publishAt?: unknown;
   categoryId?: unknown;
   madeForKids?: unknown;
+  monetize?: unknown;
   titleTest?: unknown;
 };
 
@@ -101,6 +104,7 @@ export class CardRules {
       next.categoryId = raw.categoryId;
     }
     if (raw.madeForKids !== undefined) next.madeForKids = Boolean(raw.madeForKids);
+    if (raw.monetize !== undefined) next.monetize = Boolean(raw.monetize);
     if (raw.titleTest !== undefined) {
       const titles = CardRules.titleTestOf(raw.titleTest);
       if (typeof titles === "string") return { ok: false, error: titles };

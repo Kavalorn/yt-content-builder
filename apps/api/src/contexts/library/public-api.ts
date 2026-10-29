@@ -19,6 +19,9 @@ export {
 /** Знаки брендів, яких у бібліотеці ще немає, — крок «Розкладка ассетів» шукає їх сам. */
 export { BrandLogoService, type BrandVideo } from "./application/brand-logo.service";
 export type { BrandLogo, BrandLogoStatus, LogoSource } from "./domain/brand-logo";
+/** Інші знаки замість відкинутих людиною — шукає Claude, вибирає людина. */
+export { LogoHuntService, type HuntOwner } from "./application/logo-hunt.service";
+export type { HuntTarget } from "./domain/logo-hunt";
 
 /** Порти, якими бібліотека питає виробництво; реалізує їх виробництво. */
 export { TrackUsage, type TrackUse } from "./application/ports/track-usage.port";

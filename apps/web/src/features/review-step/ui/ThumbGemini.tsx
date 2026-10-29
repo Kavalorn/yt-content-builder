@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ExternalLinkIcon, PlusIcon } from "lucide-react";
+import { ExternalLinkIcon, PencilIcon, PlusIcon } from "lucide-react";
 import type { Job } from "@/shared/api";
 import { ThumbTemplateText, fileUrl, useFileText } from "@/shared/api";
 import { cn, readStored, writeStored } from "@/shared/lib";
@@ -11,6 +11,7 @@ import {
   GEMINI_MODEL,
   GEMINI_PROMPT,
   copyAndOpenGemini,
+  copyImageAndOpenGemini,
   openInGemini,
   useGeminiExtension,
 } from "../model/gemini";
@@ -33,8 +34,11 @@ const storedRefs = (): string[] => {
  * Надсилає людина. Готова картинка вертається кнопкою «у задачу», яку
  * розширення ставить на картинки у відповіді Gemini, або файлом у «Вставити
  * свою картинку» — далі крок про різницю не знає.
+ *
+ * `thumb` — мініатюра, що вже стоїть у задачі: «Редагувати в Gemini» відкриває
+ * ту саму вкладку, але в полі лише її файл — ні тексту, ні еталонів.
  */
-export function ThumbGemini({ job, className }: { job: Job; className?: string }) {
+export function ThumbGemini({ job, thumb, className }: { job: Job; thumb?: string | null; className?: string }) {
   const extension = useGeminiExtension();
   const script = useFileText(job.state.scriptPath);
   const { data: thumbRefs = [] } = useThumbRefs();
@@ -75,17 +79,17 @@ export function ThumbGemini({ job, className }: { job: Job; className?: string }
     ThumbTemplateText.values({ title: job.title, description: job.description, script: script.data ?? null }),
   ).text;
 
-  const open = async () => {
+  /** Вкладка Gemini: з розширенням — заповнена, без нього — порожня, а що вставити, лежить у буфері. */
+  const launch = async (withExtension: () => Promise<void>, without: () => Promise<string>) => {
     setError(null);
     setDone(null);
     setBusy(true);
     try {
       if (extension) {
-        await openInGemini(prompt, refs, { id: job.id, title: job.title });
+        await withExtension();
         setDone("відкрито");
       } else {
-        await copyAndOpenGemini(prompt);
-        setDone("промпт у буфері");
+        setDone(await without());
       }
     } catch (e) {
       setError(e);
@@ -93,6 +97,18 @@ export function ThumbGemini({ job, className }: { job: Job; className?: string }
       setBusy(false);
     }
   };
+
+  const open = () =>
+    launch(
+      () => openInGemini(prompt, refs, { id: job.id, title: job.title }),
+      () => copyAndOpenGemini(prompt).then(() => "промпт у буфері"),
+    );
+
+  const edit = (path: string) =>
+    launch(
+      () => openInGemini("", [path], { id: job.id, title: job.title }),
+      () => copyImageAndOpenGemini(path).then(() => "мініатюра в буфері"),
+    );
 
   return (
     <div className={cn("grid gap-2", className)}>
@@ -107,6 +123,10 @@ export function ThumbGemini({ job, className }: { job: Job; className?: string }
           <p>
             Готова картинка: наведіть на неї в Gemini й натисніть «у задачу» — вона стане
             мініатюрою цієї задачі. Або файлом у «Вставити свою картинку».
+          </p>
+          <p>
+            «Редагувати в Gemini» — та сама вкладка, але в полі лише файл поточної мініатюри: ні
+            тексту, ні еталонів. Що змінити, пишете самі.
           </p>
           <p>Вибір еталонів спільний для всіх задач. Що не вийшло, Gemini покаже табличкою вгорі праворуч.</p>
           <pre className="mt-2 max-h-60 overflow-y-auto border-t pt-2 font-mono text-xs whitespace-pre-wrap">{prompt}</pre>
@@ -180,14 +200,21 @@ export function ThumbGemini({ job, className }: { job: Job; className?: string }
           <ExternalLinkIcon />
           {busy ? "відкриваю…" : "Відкрити в Gemini"}
         </Button>
+        {thumb && (
+          <Button variant="outline" disabled={busy} onClick={() => void edit(thumb)}>
+            <PencilIcon />
+            Редагувати в Gemini
+          </Button>
+        )}
         {done && <Note className="text-xs">{done}</Note>}
         {!extension && (
           <Note className="flex items-center gap-1 text-xs">
-            без розширення — лише промпт
+            без розширення — лише буфер
             <InfoTip>
               Модель, еталони й промпт у вкладку ставить розширення. Встановити: chrome://extensions →
               «Режим розробника» → «Завантажити розпаковане» → тека apps/gemini-extension, потім
-              оновити цю сторінку. Без нього кнопка кладе промпт у буфер і відкриває порожній Gemini.
+              оновити цю сторінку. Без нього кнопки відкривають порожній Gemini, а в буфер кладуть
+              промпт («Відкрити») чи саму мініатюру («Редагувати») — вставте її туди Ctrl+V.
             </InfoTip>
           </Note>
         )}

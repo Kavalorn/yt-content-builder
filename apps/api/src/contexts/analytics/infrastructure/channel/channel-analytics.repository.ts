@@ -4,12 +4,13 @@ import { DATABASE, type Database } from "../../../../platform/database/database.
 import {
   analyticsChannelDays,
   analyticsReachDays,
+  analyticsRevenueDays,
   analyticsSlices,
   analyticsSync,
   analyticsVideoDays,
 } from "../persistence/schema";
 
-import type { DayStats, ReachStats } from "../../domain/totals";
+import type { DayStats, ReachStats, RevenueStats } from "../../domain/totals";
 
 /** Пам'ять аналітики вглиб: те, що віддав YouTube Analytics і Reporting API. */
 
@@ -58,6 +59,22 @@ const clicks = sql<number>`sum(${analyticsReachDays.impressions} * ${analyticsRe
 const impressions = sql<number>`sum(${analyticsReachDays.impressions})`;
 
 export type VideoReach = ReachStats & { videoId: string };
+
+const revenueColumns = {
+  day: analyticsRevenueDays.day,
+  revenue: analyticsRevenueDays.revenue,
+  adRevenue: analyticsRevenueDays.adRevenue,
+  premiumRevenue: analyticsRevenueDays.premiumRevenue,
+  grossRevenue: analyticsRevenueDays.grossRevenue,
+  monetizedPlaybacks: analyticsRevenueDays.monetizedPlaybacks,
+  adImpressions: analyticsRevenueDays.adImpressions,
+};
+
+export type VideoRevenue = RevenueStats & { videoId: string };
+
+/** Ні цента, ні показу реклами — рядок нічого не каже: покритий день без нього і так нуль. */
+const empty = (row: RevenueStats): boolean =>
+  !row.revenue && !row.adRevenue && !row.premiumRevenue && !row.grossRevenue && !row.monetizedPlaybacks && !row.adImpressions;
 
 // ── розклади ────────────────────────────────────────────────────────────────
 
@@ -191,6 +208,64 @@ export class ChannelAnalyticsRepository {
       })
       .from(analyticsReachDays)
       .where(eq(analyticsReachDays.channelId, channelId))
+      .all();
+  }
+
+  // ── дохід ───────────────────────────────────────────────────────────────────
+
+  /**
+   * Дохід каналу (`videoId` порожній) чи відео за дні від `from` до `to`.
+   * Проміжок замінюється цілком: Google уточнює гроші заднім числом, і день,
+   * що став нулем, мусить зникнути, а не лишитись старим числом.
+   */
+  replaceRevenue(channelId: string, videoId: string, from: string, to: string, rows: RevenueStats[]) {
+    const of = and(
+      eq(analyticsRevenueDays.channelId, channelId),
+      eq(analyticsRevenueDays.videoId, videoId),
+      gte(analyticsRevenueDays.day, from),
+      lte(analyticsRevenueDays.day, to),
+    );
+    this.db.transaction((tx) => {
+      tx.delete(analyticsRevenueDays).where(of).run();
+      for (const row of rows) {
+        if (row.day < from || row.day > to || empty(row)) continue;
+        tx.insert(analyticsRevenueDays).values({ channelId, videoId, ...row }).run();
+      }
+    });
+  }
+
+  /** Дохід каналу цілком по днях. */
+  channelRevenue(channelId: string, from: string, to: string): RevenueStats[] {
+    return this.db
+      .select(revenueColumns)
+      .from(analyticsRevenueDays)
+      .where(
+        and(
+          eq(analyticsRevenueDays.channelId, channelId),
+          eq(analyticsRevenueDays.videoId, ""),
+          gte(analyticsRevenueDays.day, from),
+          lte(analyticsRevenueDays.day, to),
+        ),
+      )
+      .orderBy(asc(analyticsRevenueDays.day))
+      .all();
+  }
+
+  /** Перший день, коли канал узагалі щось заробив. `null` — ще ні разу. */
+  firstRevenueDay(channelId: string): string | null {
+    return this.db
+      .select({ first: min(analyticsRevenueDays.day) })
+      .from(analyticsRevenueDays)
+      .where(and(eq(analyticsRevenueDays.channelId, channelId), eq(analyticsRevenueDays.videoId, "")))
+      .get()?.first ?? null;
+  }
+
+  /** Дохід усіх відео каналу по днях. */
+  channelVideoRevenue(channelId: string): VideoRevenue[] {
+    return this.db
+      .select({ videoId: analyticsRevenueDays.videoId, ...revenueColumns })
+      .from(analyticsRevenueDays)
+      .where(and(eq(analyticsRevenueDays.channelId, channelId), sql`${analyticsRevenueDays.videoId} <> ''`))
       .all();
   }
 

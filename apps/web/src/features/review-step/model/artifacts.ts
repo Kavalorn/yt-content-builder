@@ -56,6 +56,17 @@ export type ScriptArtifacts = {
   beforeFixPath?: string;
 };
 
+/**
+ * Крок «Сценарій сцен». `by: "script"` — опис уже написав сценарист, і крок
+ * його лишив; `"model"` — крок написав його з самого тексту.
+ */
+export type StoryboardArtifacts = {
+  sceneNotesPath?: string;
+  sections?: number;
+  blocks?: number;
+  by?: "script" | "model";
+};
+
 /** Зауваження оцінки: що не так і що переписати. `block` — з одиниці; `null` — про весь текст. */
 export type ScriptIssue = { title: string; detail: string; quote: string; block: number | null };
 
@@ -79,6 +90,11 @@ export type VoiceArtifacts = {
   sentences?: number;
   words?: number;
   problems?: number[];
+  /**
+   * Чанки, згенеровані останнім прогоном наново, — коли він переробляв частину
+   * озвучки (дубль, правка, відмічені) чи все на замовлення. Після першої озвучки немає.
+   */
+  regenerated?: number[];
 };
 
 export type MusicArtifacts = {
@@ -115,8 +131,11 @@ export type BrandLogo = {
   /** Назви, за якими знак знайдуть у тексті цього відео. */
   aliases: string[];
   file?: { set: string; name: string; path: string };
-  source?: "simple-icons" | "wikidata" | "site";
+  /** `claude` — знак замінено на вибраний із того, що знайшов Claude; `manual` — на свій файл. */
+  source?: "simple-icons" | "wikidata" | "site" | "claude" | "manual";
   why?: string;
+  /** Коли знак замінено: файл часто зветься так само, і без цього браузер показав би старий. */
+  replacedAt?: number;
 };
 
 export type ScenesArtifacts = {
@@ -197,6 +216,8 @@ export type PublishArtifacts = {
   authProblem?: string | null;
   /** Назви, які запропонувала модель. */
   titleIdeas?: string[];
+  /** Варіанти першого рядка опису з «Опис і теги»; опис складено з першого. */
+  hookIdeas?: string[];
   /** До вивантаження: кадри B і C, відібрані в A/B-тест на кроці мініатюри. */
   testThumbs?: string[];
   /** Після вивантаження: набір для A/B-тесту в Studio. `null` — тестувати нічого. */
@@ -211,6 +232,12 @@ export type PublishArtifacts = {
   scheduledAt?: string | null;
   uploadStatus?: string | null;
   thumbOk?: boolean;
+  /**
+   * Монетизація викладеного відео. API її не вмикає, тож тут — де вмикати в
+   * Studio й чи людина позначила, що ввімкнула (`at`). `wanted: false` — для
+   * цього відео від неї відмовились. Немає — не просили.
+   */
+  monetize?: { wanted: boolean; at: number | null; studioUrl: string } | null;
   /**
    * Таймкоди вже є — тобто озвучка пройшла й секції відомі.
    *

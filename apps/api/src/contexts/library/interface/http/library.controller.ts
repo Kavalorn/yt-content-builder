@@ -15,12 +15,23 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import path from "node:path";
 import { bad } from "../../../../platform/http/errors";
 import { upload } from "../../../../platform/http/request";
-import { IMAGE_MAX_BYTES } from "../../../../platform/upload";
+import { IMAGE_MAX_BYTES, type Upload } from "../../../../platform/upload";
 import { AssetLibraryService } from "../../application/asset-library.service";
 
 /** Що береться в набір: те, що покаже і Remotion, і (SVG — копією) модель картинок. */
 const ASSET_EXTS = [".svg", ".png", ".jpg", ".jpeg", ".webp"];
 const PROBE_MAX = 200_000;
+
+/** Файл із форми, придатний у набір: картинка, яку бере Remotion, не більша за 25 МБ. */
+function assetUpload(uploaded: Express.Multer.File | undefined): Upload {
+  const file = upload(uploaded);
+  if (!file) throw bad("потрібен файл у полі file");
+  if (!ASSET_EXTS.includes(path.extname(file.name).toLowerCase())) {
+    throw bad(`файл набору має бути ${ASSET_EXTS.join(", ")}`);
+  }
+  if (file.size > IMAGE_MAX_BYTES) throw bad("файл більший за 25 МБ");
+  return file;
+}
 
 /** Відмова правил — 400 з їхнім текстом, а не 500. */
 async function guarded<T>(work: () => Promise<T>): Promise<T> {
@@ -68,13 +79,34 @@ export class LibraryController {
   @HttpCode(200)
   @UseInterceptors(FileInterceptor("file"))
   addFile(@Param("id") id: string, @UploadedFile() uploaded?: Express.Multer.File): Promise<AssetSet[]> {
-    const file = upload(uploaded);
-    if (!file) throw bad("потрібен файл у полі file");
-    if (!ASSET_EXTS.includes(path.extname(file.name).toLowerCase())) {
-      throw bad(`файл набору має бути ${ASSET_EXTS.join(", ")}`);
-    }
-    if (file.size > IMAGE_MAX_BYTES) throw bad("файл більший за 25 МБ");
+    const file = assetUpload(uploaded);
     return guarded(() => this.library.addFile(id, file));
+  }
+
+  /** Свій файл на місце наявного: назви лишаються, ім'я — теж, хіба з іншим розширенням. */
+  @Post(":id/files/:name/replace")
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor("file"))
+  replaceFile(
+    @Param("id") id: string,
+    @Param("name") name: string,
+    @UploadedFile() uploaded?: Express.Multer.File,
+  ): Promise<AssetSet[]> {
+    const file = assetUpload(uploaded);
+    return guarded(() => this.library.replaceFile(id, name, file));
+  }
+
+  @Post(":id/files/:name/replace/url")
+  @HttpCode(200)
+  replaceFileFromUrl(
+    @Param("id") id: string,
+    @Param("name") name: string,
+    @Body() body: { url?: unknown; name?: unknown },
+  ): Promise<AssetSet[]> {
+    const url = typeof body?.url === "string" ? body.url.trim() : "";
+    if (!url) throw bad("потрібна адреса картинки в полі url");
+    const hint = typeof body?.name === "string" ? body.name : "";
+    return guarded(() => this.library.replaceFileFromUrl(id, name, url, hint, IMAGE_MAX_BYTES));
   }
 
   /** Картинка, перетягнута зі сторінки в браузері, — сервер забирає її за адресою. */
@@ -95,6 +127,22 @@ export class LibraryController {
     @Body() body: { aliases?: unknown },
   ): Promise<AssetSet[]> {
     return guarded(() => this.library.setAliases(id, name, body?.aliases ?? []));
+  }
+
+  /** Теги файлу для пошуку на сторінці; порожній список — без тегів. */
+  @Put(":id/files/:name/tags")
+  setTags(@Param("id") id: string, @Param("name") name: string, @Body() body: { tags?: unknown }): Promise<AssetSet[]> {
+    return guarded(() => this.library.setLabels(id, name, "tags", body?.tags ?? []));
+  }
+
+  /** Категорії файлу («brainrot», «класика»); порожній список — без категорій. */
+  @Put(":id/files/:name/categories")
+  setCategories(
+    @Param("id") id: string,
+    @Param("name") name: string,
+    @Body() body: { categories?: unknown },
+  ): Promise<AssetSet[]> {
+    return guarded(() => this.library.setLabels(id, name, "categories", body?.categories ?? []));
   }
 
   @Delete(":id/files/:name")

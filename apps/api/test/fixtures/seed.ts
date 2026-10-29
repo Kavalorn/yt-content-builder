@@ -81,6 +81,7 @@ function seedJobs(sqlite: Sqlite): void {
   const done: [StepKey, number, number][] = [
     ["script", 2 * DAY, 1.1],
     ["voice", 2 * DAY - HOUR, 0],
+    ["storyboard", 2 * DAY - 1.5 * HOUR, 0],
     ["music", 2 * DAY - 2 * HOUR, 0],
     ["assets", 2 * DAY - 3 * HOUR, 0],
     ["scenes", 2 * DAY - 4 * HOUR, 3.4],

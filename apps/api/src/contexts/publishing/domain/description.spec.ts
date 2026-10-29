@@ -181,3 +181,17 @@ describe("ділова пошта", () => {
     expect(text).not.toContain(a);
   });
 });
+
+describe("перший рядок", () => {
+  it("верхній рядок опису — обіцянка", () => {
+    expect(Description.hookOf("  Обіцянка під плеєром\n\nBusiness Inquiries:\n📧 a@b.c")).toBe("Обіцянка під плеєром");
+  });
+
+  it("опис, що починається з нашого блоку, обіцянки не має", () => {
+    expect(Description.hookOf("Business Inquiries:\n📧 a@b.c")).toBe("");
+    expect(Description.hookOf("⏱️ Timestamps\n0:00 Intro")).toBe("");
+    expect(Description.hookOf("🔗Sources\n1. x")).toBe("");
+    expect(Description.hookOf("#Qwen #Llm")).toBe("");
+    expect(Description.hookOf("")).toBe("");
+  });
+});

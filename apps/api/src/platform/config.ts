@@ -30,6 +30,7 @@ export { CHARS_PER_SEC, GATED_STEPS, LANES, STEP_KEYS, STEP_LANE } from "@ycb/co
 export const STEP_TITLES: Record<StepKey, string> = {
   script: "Сценарій",
   voice: "Озвучка",
+  storyboard: "Сценарій сцен",
   music: "Музична підкладка",
   assets: "Розкладка ассетів",
   scenes: "Сцени Remotion",

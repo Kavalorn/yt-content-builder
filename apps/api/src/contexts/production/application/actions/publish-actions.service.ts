@@ -14,6 +14,7 @@ import {
   type Card,
   type CardInput,
 } from "../../../publishing/public-api";
+import { PublishStep } from "../pipeline/steps/publish.step";
 import type { Job, JobState, JobStep } from "../../domain/job";
 import { JobRepository } from "../../infrastructure/persistence/job.repository";
 import { JobStepRepository } from "../../infrastructure/persistence/job-step.repository";
@@ -26,17 +27,44 @@ import { ThumbFiles } from "../thumb/thumb-files";
 import { ThumbActionsService } from "./thumb-actions.service";
 
 const SUGGEST_TIMEOUT_MS = 600_000;
+/** Уточнення до «Ще варіанти» — кілька речень, не бриф. */
+const HOOK_NOTE_MAX = 500;
+/** Скільки показаних перших рядків пам'ятати, щоб не повторювались. */
+const HOOK_SEEN_MAX = 40;
 const AB_SETTLE_TIMEOUT_MS = 60_000;
 /** Поля, за якими панель відрізняє «вже на каналі» від «ще ні». */
-const PUBLISHED_FIELDS = ["videoId", "url", "studioUrl", "publishedAt", "privacyStatus", "scheduledAt", "uploadStatus", "thumbOk"];
+const PUBLISHED_FIELDS = [
+  "videoId",
+  "url",
+  "studioUrl",
+  "publishedAt",
+  "privacyStatus",
+  "scheduledAt",
+  "uploadStatus",
+  "thumbOk",
+  "monetize",
+];
 
-export type PublishAction = "save" | "describe" | "retitle" | "publish" | "again" | "reschedule" | "channel" | "promote" | "swap";
+export type PublishAction =
+  | "save"
+  | "describe"
+  | "retitle"
+  | "rehook"
+  | "publish"
+  | "again"
+  | "reschedule"
+  | "channel"
+  | "promote"
+  | "swap"
+  | "monetized";
 
 export type PublishCardInput = CardInput & {
   /** Канал, на який перевести відео, — для `channel`. */
   channel?: string;
   /** Варіант тесту: 0 — B, 1 — C. Для `promote` він стає головним, для `swap` — міняється з попереднім. */
   variant?: number;
+  /** Для `rehook`: чого людина хоче від нових варіантів, своїми словами. */
+  note?: unknown;
   action?: PublishAction;
 };
 
@@ -91,6 +119,8 @@ export class PublishActionsService {
     if (!step) throw new JobRequestError("крок не заведено в цій задачі", 404);
 
     const action = body?.action ?? "save";
+    // Позначка про Studio, а не правка картки: картку викладеного відео вже не перевіряють.
+    if (action === "monetized") return this.monetized(job, step, body.monetize !== false);
     // Канал і обмін варіанта — лише картка й файли; решта не під прогоном.
     if (action !== "save" && action !== "channel" && action !== "promote" && action !== "swap" && this.queue.isRunning(jobId)) {
       throw new JobRequestError("задача працює — дочекайтесь або зупиніть її", 409);
@@ -104,12 +134,14 @@ export class PublishActionsService {
     if (action === "promote") await this.promote(ctx, body.variant);
     if (action === "swap") PublishActionsService.swapVariants(ctx, body.variant);
     if (action === "describe" || action === "retitle") await this.suggest(ctx, action);
+    if (action === "rehook") await this.rehook(ctx, body.note);
     if (action === "publish") await this.confirm(ctx);
     if (action === "reschedule") await this.reschedule(ctx);
     if (action === "channel") this.moveToChannel(ctx, body.channel);
     if (action === "again") PublishActionsService.forget(ctx.patch);
 
     this.jobs.patchState(jobId, ctx.patch);
+    this.followTitle(job, ctx.patch.publishTitle);
     // Обмін переклав файли мініатюри — її крок має показати нову головну.
     if (action === "promote" || action === "swap") this.thumbs.refreshArtifacts(jobId);
     this.refreshArtifacts(ctx, action);
@@ -123,6 +155,27 @@ export class PublishActionsService {
       this.queue.enqueue(jobId);
     }
     this.journal.stateChanged(jobId);
+  }
+
+  /**
+   * Монетизацію вмикають у Studio — тут лише позначка, що це зроблено (`on`)
+   * чи що для цього відео її не буде. Без позначки задача не закривається.
+   */
+  private monetized(job: Job, step: JobStep, on: boolean): void {
+    const state = this.jobs.state(job.id);
+    const videoId = state.publishVideoId;
+    if (!videoId) throw new JobRequestError("відео ще не на каналі — вмикати монетизацію нема на чому", 409);
+
+    const at = on ? Date.now() : undefined;
+    this.jobs.patchState(job.id, { publishMonetize: on, publishMonetizedAt: at });
+    const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
+    this.steps.setArtifacts(job.id, "publish", {
+      ...artifacts,
+      card: this.cards.of(job, this.jobs.state(job.id)),
+      monetize: PublishStep.monetization(videoId, on, at ?? null),
+    });
+    this.journal.log(job.id, "publish", on ? "монетизацію в Studio ввімкнено" : "це відео — без монетизації");
+    this.journal.stateChanged(job.id);
   }
 
   /** Сам тест запускають у Studio: тут «запустив», «уже скінчився» і скинути. */
@@ -202,30 +255,74 @@ export class PublishActionsService {
         state.scriptSources = found;
       }
     }
-    if (!state.timelineCsv && !state.acts?.length) {
-      throw new JobRequestError("таймкодів ще немає — опис із розділами пишеться після кроку «Озвучка»", 409);
-    }
+    PublishActionsService.needsNarration(state);
 
     try {
-      const ideas = await this.suggester.suggest(
-        {
-          jobId: job.id,
-          key: "publish",
-          signal: AbortSignal.timeout(SUGGEST_TIMEOUT_MS),
-          cost: (usd: number) => this.jobs.addCost(job.id, "publish", usd),
-        },
-        { job, state, card },
-      );
+      const ideas = await this.suggester.suggest(this.modelCall(job), { job, state, card });
       patch.publishTitleIdeas = ideas.titles;
       // Назви B і C — з тих самих ідей, поки людина їх не вписала, і лише під наявні картинки тесту.
       patch.publishTitleTest = CardRules.titleTestFromIdeas(card, ideas.titles, (state.thumbTest ?? []).length);
       if (action === "describe") {
-        if (ideas.description) patch.publishDescription = ideas.description;
+        // Варіанти — лише разом з описом, складеним із першого з них: без опису вибирати нема куди.
+        if (ideas.description) {
+          patch.publishDescription = ideas.description;
+          patch.publishHookIdeas = ideas.hooks;
+          patch.publishHookSeen = ideas.hooks;
+        }
         if (ideas.tags.length) patch.publishTags = ideas.tags;
       }
     } catch (error) {
       throw new JobRequestError(error instanceof Error ? error.message : String(error));
     }
+  }
+
+  /**
+   * Ще п'ять перших рядків, коли жоден не підійшов: без уже показаних і з
+   * уточненням людини. Опис не міняється — новий рядок обирає людина.
+   */
+  private async rehook({ job, state, card, patch }: CardContext, note: unknown): Promise<void> {
+    PublishActionsService.needsNarration(state);
+    const top = Description.hookOf(card.description);
+    const avoid = [...new Set([...(state.publishHookSeen ?? state.publishHookIdeas ?? []), ...(top ? [top] : [])])];
+    const ask = { avoid, note: typeof note === "string" ? note.trim().slice(0, HOOK_NOTE_MAX) : "" };
+
+    let hooks: string[];
+    try {
+      hooks = await this.suggester.hooks(this.modelCall(job), { job, state, card }, ask);
+    } catch (error) {
+      throw new JobRequestError(error instanceof Error ? error.message : String(error));
+    }
+    if (!hooks.length) throw new JobRequestError("нових варіантів модель не дала — лише повтори показаних", 502);
+
+    patch.publishHookIdeas = hooks;
+    patch.publishHookSeen = [...avoid, ...hooks].slice(-HOOK_SEEN_MAX);
+  }
+
+  /**
+   * Назва в картці — це й назва задачі. Робоча назва з форми створення живе,
+   * поки її не правили тут; далі шапка задачі, список і календар показують ту,
+   * що поїде (чи вже поїхала) на канал. Тека й композиція при цьому не
+   * перейменовуються: slug сталий, на нього посилаються файли.
+   */
+  private followTitle(job: Job, title: string | undefined): void {
+    const next = title?.trim();
+    if (next && next !== job.title) this.jobs.patch(job.id, { title: next });
+  }
+
+  /** Опис пишеться по секціях начитки — до озвучки кликати модель нема з чим. */
+  private static needsNarration(state: JobState): void {
+    if (!state.timelineCsv && !state.acts?.length) {
+      throw new JobRequestError("таймкодів ще немає — опис із розділами пишеться після кроку «Озвучка»", 409);
+    }
+  }
+
+  private modelCall(job: Job) {
+    return {
+      jobId: job.id,
+      key: "publish" as const,
+      signal: AbortSignal.timeout(SUGGEST_TIMEOUT_MS),
+      cost: (usd: number) => this.jobs.addCost(job.id, "publish", usd),
+    };
   }
 
   /**
@@ -311,6 +408,7 @@ export class PublishActionsService {
       ...artifacts,
       card,
       titleIdeas: fresh.publishTitleIdeas ?? [],
+      hookIdeas: fresh.publishHookIdeas ?? [],
       problems: CardRules.problems(card),
     });
   }
@@ -329,6 +427,7 @@ export class PublishActionsService {
       publishedAt: undefined,
       publishStatus: undefined,
       publishThumbOk: undefined,
+      publishMonetizedAt: undefined,
       publishConfirmed: false,
     });
   }

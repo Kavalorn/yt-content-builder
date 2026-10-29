@@ -15,6 +15,10 @@ export const qk = {
 
   thumbRefs: ["thumbs", "refs"] as const,
   assetSets: ["library", "sets"] as const,
+  /** Пошуки інших знаків: сторінки бібліотеки (`null`) або кроку задачі. */
+  logoHunts: (jobId: string | null) => ["library", "hunts", jobId ?? "—"] as const,
+  /** Пошуки мемів за запитом — у наборі мемів. */
+  memeHunts: (set: string) => ["library", "meme-hunts", set] as const,
   /** Шаблони кроку мініатюри: список, типовий, перевірка напису. */
   thumbTemplates: ["thumbs", "templates"] as const,
   /** Приладова панель справа: баланс OpenRouter і ліміти Claude. */

@@ -3,16 +3,20 @@ import { DESCRIPTION_MAX, TITLE_MAX } from "./card";
 
 export type CardChapter = { i?: number; at?: unknown; title: string };
 
+/** Скільки варіантів першого рядка опису просимо — з них людина обирає один. */
+export const HOOK_IDEAS = 5;
+
 export type ParsedCard = {
   titles: string[];
-  hook: string | null;
+  /** Варіанти першого рядка опису; перший — той, що модель обрала б сама. */
+  hooks: string[];
   chapters: CardChapter[];
   tags: string[];
   hashtags: string[];
   description: string | null;
 };
 
-type Loose = Partial<Record<keyof ParsedCard, unknown>>;
+type Loose = Partial<Record<keyof ParsedCard | "hook", unknown>>;
 
 /**
  * Відповідь моделі на картку — останній JSON у ній. Порожній результат — не
@@ -21,12 +25,11 @@ type Loose = Partial<Record<keyof ParsedCard, unknown>>;
 export class CardReply {
   static parse(text: string): ParsedCard {
     const parsed = lastJsonObject(text) as Loose | null;
-    if (!parsed) return { titles: [], hook: null, chapters: [], tags: [], hashtags: [], description: null };
+    if (!parsed) return { titles: [], hooks: [], chapters: [], tags: [], hashtags: [], description: null };
 
     return {
       titles: CardReply.strings(parsed.titles).slice(0, 3).map((t) => t.slice(0, TITLE_MAX)),
-      // Перенос відрізає обіцянку під плеєром на півслові.
-      hook: typeof parsed.hook === "string" && parsed.hook.trim() ? parsed.hook.replace(/\s+/g, " ").trim() : null,
+      hooks: CardReply.hooks(parsed),
       chapters: CardReply.chapters(parsed.chapters),
       tags: CardReply.strings(parsed.tags).slice(0, 20),
       hashtags: CardReply.strings(parsed.hashtags).slice(0, 12),
@@ -52,6 +55,18 @@ export class CardReply {
       if (parts.length >= 2 && parts.every((n) => Number.isFinite(n))) return parts.reduce((sum, n) => sum * 60 + n, 0);
     }
     return null;
+  }
+
+  /**
+   * Варіанти першого рядка. Один рядок `hook` — стара форма відповіді, і це
+   * теж відповідь: просто вибору з одного.
+   */
+  private static hooks(parsed: Loose): string[] {
+    const raw = CardReply.strings(parsed.hooks);
+    if (!raw.length && typeof parsed.hook === "string") raw.push(parsed.hook);
+    // Перенос відрізає обіцянку під плеєром на півслові.
+    const flat = raw.map((h) => h.replace(/\s+/g, " ").trim()).filter(Boolean);
+    return [...new Set(flat)].slice(0, HOOK_IDEAS);
   }
 
   private static strings(value: unknown): string[] {

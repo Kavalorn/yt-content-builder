@@ -10,6 +10,7 @@ import { RenderReview } from "./RenderReview";
 import { ThumbReview } from "./ThumbReview";
 import { ScenesReview } from "./ScenesReview";
 import { ScriptReview } from "./ScriptReview";
+import { StoryboardReview } from "./StoryboardReview";
 import { VoiceReview } from "./VoiceReview";
 
 /**
@@ -139,6 +140,8 @@ export function StepReview({
           scriptPath={job.state.scriptPath}
         />
       );
+    case "storyboard":
+      return <StoryboardReview jobId={job.id} step={step} />;
     case "music":
       return <MusicReview job={job} step={step} />;
     case "assets":

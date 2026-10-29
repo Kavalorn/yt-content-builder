@@ -17,6 +17,7 @@ export const STEP_ORDER: readonly StepKey[] = STEP_KEYS;
 export const STEP_TITLES: Record<StepKey, string> = {
   script: "Сценарій",
   voice: "Озвучка",
+  storyboard: "Сценарій сцен",
   music: "Музична підкладка",
   assets: "Розкладка ассетів",
   scenes: "Сцени Remotion",
@@ -36,6 +37,7 @@ export const STEP_TITLES: Record<StepKey, string> = {
 export const STEP_SHORT: Record<StepKey, string> = {
   script: "Сценарій",
   voice: "Озвучка",
+  storyboard: "Опис сцен",
   music: "Музика",
   assets: "Ассети",
   scenes: "Сцени",

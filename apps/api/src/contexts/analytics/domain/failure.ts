@@ -27,6 +27,14 @@ export class GoogleFailureKinds {
     return "other";
   }
 
+  /**
+   * Звіт із доходом відхилено не через згоду й не через квоту: Google так
+   * відповідає каналам поза Партнерською програмою — простим 403.
+   */
+  static notPartner(status: number, kind: FailureKind): boolean {
+    return status === 403 && kind === "other";
+  }
+
   /** Те саме словами — для рядка на екрані. */
   static describe(kind: FailureKind, service: string, message: string): string {
     switch (kind) {

@@ -10,6 +10,7 @@ import {
   type NoteInput,
   type PublishInput,
   type ScenesFixInput,
+  type LogoReplacement,
   type ThumbInput,
 } from "./endpoints";
 
@@ -173,6 +174,18 @@ export function useUploadThumbImage(jobId: string) {
   });
 }
 
+/** Свій знак бренду: файл ляже в бібліотеку, тож і її список уже інший. */
+export function useReplaceLogo(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: LogoReplacement) => jobApi.replaceLogo(jobId, input),
+    onSuccess: (detail) => {
+      absorb(client, detail);
+      void client.invalidateQueries({ queryKey: qk.assetSets });
+    },
+  });
+}
+
 /** Своя картинка як варіант B чи C для A/B-тесту. */
 export function useUploadThumbVariant(jobId: string) {
   const client = useQueryClient();
@@ -201,11 +214,11 @@ export const useVoiceChunks = (jobId: string, version: number | null) =>
     staleTime: Infinity,
   });
 
-/** Новий дубль чанка: відповідь уже містить крок «у черзі», і кнопки гаснуть самі. */
+/** Новий дубль чанка (чи кілька): відповідь уже містить крок «у черзі», і кнопки гаснуть самі. */
 export function useRegenChunk(jobId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (chunk: number) => jobApi.regenChunk(jobId, chunk),
+    mutationFn: ({ chunk, takes }: { chunk: number; takes: number }) => jobApi.regenChunk(jobId, chunk, takes),
     onSuccess: (detail) => absorb(client, detail),
   });
 }
@@ -217,7 +230,16 @@ export function useRegenChunk(jobId: string) {
 export function useRegenMarked(jobId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => jobApi.regenMarked(jobId),
+    mutationFn: (takes: number) => jobApi.regenMarked(jobId, takes),
+    onSuccess: (detail) => absorb(client, detail),
+  });
+}
+
+/** Обрати дубль чанка: крок стає в чергу на перескладання — без генерації. */
+export function useChooseTake(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ chunk, take }: { chunk: number; take: number }) => jobApi.chooseTake(jobId, chunk, take),
     onSuccess: (detail) => absorb(client, detail),
   });
 }

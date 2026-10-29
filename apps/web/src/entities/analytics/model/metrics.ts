@@ -15,7 +15,7 @@ import { fmt } from "@/shared/lib";
  * середній перегляд зваженим, а крива — ні, і вони розійдуться.
  */
 
-export type MetricKey = "views" | "watch" | "duration" | "subs" | "impressions" | "ctr";
+export type MetricKey = "views" | "watch" | "duration" | "subs" | "impressions" | "ctr" | "revenue" | "rpm";
 
 export type Metric = {
   key: MetricKey;
@@ -37,6 +37,8 @@ export type Metric = {
   cumulative?: boolean;
   /** Число є лише там, де є звіт про покази. */
   reach?: boolean;
+  /** Число є лише там, де є звіт про дохід: канал без монетизації цих плиток не бачить. */
+  money?: boolean;
 };
 
 const minutesAxis = (m: number) => (m >= 60 ? `${fmt.count(Math.round(m / 60))} год` : `${Math.round(m)} хв`);
@@ -105,9 +107,48 @@ export const METRICS: Metric[] = [
     delta: "points",
     reach: true,
   },
+  {
+    key: "revenue",
+    label: "Дохід",
+    hint: "орієнтовний дохід каналу після частки YouTube, у доларах — уточнюється до кінця наступного місяця",
+    total: (t) => t.revenue,
+    point: (p) => p.revenue,
+    format: fmt.dollars,
+    axis: fmt.dollars,
+    delta: "ratio",
+    money: true,
+  },
+  {
+    key: "rpm",
+    label: "RPM",
+    hint: "дохід на тисячу переглядів — усіх, а не лише з рекламою",
+    total: (t) => t.rpm,
+    point: (p) => (p.revenue !== null && p.views > 0 ? (p.revenue / p.views) * 1000 : null),
+    format: fmt.dollars,
+    axis: fmt.dollars,
+    delta: "ratio",
+    money: true,
+  },
 ];
 
 export const metricOf = (key: MetricKey): Metric => METRICS.find((m) => m.key === key)!;
+
+/** Показники, які є що показати: без звітів про дохід грошових плиток немає зовсім. */
+export const metricsFor = (totals: AnalyticsTotals | null): Metric[] =>
+  totals?.revenue != null ? METRICS : METRICS.filter((m) => !m.money);
+
+/**
+ * Рядок під грошовою плиткою: з чого склався дохід і скільки платить сама
+ * реклама. Спільний для каналу й відео — числа ті самі, лише проміжок інший.
+ */
+export function moneyNote(key: MetricKey, totals: AnalyticsTotals): string | undefined {
+  if (key === "revenue" && totals.adRevenue !== null) {
+    const premium = totals.premiumRevenue ? ` · Premium ${fmt.dollars(totals.premiumRevenue)}` : "";
+    return `реклама ${fmt.dollars(totals.adRevenue)}${premium}`;
+  }
+  if (key === "rpm" && totals.playbackCpm !== null) return `CPM ${fmt.dollars(totals.playbackCpm)}`;
+  return undefined;
+}
 
 /** Ряд показника по днях — накопиченням, якщо показник такий. */
 export function seriesValues(metric: Metric, points: AnalyticsPoint[]): (number | null)[] {
@@ -133,6 +174,7 @@ export function deltaOf(
 ): Delta | null {
   if (!range?.prev || !now || !before) return null;
   if (metric.reach && (now.reachDays < range.days || before.reachDays < range.days)) return null;
+  if (metric.money && (now.revenueDays < range.days || before.revenueDays < range.days)) return null;
 
   const a = metric.total(now);
   const b = metric.total(before);

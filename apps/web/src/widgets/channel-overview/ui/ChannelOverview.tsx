@@ -18,7 +18,8 @@ import {
   deltaOf,
   KpiTile,
   metricOf,
-  METRICS,
+  metricsFor,
+  moneyNote,
   prevLabel,
   pointLabel,
   pointOf,
@@ -29,7 +30,7 @@ import {
 } from "@/entities/analytics";
 
 /**
- * Канал за проміжок: шість чисел і як кожне складалось по днях.
+ * Канал за проміжок: шість чисел (вісім — із доходом) і як кожне складалось по днях.
  *
  * Плитки — стан, графік — рух, і потрібні обидва: «4 200 переглядів» не каже,
  * добре це чи погано, а крива без числа не має масштабу. Натиснута плитка
@@ -45,7 +46,9 @@ export function ChannelOverview({ board }: { board: AnalyticsBoard }) {
 
   if (!range || !totals) return <LiveOnly board={board} />;
 
-  const metric = metricOf(selected);
+  const metrics = metricsFor(totals);
+  // Дохід зник (згоду перепідключили без грошей) — графік не має лишитись на порожньому показнику.
+  const metric = metrics.find((m) => m.key === selected) ?? metricOf("views");
   const comparable = prevSeries.length === series.length && prevSeries.length > 0;
   const current = seriesValues(metric, series);
   const before = comparable ? seriesValues(metric, prevSeries) : [];
@@ -65,8 +68,13 @@ export function ChannelOverview({ board }: { board: AnalyticsBoard }) {
         <Live board={board} />
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
-        {METRICS.map((m) => {
+      <div
+        className={cn(
+          "grid grid-cols-2 gap-2.5",
+          metrics.length > 6 ? "md:grid-cols-4 xl:grid-cols-8" : "md:grid-cols-3 xl:grid-cols-6",
+        )}
+      >
+        {metrics.map((m) => {
           const value = m.total(totals);
           const delta = deltaOf(m, range, totals, prevTotals);
           const partial = m.reach && totals.reachDays > 0 && totals.reachDays < range.days;
@@ -90,7 +98,9 @@ export function ChannelOverview({ board }: { board: AnalyticsBoard }) {
                         ? `${fmt.percent(totals.avgViewPct)} відео`
                         : m.key === "subs"
                           ? `+${fmt.whole(totals.subsGained)} / −${fmt.whole(totals.subsLost)}`
-                          : undefined
+                          : m.money
+                            ? moneyNote(m.key, totals)
+                            : undefined
               }
               trend={seriesValues(m, series)}
               selected={m.key === selected}

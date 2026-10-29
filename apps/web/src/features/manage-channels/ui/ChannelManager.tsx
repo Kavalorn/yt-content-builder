@@ -212,6 +212,11 @@ function ChannelRow({
                 без аналітики
               </Badge>
             )}
+            {channel.state === "ok" && channel.canAnalyze && channel.settings.monetize && !channel.canSeeRevenue && (
+              <Badge variant="outline" title="згода без грошових звітів — перепідключіть, щоб бачити дохід">
+                без доходу
+              </Badge>
+            )}
           </div>
 
           <span className="text-sm">

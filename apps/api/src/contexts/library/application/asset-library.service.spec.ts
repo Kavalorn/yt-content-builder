@@ -8,6 +8,8 @@ const file = (name: string, aliases: string[]): AssetFile => ({
   bytes: 1,
   aliases,
   auto: false,
+  tags: [],
+  categories: [],
   tone: null,
 });
 
@@ -33,6 +35,14 @@ const SETS: AssetSet[] = [
     thumb: { on: true, prompt: "" },
     files: [file("devlogic.png", ["DevLogic"])],
   },
+  {
+    id: "off",
+    name: "Вимкнений",
+    trigger: "never",
+    scenes: { on: true, prompt: "" },
+    thumb: { on: true, prompt: "" },
+    files: [file("amd-old.png", ["AMD"])],
+  },
 ];
 
 const library = new AssetLibraryService({ list: async () => SETS } as never);
@@ -46,6 +56,12 @@ describe("бібліотека для мініатюри", () => {
     // «YouTube thumbnail» — службове слово шаблону, а не напис: знака YouTube немає.
     expect(plan.found).toBe(3);
     expect(plan.sets.map((set) => set.files.map((f) => f.label))).toEqual([["AMD", "OpenAI"], ["DevLogic"]]);
+  });
+
+  it("набір «ніколи» не йде нікуди, хоч назву й знайдено", async () => {
+    const src = { title: "AMD", description: "", sentences: [], script: "" };
+    expect((await library.pick("thumb", src)).map((set) => set.id)).toEqual(["logos", "brand"]);
+    expect((await library.pick("scenes", src)).map((set) => set.id)).toEqual(["logos"]);
   });
 
   it("назва задачі важить більше за згадку в промпті", async () => {

@@ -20,13 +20,14 @@ const BLOCK_SPLIT_AT = 3150;
 const STRAY_RULE = /^[ \t]*-{2,}[ \t]*$/gm;
 
 /**
- * Крок 1: текст для озвучки — один виклик моделі. Довжину міряє той самий
+ * Крок 1: текст для озвучки — один виклик моделі, і ще один тією ж сесією, коли в
+ * тексті лишились речення коротші за шість слів. Довжину міряє той самий
  * чанкер, що різатиме текст на озвучку; промах не переписується сам — рішення
  * за людиною. У ручному режимі текст приходить готовим і лише міряється.
  *
  * Тим самим викликом модель пише й опис сцен — що показувати в кожному блоці й
- * на яких фактах. Він необов'язковий: у ручному режимі його немає, і сцени тоді
- * будуються з самої начитки, як і раніше.
+ * на яких фактах. У ручному режимі його немає: тоді опис з самого тексту пише
+ * крок «Сценарій сцен» після озвучки.
  */
 @Injectable()
 export class ScriptStep extends PipelineStep {
@@ -84,6 +85,8 @@ export class ScriptStep extends PipelineStep {
     }
 
     const sources = await ScriptStep.cutSources(ctx, scriptPath);
+    // Текст людини не переписується: коротке речення там — її рішення.
+    if (!manual) await this.writer.mergeShort(ctx, scriptPath);
     ctx.progress({ done: 1, total: 2, message: "міряю довжину" });
     const check = await this.meter.plan(project, scriptPath, ctx.signal);
     ScriptStep.logDeviation(ctx, check);
@@ -138,7 +141,9 @@ export class ScriptStep extends PipelineStep {
       else ctx.log(`${what}, а добір джерел вимкнено — текст доведеться розтягувати`, "warn");
     }
     // Опис минулого прогону — геть: не напише модель новий — сцени не підуть за старим текстом.
+    // Разом із позначкою «опис від кроку «Сценарій сцен»»: інакше той переписав би новий опис сценариста.
     await rm(brief.sceneNotesPath, { force: true });
+    ctx.patch({ sceneNotesOwn: undefined });
     return { reading: await this.writer.write(ctx, brief), material: material && { ...material, find } };
   }
 
@@ -153,10 +158,13 @@ export class ScriptStep extends PipelineStep {
     return { file, chars: text.length, name };
   }
 
-  /** Опис сцен необов'язковий: немає файлу — сцени будуються з самої начитки. */
+  /**
+   * Опис сцен необов'язковий: немає файлу — його напише крок «Сценарій сцен».
+   * Опис від того кроку (минулого прогону) — не сценаристів, і тут не показується.
+   */
   private static async sceneNotes(ctx: StepContext, file: string, blocks: number, manual: boolean) {
-    if (!(await exists(file))) {
-      if (!manual) ctx.log("модель не написала опис сцен — сцени будуватимуться з самого тексту", "warn");
+    if (ctx.state.sceneNotesOwn || !(await exists(file))) {
+      if (!manual) ctx.log("модель не написала опис сцен — його напише крок «Сценарій сцен» з самого тексту", "warn");
       return null;
     }
     const sections = ScriptFiles.sections(await readText(file));

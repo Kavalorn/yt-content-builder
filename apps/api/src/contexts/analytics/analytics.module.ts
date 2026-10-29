@@ -6,6 +6,7 @@ import { ChannelTitlesService } from "./application/channel-titles.service";
 import { ChannelAnalyticsPuller } from "./application/deep-sync/channel-analytics.puller";
 import { DeepSyncService } from "./application/deep-sync/deep-sync.service";
 import { ReachPuller } from "./application/deep-sync/reach.puller";
+import { RevenuePuller } from "./application/deep-sync/revenue.puller";
 import { DeepStatusService } from "./application/deep-status.service";
 import { ChannelSweepService } from "./application/sweep/channel-sweep.service";
 import { ChannelSweepWatcher } from "./application/sweep/channel-sweep.watcher";
@@ -32,6 +33,7 @@ import { AnalyticsController } from "./interface/http/analytics.controller";
     YouTubeReportingApi,
     ChannelAnalyticsPuller,
     ReachPuller,
+    RevenuePuller,
     DeepSyncService,
     DeepStatusService,
     ChannelDeepLoader,

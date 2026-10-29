@@ -78,6 +78,12 @@ import {
   TOTAL_DURATION as JL_TOTAL,
   sec as jlSec,
 } from "./openai-jalape-o-better-than-nvidia-black/timeline";
+import { Main as RustForAiMain } from "./the-real-reason-big-companies-are-bettin/Main";
+import {
+  FPS as RA_FPS,
+  TOTAL_DURATION as RA_TOTAL,
+  sec as raSec,
+} from "./the-real-reason-big-companies-are-bettin/timeline";
 import { Main as OpenaiBrakesMain } from "./the-real-reason-openai-just-hit-the-brak/Main";
 import {
   FPS as OB_FPS,
@@ -312,6 +318,18 @@ import {
   TOTAL_DURATION as CNN_TOTAL,
   sec as cnnSec,
 } from "./a-10-year-old-cnn-beat-gpt-6-astra-and-c/timeline";
+import { Main as MoreWorkMain } from "./ai-didn-t-save-time-it-gave-us-more-work/Main";
+import {
+  FPS as MWK_FPS,
+  TOTAL_DURATION as MWK_TOTAL,
+  sec as mwkSec,
+} from "./ai-didn-t-save-time-it-gave-us-more-work/timeline";
+import { Main as SkillsExpireMain } from "./why-your-90-of-ai-skills-expire-in-6-mon/Main";
+import {
+  FPS as SKX_FPS,
+  TOTAL_DURATION as SKX_TOTAL,
+  sec as skxSec,
+} from "./why-your-90-of-ai-skills-expire-in-6-mon/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -419,6 +437,14 @@ export const RemotionRoot: React.FC = () => {
           logo: true,
           variant: 0,
         } as ThumbProps}
+      />
+      <Composition
+        id="TheRealReasonBigCompaniesAreBettin"
+        component={RustForAiMain}
+        durationInFrames={raSec(RA_TOTAL)}
+        fps={RA_FPS}
+        width={1920}
+        height={1080}
       />
       <Composition
         id="StopWastingGpuVramADeepDiveIntoK"
@@ -825,6 +851,22 @@ export const RemotionRoot: React.FC = () => {
         component={OldCnnMain}
         durationInFrames={cnnSec(CNN_TOTAL)}
         fps={CNN_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="AiDidnTSaveTimeItGaveUsMoreWork"
+        component={MoreWorkMain}
+        durationInFrames={mwkSec(MWK_TOTAL)}
+        fps={MWK_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="WhyYour90OfAiSkillsExpireIn6Mon"
+        component={SkillsExpireMain}
+        durationInFrames={skxSec(SKX_TOTAL)}
+        fps={SKX_FPS}
         width={1920}
         height={1080}
       />

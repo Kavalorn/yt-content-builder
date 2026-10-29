@@ -15,6 +15,7 @@ const base: Card = {
   publishAt: null,
   categoryId: "28",
   madeForKids: false,
+  monetize: false,
   titleTest: [],
 };
 

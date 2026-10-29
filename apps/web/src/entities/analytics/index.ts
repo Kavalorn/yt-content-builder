@@ -3,6 +3,8 @@ export {
   deltaOf,
   metricOf,
   METRICS,
+  metricsFor,
+  moneyNote,
   PERIODS,
   pointLabel,
   pointOf,

@@ -118,6 +118,7 @@ export class JobViews {
       card,
       thumb: { path: state.thumbPath ?? null, jpg, ready: at > 0, at },
       titleIdeas: state.publishTitleIdeas ?? [],
+      hookIdeas: state.publishHookIdeas ?? [],
       testThumbs: state.thumbTest ?? [],
       problems: CardRules.problems(card),
       chaptersReady,

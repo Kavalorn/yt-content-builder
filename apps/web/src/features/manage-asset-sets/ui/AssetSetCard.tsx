@@ -1,8 +1,9 @@
 import { useState, type DragEvent } from "react";
 import { TrashIcon, UploadIcon } from "lucide-react";
 import type { AssetSet, AssetSetInput, AssetTrigger, AssetUse } from "@/shared/api";
-import { cn } from "@/shared/lib";
+import { cn, dataUrlFile, readDrop } from "@/shared/lib";
 import {
+  Badge,
   Button,
   Card,
   CardAction,
@@ -23,16 +24,23 @@ import {
   Input,
   Label,
   Note,
+  SearchInput,
   Segmented,
   Textarea,
 } from "@/shared/ui";
 import { useAddAssetFromUrl, useDeleteAssetSet, useUpdateAssetSet, useUploadAsset } from "@/entities/asset-set";
-import { dataUrlFile, readDrop } from "../model/dropped";
+import { HuntBar, isLogoSet, LogoHunts, useHuntingItems } from "@/features/hunt-logos";
+import { isMemeSet, MemeHunts } from "@/features/hunt-memes";
+import { filterFiles, labelsOf, SEARCH_FROM, type LabelFilter } from "../model/filter";
 import { AssetTile } from "./AssetTile";
+import { LabelChips } from "./LabelChips";
+
+const NO_LABELS: LabelFilter = { tags: null, categories: null };
 
 const TRIGGERS: { value: AssetTrigger; label: string }[] = [
   { value: "mention", label: "за згадкою" },
   { value: "always", label: "завжди" },
+  { value: "never", label: "ніколи" },
 ];
 
 const ACCEPT = "image/svg+xml,image/png,image/jpeg,image/webp";
@@ -63,6 +71,36 @@ export function AssetSetCard({ set }: { set: AssetSet }) {
   const [missed, setMissed] = useState<string | null>(null);
   const dirty = !same(draft, inputOf(set));
   const busy = upload.isPending || fromUrl.isPending;
+
+  // Знаки брендів, що не підійшли: вибрати кліком — і Claude шукає інші.
+  const logos = isLogoSet(set);
+  // Меми Claude шукає за запитом і сам кладе в набір.
+  const memes = isMemeSet(set);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const hunting = new Set(
+    useHuntingItems(null)
+      .filter((i) => i.set === set.id)
+      .map((i) => i.file),
+  );
+  const picked = set.files.map((f) => f.name).filter((name) => chosen.has(name) && !hunting.has(name));
+
+  // Пошук і фільтр за категорією й емоцією — серед файлів, що вже тут. Поля міток — де вони
+  // потрібні: у знаків брендів їх немає, і сотня зайвих полів лише заважала б.
+  const [query, setQuery] = useState("");
+  const [labels, setLabels] = useState<LabelFilter>(NO_LABELS);
+  const categories = labelsOf(set.files, "categories");
+  const tags = labelsOf(set.files, "tags");
+  const labelled = categories.length + tags.length > 0;
+  const tagged = !logos || labelled;
+  const searchable = set.files.length >= SEARCH_FROM || labelled;
+  const shown = filterFiles(set.files, query, labels);
+  const pickLabel = (kind: keyof LabelFilter) => (next: string | null) => setLabels((l) => ({ ...l, [kind]: next }));
+  const toggle = (name: string) =>
+    setChosen((was) => {
+      const next = new Set(was);
+      if (!next.delete(name)) next.add(name);
+      return next;
+    });
 
   // Файли йдуть по одному й по черзі: відповідь — повний список, і пізніша не має
   // затерти ранішу, що прийшла останньою.
@@ -125,6 +163,10 @@ export function AssetSetCard({ set }: { set: AssetSet }) {
                 <li>
                   <b>Завжди</b> — усі файли набору в кожному відео: знак каналу, еталони стилю.
                 </li>
+                <li>
+                  <b>Ніколи</b> — набір вимкнено: жоден файл не йде ні сценам, ні мініатюрі. Інструкції й
+                  файли лишаються.
+                </li>
               </ul>
             }
           >
@@ -179,8 +221,25 @@ export function AssetSetCard({ set }: { set: AssetSet }) {
               імені файлу й заголовка SVG. Пошук без огляду на регістр і пробіли: «OpenAI», «Open AI» й
               озвучкове «Open A I» — одне. Перевірити назви можна в полі «Перевірка» вгорі сторінки.
               <br />
+              {tagged && (
+                <>
+                  Далі — категорії (який це мем: «brainrot», «класика») і емоції через кому: за ними пошук і
+                  фільтр над файлами. У пошук назв у тексті відео вони не йдуть.
+                  <br />
+                </>
+              )}
               Файли можна перетягнути в поле — і з диска, і картинку прямо зі сторінки в браузері: її
               забере сервер за адресою.
+              <br />
+              Свій файл на місце наявного — так само перетягніть його на плитку або кнопка під нею: ім'я й
+              назви лишаються.
+              {logos && (
+                <>
+                  <br />
+                  Знак не підійшов — клацніть по ньому й «шукати інші»: Claude знайде варіанти, а вибраний стане
+                  на місце старого з тими самими назвами.
+                </>
+              )}
             </InfoTip>
           </div>
 
@@ -221,14 +280,86 @@ export function AssetSetCard({ set }: { set: AssetSet }) {
           </label>
           <ErrorNote error={upload.error ?? fromUrl.error ?? missed} />
 
+          {/* Над сіткою: під сотнею знаків знайдене довелося б шукати прокруткою. */}
+          {logos && <LogoHunts jobId={null} set={set.id} />}
+
+          {/* Назва доданого — у пошук: так видно, що саме лягло в набір. */}
+          {memes && (
+            <MemeHunts
+              set={set.id}
+              onShow={(label) => {
+                setLabels(NO_LABELS);
+                setQuery(label);
+              }}
+            />
+          )}
+
+          {searchable && (
+            <div className="grid gap-2">
+              <SearchInput
+                value={query}
+                onChange={setQuery}
+                count={shown.length}
+                placeholder={labelled ? "назва, категорія чи емоція" : "назва"}
+                className={labelled ? "w-64" : undefined}
+                aria-label={`пошук у наборі ${set.name}`}
+              />
+              <LabelChips
+                title="категорії"
+                labels={categories}
+                selected={labels.categories}
+                onSelect={pickLabel("categories")}
+              />
+              <LabelChips title="емоції" labels={tags} selected={labels.tags} onSelect={pickLabel("tags")} />
+            </div>
+          )}
+
           {set.files.length === 0 ? (
             <Note>Порожньо — додайте файли</Note>
+          ) : shown.length === 0 ? (
+            <Note className="flex flex-wrap items-center gap-x-2">
+              Нічого не знайдено
+              <button
+                type="button"
+                className="text-primary hover:underline"
+                onClick={() => {
+                  setQuery("");
+                  setLabels(NO_LABELS);
+                }}
+              >
+                показати всі
+              </button>
+            </Note>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-              {set.files.map((file) => (
-                <AssetTile key={file.name} setId={set.id} file={file} />
+              {shown.map((file) => (
+                <AssetTile
+                  key={file.name}
+                  setId={set.id}
+                  file={file}
+                  tagged={tagged}
+                  pick={
+                    logos
+                      ? {
+                          selected: picked.includes(file.name),
+                          hunting: hunting.has(file.name),
+                          onToggle: () => toggle(file.name),
+                        }
+                      : undefined
+                  }
+                />
               ))}
             </div>
+          )}
+
+          {logos && (
+            <HuntBar
+              jobId={null}
+              count={picked.length}
+              input={(note) => ({ files: picked.map((name) => ({ set: set.id, name })), note })}
+              onStarted={() => setChosen(new Set())}
+              onClear={() => setChosen(new Set())}
+            />
           )}
         </div>
       </CardContent>

@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { GATED_STEPS, STEP_KEYS, STEP_TITLES, type StepKey, type StepMode } from "../../../../platform/config";
 import { ModelLimitService } from "../../../assistant/public-api";
-import type { MusicMode } from "../../domain/job";
+import type { JobStep, MusicMode } from "../../domain/job";
 import { JobRepository } from "../../infrastructure/persistence/job.repository";
 import { JobStepRepository } from "../../infrastructure/persistence/job-step.repository";
 import { JobRequestError } from "../jobs/job-request.error";
@@ -35,13 +35,18 @@ export class StepControlService {
     if (step.status !== "waiting" && step.status !== "awaiting_input") {
       throw new JobRequestError(`крок у стані «${step.status}», підтверджувати нічого`);
     }
+    const state = this.jobs.state(jobId);
     // Текст фрагмента вже новий, а звук ще старий: далі музика й сцени пішли б за ним.
-    const edited = Object.keys(this.jobs.state(jobId).voiceEdits ?? {});
+    const edited = Object.keys(state.voiceEdits ?? {});
     if (body.step === "voice" && edited.length) {
       throw new JobRequestError(
         `змінені фрагменти ще не переозвучені: ${edited.map((id) => `#${id}`).join(", ")} — перегенеруйте або поверніть текст`,
         409,
       );
+    }
+    // Закрита задача про монетизацію вже не нагадає, а API її сам не ввімкне.
+    if (body.step === "publish" && StepControlService.monetizationPending(step)) {
+      throw new JobRequestError("монетизацію не позначено — увімкніть її в Studio або оберіть «без монетизації»", 409);
     }
 
     if (body.musicMode) this.jobs.patch(jobId, { music_mode: body.musicMode });
@@ -59,6 +64,20 @@ export class StepControlService {
       this.steps.setStatus(jobId, body.step, step.status === "awaiting_input" ? "pending" : "done");
     }
     this.queue.enqueue(jobId);
+  }
+
+  /**
+   * Те саме, що бачить панель: блок монетизації просить позначки. За
+   * артефактами, а не за станом — у відео, викладених до монетизації, блоку
+   * немає, і закривати їх нічого не заважає.
+   */
+  private static monetizationPending(step: JobStep): boolean {
+    try {
+      const artifacts = JSON.parse(step.artifacts_json) as { monetize?: { wanted?: boolean; at?: number | null } | null };
+      return Boolean(artifacts.monetize?.wanted && !artifacts.monetize.at);
+    } catch {
+      return false;
+    }
   }
 
   /** «Переписати» — прохання покликати модель наново, тож прийняте як є знімається. */

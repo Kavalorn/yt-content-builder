@@ -15,6 +15,7 @@ import {
 } from "@/shared/api";
 import {
   Button,
+  Checkbox,
   ErrorNote,
   InfoTip,
   Input,
@@ -31,7 +32,7 @@ import {
 import { localOf, timesOf, useChannelSettings } from "@/entities/youtube";
 
 /**
- * Своє в каналу: мова, категорія, приватність, стиль підкладки, ніша.
+ * Своє в каналу: мова, категорія, приватність, стиль підкладки, ніша, монетизація.
  *
  * Колись це був один рядок у `config.json` на всі канали. Тепер у кожного
  * своє, і зберігається кнопкою, а не на кожну літеру: приватність і категорія
@@ -53,6 +54,7 @@ const TITLES: Record<ChannelSettingKey, string> = {
   musicBpm: "темп",
   niche: "ніша",
   publishTimes: "години виходу",
+  monetize: "монетизація",
 };
 
 /** Значення поля як рядок — масив годин порівнюється вмістом, а не посиланням. */
@@ -94,9 +96,9 @@ export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
     save.mutate({ id: channel.id, settings: patch });
   };
 
-  // Години виходу, яких канал не задав, — типові, а не з config.json.
+  // Години виходу, яких канал не задав, — типові, а не з config.json; монетизації в конфігу немає зовсім.
   const inherited = channel.inherited.filter(
-    (key) => !changed.includes(key) && key !== "publishTimes",
+    (key) => !changed.includes(key) && key !== "publishTimes" && key !== "monetize",
   );
 
   /**
@@ -253,6 +255,24 @@ export function ChannelSettings({ channel }: { channel: YouTubeChannel }) {
             </div>
           ))}
         </div>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={draft.monetize}
+            onCheckedChange={(next) => set("monetize", next === true)}
+          />
+          Монетизація
+        </label>
+        <InfoTip>
+          <p>Канал у Партнерській програмі YouTube. Картки нових відео стоять із галочкою монетизації.</p>
+          <p>
+            Через API YouTube монетизацію не вмикає: після вивантаження задача дасть посилання на неї
+            в Studio й не закриється, доки ви не позначите, що ввімкнули.
+          </p>
+          <p>Аналітика покаже дохід, RPM і CPM, якщо згода каналу дає бачити грошові звіти.</p>
+        </InfoTip>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

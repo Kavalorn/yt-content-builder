@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+import json
+
 from . import store
 from .audio import dur, insert_pauses, load_wav, save_wav
 from .timing import align, sentence_seams
@@ -23,13 +25,30 @@ def find_runons(cfg, x, text: str, device=None) -> list:
             if s["start"] - s["end"] < cfg.runon_gap and s["score"] >= cfg.runon_min_score]
 
 
-def fix_chunk(cfg, chunk, meta: dict, device=None) -> list:
+#: Версія правила. Змінився поріг (`Config.runon_gap`) — чанки, перевірені за
+#: старим, перевіряються ще раз: уже вставлена пауза довша за поріг і вдруге не
+#: подовжується, а підхоплюються лише межі, яких старе правило не бачило.
+#: 1 — поріг 0.12 с; 2 — 0.25 с.
+RUNONS_VERSION = 2
+
+
+def needs_check(meta: dict) -> bool:
+    """Чанк ще не перевіряли за чинним правилом. Без версії, але з `runons` — це версія 1."""
+    seen = meta.get("runons_v", 1 if "runons" in meta else 0)
+    return seen < RUNONS_VERSION
+
+
+def fix_chunk(cfg, chunk, meta: dict, device=None, paths: tuple | None = None) -> list:
     """Вставити паузи в чанк на диску й записати, що зроблено, у його метадані.
 
-    `meta["runons"]` — позначка, що чанк перевірено (порожній список теж): чанк із
+    `meta["runons_v"]` — позначка, що чанк перевірено за чинним правилом: чанк із
     диска вдруге не правиться. Перегенерований чанк приходить без неї.
+    `meta["runons"]` — усі вставки, і давніші теж: повторна перевірка дописує.
+
+    `paths` — (wav, json) іншого файлу з тим самим текстом: дубля чанка. Без них —
+    сам чанк.
     """
-    path = cfg.chunk_paths(chunk.id)[0]
+    path = paths[0] if paths else cfg.chunk_paths(chunk.id)[0]
     x = load_wav(path)
     seams = find_runons(cfg, x, chunk.text, device=device)
     y, done, skipped = insert_pauses(x, [(s["end"], s["start"]) for s in seams], cfg.runon_pause)
@@ -43,8 +62,12 @@ def fix_chunk(cfg, chunk, meta: dict, device=None) -> list:
     if fixed:
         save_wav(path, y)
         meta["duration"] = round(dur(y), 3)
-    meta["runons"] = fixed
+    meta["runons"] = [*meta.get("runons", []), *fixed]
+    meta["runons_v"] = RUNONS_VERSION
     # Злиті в один звук слова: різати нема де, межа лишилась як була.
     meta["runons_skipped"] = [dict(at=s["at"], level=s["level"], **near(s["at"])) for s in skipped]
-    store.write_meta(cfg, chunk.id, meta)
+    if paths:
+        paths[1].write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    else:
+        store.write_meta(cfg, chunk.id, meta)
     return fixed

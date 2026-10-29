@@ -1,6 +1,7 @@
 import { CHARS_PER_SEC } from "@ycb/contracts";
 import { Timeline } from "../../domain/parse/timings";
 import { ScriptReviewReply, type ScriptIssue } from "../../domain/script-review";
+import { ShortSentences } from "../../domain/short-sentences";
 import { ScriptPrompt } from "./script";
 
 /**
@@ -71,7 +72,8 @@ What to judge, most important first:
    that the body later undercuts or contradicts costs trust.
 3. Listening, not reading. Sentence length, how many figures a listener can hold in one
    breath, jargon explained once and then plain words, long names repeated too often,
-   anything that sounds written rather than spoken.
+   anything that sounds written rather than spoken. A sentence under ${ShortSentences.MIN_WORDS} words is an
+   issue: the channel's narration does not use fragments.
 4. Structure and pacing. One idea per block, carried to a turn; momentum between blocks;
    a sagging middle; an ending that lands on a payoff instead of trailing off into a list.
 5. The viewer. Why this channel's viewer should care, and whether that is said early and
@@ -136,6 +138,8 @@ Rules:
 - It goes to a TTS model as is: plain prose, no headings, no markdown, no labels, no
   bracketed notes. Numbers as words ("nineteen ninety-six"); acronyms spelled letter by
   letter spaced out ("A P I"). No call to like, subscribe or comment anywhere.
+- No sentence you write or rewrite is shorter than ${ShortSentences.MIN_WORDS} words: fold a short beat into
+  the sentence next to it rather than leaving it on its own.
 
 Output the whole revised script, without the block labels, between a line
 ${ScriptReviewReply.SCRIPT_OPEN} and a line ${ScriptReviewReply.SCRIPT_CLOSE}, and nothing after it.`;

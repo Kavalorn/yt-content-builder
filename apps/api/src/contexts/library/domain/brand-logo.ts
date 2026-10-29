@@ -25,7 +25,11 @@ export type BrandRequest = {
  */
 export type BrandLogoStatus = "added" | "linked" | "exists" | "failed";
 
-export type LogoSource = "simple-icons" | "wikidata" | "site";
+/**
+ * `claude` — людина відкинула знайдений знак і вибрала з того, що знайшов
+ * Claude; `manual` — поставила свій файл.
+ */
+export type LogoSource = "simple-icons" | "wikidata" | "site" | "claude" | "manual";
 
 export type BrandLogo = {
   name: string;
@@ -37,6 +41,8 @@ export type BrandLogo = {
   source?: LogoSource;
   /** Чому не знайшовся — по кожному джерелу. */
   why?: string;
+  /** Коли знак замінено вибраним із пошуку: файл часто зветься так само, і сторінці треба знати, що він інший. */
+  replacedAt?: number;
 };
 
 const BRANDS_MAX = 20;

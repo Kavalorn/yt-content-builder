@@ -9,7 +9,8 @@ import { Button, ErrorNote, InfoTip, Note, Segmented, SeriesChart, Skeleton } fr
 import {
   KpiTile,
   metricOf,
-  METRICS,
+  metricsFor,
+  moneyNote,
   pointLabel,
   seriesValues,
   useVideoAnalytics,
@@ -31,10 +32,11 @@ import { VideoRetention } from "./VideoRetention";
  * відео питають «як воно», а не «як воно в останні 28 днів».
  */
 
-const DAILY: { value: MetricKey; label: string }[] = [
-  { value: "views", label: "Перегляди" },
-  { value: "impressions", label: "Покази" },
-  { value: "ctr", label: "CTR" },
+const DAILY: { value: MetricKey; label: string; need: "reach" | "money" | null }[] = [
+  { value: "views", label: "Перегляди", need: null },
+  { value: "impressions", label: "Покази", need: "reach" },
+  { value: "ctr", label: "CTR", need: "reach" },
+  { value: "revenue", label: "Дохід", need: "money" },
 ];
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
@@ -54,7 +56,10 @@ export function AnalyticsVideoPage() {
   const video = data?.video;
   const life = video?.lifetime ?? null;
   const reach = data?.series.some((p) => p.impressions !== null) ?? false;
-  const dailyMetric = metricOf(daily);
+  const money = data?.series.some((p) => p.revenue !== null) ?? false;
+  const dailyOptions = DAILY.filter((o) => (o.need === "reach" ? reach : o.need === "money" ? money : true));
+  const dailyMetric = metricOf(dailyOptions.some((o) => o.value === daily) ? daily : "views");
+  const metrics = metricsFor(life);
 
   return (
     <>
@@ -121,8 +126,14 @@ export function AnalyticsVideoPage() {
           <AnalyticsAccess channel={data.channel} deep={data.deep} />
 
           {life ? (
-            <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
-              {METRICS.map((m) => {
+            <div
+              className={
+                metrics.length > 6
+                  ? "grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-8"
+                  : "grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6"
+              }
+            >
+              {metrics.map((m) => {
                 const value = m.total(life);
                 return (
                   <KpiTile
@@ -139,7 +150,9 @@ export function AnalyticsVideoPage() {
                             ? `за ${life.reachDays} дн. звітів`
                             : m.reach
                               ? "звіт ще готується"
-                              : undefined
+                              : m.money
+                                ? moneyNote(m.key, life)
+                                : undefined
                     }
                     trend={seriesValues(m, data.series)}
                   />
@@ -171,7 +184,9 @@ export function AnalyticsVideoPage() {
                     Києва. Тому відео, що вийшло після опівночі за Києвом, стоїть на попередній даті.
                   </InfoTip>
                 </h3>
-                {reach && <Segmented value={daily} onChange={setDaily} options={DAILY} />}
+                {dailyOptions.length > 1 && (
+                  <Segmented value={dailyMetric.key} onChange={setDaily} options={dailyOptions} />
+                )}
               </div>
               <SeriesChart
                 count={data.series.length}
@@ -179,7 +194,7 @@ export function AnalyticsVideoPage() {
                 axisLabel={(i) => pointLabel(data.series[i]!.day, data.bucket)}
                 series={[
                   {
-                    key: daily,
+                    key: dailyMetric.key,
                     label: dailyMetric.label,
                     values: seriesValues(dailyMetric, data.series),
                     tone: "accent",

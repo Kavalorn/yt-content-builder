@@ -42,6 +42,9 @@ const MIMO = "https://mimo.xiaomi.com/mimo-v2-6";
 const PAYWALL = "https://paywall.example/x";
 const NEVER = "https://never.example/y";
 
+/** Текст, який «пише» модель: два акти, і жодне речення не коротше за шість слів. */
+const ACTS = `${"Перший акт розповідає, що змінилось цього тижня. ".repeat(24)}\n<--->\n${"Другий акт пояснює, чому це важливо глядачеві. ".repeat(24)}\n`;
+
 let root = "";
 let logs: { message: string; level: string }[] = [];
 let artifacts: Record<string, unknown> = {};
@@ -121,7 +124,7 @@ beforeEach(async () => {
     ) => {
       const target = /Write the result to (.+)\.\n/.exec(opts.prompt)![1]!;
       const files = [...opts.prompt.matchAll(/Text: (\S+) \(/g)].map((m) => m[1]!);
-      await writeFile(target, `${"Перший акт. ".repeat(100)}\n<--->\n${"Другий акт. ".repeat(100)}\n`);
+      await writeFile(target, ACTS);
 
       opts.onTool?.("Read", { file_path: files[0] });
       opts.onToolResult?.("Read", { file_path: files[0] }, { ok: true, text: "Introducing MiMo-V2.6 series." });
@@ -182,7 +185,7 @@ describe("джерела сценарію", () => {
       ) => {
         const target = /Write the result to (.+)\.\n/.exec(opts.prompt)![1]!;
         const files = [...opts.prompt.matchAll(/Text: (\S+) \(/g)].map((m) => m[1]!);
-        await writeFile(target, `${"Перший акт. ".repeat(100)}\n<--->\n${"Другий акт. ".repeat(100)}\n`);
+        await writeFile(target, ACTS);
         // Як у справжньому прогоні: обидва файли одним `cat`, скісні — як зручно моделі.
         const command = `cat "${files[0]!.replaceAll("\\", "/")}" "${files[1]}"; echo ----`;
         opts.onToolResult?.("Bash", { command }, { ok: true, text: "Introducing MiMo-V2.6 series." });
@@ -228,7 +231,7 @@ describe("матеріалу замало", () => {
         opts: { prompt: string; onToolResult?: (name: string, input: unknown, r: { ok: boolean; text: string }) => void },
       ) => {
         const target = /Write the result to (.+)\.\n/.exec(opts.prompt)![1]!;
-        await writeFile(target, `${"Перший акт. ".repeat(100)}\n<--->\n${"Другий акт. ".repeat(100)}\n`);
+        await writeFile(target, ACTS);
         opts.onToolResult?.("WebFetch", { url: ARXIV }, { ok: true, text: "MiMo-V2.6 technical report" });
         return { result: "готово", costUsd: 0, durationMs: 1, sessionId: null, numTurns: 1, usage: {}, model: "sonnet" };
       },
@@ -345,7 +348,7 @@ describe("звіт дослідження й опис сцен", () => {
         // Старий опис уже стерто: інакше сцени пішли б за ним, хай модель і не напише новий.
         expect(existsSync(notesPath())).toBe(false);
         const target = /Write the result to (.+)\.\n/.exec(o.prompt)![1]!;
-        await writeFile(target, `${"Перший акт. ".repeat(100)}\n<--->\n${"Другий акт. ".repeat(100)}\n`);
+        await writeFile(target, ACTS);
         if (opts.readResearch) o.onToolResult?.("Read", { file_path: researchPath() }, { ok: true, text: "Research report" });
         if (opts.notes) {
           const file = /write a second file, (\S+): the brief/.exec(o.prompt)![1]!;
@@ -408,7 +411,7 @@ describe("звіт дослідження й опис сцен", () => {
     expect(artifacts.sceneNotesPath).toBeUndefined();
     expect(artifacts.research).toMatchObject({ read: false });
     const said = logs.map((l) => `${l.level}: ${l.message}`).join("\n");
-    expect(said).toContain("warn: модель не написала опис сцен — сцени будуватимуться з самого тексту");
+    expect(said).toContain("warn: модель не написала опис сцен — його напише крок «Сценарій сцен» з самого тексту");
     expect(said).toContain("warn: модель не відкрила дослідження «Local TTS.docx»");
   });
 
@@ -422,5 +425,100 @@ describe("звіт дослідження й опис сцен", () => {
     expect(existsSync(researchPath())).toBe(false);
     expect(artifacts.research).toBeUndefined();
     expect(logs.some((l) => l.message.includes("опис сцен"))).toBe(false);
+  });
+});
+
+/*
+ * Речення коротші за шість слів у згенерованому тексті — ні. Промпт про це
+ * просить; що його пережило, та сама сесія переписує другим викликом.
+ */
+describe("короткі речення", () => {
+  const scriptFile = () => path.join(root, "base_assets", "yt-video-7", "script-en.md");
+  const SHORT =
+    `${"Перший акт розповідає, що змінилось цього тижня. ".repeat(24)}It failed. Not anymore.\n<--->\n` +
+    `${"Другий акт пояснює, чому це важливо глядачеві. ".repeat(24)}Why?\n`;
+
+  const noRefs = () => {
+    const ctx = context();
+    (ctx.job as { refs_json: string }).refs_json = "[]";
+    return ctx;
+  };
+  const shortPrompt = () => (model.call.mock.calls[1]![3] as { prompt: string }).prompt;
+  const said = () => logs.map((l) => `${l.level}: ${l.message}`).join("\n");
+
+  /** Модель: першим викликом пише текст із короткими реченнями, другим — `fix` з файлом. */
+  function writer(fix: (file: string) => Promise<void>) {
+    model.call.mockImplementation(async (_ctx: unknown, label: string, _phase: unknown, o: { prompt: string }) => {
+      if (label === "script") await writeFile(/Write the result to (.+)\.\n/.exec(o.prompt)![1]!, SHORT);
+      else await fix(scriptFile());
+      return { result: "готово", costUsd: 0, durationMs: 1, sessionId: null, numTurns: 1, usage: {}, model: "sonnet" };
+    });
+  }
+
+  const rewrite = (from: string, to: string) => async (file: string) =>
+    writeFile(file, (await readFile(file, "utf8")).replace(from, to));
+
+  it("що пережило промпт — та сама сесія переписує, і міряється вже переписане", async () => {
+    writer(async (file) => {
+      await rewrite("It failed. Not anymore.", "It failed, and it does not work that way anymore.")(file);
+      await rewrite("Why?", "Why does any of this matter to you?")(file);
+    });
+
+    await scriptStep.run(noRefs());
+
+    expect(promptOf()).toContain("Every sentence has at least 6 words");
+    expect(model.call).toHaveBeenCalledTimes(2);
+    const [, label, phase, opts] = model.call.mock.calls[1]! as [unknown, string, string, { tools: string; cwd: string }];
+    expect(label).toBe("script-short");
+    expect(phase).toBe("script");
+    expect(opts.tools).toBe("coding");
+    expect(opts.cwd).toBe(root);
+    expect(shortPrompt()).toContain(`These sentences in ${scriptFile()} have fewer than 6 words`);
+    expect(shortPrompt()).toContain('- block 1: "It failed."\n- block 1: "Not anymore."\n- block 2: "Why?"');
+    // Довжину міряє чанкер — уже по переписаному тексту.
+    expect(model.call.mock.invocationCallOrder[1]!).toBeLessThan(media.callService.mock.invocationCallOrder[0]!);
+    expect(await readFile(scriptFile(), "utf8")).toContain("Why does any of this matter to you?");
+    expect(said()).toContain("info: речень коротших за 6 слів: 3 — переписую");
+    expect(said()).not.toContain("лишились речення");
+  });
+
+  it("не все переписалось — журнал називає, що лишилось, дослівно", async () => {
+    writer(rewrite("It failed. Not anymore.", "It failed, and it does not work that way anymore."));
+
+    await scriptStep.run(noRefs());
+
+    expect(said()).toContain("warn: лишились речення коротші за 6 слів (1): блок 2 — «Why?»");
+    expect(artifacts.scriptPath).toBe(scriptFile());
+  });
+
+  it("другий виклик упав — текст уже є, крок іде далі з попередженням", async () => {
+    writer(async () => {
+      throw new Error("ліміт до 18:00");
+    });
+
+    await scriptStep.run(noRefs());
+
+    expect(said()).toContain("warn: короткі речення не переписались: ліміт до 18:00");
+    expect(said()).toContain("warn: лишились речення коротші за 6 слів (3)");
+    expect(artifacts.scriptPath).toBe(scriptFile());
+  });
+
+  it("крок скасували посеред переписування — далі не йде", async () => {
+    const stop = new AbortController();
+    const ctx = { ...noRefs(), signal: stop.signal };
+    writer(async () => {
+      stop.abort();
+      throw new Error("aborted");
+    });
+
+    await expect(scriptStep.run(ctx)).rejects.toThrow("aborted");
+    expect(media.callService).not.toHaveBeenCalled();
+  });
+
+  it("коротких немає — другого виклику немає", async () => {
+    await scriptStep.run(noRefs());
+
+    expect(model.call).toHaveBeenCalledTimes(1);
+    expect(said()).not.toContain("коротших");
   });
 });

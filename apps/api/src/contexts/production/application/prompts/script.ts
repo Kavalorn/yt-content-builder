@@ -3,6 +3,7 @@ import type { Dialect } from "../../../assistant/public-api";
 import path from "node:path";
 import type { Reference } from "../../domain/refs";
 import { Timeline } from "../../domain/parse/timings";
+import { ShortSentences, type ShortSentence } from "../../domain/short-sentences";
 
 /** Промпт єдиного виклику, який пише текст для озвучки. */
 
@@ -249,6 +250,24 @@ of that is the first twenty seconds. Treat the opening as its own job:
 }
 
 /**
+ * Розділ опису сцен і правила до нього — спільні для сценариста й кроку
+ * «Сценарій сцен»: крок «Сцени» читає обидва описи однаково.
+ */
+export const SCENE_NOTES_SECTION = `## Block 1 — <the first six words of the block>
+Point: <what this block really says, in one sentence>
+Visual: <the one idea that carries it on screen — a comparison, a diagram, a metaphor,
+a UI, a chart — and what changes on screen when the block turns>
+Data: <exact figures with their units, dates and what each one measures — or "none">
+Names: <products, models, companies, people and versions named in the block — or "none">
+Quote: <a line worth showing verbatim, with who said it — or "none">`;
+
+export const SCENE_NOTES_RULES = `- Say what to show, not how to build it: no component names, colours, fonts, timings or
+  code — the look of the channel lives in CLAUDE.md and is the builder's job.
+- Think in pictures, not captions: the visual is the idea behind the words, never the
+  sentence typed out on screen.
+- Keep each section to those five lines.`;
+
+/**
  * Опис сцен — другий файл того ж виклику. Модель сцен бачить начитку й
  * конституцію каналу, але не джерела: точні цифри для графіка, імена для
  * логотипів і цитати з автором доїжджають до неї лише так.
@@ -261,21 +280,11 @@ builder sees the narration and the channel's style rules, but not the sources yo
 so this file is where the facts behind the picture travel. It is never spoken and never
 goes to TTS. One section per block of the script, in the same order — ${blocks} sections:
 
-## Block 1 — <the first six words of the block>
-Point: <what this block really says, in one sentence>
-Visual: <the one idea that carries it on screen — a comparison, a diagram, a metaphor,
-a UI, a chart — and what changes on screen when the block turns>
-Data: <exact figures with their units, dates and what each one measures — or "none">
-Names: <products, models, companies, people and versions named in the block — or "none">
-Quote: <a line worth showing verbatim, with who said it — or "none">
+${SCENE_NOTES_SECTION}
 
 - Only facts that are in the script or the sources. A chart drawn from a number you are
   not sure of is worse than no chart.
-- Say what to show, not how to build it: no component names, colours, fonts, timings or
-  code — the look of the channel lives in CLAUDE.md and is the builder's job.
-- Think in pictures, not captions: the visual is the idea behind the words, never the
-  sentence typed out on screen.
-- Keep each section to those five lines.
+${SCENE_NOTES_RULES}
 `;
 }
 
@@ -357,6 +366,9 @@ SPEAKABILITY:
   Write "zero point six billion", not "0.6B". Write "Apache two point zero".
 - Punctuation is timing. A comma is a short breath, a full stop a real pause, a dash
   buys hesitation. Use it deliberately.
+- Every sentence has at least ${ShortSentences.MIN_WORDS} words. No fragments such as "Four months." or "It
+  isn't.": fold a short beat into the sentence before or after it with a comma, a dash or
+  a conjunction. Before you finish, reread the script for sentences under ${ShortSentences.MIN_WORDS} words.
 ${openingBlock()}
 CONTENT:
 
@@ -368,5 +380,25 @@ ${sceneNotesBlock(b.sceneNotesPath, blocks)}
 Write both files and then report the total character count and the count for each block${
     report.length > 0 ? `, plus ${report.join(", and ")}` : ""
   }.`;
+  }
+
+  /**
+   * Дорібка: речення коротші за шість слів, що пережили основний промпт. Іде в
+   * ту саму сесію — модель пам'ятає, про що текст, — і править лише назване.
+   */
+  static mergeShort(scriptPath: string, short: ShortSentence[], d: Dialect): string {
+    const min = ShortSentences.MIN_WORDS;
+    return `These sentences in ${scriptPath} have fewer than ${min} words:
+
+${short.map((s) => `- block ${s.block}: "${s.text}"`).join("\n")}
+
+Rewrite each of them in the file with ${d.edit}, so that no sentence in the script is shorter
+than ${min} words: fold it into the sentence before or after it with a comma, a dash or a
+conjunction, or let it carry more of what the block already says.
+
+- Change nothing else: every other sentence stays word for word, and the ${Timeline.BLOCK_MARK}
+  lines stay where they are.
+- Add no new facts, figures or names, and no filler words just to reach the count.
+- Each block stays between ${MIN_BLOCK_CHARS} and ${MAX_BLOCK_CHARS} characters.`;
   }
 }

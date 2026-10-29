@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AnalyticsDays } from "./days";
-import { PeriodTotals, type DayStats } from "./totals";
+import { PeriodTotals, type DayStats, type RevenueStats } from "./totals";
 
 /**
  * Дні, проміжки й підсумки.
@@ -184,5 +184,71 @@ describe("ряд по днях", () => {
     );
     expect(series.map((p) => p.impressions)).toEqual([null, 0, 50]);
     expect(series[2]!.ctr).toBeCloseTo(0.1);
+  });
+});
+
+describe("дохід", () => {
+  const money = (d: string, revenue: number, extra: Partial<RevenueStats> = {}): RevenueStats => ({
+    day: d,
+    revenue,
+    adRevenue: revenue,
+    premiumRevenue: 0,
+    grossRevenue: revenue * 2,
+    monetizedPlaybacks: 0,
+    adImpressions: 0,
+    ...extra,
+  });
+  const cover = { from: "2026-03-14", to: "2026-03-15" };
+
+  /*
+   * RPM — дохід на тисячу переглядів тих самих днів. Поділений на перегляди
+   * всього проміжку, він занижувався б саме тоді, коли звіт про гроші ще не
+   * дійшов до останніх днів.
+   */
+  it("RPM ділиться лише на перегляди покритих днів", () => {
+    const totals = PeriodTotals.of([day("2026-03-13", 1000), day("2026-03-14", 500), day("2026-03-15", 500)], null, {
+      rows: [money("2026-03-14", 2), money("2026-03-15", 3)],
+      days: 2,
+      cover,
+    });
+    expect(totals.revenue).toBeCloseTo(5);
+    expect(totals.rpm).toBeCloseTo(5);
+    expect(totals.revenueDays).toBe(2);
+  });
+
+  it("CPM за відтвореннями — з валового доходу, а не усередненням днів", () => {
+    const totals = PeriodTotals.of([day("2026-03-14", 10), day("2026-03-15", 10)], null, {
+      rows: [
+        money("2026-03-14", 1, { grossRevenue: 9, monetizedPlaybacks: 1000 }),
+        money("2026-03-15", 1, { grossRevenue: 1, monetizedPlaybacks: 1000 }),
+      ],
+      days: 2,
+      cover,
+    });
+    expect(totals.playbackCpm).toBeCloseTo(5);
+    expect(totals.monetizedPlaybacks).toBe(2000);
+  });
+
+  it("без звіту про дохід — невідомо, а не нуль доларів", () => {
+    const totals = PeriodTotals.of([day("2026-03-15", 10)], null, { rows: [], days: 0, cover: { from: null, to: null } });
+    expect(totals).toMatchObject({ revenue: null, rpm: null, playbackCpm: null, revenueDays: 0 });
+  });
+
+  it("покритий день без рядка — нуль, поза звітом — невідомо", () => {
+    const series = PeriodTotals.series("2026-03-13", "2026-03-15", [], [], { from: null, to: null }, {
+      rows: [money("2026-03-15", 4)],
+      cover,
+    });
+    expect(series.map((p) => p.revenue)).toEqual([null, 0, 4]);
+  });
+
+  it("місяць — сума доходу днів; без жодного покритого дня — невідомо", () => {
+    const days = PeriodTotals.series("2026-02-27", "2026-03-02", [], [], { from: null, to: null }, {
+      rows: [money("2026-03-01", 1.5), money("2026-03-02", 2)],
+      cover: { from: "2026-03-01", to: "2026-03-02" },
+    });
+    const [feb, mar] = PeriodTotals.monthly(days);
+    expect(feb!.revenue).toBeNull();
+    expect(mar!.revenue).toBeCloseTo(3.5);
   });
 });

@@ -71,6 +71,60 @@ describe("бібліотека наборів", () => {
     expect(find(res.body, id).files.find((f) => f.name === "anthropic.svg")).toMatchObject({ auto: true });
   });
 
+  it("теги файлу: малими літерами, у set.json — і в пошук назв не йдуть", async () => {
+    const res = await api.send("PUT", `/api/library/${id}/files/openai.svg/tags`, { tags: ["Шок", "сарказм", "шок"] });
+    expect(res.status).toBe(200);
+    const files = find(res.body, id).files;
+    expect(files.find((f) => f.name === "openai.svg")!.tags).toEqual(["шок", "сарказм"]);
+    expect(files.find((f) => f.name === "anthropic.svg")!.tags).toEqual([]);
+
+    const manifest = JSON.parse(readFileSync(path.join(process.env.YCB_LIBRARY_DIR!, id, "set.json"), "utf8"));
+    expect(manifest.tags).toEqual({ "openai.svg": ["шок", "сарказм"] });
+
+    // «Шок» у сценарії — не згадка файлу: емоції не підкладають картинок.
+    expect((await api.send("POST", "/api/library/probe", { text: "Шок і сарказм" })).body).toEqual([]);
+    expect((await api.send("PUT", `/api/library/${id}/files/nope.svg/tags`, { tags: ["x"] })).status).toBe(400);
+  });
+
+  it("категорії файлу — окремо від тегів, за тим самим правилом", async () => {
+    const res = await api.send("PUT", `/api/library/${id}/files/openai.svg/categories`, { categories: ["Brainrot", "класика"] });
+    expect(res.status).toBe(200);
+    expect(find(res.body, id).files.find((f) => f.name === "openai.svg")).toMatchObject({
+      categories: ["brainrot", "класика"],
+      tags: ["шок", "сарказм"],
+    });
+    const manifest = JSON.parse(readFileSync(path.join(process.env.YCB_LIBRARY_DIR!, id, "set.json"), "utf8"));
+    expect(manifest.categories).toEqual({ "openai.svg": ["brainrot", "класика"] });
+    expect((await api.send("POST", "/api/library/probe", { text: "brainrot" })).body).toEqual([]);
+  });
+
+  it("свій файл на місце наявного: ім'я, назви й теги ті самі, інше розширення — лише розширення", async () => {
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000c8000000c80806000000", "hex");
+    const form = new FormData();
+    form.set("file", new Blob([png], { type: "image/png" }), "my-openai.png");
+    let res = await fetch(`${api.base}/api/library/${id}/files/openai.svg/replace`, { method: "POST", body: form });
+    expect(res.status).toBe(200);
+    let file = find(await res.json(), id).files.find((f) => f.name.startsWith("openai"));
+    expect(file).toMatchObject({
+      name: "openai.png",
+      aliases: ["OpenAI", "GPT", "ChatGPT"],
+      auto: false,
+      tags: ["шок", "сарказм"],
+      categories: ["brainrot", "класика"],
+    });
+
+    // Не той формат — відмова, а старий файл лишається на місці.
+    const txt = new FormData();
+    txt.set("file", new Blob(["hi"], { type: "text/plain" }), "notes.txt");
+    res = await fetch(`${api.base}/api/library/${id}/files/openai.png/replace`, { method: "POST", body: txt });
+    expect(res.status).toBe(400);
+
+    form.set("file", new Blob([SVG_BLACK], { type: "image/svg+xml" }), "back.svg");
+    res = await fetch(`${api.base}/api/library/${id}/files/openai.png/replace`, { method: "POST", body: form });
+    file = find(await res.json(), id).files.find((f) => f.name.startsWith("openai"));
+    expect(file).toMatchObject({ name: "openai.svg", aliases: ["OpenAI", "GPT", "ChatGPT"], tags: ["шок", "сарказм"] });
+  });
+
   it("проба тексту — що знайшлося б", async () => {
     const res = await api.send("POST", "/api/library/probe", { text: "G P T five vs Anthropic, and GPT again" });
     expect(res.body as AssetProbeHit[]).toEqual([
@@ -113,6 +167,10 @@ describe("бібліотека наборів", () => {
     expect(res.status).toBe(400);
     res = await api.send("DELETE", `/api/library/${id}/files/openai.svg`);
     expect(find(res.body, id).files.map((f) => f.name)).toEqual(["anthropic.svg"]);
+    // Разом із файлом — і його мітки; без жодної поля в set.json немає.
+    const manifest = JSON.parse(readFileSync(path.join(process.env.YCB_LIBRARY_DIR!, id, "set.json"), "utf8"));
+    expect(manifest).not.toHaveProperty("tags");
+    expect(manifest).not.toHaveProperty("categories");
     res = await api.send("DELETE", `/api/library/${id}`);
     expect(res.body).toEqual([]);
     expect(existsSync(path.join(process.env.YCB_LIBRARY_DIR!, id))).toBe(false);

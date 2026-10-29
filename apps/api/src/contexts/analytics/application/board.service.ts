@@ -55,12 +55,18 @@ export class BoardService {
     const range = since && through ? AnalyticsDays.range(period, through, since) : null;
     const sync = channel ? this.analytics.syncOf(id) : null;
     const reachCover = { from: sync?.reachFrom ?? null, to: sync?.reachTo ?? null };
+    const revenueCover = { from: sync?.revenueFrom ?? null, to: sync?.revenueTo ?? null };
 
     const totalsIn = (from: string, to: string) =>
-      PeriodTotals.of(this.analytics.channelStats(id, from, to), {
-        rows: this.analytics.channelReach(id, from, to),
-        days: AnalyticsDays.overlap({ from, to }, reachCover),
-      });
+      PeriodTotals.of(
+        this.analytics.channelStats(id, from, to),
+        { rows: this.analytics.channelReach(id, from, to), days: AnalyticsDays.overlap({ from, to }, reachCover) },
+        {
+          rows: this.analytics.channelRevenue(id, from, to),
+          days: AnalyticsDays.overlap({ from, to }, revenueCover),
+          cover: revenueCover,
+        },
+      );
     const bucket = range && range.days > PeriodTotals.MONTHLY_AFTER_DAYS ? "month" : "day";
     const seriesIn = (from: string, to: string) => {
       const days = PeriodTotals.series(
@@ -69,6 +75,7 @@ export class BoardService {
         this.analytics.channelStats(id, from, to),
         this.analytics.channelReach(id, from, to),
         reachCover,
+        { rows: this.analytics.channelRevenue(id, from, to), cover: revenueCover },
       );
       return bucket === "month" ? PeriodTotals.monthly(days) : days;
     };
@@ -107,7 +114,16 @@ export class BoardService {
             .sort((a, b) => a.day.localeCompare(b.day))
         : [],
       videos: channel
-        ? VideoTable.build(rows, { now, through, range, reachCover, deep: this.deepLoader.load(id), yesterday, pace })
+        ? VideoTable.build(rows, {
+            now,
+            through,
+            range,
+            reachCover,
+            revenueCover,
+            deep: this.deepLoader.load(id),
+            yesterday,
+            pace,
+          })
         : [],
       traffic: AnalyticsSlices.trafficOf({
         sources: slice<SliceRow>("sources"),

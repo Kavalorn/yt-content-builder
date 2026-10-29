@@ -34,7 +34,31 @@ export class DeepStatusService {
       through: last,
       since: first,
       reach: DeepStatusService.reach(access.state, sync, now),
+      revenue: DeepStatusService.revenue(access.state, channel, sync),
     };
+  }
+
+  /** Зібране раніше видно й тоді, коли Google більше не дає нового: тому межі — завжди. */
+  private static revenue(
+    state: AnalyticsAccess,
+    channel: YouTubeChannel | null,
+    sync: SyncRow | null,
+  ): AnalyticsDeep["revenue"] {
+    const cover = { since: sync?.revenueFrom ?? null, through: sync?.revenueTo ?? null };
+    const say = (revenue: AnalyticsDeep["revenue"]["state"], note: string | null = null) => ({
+      state: revenue,
+      note,
+      ...cover,
+    });
+
+    if (state === "off" || state === "api") return say("off");
+    if (state === "consent" || !channel?.canSeeRevenue || sync?.revenueNeeds === "consent") {
+      return say("consent", "згоду каналу видано без доступу до доходу — потрібна нова");
+    }
+    if (sync?.revenueNeeds === "partner") return say("partner", sync.revenueProblem);
+    if (sync?.revenueProblem) return say("error", sync.revenueProblem);
+    if (!cover.through) return say("waiting", "дохід ще не забирали — забереться з наступним оновленням");
+    return say("ok");
   }
 
   private static access(channel: YouTubeChannel | null, sync: SyncRow | null, has: boolean, running: boolean): Access {

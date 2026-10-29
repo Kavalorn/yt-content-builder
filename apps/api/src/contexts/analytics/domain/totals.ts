@@ -20,6 +20,30 @@ export type DayStats = {
 /** Покази за день. `clicks` — покази, помножені на CTR: так покази складаються чесно. */
 export type ReachStats = { day: string; impressions: number; clicks: number };
 
+/** Дохід за день, долари. Лише суми: CPM і RPM рахуються з них, а не усереднюються. */
+export type RevenueStats = {
+  day: string;
+  revenue: number;
+  adRevenue: number;
+  premiumRevenue: number;
+  grossRevenue: number;
+  monetizedPlaybacks: number;
+  adImpressions: number;
+};
+
+type Cover = { from: string | null; to: string | null };
+
+/** Дохід проміжку: рядки, скільки днів покрито й які саме — RPM ділиться лише на перегляди покритих днів. */
+export type RevenueInput = { rows: RevenueStats[]; days: number; cover: Cover };
+
+const NO_COVER: Cover = { from: null, to: null };
+
+const inCover = (day: string, cover: Cover): boolean =>
+  cover.from !== null && cover.to !== null && day >= cover.from && day <= cover.to;
+
+const perMille = (sum: number | null, base: number): number | null =>
+  sum !== null && base > 0 ? (sum / base) * 1000 : null;
+
 /** Середнє, зважене переглядами. `null` — переглядів не було зовсім. */
 function weighted(rows: DayStats[], pick: (row: DayStats) => number | null): number | null {
   let sum = 0;
@@ -38,6 +62,7 @@ export class PeriodTotals {
   static of(
     rows: DayStats[],
     reach: { rows: ReachStats[]; days: number } | null,
+    revenue: RevenueInput | null = null,
   ): AnalyticsTotals {
     let views = 0;
     let minutes = 0;
@@ -59,6 +84,7 @@ export class PeriodTotals {
     const covered = reach !== null && reach.days > 0;
     const impressions = covered ? reach.rows.reduce((sum, r) => sum + r.impressions, 0) : null;
     const clicks = covered ? reach.rows.reduce((sum, r) => sum + r.clicks, 0) : 0;
+    const money = PeriodTotals.money(rows, revenue);
 
     return {
       views,
@@ -74,6 +100,38 @@ export class PeriodTotals {
       impressions,
       ctr: impressions ? clicks / impressions : null,
       reachDays: covered ? reach.days : 0,
+      ...money,
+    };
+  }
+
+  /**
+   * Гроші проміжку. Покритий день без рядка — нуль доходу, а не невідомо;
+   * непокритий проміжок — `null` усюди: каналу без монетизації нуль не пишемо.
+   */
+  private static money(rows: DayStats[], revenue: RevenueInput | null) {
+    if (!revenue || revenue.days <= 0) {
+      return {
+        revenue: null,
+        adRevenue: null,
+        premiumRevenue: null,
+        rpm: null,
+        playbackCpm: null,
+        monetizedPlaybacks: null,
+        revenueDays: 0,
+      };
+    }
+    const sum = (pick: (r: RevenueStats) => number) => revenue.rows.reduce((total, r) => total + pick(r), 0);
+    const income = sum((r) => r.revenue);
+    const playbacks = sum((r) => r.monetizedPlaybacks);
+    const views = rows.filter((r) => inCover(r.day, revenue.cover)).reduce((total, r) => total + r.views, 0);
+    return {
+      revenue: income,
+      adRevenue: sum((r) => r.adRevenue),
+      premiumRevenue: sum((r) => r.premiumRevenue),
+      rpm: perMille(income, views),
+      playbackCpm: perMille(sum((r) => r.grossRevenue), playbacks),
+      monetizedPlaybacks: playbacks,
+      revenueDays: revenue.days,
     };
   }
 
@@ -83,17 +141,17 @@ export class PeriodTotals {
     to: string,
     rows: DayStats[],
     reach: ReachStats[],
-    reachCover: { from: string | null; to: string | null },
+    reachCover: Cover,
+    revenue: { rows: RevenueStats[]; cover: Cover } = { rows: [], cover: NO_COVER },
   ): AnalyticsPoint[] {
     const byDay = new Map(rows.map((r) => [r.day, r]));
     const reachByDay = new Map(reach.map((r) => [r.day, r]));
+    const revenueByDay = new Map(revenue.rows.map((r) => [r.day, r.revenue]));
 
     return AnalyticsDays.each(from, to).map((day) => {
       const row = byDay.get(day);
-      const covered =
-        reachCover.from !== null && reachCover.to !== null && day >= reachCover.from && day <= reachCover.to;
       const seen = reachByDay.get(day);
-      const impressions = covered ? (seen?.impressions ?? 0) : null;
+      const impressions = inCover(day, reachCover) ? (seen?.impressions ?? 0) : null;
 
       return {
         day,
@@ -105,6 +163,7 @@ export class PeriodTotals {
         subsLost: row?.subsLost ?? 0,
         impressions,
         ctr: impressions ? (seen?.clicks ?? 0) / impressions : null,
+        revenue: inCover(day, revenue.cover) ? (revenueByDay.get(day) ?? 0) : null,
       };
     });
   }
@@ -116,7 +175,7 @@ export class PeriodTotals {
    * Ряд по днях → ряд по місяцях. День точки — перше число місяця.
    *
    * Середні — зважені переглядами, CTR — через кліки, як і в підсумках. Покази
-   * місяця відомі, якщо відомий бодай один його день.
+   * й дохід місяця відомі, якщо відомий бодай один його день.
    */
   static monthly(points: AnalyticsPoint[]): AnalyticsPoint[] {
     type Acc = {
@@ -134,13 +193,14 @@ export class PeriodTotals {
       const acc =
         months.get(key) ??
         ({
-          point: { ...p, day: key, views: 0, minutes: 0, subsGained: 0, subsLost: 0, impressions: 0 },
+          point: { ...p, day: key, views: 0, minutes: 0, subsGained: 0, subsLost: 0, impressions: 0, revenue: null },
           secW: 0,
           pctW: 0,
           weight: 0,
           clicks: 0,
           reach: false,
         } satisfies Acc);
+      if (p.revenue !== null) acc.point.revenue = (acc.point.revenue ?? 0) + p.revenue;
       acc.point.views += p.views;
       acc.point.minutes += p.minutes;
       acc.point.subsGained += p.subsGained;

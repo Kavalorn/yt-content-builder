@@ -37,6 +37,10 @@ export type JobState = {
   voiceEdits?: Record<string, string>;
   /** Фрагменти, відмічені галочкою на переозвучку, хоч текст у них і не мінявся. */
   voiceMarked?: number[];
+  /** Скільки дублів кожного замовленого чанка генерувати наступним прогоном. */
+  voiceTakes?: number;
+  /** Обраний дубль: номер чанка → номер дубля; наступний прогін підставляє його в склейку. */
+  voiceChoose?: Record<string, number>;
   musicWav?: string;
   musicMp3?: string;
   renderPath?: string;
@@ -83,6 +87,11 @@ export type VideoCard = {
   publishAt: string | null;
   categoryId: string;
   madeForKids: boolean;
+  /**
+   * Вмикати монетизацію. Через API вона не їде — YouTube такого поля не має:
+   * після вивантаження крок дає посилання на вкладку монетизації в Studio.
+   */
+  monetize: boolean;
   /**
    * Назви B і C для A/B-тесту в YouTube Studio — кожна під своєю мініатюрою
    * тесту, у тому самому порядку; порожня — «як у A». На канал через API вони
@@ -163,6 +172,8 @@ export type YouTubeChannel = {
    * аудиторія. Без нього на сторінці аналітики — лише лічильники.
    */
   canAnalyze: boolean;
+  /** Згода дає бачити дохід: окремий скоуп, без якого Google не віддає грошових звітів. */
+  canSeeRevenue: boolean;
   connectedAt: number | null;
   /** Пошта для «Business Inquiries» в описі кожного відео каналу. `null` — блоку не буде. */
   contactEmail: string | null;
@@ -414,6 +425,24 @@ export type VoiceChunk = {
   edited: boolean;
   /** Текст блоку до першої правки — щоб повернути. Є лише в `edited`. */
   original: string | null;
+  /** Дублі чанка, з яких можна вибрати; порожньо — дубль один. */
+  takes: VoiceChunkTake[];
+  /** Котрий дубль зараз у склейці. `null` — дублів немає. */
+  take: number | null;
+};
+
+/**
+ * Один із кількох дублів чанка озвучки — окремий прохід моделі з власним seed.
+ * Не плутати з `VoiceTake` — записом пісочниці голосу.
+ */
+export type VoiceChunkTake = {
+  take: number;
+  wav: string;
+  duration: number | null;
+  similarity: number | null;
+  problems: string[];
+  /** Саме він зараз у склейці. */
+  chosen: boolean;
 };
 
 /**

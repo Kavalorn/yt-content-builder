@@ -4,7 +4,7 @@ import { AnalyticsDays } from "../domain/days";
 import { LaunchComparison, type VideoDaily } from "../domain/launch";
 import { RetentionCurve, type RetentionPoint } from "../domain/retention";
 import { ViewStats } from "../domain/stats";
-import { PeriodTotals, type DayStats, type ReachStats } from "../domain/totals";
+import { PeriodTotals, type DayStats, type ReachStats, type RevenueStats } from "../domain/totals";
 import type { Slice } from "../infrastructure/channel/channel-analytics.repository";
 import type { VideoDayRow, VideoRow } from "../infrastructure/channel/channel-video.repository";
 
@@ -16,6 +16,7 @@ const MATURE_DAYS = 21;
 export type ChannelDeep = {
   stats: Map<string, DayStats[]>;
   reach: Map<string, ReachStats[]>;
+  revenue: Map<string, RevenueStats[]>;
   retention: Map<string, Slice<unknown>>;
 };
 
@@ -25,6 +26,8 @@ export type VideoTableContext = {
   through: string | null;
   range: AnalyticsRange | null;
   reachCover: { from: string | null; to: string | null };
+  /** Які дні покрили звіти про дохід — одні на канал і всі його відео. */
+  revenueCover: { from: string | null; to: string | null };
   deep: ChannelDeep;
   /** Лічильники вчорашнього знімка — для «за добу». */
   yesterday: Map<string, VideoDayRow>;
@@ -65,12 +68,18 @@ export class VideoTable {
     return rows.map((row) => {
       const stats = deep.stats.get(row.id) ?? [];
       const reach = deep.reach.get(row.id) ?? [];
+      const revenue = deep.revenue.get(row.id) ?? [];
       const has = through !== null && stats.length > 0;
       const totalsIn = (from: string, to: string) =>
-        PeriodTotals.of(PeriodTotals.within(stats, from, to), {
-          rows: PeriodTotals.within(reach, from, to),
-          days: AnalyticsDays.overlap({ from, to }, ctx.reachCover),
-        });
+        PeriodTotals.of(
+          PeriodTotals.within(stats, from, to),
+          { rows: PeriodTotals.within(reach, from, to), days: AnalyticsDays.overlap({ from, to }, ctx.reachCover) },
+          {
+            rows: PeriodTotals.within(revenue, from, to),
+            days: AnalyticsDays.overlap({ from, to }, ctx.revenueCover),
+            cover: ctx.revenueCover,
+          },
+        );
       const daily = dailies.get(row.id);
       const points = deep.retention.get(row.id)?.rows as RetentionPoint[] | undefined;
       const speed = ViewStats.perDay(row.views, row.publishedAt, now);

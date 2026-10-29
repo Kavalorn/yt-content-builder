@@ -21,3 +21,11 @@ describe("години виходу", () => {
     expect(ChannelSettingsRules.readTimes(JSON.stringify(["12:00"]))).toBeNull();
   });
 });
+
+describe("монетизація", () => {
+  it("лише так чи ні — рядок «false» не стає ввімкненою", () => {
+    expect(ChannelSettingsRules.check({ monetize: true })).toEqual({ ok: true, value: { monetize: true } });
+    expect(ChannelSettingsRules.check({ monetize: false })).toEqual({ ok: true, value: { monetize: false } });
+    expect(ChannelSettingsRules.check({ monetize: "false" }).ok).toBe(false);
+  });
+});

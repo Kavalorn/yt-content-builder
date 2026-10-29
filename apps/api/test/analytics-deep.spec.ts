@@ -21,9 +21,19 @@ let api: Api;
 const CH = "UC-deepdeepdeepdeepdeep01";
 const OFF = "UC-noscopenoscopenoscope1";
 const DISABLED = "UC-disableddisableddisab1";
+/** Грошовий скоуп є, але каналу немає в Партнерській програмі — Google відповідає 403. */
+const POOR = "UC-notpartnernotpartner1";
+/** Аналітика є, грошового скоупу — ні. */
+const NOMONEY = "UC-nomoneynomoneynomone1";
 
 const ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly";
+const REVENUE = "https://www.googleapis.com/auth/yt-analytics-monetary.readonly";
 const THROUGH = "2026-03-13";
+
+/** Монетизація каналу — з цього дня; до нього Google віддає нулі. */
+const MONETIZED_FROM = "2026-03-01";
+/** Доларів на тисячу переглядів. */
+const RPM = 2;
 
 type FakeVideo = {
   id: string;
@@ -83,6 +93,20 @@ function videoViews(video: FakeVideo, day: string): number {
   return Math.round(video.start * 0.9 ** age) + 1;
 }
 
+/** Гроші дня: рядок є й до монетизації — нулями, як віддає Google. */
+function revenueRow(day: string, views: number) {
+  const revenue = day >= MONETIZED_FROM ? (views * RPM) / 1000 : 0;
+  return {
+    day,
+    estimatedRevenue: revenue,
+    estimatedAdRevenue: revenue * 0.9,
+    estimatedRedPartnerRevenue: revenue * 0.1,
+    grossRevenue: revenue * 1.8,
+    monetizedPlaybacks: revenue ? views : 0,
+    adImpressions: revenue ? views * 2 : 0,
+  };
+}
+
 /** Відповідь Analytics API: колонки в тому порядку, у якому їх попросили. */
 function analyticsReport(url: URL) {
   const p = url.searchParams;
@@ -95,7 +119,12 @@ function analyticsReport(url: URL) {
   let rows: Record<string, string | number>[] = [];
   const dim = dims[0];
 
-  if (dim === "day") {
+  if (dim === "day" && metrics.includes("estimatedRevenue")) {
+    const end = p.get("endDate")! < THROUGH ? p.get("endDate")! : THROUGH;
+    rows = eachDay(p.get("startDate")!, end).map((day) =>
+      revenueRow(day, video ? videoViews(video, day) : VIDEOS.reduce((s, v) => s + videoViews(v, day), 0)),
+    );
+  } else if (dim === "day") {
     const end = p.get("endDate")! < THROUGH ? p.get("endDate")! : THROUGH;
     rows = eachDay(p.get("startDate")!, end)
       .map((day) => {
@@ -254,6 +283,14 @@ function google(input: RequestInfo | URL, init?: RequestInit): Response | null {
     );
   }
 
+  // Канал поза Партнерською програмою: на гроші — голий 403, решта звітів працює.
+  if (token.includes(POOR) && url.searchParams.get("metrics")?.includes("estimatedRevenue")) {
+    return json(
+      { error: { code: 403, message: "Forbidden", errors: [{ message: "Forbidden", domain: "global", reason: "forbidden" }] } },
+      403,
+    );
+  }
+
   if (url.hostname === "youtubeanalytics.googleapis.com") return analyticsReport(url);
 
   if (url.hostname === "youtubereporting.googleapis.com") {
@@ -347,9 +384,11 @@ beforeAll(async () => {
     return real(input as never, init);
   });
 
-  seedChannel(CH, "Глибокий", `https://www.googleapis.com/auth/youtube ${ANALYTICS}`, 1);
+  seedChannel(CH, "Глибокий", `https://www.googleapis.com/auth/youtube ${ANALYTICS} ${REVENUE}`, 1);
   seedChannel(OFF, "Без аналітики", "https://www.googleapis.com/auth/youtube", 2);
   seedChannel(DISABLED, "Вимкнений API", `https://www.googleapis.com/auth/youtube ${ANALYTICS}`, 3);
+  seedChannel(POOR, "Без партнерки", `https://www.googleapis.com/auth/youtube ${ANALYTICS} ${REVENUE}`, 4);
+  seedChannel(NOMONEY, "Без грошей", `https://www.googleapis.com/auth/youtube ${ANALYTICS}`, 5);
 }, 60_000);
 
 afterAll(async () => {
@@ -410,6 +449,35 @@ describe("завантаження аналітики", () => {
     expect(board.prevTotals!.impressions).toBeNull();
     expect(board.series.at(-3)!.impressions).toBeNull();
     expect(board.series.at(-1)!.impressions).toBe(1500);
+  });
+
+  it("дохід — по днях, RPM і CPM рахуються із сум", () => {
+    expect(board.channel?.canSeeRevenue).toBe(true);
+    expect(board.deep.revenue).toMatchObject({ state: "ok", since: "2026-01-10", through: THROUGH });
+    const earned = board.series.filter((p) => p.day >= MONETIZED_FROM).reduce((s, p) => s + p.views, 0);
+    const expected = (earned * RPM) / 1000;
+    expect(board.totals!.revenue).toBeCloseTo(expected);
+    expect(board.totals!.adRevenue).toBeCloseTo(expected * 0.9);
+    expect(board.totals!.premiumRevenue).toBeCloseTo(expected * 0.1);
+    expect(board.totals!.rpm).toBeCloseTo((expected / board.totals!.views) * 1000);
+    expect(board.totals!.playbackCpm).toBeCloseTo(3.6);
+    expect(board.totals!.revenueDays).toBe(28);
+    // До монетизації день покритий звітом — там нуль, а не невідомо.
+    expect(board.series[0]!.revenue).toBe(0);
+    expect(board.series.at(-1)!.revenue).toBeCloseTo((board.series.at(-1)!.views * RPM) / 1000);
+    expect(board.prevTotals!.revenue).toBe(0);
+  });
+
+  it("дохід відео — лише від першого дня, коли канал заробив", () => {
+    const fresh = board.videos.find((v) => v.id === "vid-d")!;
+    const own = ["2026-03-10", "2026-03-11", "2026-03-12", THROUGH].reduce((s, d) => s + videoViews(VIDEOS[3]!, d), 0);
+    expect(fresh.lifetime!.revenue).toBeCloseTo((own * RPM) / 1000);
+    expect(fresh.lifetime!.rpm).toBeCloseTo(RPM);
+
+    const old = asked
+      .map((a) => new URL(a.url).searchParams)
+      .find((p) => p.get("metrics")?.includes("estimatedRevenue") && p.get("filters") === "video==vid-a");
+    expect(old?.get("startDate")).toBe(MONETIZED_FROM);
   });
 
   it("мітки виходу відео — лише те, що вийшло в проміжку", () => {
@@ -515,5 +583,30 @@ describe("API вимкнено в проєкті", () => {
     expect(board.deep.enableUrl).toContain("youtubeanalytics.googleapis.com");
     expect(board.deep.enableUrl).toContain("project=123456");
     expect(board.totals).toBeNull();
+  });
+});
+
+describe("канал поза Партнерською програмою", () => {
+  it("дохід — «partner», а решта аналітики на місці", async () => {
+    await api.send("POST", "/api/analytics/sweep", { channel: POOR });
+    const board = await settled(POOR);
+
+    expect(board.deep.state).toBe("ok");
+    expect(board.deep.revenue.state).toBe("partner");
+    expect(board.deep.revenue.note).toContain("Партнерській");
+    expect(board.totals!.views).toBeGreaterThan(0);
+    expect(board.totals!.revenue).toBeNull();
+  });
+});
+
+describe("згода без грошового скоупу", () => {
+  it("про дохід Google не питають і просять нову згоду", async () => {
+    const before = asked.length;
+    await api.send("POST", "/api/analytics/sweep", { channel: NOMONEY });
+    const board = await settled(NOMONEY);
+
+    expect(board.deep.state).toBe("ok");
+    expect(board.deep.revenue.state).toBe("consent");
+    expect(asked.slice(before).filter((a) => a.url.includes("estimatedRevenue"))).toEqual([]);
   });
 });

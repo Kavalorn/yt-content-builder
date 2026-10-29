@@ -10,6 +10,7 @@ export class ChannelDeepLoader {
     return {
       stats: ChannelDeepLoader.group(this.analytics.channelVideoStats(channelId)),
       reach: ChannelDeepLoader.group(this.analytics.channelVideoReach(channelId)),
+      revenue: ChannelDeepLoader.group(this.analytics.channelVideoRevenue(channelId)),
       retention: this.analytics.retentionsOf(channelId),
     };
   }

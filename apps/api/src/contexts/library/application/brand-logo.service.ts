@@ -8,9 +8,6 @@ import { MentionIndex } from "../domain/mentions";
 import { AssetSetDirectory } from "../infrastructure/asset-sets/asset-set.directory";
 import { LogoSources, type FoundLogo } from "../infrastructure/logos/logo-sources";
 
-/** Набір, куди лягають знайдені знаки, — той самий, що вже тримає логотипи. */
-const LOGO_SET = "logos";
-const LOGO_SET_NAME = "Логотипи";
 const TIMEOUT_MS = 300_000;
 
 /** Текст відео, у якому шукаються бренди. */
@@ -112,7 +109,7 @@ export class BrandLogoService {
   }
 
   private async add(brand: BrandRequest, found: FoundLogo, said: string[]): Promise<BrandLogo> {
-    const set = await this.logoSet();
+    const set = await this.dir.logoSet();
     const ext = path.extname(found.upload.name).toLowerCase();
     // Ім'я з Simple Icons — їхній slug, як у решти бібліотеки; інше — slug назви бренду.
     const stem = found.source === "simple-icons" ? path.basename(found.upload.name, ext) : BrandNames.slug(brand.name) || "logo";
@@ -147,14 +144,6 @@ export class BrandLogoService {
   /** Знайшовся б цей набір назв у тексті тим самим збігом, яким його шукають сцени. */
   private static mentioned(aliases: string[], text: string): boolean {
     return new MentionIndex([{ key: "brand", aliases }]).count(text).size > 0;
-  }
-
-  /** Набір знаків; немає — заводиться такий, що йде сценам за згадкою. */
-  private async logoSet(): Promise<string> {
-    const sets = await this.dir.list();
-    const known = sets.find((s) => s.id === LOGO_SET) ?? sets.find((s) => s.trigger === "mention" && /лого|logo/i.test(s.name));
-    if (known) return known.id;
-    return this.dir.create({ name: LOGO_SET_NAME, trigger: "mention", scenes: { on: true, prompt: "" }, thumb: { on: false, prompt: "" } });
   }
 
   private static line(b: BrandLogo): string {

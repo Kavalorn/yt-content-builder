@@ -6,17 +6,19 @@ import { ChannelAnalyticsRepository } from "../../infrastructure/channel/channel
 import { GoogleFailure } from "../../infrastructure/google/google-failure";
 import { ChannelAnalyticsPuller } from "./channel-analytics.puller";
 import { ReachPuller } from "./reach.puller";
+import { RevenuePuller } from "./revenue.puller";
 
 export type DeepRun = { startedAt: number; progress: string | null };
 
 /** Google рахує аналітику раз на добу — двічі на добу з запасом. */
 const EVERY_MS = 12 * 3_600_000;
 
-type Source = "analytics" | "reach";
+type Source = "analytics" | "reach" | "revenue";
 
 /**
  * Аналітика вглиб: забрати з Google усе й покласти до себе, щоб сторінка
- * рахувала без мережі. Покази — окремою долею: відмова Reporting API не зриває решту.
+ * рахувала без мережі. Покази й дохід — окремими долями: відмова Reporting API
+ * чи грошового звіту не зриває решту.
  */
 @Injectable()
 export class DeepSyncService {
@@ -27,6 +29,7 @@ export class DeepSyncService {
     private readonly analytics: ChannelAnalyticsRepository,
     private readonly channelPuller: ChannelAnalyticsPuller,
     private readonly reachPuller: ReachPuller,
+    private readonly revenuePuller: RevenuePuller,
     private readonly channels: ChannelCatalog,
   ) {}
 
@@ -73,6 +76,19 @@ export class DeepSyncService {
         this.remember(channelId, error, "analytics");
       }
 
+      // Без грошового скоупу Google відмовить на будь-який звіт із доходом — і питати нема чого.
+      if (!channel.canSeeRevenue) {
+        this.analytics.patchSync(channelId, { revenueNeeds: "consent", revenueProblem: null });
+      } else {
+        try {
+          progress("дохід");
+          await this.revenuePuller.pull(channelId, progress);
+          this.analytics.patchSync(channelId, { revenueProblem: null, revenueNeeds: null });
+        } catch (error) {
+          this.remember(channelId, error, "revenue");
+        }
+      }
+
       try {
         progress("покази й CTR");
         await this.reachPuller.pull(channelId, progress);
@@ -87,13 +103,25 @@ export class DeepSyncService {
 
   /** Відомі причини людина бачить на сторінці; у журнал — лише несподіване. */
   private remember(channelId: string, error: unknown, source: Source): void {
-    const service = source === "analytics" ? "YouTube Analytics API" : "YouTube Reporting API";
+    const service = source === "reach" ? "YouTube Reporting API" : "YouTube Analytics API";
     let problem: string;
     let needs: string | null = null;
     let enableUrl: string | null = null;
 
+    if (source === "revenue" && error instanceof GoogleFailure && GoogleFailureKinds.notPartner(error.status, error.kind)) {
+      // Не збій, а відповідь: грошей цьому каналу Google не віддає.
+      this.analytics.patchSync(channelId, {
+        revenueProblem: "Google не віддає доходу каналу — його немає в Партнерській програмі або монетизацію ще не ввімкнено",
+        revenueNeeds: "partner",
+      });
+      return;
+    }
+
     if (error instanceof GoogleFailure) {
-      problem = GoogleFailureKinds.describe(error.kind, service, error.message);
+      problem =
+        source === "revenue" && error.kind === "consent"
+          ? "згода каналу не дає бачити дохід — перепідключіть канал"
+          : GoogleFailureKinds.describe(error.kind, service, error.message);
       if (error.kind === "api" || error.kind === "consent") needs = error.kind;
       if (error.kind === "api") enableUrl = error.enableUrl;
       if (error.kind === "other") this.logger.warn(`${service}, канал ${channelId}: ${error.message}`);
@@ -102,11 +130,9 @@ export class DeepSyncService {
       this.logger.warn(`${service}, канал ${channelId}: ${problem}`);
     }
 
-    this.analytics.patchSync(
-      channelId,
-      source === "analytics"
-        ? { problem, needs, enableUrl }
-        : { reachProblem: problem, reachNeeds: needs, reachEnableUrl: enableUrl },
-    );
+    if (source === "analytics") this.analytics.patchSync(channelId, { problem, needs, enableUrl });
+    else if (source === "reach") {
+      this.analytics.patchSync(channelId, { reachProblem: problem, reachNeeds: needs, reachEnableUrl: enableUrl });
+    } else this.analytics.patchSync(channelId, { revenueProblem: problem, revenueNeeds: needs });
   }
 }

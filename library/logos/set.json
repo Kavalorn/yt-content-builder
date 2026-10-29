@@ -67,6 +67,53 @@
     "0bd209f9-c40a-4ebc-b0aa-7dbb2d063249.jpg": [
       "Liquid",
       "LFM"
+    ],
+    "zig.svg": [
+      "Zig"
+    ],
+    "android.svg": [
+      "Android"
+    ],
+    "nodedotjs.svg": [
+      "Node.js",
+      "nodedotjs",
+      "Node"
+    ],
+    "cplusplus.svg": [
+      "C++",
+      "C plus plus"
+    ],
+    "rust.svg": [
+      "Rust"
+    ],
+    "bun.svg": [
+      "Bun"
+    ],
+    "openjdk.svg": [
+      "Java"
+    ],
+    "csharp.png": [
+      "C#"
+    ],
+    "haasschoolofbusiness.webp": [
+      "Haas School of Business",
+      "Berkeley's Haas School of Business"
+    ],
+    "bostonconsultinggroup.svg": [
+      "Boston Consulting Group"
+    ],
+    "jellyfish.png": [
+      "Jellyfish"
+    ],
+    "harvarduniversity.png": [
+      "Harvard University",
+      "Harvard"
+    ],
+    "metr.png": [
+      "METR"
+    ],
+    "multitudes.png": [
+      "Multitudes"
     ]
   }
 }

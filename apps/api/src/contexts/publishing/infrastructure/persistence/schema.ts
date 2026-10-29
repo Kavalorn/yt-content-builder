@@ -41,6 +41,8 @@ export const youtubeChannels = sqliteTable("youtube_channels", {
 	/** Години виходу пн…нд, JSON-масив `"HH:MM"`. NULL — типові. */
 	publishTimes: text("publish_times"),
 	clientId: text("client_id"),
+	/** Канал у Партнерській програмі: 1 — так, 0 — ні, NULL — не відповідали (тобто ні). */
+	monetize: integer(),
 });
 
 /** A/B-тест назви й мініатюри — по рядку на викладене відео. */

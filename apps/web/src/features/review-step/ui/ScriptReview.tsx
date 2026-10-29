@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon, ChevronRightIcon, FileTextIcon } from "lucide-react";
+import { FileTextIcon } from "lucide-react";
 import type { Step } from "@/shared/api";
-import { fetchText, useFileText } from "@/shared/api";
+import { useFileText } from "@/shared/api";
 import { cn, fmt } from "@/shared/lib";
 import { Badge, Button, ErrorNote, InfoTip, Label, Stat, Stats } from "@/shared/ui";
 import { useFixScript, useRetryStep, useReviewScript } from "@/entities/job";
 import { FindSourcesToggle } from "@/entities/settings";
 import { artifactsOf, type ScriptArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
+import { SceneNotes } from "./SceneNotes";
 import { ReviewButton, ScriptCritique } from "./ScriptCritique";
 import { ScriptEditor } from "./ScriptEditor";
 
@@ -256,7 +256,9 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
         />
       )}
 
-      {a.sceneNotesPath && <SceneNotes step={step} path={a.sceneNotesPath} sections={a.sceneNotesSections} />}
+      {a.sceneNotesPath && (
+        <SceneNotes step={step} path={a.sceneNotesPath} sections={a.sceneNotesSections} by="script" />
+      )}
 
       <ContinueBar
         jobId={jobId}
@@ -285,58 +287,6 @@ export function ScriptReview({ jobId, step }: { jobId: string; step: Step }) {
           </InfoTip>
         </span>
       </ContinueBar>
-    </div>
-  );
-}
-
-/**
- * Опис сцен — що показати в кожному блоці й на яких фактах. Його написала
- * модель разом із текстом, і з нього крок «Сцени» будує картинку. Згорнутий:
- * головне в картці — текст.
- *
- * Файл читається заново після кожного прогону кроку: «Переписати» кладе новий
- * опис туди ж, де лежав старий.
- */
-function SceneNotes({ step, path, sections }: { step: Step; path: string; sections?: number }) {
-  const [open, setOpen] = useState(false);
-  const notes = useQuery({
-    queryKey: ["file", path, step.finished_at],
-    queryFn: () => fetchText(path),
-    enabled: open,
-    staleTime: Infinity,
-    retry: false,
-  });
-
-  return (
-    <div className="grid gap-1.5">
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          className="hover:text-foreground flex items-center gap-1"
-          onClick={() => setOpen((was) => !was)}
-        >
-          {open ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
-          <Label asChild>
-            <span>Опис сцен</span>
-          </Label>
-        </button>
-        <InfoTip>
-          <p>
-            Модель написала його разом із текстом: що показати в кожному блоці, точні цифри, імена й
-            цитати з джерел. З нього крок «Сцени» будує картинку; начитка при цьому важить більше.
-          </p>
-          <p>Немає опису — сцени будуються з самої начитки.</p>
-        </InfoTip>
-        {sections !== undefined && (
-          <span className="text-muted-foreground ml-auto text-xs tabular-nums">розділів: {sections}</span>
-        )}
-      </div>
-      {open && notes.data !== undefined && (
-        <pre className="bg-sunken max-h-96 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">
-          {notes.data}
-        </pre>
-      )}
-      {open && notes.error && <span className="text-destructive text-xs">{notes.error.message}</span>}
     </div>
   );
 }

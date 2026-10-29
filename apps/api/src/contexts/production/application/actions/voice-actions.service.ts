@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { SCRIPT_BLOCK_SPLIT, type VoiceChunk } from "@ycb/contracts";
+import { SCRIPT_BLOCK_SPLIT, type VoiceChunk, type VoiceChunkTake } from "@ycb/contracts";
 import { STEP_TITLES } from "../../../../platform/config";
 import { exists, readText } from "../../../../platform/files";
 import type { JobState, JobStep } from "../../domain/job";
@@ -18,6 +18,8 @@ type ChunkReport = { id: number; similarity?: number | null; problems?: string[]
 
 /** Довший блок чанкер поділить — і номери всіх наступних чанків зсунуться. */
 const BLOCK_SPLIT_AT = 3150;
+/** Стільки ж, скільки приймає сервіс озвучки (`tts_service.takes.TAKES_MAX`). */
+const TAKES_MAX = 5;
 
 /**
  * Озвучка на паузі: які в ній чанки, новий дубль одного чи всіх — і правка
@@ -54,9 +56,11 @@ export class VoiceActionsService {
     const edits = state.voiceEdits ?? {};
 
     const reports = new Map(VoiceActionsService.reports(step).map((r) => [r.id, r]));
+    const takes = VoiceActionsService.takes(step);
     return acts.map((act, i) => {
       const report = reports.get(act.id);
       const original = edits[String(act.id)];
+      const own = takes[String(act.id)] ?? [];
       return {
         id: act.id,
         start: act.start,
@@ -68,6 +72,8 @@ export class VoiceActionsService {
         script: blocks?.[i] ?? null,
         edited: original !== undefined,
         original: original ?? null,
+        takes: own,
+        take: own.find((t) => t.chosen)?.take ?? null,
       };
     });
   }
@@ -76,8 +82,11 @@ export class VoiceActionsService {
    * Лише поки озвучка чекає «далі»: після неї по таймінгах уже пішли музика й
    * сцени, і новий дубль розійшовся б із ними. Після дубля крок знову спиняється
    * на прослуховуванні — навіть якщо його встигли перемкнути на «авто».
+   *
+   * `rawTakes` — скільки дублів: кожен окремим проходом моделі, у склейці перший,
+   * решту видно в рядку чанка, щоб обрати.
    */
-  regen(jobId: string, raw: unknown): void {
+  regen(jobId: string, raw: unknown, rawTakes?: unknown): void {
     if (!this.jobs.get(jobId)) throw new JobRequestError("немає такої задачі", 404);
     const step = this.steps.get(jobId, "voice");
     if (!step) throw new JobRequestError("у задачі немає кроку озвучки", 404);
@@ -89,13 +98,38 @@ export class VoiceActionsService {
     const id = Number(raw);
     if (!Number.isInteger(id)) throw new JobRequestError("номер чанка має бути цілим числом");
     if (!VoiceActionsService.reports(step).some((r) => r.id === id)) throw new JobRequestError(`немає чанка #${id}`, 404);
+    const takes = VoiceActionsService.takeCount(rawTakes);
 
-    this.jobs.patchState(jobId, { voiceRegen: [id] });
+    this.jobs.patchState(jobId, { voiceRegen: [id], voiceTakes: takes });
     this.steps.setMode(jobId, "voice", "confirm");
     this.steps.setStatus(jobId, "voice", "pending");
-    this.journal.log(jobId, "voice", `${STEP_TITLES.voice}: новий дубль чанка #${id} — у черзі`);
+    this.journal.log(
+      jobId,
+      "voice",
+      `${STEP_TITLES.voice}: ${takes ? `${takes} дублі` : "новий дубль"} чанка #${id} — у черзі`,
+    );
     this.queue.enqueue(jobId);
     this.journal.stateChanged(jobId);
+  }
+
+  /**
+   * Поставити в склейку інший дубль чанка. Генерувати нічого: сервіс озвучки
+   * лише копіює дубль на місце чанка й перескладає озвучку з таймінгами. На
+   * прийнятій озвучці кроки після неї теж пройдуть наново — таймінги вже інші.
+   */
+  chooseTake(jobId: string, rawChunk: unknown, rawTake: unknown): void {
+    const step = this.idle(jobId);
+    const id = Number(rawChunk);
+    const take = Number(rawTake);
+    if (!Number.isInteger(id) || !Number.isInteger(take)) throw new JobRequestError("номери чанка й дубля мають бути цілими");
+    const own = VoiceActionsService.takes(step)[String(id)] ?? [];
+    const chosen = own.find((t) => t.take === take);
+    if (!chosen) throw new JobRequestError(`у чанка #${id} немає дубля ${take}`, 404);
+    if (chosen.chosen) throw new JobRequestError(`дубль ${take} чанка #${id} уже в склейці`, 409);
+
+    const choose = { ...(this.jobs.state(jobId).voiceChoose ?? {}), [String(id)]: take };
+    this.jobs.patchState(jobId, { voiceChoose: choose });
+    this.queueVoice(jobId, step, `у склейку — дубль ${take} чанка #${id}, без генерації`);
   }
 
   /**
@@ -134,8 +168,9 @@ export class VoiceActionsService {
    * відмічені галочкою, хоч текст у них і не мінявся. Усі разом — новими
    * дублями одним прогоном.
    */
-  regenMarked(jobId: string): void {
+  regenMarked(jobId: string, rawTakes?: unknown): void {
     const step = this.idle(jobId);
+    const takes = VoiceActionsService.takeCount(rawTakes);
     const known = new Set(VoiceActionsService.reports(step).map((r) => r.id));
     const state = this.jobs.state(jobId);
     const edited = Object.keys(state.voiceEdits ?? {})
@@ -150,7 +185,7 @@ export class VoiceActionsService {
       edited.length ? `змінені ${edited.map((id) => `#${id}`).join(", ")}` : "",
       marked.length ? `відмічені ${marked.map((id) => `#${id}`).join(", ")}` : "",
     ].filter(Boolean);
-    this.requeue(jobId, step, ids, `фрагменти наново — ${what.join("; ")}`);
+    this.requeue(jobId, step, ids, `фрагменти наново${takes ? ` по ${takes} дублі` : ""} — ${what.join("; ")}`, takes);
   }
 
   /**
@@ -207,20 +242,25 @@ export class VoiceActionsService {
     return step;
   }
 
+  /** Названі чанки — новими дублями (`takes` — скількома), і крок спиниться на прослуховуванні. */
+  private requeue(jobId: string, step: JobStep, ids: number[], what: string, takes?: number): void {
+    this.jobs.patchState(jobId, { voiceRegen: ids, voiceTakes: takes });
+    this.queueVoice(jobId, step, what);
+  }
+
   /**
-   * Названі чанки — новими дублями, і крок спиниться на прослуховуванні. На
-   * паузі решта кроків ще не рушала. Після «далі» музика, ассети й сцени вже
-   * пішли за старими таймінгами — тоді вони скидаються разом з озвучкою, як при
-   * «перезапустити».
+   * Озвучка — у чергу з тим, що вже замовлено в стані, і крок спиниться на
+   * прослуховуванні. На паузі решта кроків ще не рушала. Після «далі» музика,
+   * ассети й сцени вже пішли за старими таймінгами — тоді вони скидаються разом
+   * з озвучкою, як при «перезапустити».
    */
-  private requeue(jobId: string, step: JobStep, ids: number[], what: string): void {
+  private queueVoice(jobId: string, step: JobStep, what: string): void {
     if (step.status === "waiting") {
       this.steps.setStatus(jobId, "voice", "pending");
     } else {
       this.steps.resetFrom(jobId, "voice");
       this.jobs.patchState(jobId, { scenesAccepted: undefined });
     }
-    this.jobs.patchState(jobId, { voiceRegen: ids });
     this.steps.setMode(jobId, "voice", "confirm");
     this.journal.log(
       jobId,
@@ -261,6 +301,26 @@ export class VoiceActionsService {
       );
     }
     return text;
+  }
+
+  /** Скільки дублів: ціле від 1 до `TAKES_MAX`. Один — `undefined`: так і пишеться в стан. */
+  private static takeCount(raw: unknown): number | undefined {
+    if (raw === undefined || raw === null) return undefined;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 1 || n > TAKES_MAX) {
+      throw new JobRequestError(`дублів — ціле число від 1 до ${TAKES_MAX}`);
+    }
+    return n > 1 ? n : undefined;
+  }
+
+  /** Дублі чанків з артефактів кроку: номер чанка → дублі. */
+  private static takes(step: JobStep): Record<string, VoiceChunkTake[]> {
+    try {
+      const artifacts = JSON.parse(step.artifacts_json ?? "{}") as { takes?: Record<string, VoiceChunkTake[]> };
+      return artifacts.takes && typeof artifacts.takes === "object" ? artifacts.takes : {};
+    } catch {
+      return {};
+    }
   }
 
   private static reports(step: JobStep): ChunkReport[] {

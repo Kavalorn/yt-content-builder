@@ -26,6 +26,7 @@ export class CardService {
       publishAt: state.publishAt ?? null,
       categoryId: state.publishCategoryId ?? defaults.categoryId,
       madeForKids: state.publishMadeForKids ?? false,
+      monetize: state.publishMonetize ?? defaults.monetize,
       titleTest: state.publishTitleTest ?? [],
     };
   }
@@ -62,6 +63,7 @@ export class CardService {
       publishAt: card.publishAt,
       publishCategoryId: card.categoryId,
       publishMadeForKids: card.madeForKids,
+      publishMonetize: card.monetize,
       publishTitleTest: card.titleTest,
     };
   }

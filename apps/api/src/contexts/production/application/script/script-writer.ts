@@ -1,6 +1,9 @@
 import { Injectable } from "@nestjs/common";
+import { readText } from "../../../../platform/files";
 import { ModelCallService } from "../../../assistant/public-api";
 import { References, type RefReading } from "../../domain/refs";
+import { ScriptBlocks } from "../../domain/script-blocks";
+import { ShortSentences } from "../../domain/short-sentences";
 import type { StepContext } from "../pipeline/pipeline-step";
 import { ScriptPrompt, type ScriptBrief } from "../prompts/script";
 
@@ -43,6 +46,39 @@ export class ScriptWriter {
     const found = [...reading.read].filter((url) => !brief.refs.some((ref) => url.startsWith(ref.url)));
     if (found.length > 0) ctx.log(`добрано джерел: ${found.length} — ${found.join(", ")}`);
     return { ...reading, found };
+  }
+
+  /**
+   * Речення коротші за шість слів, що пережили промпт, — тій самій сесії ще раз,
+   * лише їх. Що лишилось і після цього — у журнал дослівно: третього заходу немає.
+   * Збій виклику кроку не валить: текст уже написано, а короткі речення — не брак.
+   */
+  async mergeShort(ctx: StepContext, scriptPath: string): Promise<void> {
+    const short = ShortSentences.find(ScriptBlocks.of(await readText(scriptPath)));
+    if (short.length === 0) return;
+
+    ctx.log(`речень коротших за ${ShortSentences.MIN_WORDS} слів: ${short.length} — переписую тією ж сесією`);
+    ctx.progress({ done: 1, total: 2, message: "переписую короткі речення" });
+    try {
+      await this.calls.call(ctx, "script-short", "script", {
+        prompt: ScriptPrompt.mergeShort(scriptPath, short, this.calls.dialectFor(ctx.jobId, "script")),
+        profile: "script",
+        needs: "agent",
+        tools: "coding",
+        cwd: ctx.app.root,
+      });
+    } catch (error) {
+      if (ctx.signal.aborted) throw error;
+      ctx.log(`короткі речення не переписались: ${(error as Error).message}`, "warn");
+    }
+
+    const left = ShortSentences.find(ScriptBlocks.of(await readText(scriptPath)));
+    if (left.length === 0) return;
+    ctx.log(
+      `лишились речення коротші за ${ShortSentences.MIN_WORDS} слів (${left.length}): ` +
+        left.map((s) => `блок ${s.block} — «${s.text}»`).join("; "),
+      "warn",
+    );
   }
 
   /** Завантажене сервером: ім'я файлу → посилання; не завантажене — поки «не прочиталось». */

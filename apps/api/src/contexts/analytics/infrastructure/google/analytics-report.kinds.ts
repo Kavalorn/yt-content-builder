@@ -1,5 +1,5 @@
 import type { SliceRow } from "../../domain/slices";
-import type { DayStats } from "../../domain/totals";
+import type { DayStats, RevenueStats } from "../../domain/totals";
 import { AnalyticsCell, type Row } from "./youtube-analytics.api";
 
 export type ReportKind = {
@@ -66,6 +66,19 @@ export class AnalyticsReportKinds {
     "shares",
   ].join(",");
 
+  /**
+   * Гроші за день — окремим запитом: на нього потрібен грошовий скоуп і
+   * Партнерська програма, і відмова тут не має зривати решту аналітики.
+   */
+  static readonly REVENUE_METRICS = [
+    "estimatedRevenue",
+    "estimatedAdRevenue",
+    "estimatedRedPartnerRevenue",
+    "grossRevenue",
+    "monetizedPlaybacks",
+    "adImpressions",
+  ].join(",");
+
   /** Розклади каналу — на кожен проміжок. */
   static readonly CHANNEL: ReportKind[] = Object.values(KINDS);
 
@@ -84,6 +97,18 @@ export class AnalyticsReportKinds {
       likes: num(row.likes),
       comments: num(row.comments),
       shares: num(row.shares),
+    };
+  }
+
+  static revenueStats(row: Row): RevenueStats {
+    return {
+      day: String(row.day),
+      revenue: num(row.estimatedRevenue),
+      adRevenue: num(row.estimatedAdRevenue),
+      premiumRevenue: num(row.estimatedRedPartnerRevenue),
+      grossRevenue: num(row.grossRevenue),
+      monetizedPlaybacks: num(row.monetizedPlaybacks),
+      adImpressions: num(row.adImpressions),
     };
   }
 }

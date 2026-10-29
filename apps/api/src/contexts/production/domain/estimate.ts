@@ -37,6 +37,7 @@ export type EstimateTarget = {
 const SCALES: Record<StepKey, boolean> = {
   script: true,
   voice: true,
+  storyboard: true,
   music: true,
   assets: true,
   scenes: true,

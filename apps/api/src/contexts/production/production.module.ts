@@ -12,6 +12,7 @@ import { StepControlService } from "./application/actions/step-control.service";
 import { ChannelApps } from "./application/channel-apps.service";
 import { ThumbActionsService } from "./application/actions/thumb-actions.service";
 import { VoiceActionsService } from "./application/actions/voice-actions.service";
+import { LogoActionsService } from "./application/actions/logo-actions.service";
 import { EstimateService } from "./application/estimate.service";
 import { JobNamingService } from "./application/job-naming.service";
 import { JobCreationService } from "./application/jobs/job-creation.service";
@@ -26,6 +27,7 @@ import { PublishStep } from "./application/pipeline/steps/publish.step";
 import { RenderStep } from "./application/pipeline/steps/render.step";
 import { ScenesStep } from "./application/pipeline/steps/scenes.step";
 import { ScriptStep } from "./application/pipeline/steps/script.step";
+import { StoryboardStep } from "./application/pipeline/steps/storyboard.step";
 import { ThumbStep } from "./application/pipeline/steps/thumb.step";
 import { VoiceStep } from "./application/pipeline/steps/voice.step";
 import { PresetsService } from "./application/presets.service";
@@ -68,8 +70,9 @@ import { ScenesController } from "./interface/http/scenes.controller";
 import { StepsController } from "./interface/http/steps.controller";
 import { ThumbController } from "./interface/http/thumb.controller";
 import { VoiceChunksController } from "./interface/http/voice-chunks.controller";
+import { LogosController } from "./interface/http/logos.controller";
 
-const STEPS = [ScriptStep, VoiceStep, MusicStep, AssetsStep, ScenesStep, RenderStep, ThumbStep, PublishStep];
+const STEPS = [ScriptStep, VoiceStep, StoryboardStep, MusicStep, AssetsStep, ScenesStep, RenderStep, ThumbStep, PublishStep];
 
 const PIPELINE = [
   ...STEPS,
@@ -99,6 +102,7 @@ const APPLICATION = [
   SceneActionsService,
   ThumbActionsService,
   VoiceActionsService,
+  LogoActionsService,
   PublishActionsService,
   ScriptEditService,
   ScriptReviewService,
@@ -135,6 +139,7 @@ const INFRASTRUCTURE = [
     StepsController,
     ScenesController,
     VoiceChunksController,
+    LogosController,
     ThumbController,
     PublishController,
     DraftsController,

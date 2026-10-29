@@ -1,7 +1,7 @@
 import { DEFAULT_PUBLISH_TIMES, type ChannelSettings } from "@ycb/contracts";
 import { config, defaultVideoApp } from "../../../../platform/config";
 import { ChannelSettingsRules, type StoredSettings } from "../../domain/channel-settings";
-import { ANALYTICS_SCOPE, MANAGE_SCOPE } from "../youtube/youtube.endpoints";
+import { ANALYTICS_SCOPE, MANAGE_SCOPE, REVENUE_SCOPE } from "../youtube/youtube.endpoints";
 import type { Tokens } from "../youtube/youtube.types";
 import type { youtubeChannels } from "./schema";
 
@@ -37,6 +37,11 @@ export class ChannelRecord {
     return ChannelRecord.hasScope(tokens, ANALYTICS_SCOPE);
   }
 
+  static maySeeRevenue(tokens: Tokens | null): boolean {
+    return ChannelRecord.hasScope(tokens, REVENUE_SCOPE);
+  }
+
+  /** Монетизації в конфігу ніколи не було: канал без своєї відповіді — без неї. */
   static configSettings(): ChannelSettings {
     return {
       language: config.youtube.language || "en",
@@ -46,6 +51,7 @@ export class ChannelRecord {
       musicBpm: config.music.bpm,
       niche: config.trends?.niche?.trim() ?? "",
       publishTimes: [...DEFAULT_PUBLISH_TIMES],
+      monetize: false,
     };
   }
 
@@ -88,6 +94,7 @@ export class ChannelRecord {
       musicBpm: row.musicBpm,
       niche: row.niche,
       publishTimes: ChannelSettingsRules.readTimes(row.publishTimes),
+      monetize: row.monetize === null ? null : row.monetize === 1,
     };
   }
 }

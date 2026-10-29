@@ -118,6 +118,30 @@ export const analyticsReachDays = sqliteTable("analytics_reach_days", {
 ]);
 
 /**
+ * Орієнтовний дохід за день — каналу цілком (`videoId` порожній) і кожного
+ * відео. Долари, як віддає Google без параметра валюти.
+ *
+ * Лише додатні величини: CPM і RPM — частки, і складати їх між днями не можна,
+ * тож вони рахуються з цих сум. Дні без жодного цента рядків не мають, як і дні
+ * без показів: що покрито, каже `analyticsSync.revenueFrom/To`.
+ */
+export const analyticsRevenueDays = sqliteTable("analytics_revenue_days", {
+  channelId: text("channel_id").notNull(),
+  videoId: text("video_id").default("").notNull(),
+  day: text().notNull(),
+  /** Чистий дохід каналу: реклама, Premium і решта. */
+  revenue: real().default(0).notNull(),
+  adRevenue: real("ad_revenue").default(0).notNull(),
+  premiumRevenue: real("premium_revenue").default(0).notNull(),
+  /** Валовий дохід реклами — до частки YouTube; з нього CPM. */
+  grossRevenue: real("gross_revenue").default(0).notNull(),
+  monetizedPlaybacks: integer("monetized_playbacks").default(0).notNull(),
+  adImpressions: integer("ad_impressions").default(0).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.channelId, table.videoId, table.day] }),
+]);
+
+/**
  * Розклад за проміжок: джерела, запити, країни, вік, пристрої, утримання.
  *
  * Рядки лежать JSON-ом, а не таблицею на кожен вид: їх читають лише цілком і
@@ -164,4 +188,10 @@ export const analyticsSync = sqliteTable("analytics_sync", {
   reachProblem: text("reach_problem"),
   reachNeeds: text("reach_needs"),
   reachEnableUrl: text("reach_enable_url"),
+  /** Які дні покрили звіти про дохід — каналу й усіх відео разом. */
+  revenueFrom: text("revenue_from"),
+  revenueTo: text("revenue_to"),
+  revenueProblem: text("revenue_problem"),
+  /** `consent` — згода без грошового скоупу, `partner` — Google не дає доходу каналу. */
+  revenueNeeds: text("revenue_needs"),
 });

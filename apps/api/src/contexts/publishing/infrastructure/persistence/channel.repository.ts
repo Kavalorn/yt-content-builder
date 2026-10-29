@@ -103,6 +103,7 @@ export class ChannelRepository {
         musicBpm: own.musicBpm,
         niche: "",
         publishTimes: JSON.stringify(own.publishTimes),
+        monetize: own.monetize ? 1 : 0,
         addedAt: grant.at,
       })
       .run();
@@ -132,8 +133,12 @@ export class ChannelRepository {
 
   writeSettings(id: string, patch: Partial<ChannelSettings>): void {
     if (Object.keys(patch).length === 0) return;
-    const { publishTimes, ...rest } = patch;
-    const values = publishTimes ? { ...rest, publishTimes: JSON.stringify(publishTimes) } : rest;
+    const { publishTimes, monetize, ...rest } = patch;
+    const values = {
+      ...rest,
+      ...(publishTimes ? { publishTimes: JSON.stringify(publishTimes) } : {}),
+      ...(monetize !== undefined ? { monetize: monetize ? 1 : 0 } : {}),
+    };
     this.db.update(youtubeChannels).set(values).where(eq(youtubeChannels.id, id)).run();
   }
 

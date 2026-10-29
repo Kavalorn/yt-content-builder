@@ -26,7 +26,7 @@ from .audio import SR, dur, load_wav, lufs, report_loudness, save_wav, true_peak
 from .config import Config
 from .display import player, show_chunks, show_plan
 from .mix import assemble, time_stretch
-from .pauses import find_runons, fix_chunk
+from .pauses import find_runons, fix_chunk, needs_check
 from .store import read_meta, save_manifest
 from .studio import Studio, estimate, load_model, plan, set_seed
 from .text import PRONUNCIATION, Chunk, build_chunks, normalize_text
@@ -35,7 +35,7 @@ from .timing import align, word_times
 __all__ = [
     "Config", "Studio", "Chunk", "Anchor",
     "plan", "estimate", "assemble", "time_stretch", "word_times", "align",
-    "find_runons", "fix_chunk",
+    "find_runons", "fix_chunk", "needs_check",
     "show_plan", "show_chunks", "player",
     "create_anchor", "load_anchor", "read_meta", "save_manifest",
     "build_chunks", "normalize_text", "PRONUNCIATION",

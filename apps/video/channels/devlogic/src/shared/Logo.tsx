@@ -16,6 +16,9 @@ import { C, EASE, F } from "./theme";
  * marks is to change the ground under a mark, never its colour or shape, so
  * this is a tile rather than `invert()`. The tile is `size` square and the
  * mark sits inside it, so a plated logo takes the same room as a bare one.
+ *
+ * `ext` — for the rare mark the library holds only as a raster (a PNG someone
+ * put in by hand); everything else is SVG.
  */
 export const Logo: React.FC<{
   name: string;
@@ -25,6 +28,7 @@ export const Logo: React.FC<{
   mute?: number;
   dir?: string;
   plate?: boolean;
+  ext?: "svg" | "png";
   style?: React.CSSProperties;
 }> = ({
   name,
@@ -34,9 +38,11 @@ export const Logo: React.FC<{
   mute = 0,
   dir = "yt-video-2",
   plate = false,
+  ext = "svg",
   style,
 }) => {
   const frame = useCurrentFrame();
+  const src = staticFile(`resources/${dir}/logos/${name}.${ext}`);
   const e = interpolate(frame, [delay, delay + 12], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -70,13 +76,13 @@ export const Logo: React.FC<{
           }}
         >
           <Img
-            src={staticFile(`resources/${dir}/logos/${name}.svg`)}
+            src={src}
             style={{ width: size * 0.64, height: size * 0.64, filter: `grayscale(${mute})` }}
           />
         </div>
       ) : (
         <Img
-          src={staticFile(`resources/${dir}/logos/${name}.svg`)}
+          src={src}
           style={{
             width: size,
             height: size,

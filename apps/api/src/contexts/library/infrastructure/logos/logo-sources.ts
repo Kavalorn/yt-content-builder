@@ -93,6 +93,14 @@ export class LogoSources {
     }
   }
 
+  /** Картинка за адресою, яку назвав Claude: ті самі межі, що й для знайденого тут, — до 5 МБ, растр не дрібніший за ~120 px. */
+  async image(url: string, hint: string): Promise<Upload> {
+    const upload = await RemoteImage.fetch(url, hint, LOGO_MAX_BYTES);
+    const side = LogoSources.pngWidth(upload.bytes);
+    if (side !== null && side < ICON_MIN_SIDE) throw new Error(`замала: ${side} px`);
+    return upload;
+  }
+
   /**
    * Іконки, оголошені в `<link rel="…icon…">`, від найкращої: SVG, далі
    * найбільша за `sizes`. `.ico` не беремо — бібліотека його не читає.

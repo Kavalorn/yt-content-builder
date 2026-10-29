@@ -30,6 +30,15 @@ const CHUNKS = [
   { id: 2, chars: 40, duration: 3.1, similarity: 0.9512, pitch_st: -1.6, ratio: 1.1, problems: ["pitch(-1.6st)"] },
 ];
 const ARTIFACTS = { wav: path.join(dir, "final.wav"), durationSec: 6, sentences: 2, words: 12, chunks: CHUNKS, problems: [2] };
+const TAKE = (take: number, chosen: boolean) => ({
+  take,
+  wav: path.join(dir, "takes", `take_${take}.wav`),
+  duration: 3 + take / 10,
+  similarity: 0.95,
+  problems: [],
+  chosen,
+});
+const TAKES_ARTIFACTS = { ...ARTIFACTS, takes: { 2: [TAKE(1, true), TAKE(2, false), TAKE(3, false)] } };
 const BLOCKS_SCRIPT = path.join(dir, "blocks-en.md");
 const BLOCKS = "Перше речення.\n\n<--->\n\nДруге, з комою.\n";
 
@@ -81,6 +90,15 @@ beforeAll(async () => {
     // Відмічені без правки: текст не мінявся, переозвучити хочеться.
     job.run("mark", "mark", voiced, at, at);
     step.run("mark", "voice", 1, "confirm", "waiting", JSON.stringify(ARTIFACTS));
+
+    // Дублі: замовити кілька й обрати один.
+    job.run("multi", "multi", voiced, at, at);
+    step.run("multi", "voice", 1, "confirm", "waiting", JSON.stringify(ARTIFACTS));
+    job.run("takes", "takes", voiced, at, at);
+    step.run("takes", "voice", 1, "confirm", "waiting", JSON.stringify(TAKES_ARTIFACTS));
+    job.run("takes-done", "takes-done", voiced, at, at);
+    step.run("takes-done", "voice", 1, "auto", "done", JSON.stringify(TAKES_ARTIFACTS));
+    step.run("takes-done", "music", 2, "auto", "done", "{}");
   }, [fakeServices]);
 }, 60_000);
 
@@ -98,7 +116,7 @@ describe("чанки озвучки", () => {
     expect(res.status).toBe(200);
     const chunks = res.body as VoiceChunk[];
     // Блок сценарію один, а чанків два — правити фрагменти тут нема як.
-    const plain = { script: null, edited: false, original: null };
+    const plain = { script: null, edited: false, original: null, takes: [], take: null };
     expect(chunks).toEqual([
       { id: 1, start: 0, end: 2.5, text: "Перше речення.", wav: VoiceStep.chunkWav(7, 1), similarity: 0.9876, problems: [], ...plain },
       {
@@ -159,16 +177,22 @@ describe("новий дубль чанка", () => {
     api.sqlite
       .prepare("UPDATE jobs SET state_json = ? WHERE id = 'run'")
       .run(JSON.stringify({ videoNo: 7, scriptPath: SCRIPT, timelineCsv: TIMELINE, voiceRegen: [2], voiceMarked: [1, 2] }));
-    media.callService.mockResolvedValue({
-      wav: ARTIFACTS.wav,
-      mp3: null,
-      toon: path.join(dir, "v.toon"),
-      timeline_csv: TIMELINE,
-      duration: 6.2,
-      sentences: 2,
-      words: 12,
-      chunks: [CHUNKS[0], { ...CHUNKS[1], similarity: 0.9881, pitch_st: -0.2, problems: [] }],
-      chunks_with_problems: [],
+    const fresh = { ...CHUNKS[1], similarity: 0.9881, pitch_st: -0.2, problems: [] };
+    // Як справжній сервіс: прогрес по кожному чанку — узятий із диска чи згенерований.
+    media.callService.mockImplementation(async (_service, _op, _body, opts: { onEvent: (e: unknown) => void }) => {
+      opts.onEvent({ event: "progress", done: 1, total: 2, chunk: CHUNKS[0], kept: true });
+      opts.onEvent({ event: "progress", done: 2, total: 2, chunk: fresh, kept: false });
+      return {
+        wav: ARTIFACTS.wav,
+        mp3: null,
+        toon: path.join(dir, "v.toon"),
+        timeline_csv: TIMELINE,
+        duration: 6.2,
+        sentences: 2,
+        words: 12,
+        chunks: [CHUNKS[0], fresh],
+        chunks_with_problems: [],
+      };
     });
 
     const step = api.get(VoiceStep);
@@ -187,6 +211,21 @@ describe("новий дубль чанка", () => {
     expect(after.voiceSec).toBe(6.2);
     // Галочка знята лише з переозвученого: #1 цей прогін не чіпав.
     expect(after.voiceMarked).toEqual([1]);
+    // Що перегенеровано — видно в артефактах: лише згенероване, не взяте з диска.
+    const voice = api.sqlite.prepare("SELECT artifacts_json FROM job_steps WHERE job_id = 'run' AND key = 'voice'").get() as {
+      artifacts_json: string;
+    };
+    expect(JSON.parse(voice.artifacts_json).regenerated).toEqual([2]);
+  });
+});
+
+/** Що позначати «перегенерованим»: лише частину озвучки, перероблену прогоном, — чи все на замовлення. */
+describe("перегенеровані чанки", () => {
+  it("перша озвучка генерує все — позначок немає; частина чи все на замовлення — є", () => {
+    expect(VoiceStep.regenerated(new Set([1, 2, 3]), 3, undefined)).toBeUndefined();
+    expect(VoiceStep.regenerated(new Set([3, 1]), 3, undefined)).toEqual([1, 3]);
+    expect(VoiceStep.regenerated(new Set([1, 2, 3]), 3, [1, 2, 3])).toEqual([1, 2, 3]);
+    expect(VoiceStep.regenerated(new Set(), 3, [2])).toBeUndefined();
   });
 });
 
@@ -343,5 +382,101 @@ describe("відмічені фрагменти", () => {
     // У черзі ставити галочки не можна: прогін уже вирішив, що переозвучує.
     expect((await mark([1])).status).toBe(409);
     expect(media.callService).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Кілька дублів за раз — і вибір одного з них. Дублі генерує й зберігає сервіс
+ * озвучки; тут — що до нього доїде і що лишиться в стані задачі.
+ */
+describe("дублі чанка", () => {
+  it("новий дубль кількома дублями — кількість у замовлення; поза межами — відмова", async () => {
+    expect((await api.send("POST", "/api/jobs/multi/voice/chunks/2", { takes: 9 })).status).toBe(400);
+    expect((await api.send("POST", "/api/jobs/multi/voice/chunks/2", { takes: "x" })).status).toBe(400);
+    expect(state(api.sqlite, "multi").voiceTakes).toBeUndefined();
+
+    const res = await api.send("POST", "/api/jobs/multi/voice/chunks/2", { takes: 3 });
+    expect(res.status).toBe(200);
+    expect(state(api.sqlite, "multi")).toMatchObject({ voiceRegen: [2], voiceTakes: 3 });
+  });
+
+  it("список фрагментів показує дублі й котрий у склейці", async () => {
+    const chunks = (await api.ask("/api/jobs/takes/voice/chunks")).body as VoiceChunk[];
+    expect(chunks[0]).toMatchObject({ takes: [], take: null });
+    expect(chunks[1]!.take).toBe(1);
+    expect(chunks[1]!.takes.map((t) => [t.take, t.chosen])).toEqual([
+      [1, true],
+      [2, false],
+      [3, false],
+    ]);
+  });
+
+  it("обрати дубль на паузі — у замовлення, крок у чергу без генерації", async () => {
+    expect((await api.send("POST", "/api/jobs/takes/voice/chunks/2/take", { take: 9 })).status).toBe(404);
+    expect((await api.send("POST", "/api/jobs/takes/voice/chunks/1/take", { take: 2 })).status).toBe(404);
+    expect((await api.send("POST", "/api/jobs/takes/voice/chunks/2/take", { take: 1 })).status).toBe(409);
+
+    const res = await api.send("POST", "/api/jobs/takes/voice/chunks/2/take", { take: 2 });
+    expect(res.status).toBe(200);
+    expect(voiceOf(res.body as JobDetail)).toMatchObject({ status: "pending", mode: "confirm" });
+    const after = state(api.sqlite, "takes");
+    expect(after.voiceChoose).toEqual({ 2: 2 });
+    // Обрати — не генерувати: жодного чанка в замовленні.
+    expect(after.voiceRegen).toBeUndefined();
+  });
+
+  it("обрати дубль на прийнятій озвучці — кроки після неї наново", async () => {
+    const res = await api.send("POST", "/api/jobs/takes-done/voice/chunks/2/take", { take: 3 });
+    expect(res.status).toBe(200);
+    const detail = res.body as JobDetail;
+    expect(voiceOf(detail).status).toBe("pending");
+    expect(detail.steps.find((s) => s.key === "music")!.status).toBe("pending");
+    expect(state(api.sqlite, "takes-done").voiceChoose).toEqual({ 2: 3 });
+  });
+
+  it("прогін несе в сервіс кількість дублів і обраний дубль, а після вдалої склейки знімає обидва", async () => {
+    api.sqlite
+      .prepare("UPDATE jobs SET state_json = ? WHERE id = 'run'")
+      .run(JSON.stringify({ videoNo: 7, scriptPath: SCRIPT, timelineCsv: TIMELINE, voiceRegen: [2], voiceTakes: 3, voiceChoose: { 1: 2 } }));
+    const takes = { 2: [TAKE(1, true), TAKE(2, false), TAKE(3, false)] };
+    media.callService.mockResolvedValue({
+      wav: ARTIFACTS.wav,
+      mp3: null,
+      toon: path.join(dir, "v.toon"),
+      timeline_csv: TIMELINE,
+      duration: 6.2,
+      sentences: 2,
+      words: 12,
+      chunks: CHUNKS,
+      chunks_with_problems: [],
+      takes,
+    });
+
+    const step = api.get(VoiceStep);
+    const ctx = api.get(StepContextFactory).create("run", "voice", "confirm", new AbortController().signal);
+    expect(await step.isDone(ctx)).toBe(false);
+    await step.run(ctx);
+
+    expect(media.callService).toHaveBeenCalledWith(
+      "tts",
+      "synthesize",
+      expect.objectContaining({ regen: [2], takes: 3, choose: { 1: 2 } }),
+      expect.anything(),
+    );
+    const after = state(api.sqlite, "run");
+    expect(after.voiceTakes).toBeUndefined();
+    expect(after.voiceChoose).toBeUndefined();
+    const voice = api.sqlite.prepare("SELECT artifacts_json FROM job_steps WHERE job_id = 'run' AND key = 'voice'").get() as {
+      artifacts_json: string;
+    };
+    expect(JSON.parse(voice.artifacts_json).takes).toEqual(takes);
+  });
+
+  it("лише обраний дубль у замовленні — крок не вважається готовим за файлами", async () => {
+    api.sqlite
+      .prepare("UPDATE jobs SET state_json = ? WHERE id = 'run'")
+      .run(JSON.stringify({ videoNo: 7, scriptPath: SCRIPT, timelineCsv: TIMELINE, voiceWav: SCRIPT, toonPath: SCRIPT, voiceChoose: { 2: 3 } }));
+    const ctx = api.get(StepContextFactory).create("run", "voice", "confirm", new AbortController().signal);
+    expect(await api.get(VoiceStep).isDone(ctx)).toBe(false);
   });
 });

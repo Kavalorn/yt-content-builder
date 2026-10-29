@@ -190,15 +190,48 @@ def kept_chunk(cfg, chunk, resume: bool, regen: set[int]) -> dict | None:
     return existing
 
 
-def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool,
-                    regen: set[int] = frozenset()) -> list[dict]:
-    """Власний цикл: пропускає готове, перезапускає тільки зіпсоване (або назване в `regen`)."""
+def make_take(studio, chunk, *, head: bool, tail: bool, prev: dict | None, named: bool,
+              retries: int, label: str) -> dict:
+    """Один прохід моделі по чанку — із ретраями, поки є те, що чути."""
+    # Той самий seed дав би байт у байт той самий дубль — для названого чанка потрібен інший.
+    shift = random.randint(1, 10**6) if named else 0
+    if shift:
+        log(f"чанк #{chunk.id:04d}: {label} (seed_shift={shift})")
+    meta = studio._make(chunk, head=head, tail=tail, prev_meta=prev, seed_shift=shift)
+
+    attempt = 0
+    while attempt < retries and hard_problems(meta.get("problems", [])):
+        check_cancel()
+        attempt += 1
+        shift = random.randint(1, 10**6)
+        log(
+            f"чанк #{chunk.id:04d}: {', '.join(hard_problems(meta['problems']))}"
+            f" → спроба {attempt}/{retries} (seed_shift={shift})",
+            level="warn",
+        )
+        meta = studio._make(chunk, head=head, tail=tail, prev_meta=prev, seed_shift=shift)
+    return meta
+
+
+def generate_chunks(q, studio, cfg, chunks, retries: int, kept: dict,
+                    regen: set[int] = frozenset(), takes: int = 1) -> list[dict]:
+    """Власний цикл: пропускає готове, перезапускає тільки зіпсоване (або назване в `regen`).
+
+    `takes` — скільки дублів кожного названого чанка: усі лягають у `takes/`, у
+    склейку йде перший, а людина потім обирає інший (`choose`). `studio` буває
+    `None`, коли генерувати нічого: тоді й модель не піднімається.
+    """
     from qwen3tts import store
 
-    kept = {c.id: kept_chunk(cfg, c, resume, regen) for c in chunks}
+    from . import takes as takes_mod
+
+    def count(c) -> int:
+        """Скільки дублів цього чанка генерувати."""
+        return takes if c.id in regen else 1
+
     # ETA — лише за тим, що справді генерується: готові чанки пролітають за
     # мить, і рахунок «за пройденими символами» обіцяв би нуль секунд.
-    todo_chars = sum(c.chars for c in chunks if kept[c.id] is None)
+    todo_chars = sum(c.chars * count(c) for c in chunks if kept[c.id] is None)
     metas: list[dict] = []
     prev: dict | None = None
     made_chars = 0
@@ -213,7 +246,8 @@ def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool,
             done=0,
             total=len(chunks),
             eta_sec=round(todo_chars * MEASURED_GEN_SEC_PER_CHAR),
-            message=(f"перегенерую {'чанк' if len(regen) == 1 else 'чанки'} {named}" if regen
+            message=(f"перегенерую {'чанк' if len(regen) == 1 else 'чанки'} {named}"
+                     + (f" — по {takes} дублі" if takes > 1 else "") if regen
                      else f"з диска {kept_n} з {len(chunks)} чанків"),
         )
 
@@ -228,34 +262,29 @@ def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool,
         if existing is not None:
             # Темп QC міряється на власних чанках прогону; без цього виклику
             # відновлений прогін рахував би expected по anchor і сипав too_short.
-            studio._recalibrate(existing)
+            if studio is not None:
+                studio._recalibrate(existing)
             meta = existing
             log(f"чанк #{chunk.id:04d} вже готовий — пропускаю", level="debug" if regen else "info")
         else:
-            # Той самий seed дав би байт у байт той самий дубль — для названого чанка потрібен інший.
-            shift = random.randint(1, 10**6) if chunk.id in regen else 0
-            if shift:
-                log(f"чанк #{chunk.id:04d}: новий дубль (seed_shift={shift})")
-            meta = studio._make(chunk, head=head, tail=tail, prev_meta=prev, seed_shift=shift)
-
-            attempt = 0
-            while attempt < retries and hard_problems(meta.get("problems", [])):
+            n = count(chunk)
+            # Старі дублі — про інший звук: новий прогін чанка їх замінює.
+            takes_mod.clear(cfg, chunk.id)
+            for k in range(1, n + 1):
                 check_cancel()
-                attempt += 1
-                shift = random.randint(1, 10**6)
-                log(
-                    f"чанк #{chunk.id:04d}: {', '.join(hard_problems(meta['problems']))}"
-                    f" → спроба {attempt}/{retries} (seed_shift={shift})",
-                    level="warn",
-                )
-                meta = studio._make(
-                    chunk, head=head, tail=tail, prev_meta=prev, seed_shift=shift
-                )
+                meta = make_take(studio, chunk, head=head, tail=tail, prev=prev,
+                                 named=chunk.id in regen, retries=retries,
+                                 label=f"дубль {k} з {n}" if n > 1 else "новий дубль")
+                if n > 1:
+                    takes_mod.keep(cfg, chunk.id, k, meta)
+            if n > 1:
+                # У склейку — перший; інший людина обере, переслухавши всі.
+                meta = takes_mod.choose(cfg, chunk.id, 1)
 
         metas.append(meta)
         prev = meta
         if existing is None:
-            made_chars += chunk.chars
+            made_chars += chunk.chars * count(chunk)
 
         elapsed = time.perf_counter() - started
         left_chars = todo_chars - made_chars
@@ -273,7 +302,8 @@ def generate_chunks(q, studio, cfg, chunks, retries: int, resume: bool,
             kept=existing is not None,
         )
 
-    store.save_manifest(cfg, chunks, studio.anchor)
+    anchor = studio.anchor if studio is not None else (q.load_anchor(cfg) if cfg.anchor_json.exists() else None)
+    store.save_manifest(cfg, chunks, anchor)
     return metas
 
 
@@ -281,15 +311,25 @@ def fix_pauses(q, cfg, chunks, metas) -> int:
     """Пауза після крапки там, де модель її проскочила (`qwen3tts.pauses`).
 
     До склейки: і фінал, і таймінги слів мають бачити вже виправлене аудіо.
-    Чанк, перевірений минулим прогоном, вдруге не чіпається — у нього є `runons`.
+    Чанк, перевірений за чинним правилом, вдруге не чіпається (`q.needs_check`);
+    перевірений за старим — перевіряється ще раз.
     """
     if not cfg.fix_runons:
         return 0
-    todo = [(c, m) for c, m in zip(chunks, metas) if m is not None and "runons" not in m]
+    from . import takes as takes_mod
+
+    todo = [(c, m) for c, m in zip(chunks, metas) if m is not None and q.needs_check(m)]
+    # Дублі теж: обраний іде в склейку копією — хай приходить уже з паузами.
+    extra = [
+        (c, meta, (wav, js), k)
+        for c in chunks
+        for k, wav, js, meta in takes_mod.listed(cfg, c.id)
+        if q.needs_check(meta)
+    ]
     total = 0
     for i, (chunk, meta) in enumerate(todo):
         check_cancel()
-        emit("progress", stage="pauses", done=i, total=len(todo), message="шукаю проскочені крапки")
+        emit("progress", stage="pauses", done=i, total=len(todo) + len(extra), message="шукаю проскочені крапки")
         fixed = q.fix_chunk(cfg, chunk, meta)
         total += len(fixed)
         if fixed:
@@ -297,6 +337,13 @@ def fix_pauses(q, cfg, chunks, metas) -> int:
         if meta.get("runons_skipped"):
             log(f"чанк #{chunk.id:04d}: крапку проскочено, але слова злиті в один звук — "
                 f"різати нема де, лишилось як є: {_seams(meta['runons_skipped'])}", level="warn")
+    for i, (chunk, meta, paths, k) in enumerate(extra):
+        check_cancel()
+        emit("progress", stage="pauses", done=len(todo) + i, total=len(todo) + len(extra),
+             message="шукаю проскочені крапки в дублях")
+        fixed = q.fix_chunk(cfg, chunk, meta, paths=paths)
+        if fixed:
+            log(f"чанк #{chunk.id:04d}, дубль {k}: пауза після крапки ×{len(fixed)}", level="debug")
     if todo:
         log(f"паузи після крапок: вставлено {total} у {len(todo)} чанках")
     return total
@@ -327,32 +374,47 @@ def plan(body: dict) -> dict:
 def synthesize(body: dict) -> dict:
     import qwen3tts as q
 
+    from . import takes as takes_mod
+
     cfg = make_config(body)
     retries = int(body.get("retries", 2))
     resume = not body.get("no_resume", False)
     regen = {int(i) for i in body.get("regen") or []}
+    takes = max(1, min(int(body.get("takes") or 1), takes_mod.TAKES_MAX))
+    # Обраний дубль: {чанк: номер дубля}.
+    choose = {int(cid): int(k) for cid, k in (body.get("choose") or {}).items()}
     chunks, _ = do_plan(q, cfg, load_script(cfg, body), save=True)
-    unknown = regen - {c.id for c in chunks}
+    unknown = (regen | set(choose)) - {c.id for c in chunks}
     if unknown:
         raise ValueError(f"немає таких чанків у плані: {sorted(unknown)}")
 
-    studio = q.Studio(cfg, verbose=True, tts=svc.model())
+    # Обраний дубль — на місце поточного чанка ДО перевірки готового: тоді він
+    # просто «вже готовий», і склейка з таймінгами підхоплять саме його.
+    for cid, k in sorted(choose.items()):
+        takes_mod.choose(cfg, cid, k)
+        log(f"чанк #{cid:04d}: обрано дубль {k}")
 
-    anchor_source = body.get("anchor_source")
-    if anchor_source is None and not cfg.anchor_json.exists():
-        found = default_anchor_source(cfg)
-        if found is None:
-            raise ValueError(f"немає anchor для голосу «{cfg.voice_name}» і нічого в records/")
-        anchor_source = str(found)
-    studio.ensure_anchor(anchor_source)
+    kept = {c.id: kept_chunk(cfg, c, resume, regen) for c in chunks}
+    # Генерувати нічого (обрали дубль, довставляють паузи) — модель не піднімаємо.
+    studio = None
+    if any(m is None for m in kept.values()):
+        studio = q.Studio(cfg, verbose=True, tts=svc.model())
+        anchor_source = body.get("anchor_source")
+        if anchor_source is None and not cfg.anchor_json.exists():
+            found = default_anchor_source(cfg)
+            if found is None:
+                raise ValueError(f"немає anchor для голосу «{cfg.voice_name}» і нічого в records/")
+            anchor_source = str(found)
+        studio.ensure_anchor(anchor_source)
 
-    metas = generate_chunks(q, studio, cfg, chunks, retries, resume, regen)
+    metas = generate_chunks(q, studio, cfg, chunks, retries, kept, regen, takes)
 
     # Модель більше не потрібна, а вирівнювач нижче сам вирішує cuda/cpu за вільною
     # VRAM: тримати 4 ГБ ваг заради нічого — значить зіпхнути wav2vec2 на CPU.
     # Наступна озвучка підніме її знову — для 1.7B це секунди, а не хвилини.
-    del studio
-    svc.unload()
+    if studio is not None:
+        del studio
+        svc.unload()
 
     check_cancel()
     runons = fix_pauses(q, cfg, chunks, metas)
@@ -390,4 +452,6 @@ def synthesize(body: dict) -> dict:
         "chunks": [chunk_summary(m) for m in metas],
         "chunks_with_problems": problems,
         "runons_fixed": runons,
+        # Чанки, у яких є з чого вибирати: усі дублі й котрий у склейці.
+        "takes": takes_mod.summary(cfg, chunks),
     }

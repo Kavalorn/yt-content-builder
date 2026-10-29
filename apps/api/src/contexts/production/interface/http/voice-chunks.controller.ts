@@ -33,8 +33,8 @@ export class VoiceChunksController {
    */
   @Post("marked")
   @HttpCode(200)
-  regenMarked(@Param("id") jobId: string) {
-    return this.act(jobId, () => this.voice.regenMarked(jobId));
+  regenMarked(@Param("id") jobId: string, @Body() body: { takes?: unknown } | undefined) {
+    return this.act(jobId, () => this.voice.regenMarked(jobId, body?.takes));
   }
 
   /** Галочки на фрагментах — увесь список відмічених; порожній знімає всі. */
@@ -44,11 +44,18 @@ export class VoiceChunksController {
     return this.act(jobId, () => this.voice.mark(jobId, body?.chunks));
   }
 
-  /** Задача стає в чергу з кроку озвучки; відповідь — картка з кроком «у черзі». */
+  /** Новий дубль чанка (`takes` — скільки); відповідь — картка з кроком «у черзі». */
   @Post(":chunk")
   @HttpCode(200)
-  regen(@Param("id") jobId: string, @Param("chunk") chunk: string) {
-    return this.act(jobId, () => this.voice.regen(jobId, chunk));
+  regen(@Param("id") jobId: string, @Param("chunk") chunk: string, @Body() body: { takes?: unknown } | undefined) {
+    return this.act(jobId, () => this.voice.regen(jobId, chunk, body?.takes));
+  }
+
+  /** Поставити в склейку інший дубль чанка — без генерації; відповідь — картка з кроком «у черзі». */
+  @Post(":chunk/take")
+  @HttpCode(200)
+  chooseTake(@Param("id") jobId: string, @Param("chunk") chunk: string, @Body() body: { take?: unknown } | undefined) {
+    return this.act(jobId, () => this.voice.chooseTake(jobId, chunk, body?.take));
   }
 
   /** Новий текст фрагмента — у сценарій; звук лишається старим до переозвучки. */

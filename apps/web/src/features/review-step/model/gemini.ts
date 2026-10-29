@@ -52,11 +52,16 @@ export function useGeminiExtension(): boolean {
 
 type GeminiImage = { name: string; type: string; data: string };
 
+/** Файл із сервера повз кеш: мініатюра лежить за сталим шляхом, а файл за ним підмінюється. */
+async function blobOf(path: string): Promise<Blob> {
+  const res = await fetch(fileUrl(path), { cache: "no-store" });
+  if (!res.ok) throw new Error(`${path}: не читається`);
+  return res.blob();
+}
+
 /** Файл із сервера → base64 для повідомлення: Blob через фон розширення не пройде. */
 async function imageOf(path: string): Promise<GeminiImage> {
-  const res = await fetch(fileUrl(path));
-  if (!res.ok) throw new Error(`${path}: не читається`);
-  const blob = await res.blob();
+  const blob = await blobOf(path);
   const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
@@ -103,5 +108,29 @@ export async function openInGemini(prompt: string, refs: string[], job: GeminiJo
 /** Без розширення: промпт у буфер, Gemini — у новій вкладці. Буфер першим — нова вкладка забирає фокус. */
 export async function copyAndOpenGemini(prompt: string): Promise<void> {
   await navigator.clipboard.writeText(prompt);
+  window.open(GEMINI_URL, "_blank", "noopener");
+}
+
+/** Буфер приймає картинку лише як PNG — інший формат перемальовуємо. */
+async function pngOf(path: string): Promise<Blob> {
+  const blob = await blobOf(path);
+  if (blob.type === "image/png") return blob;
+  const bitmap = await createImageBitmap(blob);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("картинка не перекодувалась"))), "image/png"),
+  );
+}
+
+/**
+ * Без розширення для правки: мініатюра в буфер картинкою — у Gemini її вставляє Ctrl+V.
+ * Обіцянку віддаємо самому `ClipboardItem`: так запис іде ще в межах кліку, поки файл качається.
+ */
+export async function copyImageAndOpenGemini(path: string): Promise<void> {
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(path) })]);
   window.open(GEMINI_URL, "_blank", "noopener");
 }

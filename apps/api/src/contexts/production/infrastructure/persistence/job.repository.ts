@@ -44,6 +44,7 @@ export type NewJob = {
 export type JobPatch = Partial<
   Pick<
     Job,
+    | "title"
     | "slug"
     | "composition_id"
     | "music_mode"
@@ -59,6 +60,7 @@ export type JobPatch = Partial<
 
 /** Закритий список: зайве поле з кроку не поїде в `UPDATE` як є. */
 const PATCHABLE = {
+  title: "title",
   slug: "slug",
   composition_id: "compositionId",
   music_mode: "musicMode",

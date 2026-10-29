@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircleIcon, ExternalLinkIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  ExternalLinkIcon,
+  RefreshCwIcon,
+  SparklesIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import type { Job, JobDetail, Privacy, Step, VideoCard, YouTubeChannel } from "@/shared/api";
 import { fileUrl, WEEKDAY_SHORT } from "@/shared/api";
-import { fmt } from "@/shared/lib";
+import { cn, fmt } from "@/shared/lib";
 import {
   ActionPanel,
   Alert,
@@ -22,6 +28,8 @@ import {
   InfoTip,
   Label,
   Note,
+  RadioGroup,
+  RadioGroupItem,
   Segmented,
   Select,
   SelectContent,
@@ -44,6 +52,7 @@ import {
 } from "@/entities/youtube";
 import { usePublish, useRetryStep } from "@/entities/job";
 import { artifactsOf, type PublishArtifacts } from "../model/artifacts";
+import { hookOf, withHook } from "../model/hook";
 import { AbDraft } from "./AbDraft";
 import { AbKit } from "./AbKit";
 import { ContinueBar } from "./ContinueBar";
@@ -159,6 +168,8 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
   const [draft, setDraft] = useState<VideoCard | null>(a.card ?? null);
   const [tagsText, setTagsText] = useState((a.card?.tags ?? []).join(", "));
   const [asking, setAsking] = useState(false);
+  /** Уточнення до «Ще варіанти» першого рядка; лишається між кругами. */
+  const [hookNote, setHookNote] = useState("");
   /** Поля чіпали руками — з цієї миті сервер їх не перебиває. */
   const [touched, setTouched] = useState(false);
 
@@ -209,8 +220,8 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
   }
 
   const send = (
-    action: "save" | "describe" | "retitle" | "publish" | "channel" | "promote" | "swap",
-    extra?: Partial<VideoCard> & { channel?: string; variant?: number },
+    action: "save" | "describe" | "retitle" | "rehook" | "publish" | "channel" | "promote" | "swap",
+    extra?: Partial<VideoCard> & { channel?: string; variant?: number; note?: string },
   ) =>
     publish.mutate(
       {
@@ -244,6 +255,9 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
     });
   };
 
+  /** Інша обіцянка — тільки верхній рядок; решту опису людина могла вже правити. */
+  const chooseHook = (hook: string) => set("description", withHook(draft.description, hook));
+
   const setTags = (value: string) => {
     setTouched(true);
     setTagsText(value);
@@ -265,6 +279,10 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
   const scheduled = Boolean(draft.publishAt);
   // Опис із розділами пишеться по секціях начитки — до озвучки їх немає.
   const canAsk = a.chaptersReady ?? false;
+  const hooks = a.hookIdeas ?? [];
+  const hook = hookOf(draft.description);
+  const rehooking = busy && publish.variables?.action === "rehook";
+  const rehook = () => send("rehook", { note: hookNote.trim() });
 
   return (
     <ActionPanel className="gap-4">
@@ -385,6 +403,58 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         />
       </Field>
 
+      {/* Рядок, переписаний руками, не збігається з жодним — тоді не обрано нічого. */}
+      {hooks.length > 0 && (
+        <Field
+          as="div"
+          label="Перший рядок"
+          info={
+            <>
+              <p>
+                Обраний варіант стає верхнім рядком опису — решта тексту не змінюється. Перший —
+                той, що модель обрала б сама.
+              </p>
+              <p>
+                «Ще варіанти» — п'ять нових замість цих, без повторів уже показаних. Уточнення
+                можна писати своїми словами, українською теж.
+              </p>
+            </>
+          }
+        >
+          <RadioGroup value={hook} disabled={busy} onValueChange={chooseHook}>
+            {hooks.map((idea) => (
+              <label
+                key={idea}
+                className={cn(
+                  "bg-sunken flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 text-sm",
+                  idea === hook && "border-primary/40",
+                )}
+              >
+                <RadioGroupItem value={idea} className="mt-0.5" />
+                {idea}
+              </label>
+            ))}
+          </RadioGroup>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              className="min-w-48 flex-1"
+              value={hookNote}
+              maxLength={500}
+              disabled={busy}
+              placeholder="уточнення: коротше, з цифрою, про ціну…"
+              onChange={(e) => setHookNote(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && canAsk && !busy) rehook();
+              }}
+            />
+            <Button variant="outline" disabled={busy || !canAsk} onClick={rehook}>
+              <RefreshCwIcon className={rehooking ? "animate-spin" : undefined} />
+              {rehooking ? "думаю…" : "Ще варіанти"}
+            </Button>
+          </div>
+        </Field>
+      )}
+
       <Field label="Теги" info="Через кому; разом до 480 символів.">
         <Input
           value={tagsText}
@@ -469,6 +539,27 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
         <InfoTip>Вимкне коментарі й персоналізовану рекламу.</InfoTip>
       </div>
 
+      {/* Каналу поза Партнерською програмою галочка ні до чого — її немає, поки її не ставили. */}
+      {(draft.monetize || a.channel?.settings.monetize) && (
+        <div className="flex items-center gap-1">
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={draft.monetize}
+              disabled={busy}
+              onCheckedChange={(next) => set("monetize", next === true)}
+            />
+            Монетизація
+          </label>
+          <InfoTip>
+            <p>
+              YouTube API монетизацію не вмикає. Після вивантаження тут з'явиться посилання на вкладку
+              монетизації цього відео в Studio — там же анкета придатності для реклами.
+            </p>
+            <p>Задача не закриється, доки ви не позначите, що ввімкнули. Типове значення — з налаштувань каналу.</p>
+          </InfoTip>
+        </div>
+      )}
+
       <Field
         as="div"
         label="Категорія"
@@ -535,7 +626,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
           disabled={busy || !canAsk}
           title={
             canAsk
-              ? "Клод прочитає начитку й складе опис: обіцянка, пошта, таймкоди розділів, хештеги"
+              ? "Клод прочитає начитку й складе опис: обіцянка (і ще чотири на вибір), пошта, таймкоди розділів, хештеги"
               : "таймкоди з'являться після озвучки — доти опис нема з чого писати"
           }
           onClick={() => send("describe")}
@@ -655,6 +746,8 @@ function Confirm({
           </Note>
         )}
 
+        {card.monetize && <Note>Монетизацію ввімкнете в Studio — посилання буде тут же</Note>}
+
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>
             Скасувати
@@ -754,6 +847,8 @@ function Published({ job, step }: { job: Job; step: Step }) {
           <Note>Вийшло {new Date(a.scheduledAt).toLocaleString("uk-UA")} — уже на каналі.</Note>
         ))}
 
+      {a.monetize && <Monetization jobId={job.id} state={a.monetize} />}
+
       {a.abTest && (
         <AbKit
           jobId={job.id}
@@ -768,9 +863,19 @@ function Published({ job, step }: { job: Job; step: Step }) {
       {/*
         Крок стоїть у `waiting` — це та сама пауза «після», що й у решти кроків
         із підтвердженням. Тут вона остання в конвеєрі: підтвердження закриває
-        не наступний крок, а всю задачу.
+        не наступний крок, а всю задачу. Поки монетизацію не позначено, закрити
+        не можна: закрита задача про неї вже не нагадає.
       */}
-      <ContinueBar jobId={job.id} step={step} label="Готово — закрити задачу" />
+      <ContinueBar
+        jobId={job.id}
+        step={step}
+        label="Готово — закрити задачу"
+        blocked={
+          a.monetize?.wanted && !a.monetize.at
+            ? "спершу увімкніть монетизацію в Studio й позначте це вище"
+            : undefined
+        }
+      />
 
       {asking ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -799,6 +904,68 @@ function Published({ job, step }: { job: Job; step: Step }) {
   );
 }
 
+
+/**
+ * Монетизація викладеного відео.
+ *
+ * YouTube API її не вмикає, тому тут не перемикач, а дорога: посилання на
+ * вкладку монетизації саме цього відео в Studio і позначка, що там усе
+ * зроблено. Позначка — слово людини, а не перевірка: прочитати, чи ввімкнено
+ * рекламу, API теж не дає.
+ */
+function Monetization({
+  jobId,
+  state,
+}: {
+  jobId: string;
+  state: NonNullable<PublishArtifacts["monetize"]>;
+}) {
+  const publish = usePublish(jobId);
+  const busy = publish.isPending;
+  const mark = (monetize: boolean) => publish.mutate({ action: "monetized", monetize });
+
+  return (
+    <div className="bg-sunken grid gap-2 rounded-lg border px-3 py-2.5">
+      <b className="flex items-center gap-1 text-sm">
+        Монетизація
+        {state.at ? (
+          <Badge variant="secondary">увімкнено {fmt.time(state.at)}</Badge>
+        ) : state.wanted ? (
+          <Badge variant="warning">чекає Studio</Badge>
+        ) : (
+          <Badge variant="outline">без монетизації</Badge>
+        )}
+        <InfoTip>
+          <p>
+            YouTube API монетизацію не вмикає. У Studio оберіть «Увімкнути» й заповніть анкету
+            придатності для реклами — тоді позначте тут.
+          </p>
+          <p>Поки відео приховане чи чекає виходу, увімкніть до нього: реклама буде з першого перегляду.</p>
+        </InfoTip>
+      </b>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild size="sm" variant={state.at ? "outline" : "default"}>
+          <a href={state.studioUrl} target="_blank" rel="noreferrer">
+            {state.at ? "Studio" : "Увімкнути в Studio"} <ExternalLinkIcon />
+          </a>
+        </Button>
+        {!state.at && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => mark(true)}>
+            Увімкнено
+          </Button>
+        )}
+        {state.wanted && !state.at && (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => mark(false)}>
+            Без монетизації
+          </Button>
+        )}
+      </div>
+
+      <ErrorNote error={publish.error} />
+    </div>
+  );
+}
 
 /**
  * Перенести вихід відео, яке вже лежить на каналі й чекає своєї години.
