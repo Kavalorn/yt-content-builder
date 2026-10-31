@@ -13,6 +13,11 @@
       "port": 4332,
       "data": "F:\\projects\\Ace-Step1.5",
       "idleUnloadSec": 900
+    },
+    "enhance": {
+      "port": 4333,
+      "data": "F:\\projects\\voice-enhance",
+      "idleUnloadSec": 900
     }
   },
   "video": {

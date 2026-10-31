@@ -43,7 +43,7 @@ export class SceneWorkspace {
       timelineCsvPath: path.join(dir, "timeline.csv"),
       srcDir: path.join(ctx.app.src, slug),
       voiceStatic: `audio/${slug}-voice.wav`,
-      bedStatic: `audio/${slug}-bed.mp3`,
+      bedStatic: ctx.job.music_mode === "none" ? null : `audio/${slug}-bed.mp3`,
       bedVolume: config.music.bedVolume,
       voiceSec: ctx.state.voiceSec!,
       outroSec: OUTRO_SEC,

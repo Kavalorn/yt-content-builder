@@ -29,7 +29,13 @@ export type StepStatus =
   | "failed"
   | "skipped";
 
-export type MusicMode = "pick" | "random" | "generate";
+/**
+ * Звідки береться музична підкладка. `pick` — готовий трек із каталогу,
+ * `random` — випадковий, що перекриває озвучку, `generate` — свій під довжину,
+ * `none` — відео без музики: крок проходить одразу, а сцени не кладуть підкладку.
+ */
+export const MUSIC_MODES = ["pick", "random", "generate", "none"] as const;
+export type MusicMode = (typeof MUSIC_MODES)[number];
 
 /**
  * Звідки береться текст для озвучки.

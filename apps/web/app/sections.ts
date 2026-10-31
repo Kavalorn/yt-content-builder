@@ -3,18 +3,21 @@ import {
   BoxesIcon,
   CalendarDaysIcon,
   ChartLineIcon,
+  FlaskConicalIcon,
   ImageIcon,
   LayoutListIcon,
   LibraryBigIcon,
   MusicIcon,
   SettingsIcon,
   TrendingUpIcon,
+  WandSparklesIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
   analyticsScreen,
   analyticsVideoScreen,
   calendarScreen,
+  enhanceScreen,
   jobScreen,
   jobsScreen,
   libraryScreen,
@@ -61,10 +64,11 @@ import {
  * лишається там, де й був, — між сусідами, які стоять ліворуч і праворуч від
  * кнопки групи.
  */
-export type SectionGroup = "resources";
+export type SectionGroup = "resources" | "sandbox";
 
 export const GROUPS: Record<SectionGroup, { label: string; icon: LucideIcon }> = {
   resources: { label: "Ресурси", icon: BoxesIcon },
+  sandbox: { label: "Пісочниця", icon: FlaskConicalIcon },
 };
 
 export const SECTIONS: {
@@ -101,6 +105,13 @@ export const SECTIONS: {
   { to: "/library", label: "Бібліотека", icon: LibraryBigIcon, group: "resources", load: libraryScreen },
   { to: "/music", label: "Музика", icon: MusicIcon, group: "resources", load: musicScreen },
   { to: "/voice", label: "Голос", icon: AudioLinesIcon, group: "resources", load: voiceScreen },
+  {
+    to: "/sandbox/enhance",
+    label: "Покращення голосу",
+    icon: WandSparklesIcon,
+    group: "sandbox",
+    load: enhanceScreen,
+  },
   { to: "/settings", label: "Налаштування", icon: SettingsIcon, load: settingsScreen },
 ];
 

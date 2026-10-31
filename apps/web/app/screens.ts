@@ -30,4 +30,5 @@ export const thumbsScreen = () => import("@/views/thumbnail");
 export const libraryScreen = () => import("@/views/library");
 export const musicScreen = () => import("@/views/music");
 export const voiceScreen = () => import("@/views/voice");
+export const enhanceScreen = () => import("@/views/enhance");
 export const settingsScreen = () => import("@/views/settings");

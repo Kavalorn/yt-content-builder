@@ -16,5 +16,8 @@ export * from "./analytics";
 export * from "./thumb-templates";
 export * from "./voice-pricing";
 export * from "./voice-parts";
+export * from "./local-voice";
 export * from "./asset-sets";
+export * from "./enhance";
+export * from "./mastering";
 export * from "./script";

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
-import { assetLibraryDir, musicProject, thumbRefsDir, ttsProject } from "../../../../platform/config";
+import { assetLibraryDir, enhanceProject, musicProject, thumbRefsDir, ttsProject } from "../../../../platform/config";
 import { VideoAppDirectory } from "../video-apps/video-app.directory";
 
 /**
@@ -18,8 +18,13 @@ export class ReadableFiles {
   }
 
   private roots(): string[] {
-    return [...this.apps.knownRoots(), ttsProject.root, musicProject.root, thumbRefsDir, assetLibraryDir].map((p) =>
-      path.resolve(p).toLowerCase(),
-    );
+    return [
+      ...this.apps.knownRoots(),
+      ttsProject.root,
+      musicProject.root,
+      enhanceProject.root,
+      thumbRefsDir,
+      assetLibraryDir,
+    ].map((p) => path.resolve(p).toLowerCase());
   }
 }

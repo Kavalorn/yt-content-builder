@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { MUSIC_MODES } from "@ycb/contracts";
 import { GATED_STEPS, STEP_KEYS, STEP_TITLES, type StepKey, type StepMode } from "../../../../platform/config";
 import { ModelLimitService } from "../../../assistant/public-api";
 import type { JobStep, MusicMode } from "../../domain/job";
@@ -34,6 +35,9 @@ export class StepControlService {
     if (!step) throw new JobRequestError("немає такого кроку", 404);
     if (step.status !== "waiting" && step.status !== "awaiting_input") {
       throw new JobRequestError(`крок у стані «${step.status}», підтверджувати нічого`);
+    }
+    if (body.musicMode !== undefined && !MUSIC_MODES.includes(body.musicMode)) {
+      throw new JobRequestError(`невідомий режим музики «${String(body.musicMode)}»`);
     }
     const state = this.jobs.state(jobId);
     // Текст фрагмента вже новий, а звук ще старий: далі музика й сцени пішли б за ним.
@@ -90,6 +94,10 @@ export class StepControlService {
     if (STEP_KEYS.indexOf(from) <= STEP_KEYS.indexOf("voice")) this.jobs.patchState(jobId, { voiceRegen: undefined });
     // Новий сценарій — нові блоки: позначки правок і галочки фрагментів стосувались старого.
     if (from === "script") this.jobs.patchState(jobId, { voiceEdits: undefined, voiceMarked: undefined });
+    // «Перезапустити» опис сцен — написати інший: вставлений руками стає заготовкою моделі чи поля.
+    if (from === "storyboard" && this.jobs.state(jobId).sceneNotesManual) {
+      this.jobs.patchState(jobId, { sceneNotesManual: undefined, sceneNotesOwn: true });
+    }
     this.steps.resetFrom(jobId, from);
     this.queue.enqueue(jobId);
     this.journal.stateChanged(jobId);

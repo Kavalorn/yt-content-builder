@@ -32,4 +32,4 @@ export type ServiceHealth = { ok: boolean; loaded: boolean; busy: boolean; op: s
 
 export type ServiceStatus = (ServiceHealth & { url: string }) | { ok: false; url: string };
 
-export const SERVICES: ServiceName[] = ["tts", "music"];
+export const SERVICES: ServiceName[] = ["tts", "music", "enhance"];

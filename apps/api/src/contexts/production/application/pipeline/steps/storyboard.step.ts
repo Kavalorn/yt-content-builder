@@ -6,7 +6,7 @@ import { VideoNaming } from "../../../domain/naming";
 import { ScriptBlocks } from "../../../domain/script-blocks";
 import { ScriptFiles } from "../../../domain/script-files";
 import { StoryboardPrompt } from "../../prompts/storyboard";
-import { PipelineStep, type StepContext } from "../pipeline-step";
+import { NeedsInput, PipelineStep, type StepContext } from "../pipeline-step";
 
 /**
  * Крок «Сценарій сцен»: опис сцен для тексту, що прийшов без нього, —
@@ -17,6 +17,10 @@ import { PipelineStep, type StepContext } from "../pipeline-step";
  * крок пише наново на кожному прогоні — «перезапустити» тут і означає «напиши
  * інший»; виклик один і без інструментів, а сцени після нього однаково
  * будуються наново.
+ *
+ * Опис може дати й людина — вставити в картці кроку (`SceneNotesService`). Такий
+ * крок лишає, а в ручному режимі задачі (`storyboardManual`) модель не кличе
+ * зовсім: чекає тексту.
  */
 @Injectable()
 export class StoryboardStep extends PipelineStep {
@@ -30,8 +34,23 @@ export class StoryboardStep extends PipelineStep {
     const { videoNo, scriptPath } = ctx.state;
     if (videoNo === undefined || !scriptPath) throw new Error("немає сценарію — крок 1 не завершився");
     const file = path.join(VideoNaming.assetsDir(ctx.app, videoNo), ScriptFiles.SCENE_NOTES);
+    const onDisk = await exists(file);
 
-    if (!ctx.state.sceneNotesOwn && (await exists(file))) {
+    if (ctx.state.sceneNotesManual && onDisk) {
+      const sections = ScriptFiles.sections(await readText(file));
+      ctx.log(`опис сцен вставлено вручну (${sections} розділ(ів)) — лишаю його`);
+      ctx.setArtifacts({ sceneNotesPath: file, sections, by: "manual" });
+      return;
+    }
+
+    // Опис, що вже лежить (сценариста чи минулий модельний), — заготовка для поля, а не відповідь.
+    if (ctx.state.storyboardManual) {
+      const blocks = ScriptBlocks.of(await readText(scriptPath)).length;
+      ctx.setArtifacts({ sceneNotesPath: onDisk ? file : undefined, blocks, manual: true });
+      throw new NeedsInput("вставте опис сцен");
+    }
+
+    if (!ctx.state.sceneNotesOwn && onDisk) {
       const sections = ScriptFiles.sections(await readText(file));
       ctx.log(`опис сцен уже написав сценарист (${sections} розділ(ів)) — лишаю його`);
       ctx.setArtifacts({ sceneNotesPath: file, sections, by: "script" });

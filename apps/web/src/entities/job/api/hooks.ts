@@ -302,6 +302,18 @@ export function useEditScript(jobId: string) {
   });
 }
 
+/** Файл опису сцен перечитується за будь-яким ключем: картка тримає його під `finished_at` кроку. */
+export function useEditSceneNotes(jobId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ text }: { text: string; path?: string }) => jobApi.editSceneNotes(jobId, text),
+    onSuccess: (detail, { path }) => {
+      if (path) void client.invalidateQueries({ queryKey: ["file", path] });
+      return absorb(client, detail);
+    },
+  });
+}
+
 /**
  * Оцінка сценарію моделлю. Виклик іде хвилини, і відповідь приходить, коли
  * оцінка вже лежить в артефактах кроку.

@@ -2323,6 +2323,46 @@ exports[`договір API > /api/settings 1`] = `
 }
 `;
 
+exports[`договір API > /api/settings 2`] = `
+{
+  "body": {
+    "autoResumeOnLimit": true,
+    "limited": [],
+    "logTalk": true,
+    "providers": [
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "anthropic",
+        "key": "<залежить від машини>",
+        "needsKey": false,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Claude (підписка)",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "openrouter",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "OpenRouter",
+      },
+      {
+        "fromEnv": "<залежить від машини>",
+        "id": "groq",
+        "key": "<залежить від машини>",
+        "needsKey": true,
+        "note": "<залежить від машини>",
+        "ready": "<залежить від машини>",
+        "title": "Groq",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
 exports[`договір API > /api/stats 1`] = `
 {
   "body": {

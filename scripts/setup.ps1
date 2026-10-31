@@ -9,11 +9,11 @@
 # (services.*.data), і в кеш HuggingFace ($env:HF_HOME).
 #
 #   -SkipWeights   не качати ваги (лише код і оточення)
-#   -Only tts      лише одна аппа: tts | music | web
+#   -Only tts      лише одна аппа: tts | music | enhance | web
 
 param(
     [switch]$SkipWeights,
-    [ValidateSet("", "tts", "music", "web")]
+    [ValidateSet("", "tts", "music", "enhance", "web")]
     [string]$Only = ""
 )
 
@@ -63,7 +63,7 @@ if (-not $env:UV_CACHE_DIR) {
 $env:PYTHONIOENCODING = "utf-8"
 
 # ── код ──────────────────────────────────────────────────────────────────────
-Step "Підмодулі (ACE-Step 1.5)"
+Step "Підмодулі (ACE-Step 1.5, UniPASE)"
 git submodule update --init --recursive
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -99,7 +99,7 @@ if (Wants "web") {
 }
 
 # ── Python-сервіси ───────────────────────────────────────────────────────────
-foreach ($name in @("tts", "music")) {
+foreach ($name in @("tts", "music", "enhance")) {
     if (-not (Wants $name)) { continue }
     $app = Join-Path $Root "apps\$name"
     $data = $config.services.$name.data
@@ -118,6 +118,7 @@ foreach ($name in @("tts", "music")) {
     switch ($name) {
         "tts"    { uv run --frozen --project $app tts-download }
         "music"  { uv run --frozen --project $app music-download --data $data }
+        "enhance" { uv run --frozen --project $app enhance-download --data $data }
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

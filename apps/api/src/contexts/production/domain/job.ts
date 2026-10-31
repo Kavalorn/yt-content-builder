@@ -54,6 +54,13 @@ export type JobState = {
    * переписуючи текст, знімає позначку разом зі старим файлом.
    */
   sceneNotesOwn?: boolean;
+  /**
+   * Опис сцен вставила людина. Крок «Сценарій сцен» його лишає; «перезапустити»
+   * цього кроку віддає опис моделі. Сценарист, переписуючи текст, знімає й цю позначку.
+   */
+  sceneNotesManual?: boolean;
+  /** Опис сцен дасть людина: крок «Сценарій сцен» не кличе модель, а чекає тексту. */
+  storyboardManual?: boolean;
   musicWav?: string;
   musicMp3?: string;
   acts?: { id: number; start: number; end: number; text: string }[];

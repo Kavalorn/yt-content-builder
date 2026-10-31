@@ -67,6 +67,30 @@ describe("промпт сцен і бібліотека", () => {
     expect(prompt).toContain("usable only if the path they build is exactly one of the files above");
   });
 
+  it("без музики Main.tsx не бере підкладку — хоч би що було в прикладі", () => {
+    const kits = [
+      { example: "prev", plumbing: true },
+      { example: "prev", plumbing: false },
+      { example: null, plumbing: false },
+    ] as const;
+    for (const kit of kits) {
+      const withBed = ScenesPrompts.compose(BRIEF, ACTS, { ...facts([]), kit: { ...facts([]).kit, ...kit } }, CLAUDE);
+      expect(withBed).toContain("audio/gpt-six-bed.mp3");
+
+      const silent = ScenesPrompts.compose(
+        { ...BRIEF, bedStatic: null },
+        ACTS,
+        { ...facts([]), kit: { ...facts([]).kit, ...kit } },
+        CLAUDE,
+      );
+      expect(silent).not.toContain("bed.mp3");
+      expect(silent).not.toContain("null");
+      expect(silent).toContain('staticFile("audio/gpt-six-voice.wav")');
+      if (kit.example) expect(silent).toContain("This video has no background music");
+      else expect(silent).not.toContain("BackgroundMusic");
+    }
+  });
+
   it("правка знає ті самі файли — і лише їх", () => {
     const req = { text: "add the logo in act 2", scenes: [], sentences: [], fileBound: ["Logo"], library: [LOGOS] };
     const withLib = ScenesPrompts.fix(BRIEF, ACTS, req, CLAUDE);

@@ -330,6 +330,12 @@ import {
   TOTAL_DURATION as SKX_TOTAL,
   sec as skxSec,
 } from "./why-your-90-of-ai-skills-expire-in-6-mon/timeline";
+import { Main as DeskillingMain } from "./ai-isn-t-replacing-engineers-it-s-making/Main";
+import {
+  FPS as DSK_FPS,
+  TOTAL_DURATION as DSK_TOTAL,
+  sec as dskSec,
+} from "./ai-isn-t-replacing-engineers-it-s-making/timeline";
 
 /* Unused in-progress compositions */
 /* import { Main as FrontendAiMain } from "./frontend-ai/Main";
@@ -867,6 +873,14 @@ export const RemotionRoot: React.FC = () => {
         component={SkillsExpireMain}
         durationInFrames={skxSec(SKX_TOTAL)}
         fps={SKX_FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="AiIsnTReplacingEngineersItSMaking"
+        component={DeskillingMain}
+        durationInFrames={dskSec(DSK_TOTAL)}
+        fps={DSK_FPS}
         width={1920}
         height={1080}
       />

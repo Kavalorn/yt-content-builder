@@ -1,0 +1,60 @@
+[project]
+name = "enhance-service"
+version = "0.1.0"
+description = "Покращення голосу: моделі speech enhancement для пісочниці, за HTTP"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pyservice",
+    # torch і torchaudio — ті самі, що в озвучці: колеса беруться з того ж
+    # кешу uv жорсткими посиланнями, а не качаються вдруге.
+    "torch==2.13.0",
+    "torchaudio==2.11.0",
+    "numpy==2.4.6",
+    "soundfile==0.14.0",
+    "einops==0.8.2",
+    # UniPASE читає конфіги модулів через OmegaConf.
+    "omegaconf==2.3.0",
+    # Sidon: лише підготовка ознак для w2v-BERT 2.0 (SeamlessM4TFeatureExtractor);
+    # версія та сама, що в озвучці.
+    "transformers==4.57.3",
+    # MossFormer2_SE_48K (vendor/mossformer2_se): rotary-позиції уваги; torchinfo
+    # код лише імпортує.
+    "rotary-embedding-torch==0.8.3",
+    "torchinfo>=1.8",
+    # Resemble Enhance (vendor/resemble-enhance): модулі моделі на верхньому рівні
+    # імпортують графіки й таблиці навчання — на прогоні вони не потрібні.
+    "matplotlib>=3.9",
+    "pandas>=2.2",
+    "rich>=13",
+    "tabulate>=0.9",
+    # dereverb_room (vendor/msst_bs_roformer): перевірка типів у декораторах моделі.
+    "beartype>=0.18",
+    # Вирівнювання гучності (leveling.py): лімітер піків — як в озвучці.
+    "scipy==1.18.0",
+    "huggingface-hub>=0.36",
+]
+
+[project.scripts]
+enhance-service = "enhance_service.app:svc.main"
+enhance-download = "enhance_service.download:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/enhance_service"]
+
+[tool.uv]
+# Збірка лише під цю машину: Windows + CUDA. Решта платформ тут не запускається.
+environments = ["sys_platform == 'win32'"]
+
+[tool.uv.sources]
+pyservice = { path = "../../packages/pyservice", editable = true }
+torch = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

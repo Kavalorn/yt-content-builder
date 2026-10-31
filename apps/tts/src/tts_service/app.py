@@ -370,6 +370,106 @@ def plan(body: dict) -> dict:
     }
 
 
+@svc.op("anchor")
+def anchor(body: dict) -> dict:
+    """Новий голос зі свого запису — той самий `create_anchor`, що й у ноутбуці.
+
+    Модель тут не потрібна: обрізка тиші, гучність і нормалізація тексту — чистий
+    DSP, тож ні ваг, ні відеокарти операція не чіпає. Наявний голос не
+    перезаписується: задачі, озвучені ним, тримають чанки під старий anchor.
+    """
+    import qwen3tts as q
+
+    cfg = q.Config(project_root=svc.data, voice_name=body["voice"])
+    if cfg.anchor_json.exists():
+        raise ValueError(f"голос «{cfg.voice_name}» уже є")
+    source = Path(body["source"])
+    made = q.create_anchor(cfg, source, body["text"], verbose=True,
+                           source_meta={"kind": "upload", "path": str(source), "file": body.get("file")})
+    return {
+        "voice": cfg.voice_name,
+        "path": str(cfg.anchor_wav),
+        "duration": made.duration,
+        "sec_per_char": made.sec_per_char,
+    }
+
+
+@svc.op("retext")
+def retext(body: dict) -> dict:
+    """Виправлений текст наявного голосу — запис лишається той самий.
+
+    Як і `anchor`, без моделі й відеокарти. Готові чанки задач не чіпаються:
+    `kept_chunk` звіряє їх із текстом сценарію, а не еталона.
+    """
+    import qwen3tts as q
+
+    cfg = q.Config(project_root=svc.data, voice_name=body["voice"])
+    if not cfg.anchor_json.exists():
+        raise ValueError(f"немає голосу «{cfg.voice_name}»")
+    made = q.retext_anchor(cfg, body["text"])
+    return {"voice": cfg.voice_name, "text": made.ref_text, "sec_per_char": made.sec_per_char}
+
+
+#: Тимчасовий проєкт пісочниці: чанки живуть тут, поки склеюються, і прибираються.
+LAB_PREFIX = "_lab-"
+
+
+@svc.op("speak")
+def speak(body: dict) -> dict:
+    """Пісочниця «Голос»: текст → запис голосом каналу тим самим шляхом, що й відео.
+
+    План, чанки з QC і ретраями, паузи після крапок, склейка — але без таймінгів
+    слів і без відновлення: це проба голосу, а не озвучка. Чанки лягають у
+    тимчасовий проєкт `_lab-…`, у `out` — лише фінал, а проєкт прибирається.
+    Модель лишається в памʼяті: наступний дубль зазвичай іде одразу за цим.
+    """
+    import qwen3tts as q
+    import soundfile as sf
+
+    # Операція в сервісі одна за раз, тож будь-який `_lab-…` на диску — залишок
+    # прогону, який обірвали разом із процесом.
+    projects = svc.data / "output" / "projects"
+    for stale in projects.glob(f"{LAB_PREFIX}*"):
+        shutil.rmtree(stale, ignore_errors=True)
+
+    cfg = q.Config(project_root=svc.data, voice_name=body["voice"],
+                   project_name=f"{LAB_PREFIX}{time.time_ns()}")
+    if body.get("seed") is not None:
+        cfg.seed = int(body["seed"])
+    if not cfg.anchor_json.exists():
+        raise ValueError(f"немає голосу «{cfg.voice_name}»")
+    out = Path(body["out"])
+    try:
+        chunks, _ = do_plan(q, cfg, body["text"], save=False)
+        studio = q.Studio(cfg, verbose=True, tts=svc.model())
+        metas = generate_chunks(q, studio, cfg, chunks, int(body.get("retries", 2)),
+                                {c.id: None for c in chunks})
+        del studio
+
+        check_cancel()
+        fix_pauses(q, cfg, chunks, metas)
+        check_cancel()
+        emit("progress", stage="assemble", done=len(chunks), total=len(chunks), message="склеюю чанки")
+        final = q.assemble(cfg, chunks, make_mp3=False)
+        # Як у відео: межі слів — з вирівнювання, паузи між ними тихіші.
+        words = q.word_times(cfg, chunks, save=False, sentences=False, verbose=False)["words"]
+        ducked = q.duck_pauses(cfg, final, words)
+        if ducked:
+            log(f"паузи між словами тихіші на {cfg.duck_db:g} дБ: {ducked}")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(final, out)
+    finally:
+        shutil.rmtree(cfg.proj_dir, ignore_errors=True)
+
+    return {
+        "path": str(out),
+        "duration": round(sf.info(str(out)).duration, 2),
+        "seed": cfg.seed,
+        "chunks": [chunk_summary(m) for m in metas],
+        "chunks_with_problems": [m["id"] for m in metas if m.get("problems")],
+    }
+
+
 @svc.op("synthesize")
 def synthesize(body: dict) -> dict:
     import qwen3tts as q
@@ -434,6 +534,15 @@ def synthesize(body: dict) -> dict:
     check_cancel()
     emit("progress", stage="assemble", done=1, total=2, message="рахую тайминги слів")
     timing = q.word_times(cfg, chunks, sentences=not body.get("no_sentences", False), verbose=True)
+    # Після таймінгів: довжина не міняється, мітки слів лишаються точними. Склейка
+    # щоразу збирає фінал із чистих чанків, тож двічі паузи не приглушаться.
+    ducked = q.duck_pauses(cfg, final_wav, timing["words"])
+    if ducked:
+        log(f"паузи між словами тихіші на {cfg.duck_db:g} дБ: {ducked}")
+        if mp3.exists():
+            from qwen3tts.audio import to_mp3
+
+            to_mp3(final_wav, mp3, cfg.mp3_bitrate)
     toon = cfg.final_dir / f"{cfg.project_name}.toon"
     if toon.exists():
         emit("artifact", key="toon", path=str(toon))

@@ -25,3 +25,4 @@ export type { HuntTarget } from "./domain/logo-hunt";
 
 /** Порти, якими бібліотека питає виробництво; реалізує їх виробництво. */
 export { TrackUsage, type TrackUse } from "./application/ports/track-usage.port";
+export { VoiceUsage, type VoiceUse } from "./application/ports/voice-usage.port";

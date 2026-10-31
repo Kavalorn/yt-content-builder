@@ -2,6 +2,7 @@ import { Body, Controller, HttpCode, Param, Patch, Post, Put, Res } from "@nestj
 import type { Response } from "express";
 import type { StepKey, StepMode } from "../../../../platform/config";
 import { StepControlService, type Approval } from "../../application/actions/step-control.service";
+import { SceneNotesService } from "../../application/script/scene-notes.service";
 import { ScriptEditService } from "../../application/script/script-edit.service";
 import { ScriptReviewService } from "../../application/script/script-review.service";
 import { JobViews } from "../../application/views/job-views.service";
@@ -16,6 +17,7 @@ export class StepsController {
   constructor(
     private readonly control: StepControlService,
     private readonly scripts: ScriptEditService,
+    private readonly sceneNotes: SceneNotesService,
     private readonly reviews: ScriptReviewService,
     private readonly views: JobViews,
   ) {}
@@ -52,6 +54,18 @@ export class StepsController {
   async editScript(@Param("id") jobId: string, @Body() body: { text?: unknown } | undefined) {
     try {
       await this.scripts.edit(jobId, body?.text);
+    } catch (error) {
+      throw httpFailure(error, 500);
+    }
+    return this.views.payload(jobId);
+  }
+
+  /** Опис сцен, вставлений руками; модель не кличеться. Крок, що чекав тексту, іде далі. */
+  @Put("scene-notes")
+  @HttpCode(200)
+  async editSceneNotes(@Param("id") jobId: string, @Body() body: { text?: unknown } | undefined) {
+    try {
+      await this.sceneNotes.save(jobId, body?.text);
     } catch (error) {
       throw httpFailure(error, 500);
     }

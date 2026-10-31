@@ -22,6 +22,16 @@ import { Slider } from "./slider";
 // хочуть, натискаючи «play» у сусідньому рядку. Тому звучить рівно один.
 let sounding: HTMLAudioElement | null = null;
 
+/** Цей програвач зараз звучить — сусід, що грав, замовкає. */
+export function claimSound(el: HTMLAudioElement): void {
+  if (sounding && sounding !== el) sounding.pause();
+  sounding = el;
+}
+
+export function releaseSound(el: HTMLAudioElement | null): void {
+  if (sounding === el) sounding = null;
+}
+
 export function AudioPlayer({
   src,
   durationSec = null,
@@ -42,17 +52,15 @@ export function AudioPlayer({
   const [total, setTotal] = useState(durationSec ?? 0);
 
   useEffect(() => {
-    return () => {
-      if (sounding === ref.current) sounding = null;
-    };
+    const el = ref.current;
+    return () => releaseSound(el);
   }, []);
 
   const toggle = () => {
     const el = ref.current;
     if (!el) return;
     if (el.paused) {
-      if (sounding && sounding !== el) sounding.pause();
-      sounding = el;
+      claimSound(el);
       setLoading(true);
       void el.play().catch(() => setLoading(false));
     } else {

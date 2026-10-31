@@ -29,6 +29,8 @@ export type CreateJobInput = {
   researchDoc?: ResearchDoc | null;
   /** `manual` — мініатюру принесе людина файлом, і крок не кличе модель. */
   thumbMode?: ThumbMode;
+  /** `manual` — опис сцен вставить людина: крок «Сценарій сцен» чекатиме тексту. */
+  storyboardMode?: "model" | "manual";
   /** Шаблон мініатюри: не передано — типовий, `null` — без свого, крок візьме типовий. */
   thumbTemplate?: string | null;
   targetSec: number;
@@ -231,6 +233,8 @@ export const jobApi = {
     http.put<JobDetail>(`/api/jobs/${id}/voice/chunks/${chunk}`, { text }),
   /** Сценарій, виправлений у картці, — у файл і на замір чанкером. */
   editScript: (id: string, text: string) => http.put<JobDetail>(`/api/jobs/${id}/script`, { text }),
+  /** Опис сцен, вставлений руками; крок, що чекав тексту, іде далі. */
+  editSceneNotes: (id: string, text: string) => http.put<JobDetail>(`/api/jobs/${id}/scene-notes`, { text }),
   /** Оцінка сценарію моделлю: відповідь приходить, коли оцінка вже в артефактах кроку. */
   reviewScript: (id: string) => http.post<JobDetail>(`/api/jobs/${id}/script/review`),
   /** Переписати сценарій за вибраними зауваженнями оцінки — номери з нуля. */

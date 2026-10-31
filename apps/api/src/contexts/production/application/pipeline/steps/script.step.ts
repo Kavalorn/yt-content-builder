@@ -143,7 +143,7 @@ export class ScriptStep extends PipelineStep {
     // Опис минулого прогону — геть: не напише модель новий — сцени не підуть за старим текстом.
     // Разом із позначкою «опис від кроку «Сценарій сцен»»: інакше той переписав би новий опис сценариста.
     await rm(brief.sceneNotesPath, { force: true });
-    ctx.patch({ sceneNotesOwn: undefined });
+    ctx.patch({ sceneNotesOwn: undefined, sceneNotesManual: undefined });
     return { reading: await this.writer.write(ctx, brief), material: material && { ...material, find } };
   }
 
@@ -160,10 +160,10 @@ export class ScriptStep extends PipelineStep {
 
   /**
    * Опис сцен необов'язковий: немає файлу — його напише крок «Сценарій сцен».
-   * Опис від того кроку (минулого прогону) — не сценаристів, і тут не показується.
+   * Опис від того кроку (минулого прогону) чи вставлений людиною — не сценаристів, і тут не показується.
    */
   private static async sceneNotes(ctx: StepContext, file: string, blocks: number, manual: boolean) {
-    if (ctx.state.sceneNotesOwn || !(await exists(file))) {
+    if (ctx.state.sceneNotesOwn || ctx.state.sceneNotesManual || !(await exists(file))) {
       if (!manual) ctx.log("модель не написала опис сцен — його напише крок «Сценарій сцен» з самого тексту", "warn");
       return null;
     }

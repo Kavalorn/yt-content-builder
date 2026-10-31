@@ -25,6 +25,7 @@ export {
   useJob,
   useJobs,
   useEditScript,
+  useEditSceneNotes,
   useFixScript,
   useReviewScript,
   usePublish,

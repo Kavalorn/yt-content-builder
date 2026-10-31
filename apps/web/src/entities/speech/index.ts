@@ -1,4 +1,9 @@
 export {
+  useAddVoice,
+  useEditVoice,
+  useRemoveVoice,
+  useVoiceAnchors,
+  type NewVoiceInput,
   useCancelVoiceLab,
   useRedoVoicePart,
   useRefreshVoiceModels,

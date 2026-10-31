@@ -24,7 +24,8 @@ export type SceneBrief = {
   timelineCsvPath: string;
   srcDir: string;
   voiceStatic: string;
-  bedStatic: string;
+  /** `null` — відео без музики. */
+  bedStatic: string | null;
   /** Гучність підкладки під начиткою. Дефолт `BackgroundMusic` і є 0.1. */
   bedVolume: number;
   voiceSec: number;
@@ -366,35 +367,52 @@ function timelineItem(b: SceneBrief, kit: AppKit): string {
    AUDIO_DURATION to TOTAL_DURATION.`;
 }
 
+/** Відео без музики: приклад каналу її має, тож сказати треба прямо, інакше модель скопіює й підкладку. */
+const NO_MUSIC = `This video has no background music: leave out <BackgroundMusic> and any other music
+   track, even though the example has one — there is no bed file for this video.`;
+
 function mainItem(b: SceneBrief, kit: AppKit): string {
   if (kit.example && kit.plumbing) {
+    const layers = b.bedStatic
+      ? `<Audio src={staticFile("${b.voiceStatic}")} />,
+   <BackgroundMusic src="${b.bedStatic}" volume={${b.bedVolume}} />, <Bg />, the SCENES map`
+      : `<Audio src={staticFile("${b.voiceStatic}")} />, <Bg />, the SCENES map`;
+    const level = b.bedStatic
+      ? `Use exactly volume={${b.bedVolume}}, whatever the example uses: its level was set for its
+   own track, for a reason written in its own comment, and that reason does not apply here.`
+      : NO_MUSIC;
     return `3. src/${b.slug}/Main.tsx
    Follow src/${kit.example}/Main.tsx exactly:
-   <Audio src={staticFile("${b.voiceStatic}")} />,
-   <BackgroundMusic src="${b.bedStatic}" volume={${b.bedVolume}} />, <Bg />, the SCENES map
+   ${layers}
    wrapped in Sequence + Scene, and <Overlay /> last. Keep
    showInTimeline={showScenesInTimeline(SCENES.length)} on the Sequence: Studio rebuilds its
    timeline tree on every played frame, and on a film this long the scene rows alone halve
    the preview frame rate. The prop is Studio-only — the render never sees it.
-   Use exactly volume={${b.bedVolume}}, whatever the example uses: its level was set for its
-   own track, for a reason written in its own comment, and that reason does not apply here.`;
+   ${level}`;
   }
 
   if (kit.example) {
+    const files = b.bedStatic
+      ? `the narration staticFile("${b.voiceStatic}")
+   and the background music "${b.bedStatic}" at exactly volume ${b.bedVolume}, whatever the
+   example uses — its level was set for its own track.`
+      : `the narration staticFile("${b.voiceStatic}").
+   ${NO_MUSIC}`;
     return `3. src/${b.slug}/Main.tsx
    Follow src/${kit.example}/Main.tsx exactly — the same layers in the same order and the
-   same components, with this video's files: the narration staticFile("${b.voiceStatic}")
-   and the background music "${b.bedStatic}" at exactly volume ${b.bedVolume}, whatever the
-   example uses — its level was set for its own track. Keep whatever the example does to
+   same components, with this video's files: ${files} Keep whatever the example does to
    hide scene rows from the Studio timeline on long films.`;
   }
 
-  return `3. src/${b.slug}/Main.tsx — one <AbsoluteFill> with, in this order:
-   - <Audio src={staticFile("${b.voiceStatic}")} /> (Audio from @remotion/media) — the
-     narration, at full volume;
+  const music = b.bedStatic
+    ? `
    - the background music "${b.bedStatic}" at volume ${b.bedVolume}, with a short fade-in and a
      fade-out that lands at the very end of the outro, so it never cuts off mid-note. Make it
-     a reusable src/shared/BackgroundMusic.tsx — every later video needs the same thing;
+     a reusable src/shared/BackgroundMusic.tsx — every later video needs the same thing;`
+    : "";
+  return `3. src/${b.slug}/Main.tsx — one <AbsoluteFill> with, in this order:
+   - <Audio src={staticFile("${b.voiceStatic}")} /> (Audio from @remotion/media) — the
+     narration, at full volume;${music}
    - the persistent background of the channel (src/shared/, CLAUDE.md rule 15);
    - SCENES.map(...), each scene in <Sequence from={sec(scene.start)}
      durationInFrames={sec(scene.end) - sec(scene.start)} layout="none"

@@ -124,6 +124,11 @@ export function StepReview({
     return <ScenesReview job={job} step={step} />;
   }
 
+  // Опис сцен не вийшов у моделі (найчастіше — ліміт): свій вставлений теж знімає зрив.
+  if (step.key === "storyboard" && step.status === "failed") {
+    return <StoryboardReview jobId={job.id} step={step} />;
+  }
+
   if (!hasResult(step.status) && !isBlocked(step.status)) return null;
 
   switch (step.key) {

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, qk } from "@/shared/api";
-import type { VoiceLab, VoiceModels, VoiceSample, VoiceTake } from "@/shared/api";
+import type { VoiceAnchor, VoiceLab, VoiceModels, VoiceSample, VoiceTake } from "@/shared/api";
 
 /**
  * Пісочниця моделей мовлення OpenRouter — сторінка «Голос».
@@ -56,6 +56,62 @@ export function useVoiceSamples() {
     queryKey: qk.voiceSamples,
     queryFn: () => http.get<VoiceSample[]>("/api/voice/samples"),
     staleTime: 10 * 60_000,
+  });
+}
+
+// ── голоси локальної озвучки ────────────────────────────────────────────────
+
+export function useVoiceAnchors() {
+  return useQuery({
+    queryKey: qk.voiceAnchors,
+    queryFn: () => http.get<VoiceAnchor[]>("/api/voice/anchors"),
+  });
+}
+
+/**
+ * Новий чи прибраний голос видно ще в трьох списках: вибір голосу задачі,
+ * еталони пісочниці OpenRouter і сирі записи в «Покращенні голосу».
+ */
+const voicesChanged = (client: ReturnType<typeof useQueryClient>, anchors: VoiceAnchor[]) => {
+  client.setQueryData(qk.voiceAnchors, anchors);
+  for (const queryKey of [qk.voices, qk.voiceSamples, qk.enhanceSources]) {
+    void client.invalidateQueries({ queryKey });
+  }
+};
+
+export type NewVoiceInput = { name: string; text: string; file: File };
+
+export function useAddVoice() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, text, file }: NewVoiceInput) => {
+      const body = new FormData();
+      body.set("file", file);
+      body.set("fileName", file.name);
+      body.set("name", name);
+      body.set("text", text);
+      return http.form<VoiceAnchor[]>("/api/voice/anchors", body);
+    },
+    onSuccess: (anchors) => voicesChanged(client, anchors),
+  });
+}
+
+/** Відсутнє поле лишається як є. Невдача теж перечитує список: текст міг уже змінитись, а ім'я — ні. */
+export function useEditVoice() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ voice, ...change }: { voice: string; name?: string; text?: string }) =>
+      http.patch<VoiceAnchor[]>(`/api/voice/anchors/${encodeURIComponent(voice)}`, change),
+    onSuccess: (anchors) => voicesChanged(client, anchors),
+    onError: () => void client.invalidateQueries({ queryKey: qk.voiceAnchors }),
+  });
+}
+
+export function useRemoveVoice() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => http.del<VoiceAnchor[]>(`/api/voice/anchors/${encodeURIComponent(name)}`),
+    onSuccess: (anchors) => voicesChanged(client, anchors),
   });
 }
 

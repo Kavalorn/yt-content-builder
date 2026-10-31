@@ -11,6 +11,7 @@
 | `apps/video` | Remotion: сцены и рендер — одна аппа на все каналы, в ней папка на канал (`channels/devlogic` — первая) | `npx remotion` из её корня |
 | `apps/tts` | озвучка Qwen3-TTS, тайминги слов и предложений | HTTP, порт 4331 |
 | `apps/music` | музыкальная подложка ACE-Step 1.5 | HTTP, порт 4332 |
+| `apps/enhance` | песочница улучшения голоса: UniPASE и следующие модели | HTTP, порт 4333 |
 | `apps/gemini-extension` | расширение Chrome: вкладка Gemini с промптом и эталонами для миниатюры | `postMessage` со страницы |
 | `packages/pyservice` | общий каркас Python-сервисов | библиотека |
 

@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { ChevronRightIcon, ExternalLinkIcon, RefreshCwIcon, ScissorsIcon, StarIcon } from "lucide-react";
-import { fileUrl, VoiceParts, type VoiceModel, type VoiceSample } from "@/shared/api";
+import { fileUrl, LocalVoice, VoiceParts, type VoiceModel, type VoiceSample } from "@/shared/api";
 import { cn, fmt, MODEL_ORDERS, modelOrder, sortModels, useNow, useStored, type ModelOrder } from "@/shared/lib";
 import {
   AudioPlayer,
@@ -15,7 +15,6 @@ import {
   LogBox,
   LogLine,
   Note,
-  Progress,
   Segmented,
   Select,
   SelectContent,
@@ -37,7 +36,8 @@ import {
 } from "@/entities/speech";
 import { mergeOptions, parseOptions, styleOptions, styleSlugs } from "../model/options";
 import { estimateLine, priceKey, providerLine, shortPrice, usd } from "../model/pricing";
-import { TakeList } from "./TakeList";
+import { RunState, runLabel, TakesPanel, type Scope } from "./bench-parts";
+import { LocalBench, LocalRow } from "./LocalBench";
 
 const DEFAULT_TEXT =
   "In this video we will look at how a deployment pipeline actually works, step by step, " +
@@ -50,14 +50,8 @@ const MAX_PARTS_CHARS = 60_000;
 const MAX_TAKES = 4;
 /** Radix не бере порожнє значення пункту — «без клону» має своє. */
 const NO_CLONE = "—";
-
-/** Які записи показувати: цієї моделі, усіх моделей на поточному тексті чи всі. */
-type Scope = "model" | "text" | "all";
-const SCOPES = [
-  { value: "model", label: "ця модель" },
-  { value: "text", label: "цей текст" },
-  { value: "all", label: "усі" },
-] as const satisfies readonly { value: Scope; label: string }[];
+/** Що в пошуку лишає видно локальну модель. */
+const LOCAL_SEARCH = "qwen3-tts локально local";
 
 /** Спільне для всіх моделей: їх порівнюють на одному тексті. */
 type Shared = {
@@ -109,6 +103,9 @@ export function VoiceLab() {
 
   const models = catalog?.models ?? [];
   const selected = models.find((m) => m.id === picked) ?? null;
+  const local = picked === LocalVoice.model;
+  // Локальна стоїть над каталогом завжди, хіба що пошук явно про інше.
+  const localShown = !query.trim() || LOCAL_SEARCH.includes(query.trim().toLowerCase());
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -182,6 +179,7 @@ export function VoiceLab() {
         {catalog?.error && <ErrorNote error={new Error(catalog.error)} />}
 
         <div className="max-h-[70vh] overflow-y-auto rounded-md border">
+          {localShown && <LocalRow active={local} onPick={() => setPicked(LocalVoice.model)} />}
           {isLoading && <Note className="p-3">Тягну каталог OpenRouter</Note>}
           {!isLoading && shown.length === 0 && (
             <Note className="p-3">{onlyFavorites ? "Обраних ще немає" : "Нічого не знайшлось"}</Note>
@@ -199,7 +197,9 @@ export function VoiceLab() {
         </div>
       </div>
 
-      {selected ? (
+      {local ? (
+        <LocalBench models={models} text={text} setText={setText} scope={scope} setScope={setScope} />
+      ) : selected ? (
         <ModelBench
           key={selected.id}
           model={selected}
@@ -286,7 +286,6 @@ function ModelBench({
   } = shared;
 
   const { data: lab } = useVoiceLab();
-  const { data: gallery = [] } = useVoiceTakes(scope === "model" ? model.id : null);
   // Записи самої моделі — з них темп для поділу на частини, хоч би що показував перемикач.
   const { data: own = [] } = useVoiceTakes(model.id);
   const { data: samples = [] } = useVoiceSamples();
@@ -350,11 +349,6 @@ function ModelBench({
   const onRedo =
     running || redo.isPending ? undefined : (path: string, part: number) => redo.mutate({ take: path, part });
 
-  const runTakes = mine ? (lab?.takes ?? []) : [];
-  const pending = mine && running && lab ? Math.max(0, lab.count - lab.takes.length) : 0;
-  const saved = gallery.filter(
-    (t) => !runTakes.some((r) => r.path === t.path) && (scope !== "text" || t.text.trim() === text.trim()),
-  );
   const busyWith = running && !mine ? models.find((m) => m.id === lab?.model) : null;
 
   return (
@@ -485,7 +479,7 @@ function ModelBench({
           <RunState
             lab={lab}
             now={now}
-            other={mine ? null : (busyWith?.name ?? lab.model)}
+            other={mine ? null : runLabel(lab.model, busyWith?.name)}
             stopping={cancel.isPending}
             onCancel={() => cancel.mutate()}
           />
@@ -522,30 +516,15 @@ function ModelBench({
         )}
       </div>
 
-      {(runTakes.length > 0 || pending > 0) && (
-        <Section title="Цей прогін">
-          <TakeList takes={runTakes} pending={pending} withText={false} onRedo={onRedo} />
-        </Section>
-      )}
-
-      <Section
-        title="Записи"
-        meta={saved.length ? String(saved.length) : undefined}
-        info="Усе, що озвучували в цій пісочниці. «Цей текст» — записи всіх моделей на поточному тексті: так їх і порівнюють. Файли — в output/openrouter/ даних озвучки."
-        aside={<Segmented<Scope> value={scope} options={SCOPES} onChange={setScope} />}
-      >
-        {saved.length ? (
-          <TakeList takes={saved} withModel={scope !== "model"} text={text} onText={setText} onRedo={onRedo} />
-        ) : (
-          <Note className="text-xs">
-            {scope === "model"
-              ? "Ця модель тут ще не звучала"
-              : scope === "text"
-                ? "Цей текст ще не озвучували"
-                : "Порожньо"}
-          </Note>
-        )}
-      </Section>
+      <TakesPanel
+        model={model.id}
+        lab={lab}
+        scope={scope}
+        setScope={setScope}
+        text={text}
+        onText={setText}
+        onRedo={onRedo}
+      />
     </div>
   );
 }
@@ -695,69 +674,6 @@ function ModelHeader({ model }: { model: VoiceModel }) {
         {model.voices.length > 0 && ` · голосів ${model.voices.length}`}
         {cloning && " · клонує голос"}
       </span>
-    </div>
-  );
-}
-
-function RunState({
-  lab,
-  now,
-  other,
-  stopping,
-  onCancel,
-}: {
-  lab: NonNullable<ReturnType<typeof useVoiceLab>["data"]>;
-  now: number;
-  /** Прогін іде на іншій моделі — яка саме. */
-  other: string | null;
-  stopping: boolean;
-  onCancel: () => void;
-}) {
-  const p = lab.progress;
-  const share = p && p.total > 0 ? Math.min(1, p.done / p.total) : 0;
-  const since = lab.startedAt ? now - lab.startedAt : 0;
-  return (
-    <div className="grid gap-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <b className="text-sm">
-          {other ? `озвучує ${other} · ` : ""}
-          {p ? `${p.done} із ${p.total} · ${p.message ?? "записую"}` : "записую"}
-        </b>
-        <span className="text-muted-foreground font-mono text-xs tabular-nums">
-          {lab.spent > 0 ? `$${usd(lab.spent)} · ` : ""}
-          {fmt.stopwatch(since)}
-        </span>
-      </div>
-      <Progress value={Math.round(share * 100)} />
-      <Button variant="outline" className="w-full" disabled={stopping} onClick={onCancel}>
-        Зупинити
-      </Button>
-    </div>
-  );
-}
-
-function Section({
-  title,
-  meta,
-  info,
-  aside,
-  children,
-}: {
-  title: string;
-  meta?: string;
-  info?: string;
-  aside?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-1 text-sm font-medium">
-        {title}
-        {meta && <span className="text-muted-foreground text-xs font-normal tabular-nums">· {meta}</span>}
-        {info && <InfoTip>{info}</InfoTip>}
-        {aside && <div className="ml-auto">{aside}</div>}
-      </div>
-      {children}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { Job, JobState } from "../../../domain/job";
-import type { StepContext } from "../pipeline-step";
+import { NeedsInput, type StepContext } from "../pipeline-step";
 import { StoryboardStep } from "./storyboard.step";
 
 /**
@@ -86,6 +86,47 @@ describe("крок «Сценарій сцен»", () => {
 
     expect(t.calls.call).toHaveBeenCalledOnce();
     expect(readFileSync(t.notesPath, "utf8")).toBe(`${NOTES}\n`);
+  });
+
+  it("опис, вставлений руками, лишається — моделі не кличемо", async () => {
+    const t = setup({ sceneNotesManual: true });
+    writeFileSync(t.notesPath, "## Block 1 — свій\nкадр з графіком\n");
+
+    await t.step.run(t.ctx);
+
+    expect(t.calls.call).not.toHaveBeenCalled();
+    expect(readFileSync(t.notesPath, "utf8")).toBe("## Block 1 — свій\nкадр з графіком\n");
+    expect(t.artifacts()).toMatchObject({ by: "manual", sections: 1 });
+  });
+
+  it("ручний режим — чекає тексту, а опис сценариста стає заготовкою", async () => {
+    const t = setup({ storyboardManual: true });
+    writeFileSync(t.notesPath, NOTES);
+
+    await expect(t.step.run(t.ctx)).rejects.toBeInstanceOf(NeedsInput);
+
+    expect(t.calls.call).not.toHaveBeenCalled();
+    expect(t.artifacts()).toMatchObject({ sceneNotesPath: t.notesPath, blocks: 2, manual: true });
+  });
+
+  it("ручний режим без опису на диску — теж чекає, заготовки немає", async () => {
+    const t = setup({ storyboardManual: true });
+
+    await expect(t.step.run(t.ctx)).rejects.toBeInstanceOf(NeedsInput);
+
+    expect(t.calls.call).not.toHaveBeenCalled();
+    expect(t.artifacts()).toMatchObject({ blocks: 2, manual: true });
+    expect(t.artifacts().sceneNotesPath).toBeUndefined();
+  });
+
+  it("ручний режим, опис уже вставлено — іде далі", async () => {
+    const t = setup({ storyboardManual: true, sceneNotesManual: true });
+    writeFileSync(t.notesPath, NOTES);
+
+    await t.step.run(t.ctx);
+
+    expect(t.calls.call).not.toHaveBeenCalled();
+    expect(t.artifacts()).toMatchObject({ by: "manual", sections: 2 });
   });
 
   it("відповідь без розділів — помилка, файл не з'являється", async () => {

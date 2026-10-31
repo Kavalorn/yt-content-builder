@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import type { Step } from "@/shared/api";
@@ -8,7 +8,8 @@ import { InfoTip, Label } from "@/shared/ui";
 /**
  * Опис сцен — що показати в кожному блоці й на яких фактах. З нього крок
  * «Сцени» будує картинку. Пише його або сценарист разом із текстом (`script`),
- * або крок «Сценарій сцен» з самого тексту (`model`). Згорнутий: головне в
+ * або крок «Сценарій сцен» з самого тексту (`model`), або його вставила людина
+ * (`manual`). Згорнутий: головне в
  * картці — не він.
  *
  * Файл читається заново після кожного прогону кроку: новий опис лягає туди ж,
@@ -19,11 +20,14 @@ export function SceneNotes({
   path,
   sections,
   by,
+  actions,
 }: {
   step: Step;
   path: string;
   sections?: number;
-  by: "script" | "model";
+  by: "script" | "model" | "manual";
+  /** Кнопки праворуч у шапці — «Правити» на кроці «Сценарій сцен». */
+  actions?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const notes = useQuery({
@@ -53,6 +57,11 @@ export function SceneNotes({
               Модель написала його разом із текстом: що показати в кожному блоці, точні цифри, імена й
               цитати з джерел. З нього крок «Сцени» будує картинку; начитка при цьому важить більше.
             </p>
+          ) : by === "manual" ? (
+            <p>
+              Вставлено вручну. З нього крок «Сцени» будує картинку; начитка при цьому важить більше.
+              «Перезапустити» віддає опис моделі.
+            </p>
           ) : (
             <p>
               Написано з готового тексту, бо він прийшов без опису: що показати в кожному блоці. Фактів
@@ -62,9 +71,12 @@ export function SceneNotes({
           )}
           <p>Немає опису — сцени будуються з самої начитки.</p>
         </InfoTip>
-        {sections !== undefined && (
-          <span className="text-muted-foreground ml-auto text-xs tabular-nums">розділів: {sections}</span>
-        )}
+        <span className="ml-auto flex items-center gap-2">
+          {sections !== undefined && (
+            <span className="text-muted-foreground text-xs tabular-nums">розділів: {sections}</span>
+          )}
+          {actions}
+        </span>
       </div>
       {open && notes.data !== undefined && (
         <pre className="bg-sunken max-h-96 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">

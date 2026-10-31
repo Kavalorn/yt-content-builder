@@ -40,6 +40,7 @@ const MUSIC_OPTIONS: { value: MusicMode; label: string }[] = [
   { value: "pick", label: "готовий трек із каталогу" },
   { value: "random", label: "випадковий, що підходить за довжиною" },
   { value: "generate", label: "згенерувати під довжину озвучки" },
+  { value: "none", label: "без музики" },
 ];
 
 const MODE_OPTIONS = [
@@ -106,6 +107,8 @@ export function CreateJobForm() {
   // Мініатюра своєю картинкою: тут обіцяти нічого не треба — файл приносять уже
   // на кроці, коли видно, з чого його робити.
   const handThumb = draft.thumbMode === "manual";
+  // Опис сцен своїм текстом: його вставляють на кроці, коли видно блоки сценарію.
+  const handStoryboard = draft.storyboardMode === "manual";
   /**
    * Шаблон мініатюри цієї задачі. `undefined` — не чіпали: піде типовий зі
    * сторінки мініатюр. У чернетку не пишеться — типовий міняють там, і стара
@@ -131,6 +134,7 @@ export function CreateJobForm() {
         researchDoc:
           manual || !draft.research ? null : { name: draft.research.name, text: draft.research.text },
         thumbMode: draft.thumbMode,
+        storyboardMode: draft.storyboardMode,
         // Не чіпали вибір — хай сервер візьме типовий на мить створення.
         ...(!handThumb && thumbTemplate !== undefined ? { thumbTemplate } : {}),
         targetSec,
@@ -293,7 +297,11 @@ export function CreateJobForm() {
           />
         </Field>
 
-        <Field label="Голос" as="div">
+        <Field
+          label="Голос"
+          as="div"
+          info="Еталонний запис, на який спирається озвучка. Новий голос додають зі свого запису на сторінці «Голос»."
+        >
           <Select value={voice} onValueChange={(next) => draft.patch({ voice: next })}>
             <SelectTrigger>
               <SelectValue />
@@ -378,6 +386,7 @@ export function CreateJobForm() {
               Ручний сценарій крок кладе на диск, міряє й чекає вашого «далі»: там його можна оцінити й
               виправити за оцінкою.
             </p>
+            <p>Ручний опис сцен — крок чекатиме вашого тексту, модель його не пише.</p>
             <p>Ручна мініатюра — на кроці буде поле для картинки, модель кадрів не малює.</p>
           </InfoTip>
         </div>
@@ -414,6 +423,16 @@ export function CreateJobForm() {
                   draft.setStepMode("script", choice);
                 }}
               />
+            ) : key === "storyboard" ? (
+              <Segmented<ManualChoice>
+                value={handStoryboard ? "manual" : modeOf("storyboard")}
+                options={MANUAL_MODE_OPTIONS}
+                onChange={(choice) => {
+                  if (choice === "manual") return draft.patch({ storyboardMode: "manual" });
+                  draft.patch({ storyboardMode: "model" });
+                  draft.setStepMode("storyboard", choice);
+                }}
+              />
             ) : key === "thumb" ? (
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {/* Чим малювати: шаблон за замовчуванням каналу зі сторінки мініатюр
@@ -446,6 +465,10 @@ export function CreateJobForm() {
                   }}
                 />
               </div>
+            ) : key === "music" && draft.musicMode === "none" ? (
+              // Підтверджувати нічого: сервер усе одно пустить такий крок сам.
+              // Режим не скидаємо — повернення музики поверне й його.
+              <span className="text-muted-foreground text-xs">без музики</span>
             ) : (
               <Segmented
                 value={modeOf(key)}

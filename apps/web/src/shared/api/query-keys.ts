@@ -32,9 +32,17 @@ export const qk = {
   /** Пісочниця голосу OpenRouter: каталог, еталони каналу, прогін і записи. */
   voiceModels: ["voice", "models"] as const,
   voiceSamples: ["voice", "samples"] as const,
+  /** Голоси локальної озвучки — ті, що обирають у задачі. */
+  voiceAnchors: ["voice", "anchors"] as const,
   voiceLab: ["voice", "lab"] as const,
   voiceTakes: ["voice", "takes"] as const,
   voiceTakesOf: (model: string | null) => ["voice", "takes", model ?? "—"] as const,
+  /** Пісочниця покращення голосу: моделі, джерела, прогін і збережені прогони. */
+  enhanceModels: ["enhance", "models"] as const,
+  enhanceSources: ["enhance", "sources"] as const,
+  enhanceLab: ["enhance", "lab"] as const,
+  enhanceRuns: ["enhance", "runs"] as const,
+  enhanceMastering: ["enhance", "mastering"] as const,
   /** A/B-тести всіх відео — історія на сторінці мініатюр. */
   abTests: ["ab-tests"] as const,
   studio: ["studio"] as const,

@@ -1,5 +1,5 @@
 import type { ProfileChoice } from "@/entities/profile";
-import { CHARS_PER_SEC } from "@ycb/contracts";
+import { CHARS_PER_SEC, MUSIC_MODES } from "@ycb/contracts";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { MusicMode, ResearchDocText, ScriptMode, StepKey, StepMode, ThumbMode } from "@/shared/api";
@@ -58,6 +58,8 @@ export type Draft = {
   research: ResearchDocText | null;
   /** `manual` — мініатюру принесуть файлом уже на кроці, без моделі. */
   thumbMode: ThumbMode;
+  /** `manual` — опис сцен вставлять на кроці «Сценарій сцен», без моделі. */
+  storyboardMode: "model" | "manual";
   minutes: number;
   voice: string | null;
   musicMode: MusicMode;
@@ -84,6 +86,7 @@ const EMPTY: Draft = {
   scriptText: "",
   research: null,
   thumbMode: "model",
+  storyboardMode: "model",
   minutes: 20,
   voice: null,
   musicMode: "pick",
@@ -149,9 +152,10 @@ function fromBody(body: unknown): Draft {
     research: researchOf(raw.research),
     scriptMode: raw.scriptMode === "manual" ? "manual" : "write",
     thumbMode: raw.thumbMode === "manual" ? "manual" : "model",
+    storyboardMode: raw.storyboardMode === "manual" ? "manual" : "model",
     minutes: typeof raw.minutes === "number" && raw.minutes > 0 ? raw.minutes : EMPTY.minutes,
     voice: typeof raw.voice === "string" ? raw.voice : null,
-    musicMode: (["pick", "random", "generate"] as const).includes(raw.musicMode as MusicMode)
+    musicMode: MUSIC_MODES.includes(raw.musicMode as MusicMode)
       ? (raw.musicMode as MusicMode)
       : EMPTY.musicMode,
     modes:
@@ -201,6 +205,7 @@ export const useDraft = create<DraftStore>()(
           modes: s.modes,
           scriptMode: s.scriptMode,
           thumbMode: s.thumbMode,
+          storyboardMode: s.storyboardMode,
           musicMode: s.musicMode,
           preset: s.preset,
         })),
@@ -217,6 +222,7 @@ export const useDraft = create<DraftStore>()(
         musicMode: s.musicMode,
         scriptMode: s.scriptMode,
         thumbMode: s.thumbMode,
+        storyboardMode: s.storyboardMode,
         preset: s.preset,
       }),
     },

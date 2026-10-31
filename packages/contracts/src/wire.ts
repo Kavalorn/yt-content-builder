@@ -671,6 +671,19 @@ export type VoiceSample = {
   language: string | null;
 };
 
+/** Голос локальної озвучки — той, що обирають у задачі; разом із тим, хто ним говорить. */
+export type VoiceAnchor = VoiceSample & {
+  /** Доданий на сторінці «Голос» — його можна й перейменувати, й прибрати; вбудовані лишаються. */
+  removable: boolean;
+  /** Голос із `config.json` — ним говорять задачі, де голос не обирали. */
+  isDefault: boolean;
+  /** Тривалість у перевіреному діапазоні 6–18 с; поза ним голос працює гірше. */
+  goodLength: boolean;
+  usedBy: number;
+  /** Задачі, що ще в роботі: поки вони є, голос не прибирається. */
+  activeUse: number;
+};
+
 /** Один збережений запис пісочниці голосу разом із тим, як його отримали. */
 export type VoiceTake = {
   path: string;
@@ -693,6 +706,10 @@ export type VoiceTake = {
   estimate: number | null;
   generationId?: string;
   createdAt: number;
+  /** Зерно локальної Qwen3-TTS: з ним той самий текст тим самим голосом звучить так само. */
+  seed?: number;
+  /** Чанки локальної Qwen3-TTS, на яких QC має зауваження й після ретраїв. */
+  problems?: string[];
   /** Запис по частинах: кожна — окремий запит; сам запис — їхня склейка. */
   parts?: VoicePart[];
 };

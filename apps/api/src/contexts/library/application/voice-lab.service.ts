@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import {
+  LocalVoice,
   VoiceParts,
   VoicePricing,
   type VoiceLab,
@@ -27,6 +28,7 @@ import {
 import type { CatalogVoiceModel } from "../infrastructure/openrouter/speech-catalog.parser";
 import { VoiceSampleDirectory } from "../infrastructure/voice-samples/voice-sample.directory";
 import { ImageRequest } from "./image-request";
+import { LocalVoiceRunner } from "./local-voice.runner";
 import { VoicePartsRunner } from "./voice-parts.runner";
 
 export type VoiceLabInput = {
@@ -93,11 +95,17 @@ const COST_WAITS_MS = [4_000, 4_000, 5_000, 6_000, 8_000];
  *
  * Довгий текст іде по частинах (`parts`): кожна — окремий запит із
  * перевіркою, запис — їхня склейка. Як саме — у `VoicePartsRunner`.
+ *
+ * Поруч із каталогом — локальна Qwen3-TTS (`LocalVoice.model`): безкоштовна,
+ * на відеокарті, голосом каналу з «Голосів озвучки». Прогін той самий, тож
+ * хмарний і локальний одночасно не йдуть.
  */
 @Injectable()
 export class VoiceLabService {
   /** Поруч з еталонними голосами, у даних озвучки: тека на модель усередині. */
   static readonly OUT_DIR = path.join(ttsProject.root, "output", "openrouter");
+  /** Записи локальної Qwen3-TTS — окремо від OpenRouter, але в тій самій галереї. */
+  static readonly LOCAL_DIR = path.join(ttsProject.root, "output", "lab");
 
   private readonly bench = new Bench();
   private catalog: { models: CatalogVoiceModel[]; fetchedAt: number | null; error: string | null } = {
@@ -113,6 +121,7 @@ export class VoiceLabService {
   constructor(
     private readonly client: OpenRouterSpeechClient,
     private readonly parts: VoicePartsRunner,
+    private readonly local: LocalVoiceRunner,
     private readonly samples: VoiceSampleDirectory,
     private readonly keys: ProviderKeyStore,
     private readonly settings: SettingsService,
@@ -153,11 +162,12 @@ export class VoiceLabService {
 
   async start(input: VoiceLabInput): Promise<VoiceLab> {
     if (this.bench.running) throw new Error("прогін уже йде");
-    const key = this.keys.get("openrouter");
-    if (!key) throw new Error("немає ключа OpenRouter — додайте його в налаштуваннях");
-
     const model = (input.model ?? "").trim();
     if (!model) throw new Error("не вибрано модель");
+    if (model === LocalVoice.model) return this.startLocal(input);
+
+    const key = this.keys.get("openrouter");
+    if (!key) throw new Error("немає ключа OpenRouter — додайте його в налаштуваннях");
     const text = typeof input.text === "string" ? input.text.trim() : "";
     if (!text) throw new Error("порожній текст — моделі нічого озвучувати");
     const parts = input.parts === true;
@@ -227,17 +237,13 @@ export class VoiceLabService {
 
   /** Усі збережені записи, новіші першими; `model` — лише цієї моделі. */
   async gallery(model?: string): Promise<VoiceTake[]> {
-    let dirs: string[];
-    try {
-      dirs = await readdir(VoiceLabService.OUT_DIR);
-    } catch {
-      return [];
-    }
-    if (model) dirs = dirs.filter((d) => d === SpeechAudio.folder(model));
+    const dirs = (await readdir(VoiceLabService.OUT_DIR).catch(() => [] as string[]))
+      .filter((d) => !model || d === SpeechAudio.folder(model))
+      .map((d) => path.join(VoiceLabService.OUT_DIR, d));
+    if (!model || model === LocalVoice.model) dirs.push(VoiceLabService.LOCAL_DIR);
 
     const takes: VoiceTake[] = [];
-    for (const dir of dirs) {
-      const full = path.join(VoiceLabService.OUT_DIR, dir);
+    for (const full of dirs) {
       const names = await readdir(full).catch(() => [] as string[]);
       for (const name of names.filter((n) => n.endsWith(".json"))) {
         const take = await readFile(path.join(full, name), "utf8")
@@ -247,6 +253,62 @@ export class VoiceLabService {
       }
     }
     return takes.sort((a, b) => b.createdAt - a.createdAt).slice(0, GALLERY_LIMIT);
+  }
+
+  /**
+   * Локальна Qwen3-TTS: голос — еталон із «Голосів озвучки», дублі — по черзі.
+   * Зайнятий сервіс озвучки — відмова одразу: чекати черги до відеокарти
+   * довелось би, може, годину, і кнопка «Зупинити» того очікування не перервала б.
+   */
+  private async startLocal(input: VoiceLabInput): Promise<VoiceLab> {
+    const text = typeof input.text === "string" ? input.text.trim() : "";
+    if (!text) throw new Error("порожній текст — моделі нічого озвучувати");
+    if (text.length > LocalVoice.maxChars) {
+      throw new Error(`текст довший за ${LocalVoice.maxChars} знаків — це понад годину звуку`);
+    }
+    const name = typeof input.clone === "string" ? input.clone.trim() : "";
+    if (!name) throw new Error("не вибрано голос");
+    const voice = await this.samples.resolve(name);
+    const count = Math.min(Math.max(Math.round(Number(input.count) || 1), 1), LocalVoice.maxTakes);
+    const busy = await this.local.busy();
+    if (busy) throw new Error(`локальна озвучка зайнята (${busy}) — спробуйте, коли звільниться`);
+
+    this.run = { model: LocalVoice.model, count, takes: [] };
+    this.pending = 0;
+    const signal = this.bench.begin({ done: 0, total: count, message: "чекаю відеокарту" });
+    void this.executeLocal(text, voice, count, signal);
+    return this.status();
+  }
+
+  private async executeLocal(text: string, voice: VoiceSample, count: number, signal: AbortSignal): Promise<void> {
+    try {
+      await mkdir(VoiceLabService.LOCAL_DIR, { recursive: true });
+      const minutes = Math.max(1, Math.round((text.length * LocalVoice.genSecPerChar * count) / 60));
+      this.bench.log(`${text.length} знаків · голос «${voice.name}» · ≈${minutes} хв на відеокарті`);
+
+      for (let i = 0; i < count && !signal.aborted; i++) {
+        const began = Date.now();
+        const take = await this.local.take(
+          { text, voice, out: path.join(VoiceLabService.LOCAL_DIR, `${began}_${i}.wav`), index: i, count },
+          {
+            signal,
+            log: (message, level) => this.bench.log(message, level),
+            progress: (progress) => this.bench.progress(progress),
+          },
+        );
+        this.run.takes.push(take);
+
+        const took = Math.round((Date.now() - began) / 1000);
+        const length = take.durationSec !== null ? ` · ${take.durationSec.toFixed(1)} с звуку` : "";
+        const flagged = take.problems ? ` · QC: ${take.problems.join("; ")}` : "";
+        this.bench.log(`запис ${i + 1}: ${took} с${length}${flagged}`, take.problems ? "warn" : "info");
+        this.bench.progress({ done: i + 1, total: count, message: i + 1 < count ? "записую далі" : "готово" });
+      }
+    } catch (error) {
+      if (!signal.aborted) this.bench.fail(error);
+    } finally {
+      this.bench.end();
+    }
   }
 
   private async startParts(key: string, p: PartsStart): Promise<VoiceLab> {

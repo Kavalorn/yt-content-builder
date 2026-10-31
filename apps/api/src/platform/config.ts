@@ -91,7 +91,7 @@ export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 
 
-export type ServiceName = "tts" | "music";
+export type ServiceName = "tts" | "music" | "enhance";
 
 export type ServiceConfig = {
   port: number;
@@ -103,7 +103,7 @@ export type ServiceConfig = {
 export type Config = {
   port: number;
   /**
-   * Python-аппи монорепо (`apps/tts|music|thumbs`) — HTTP-сервіси, які сервер
+   * Python-аппи монорепо (`apps/tts|music|enhance`) — HTTP-сервіси, які сервер
    * піднімає сам на першому виклику. `data` — де лежать їхні виходи, голоси й
    * ваги: це гігабайти, і в репозиторій вони не входять.
    */
@@ -568,6 +568,17 @@ export const musicProject = {
   root: config.services.music.data,
   outputs: path.join(config.services.music.data, "outputs"),
   checkpoints: path.join(config.services.music.data, "checkpoints"),
+};
+
+/**
+ * Пісочниця покращення голосу: ваги моделей і все, що через них прогнали.
+ * `uploads/` — свої записи, `runs/` — прогін на теку: вирізаний фрагмент,
+ * результат моделі й опис.
+ */
+export const enhanceProject = {
+  root: config.services.enhance.data,
+  uploads: path.join(config.services.enhance.data, "sandbox", "uploads"),
+  runs: path.join(config.services.enhance.data, "sandbox", "runs"),
 };
 
 /** Перевірка на старті: усе, без чого пайплайн не поїде взагалі. */

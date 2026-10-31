@@ -13,7 +13,8 @@ type Generated = { path: string; duration: number; extended: boolean; chunks?: n
 /**
  * Крок 3: музична підкладка — після озвучки, бо ціль — фактична довжина
  * голосу. `pick` — готовий трек (з наперед відібраного пулу або вибором
- * людини), `random` — випадковий із тих, що перекривають, `generate` — свій.
+ * людини), `random` — випадковий із тих, що перекривають, `generate` — свій,
+ * `none` — без музики: крок лише прибирає з стану трек, обраний раніше.
  */
 @Injectable()
 export class MusicStep extends PipelineStep {
@@ -37,9 +38,17 @@ export class MusicStep extends PipelineStep {
     const neededSec = ctx.state.voiceSec;
     if (!neededSec) throw new Error("невідома тривалість озвучки — крок 2 не завершився");
 
+    if (ctx.job.music_mode === "none") return this.none(ctx, neededSec);
     if (ctx.job.music_mode === "pick") return this.pick(ctx, neededSec);
     if (ctx.job.music_mode === "random") return this.random(ctx, neededSec);
     return this.generate(ctx, neededSec);
+  }
+
+  /** Музику могли відмінити вже після вибору треку — тоді він не має доїхати до сцен. */
+  private none(ctx: StepContext, neededSec: number): void {
+    ctx.patch({ musicWav: undefined, musicMp3: undefined });
+    ctx.setArtifacts({ mode: "none", neededSec });
+    ctx.log("задача без музики — підкладки не буде");
   }
 
   private async pick(ctx: StepContext, neededSec: number): Promise<void> {

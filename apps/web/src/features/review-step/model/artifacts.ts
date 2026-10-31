@@ -64,7 +64,9 @@ export type StoryboardArtifacts = {
   sceneNotesPath?: string;
   sections?: number;
   blocks?: number;
-  by?: "script" | "model";
+  by?: "script" | "model" | "manual";
+  /** Ручний режим задачі: крок чекає опису від людини. `sceneNotesPath` тоді — заготовка для поля. */
+  manual?: boolean;
 };
 
 /** Зауваження оцінки: що не так і що переписати. `block` — з одиниці; `null` — про весь текст. */

@@ -91,6 +91,11 @@ function TakeRow({
         {price && (
           <span title={take.cost === null ? "оцінка за каталогом" : take.provider}>{price}</span>
         )}
+        {take.problems?.length ? (
+          <Badge variant="warning" title={take.problems.join("\n")}>
+            QC {take.problems.length}
+          </Badge>
+        ) : null}
         <span>{fmt.stamp(take.createdAt)}</span>
         <div className="ml-auto flex items-center gap-1">
           {onText && (

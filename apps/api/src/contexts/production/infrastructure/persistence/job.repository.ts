@@ -76,6 +76,7 @@ const PATCHABLE = {
 const SESSION_COLUMN = { script: jobs.scriptSessionId, scenes: jobs.scenesSessionId } as const;
 
 export type TrackUse = { total: number; active: number };
+export type VoiceUse = TrackUse;
 
 /**
  * Задачі. Прогін триває години, тож стан кроків живе в базі, артефакти — на
@@ -209,6 +210,33 @@ export class JobRepository {
       .groupBy(jobs.musicTrack)
       .all();
     return new Map(rows.map((r) => [String(r.track).toLowerCase(), { total: r.total, active: r.active }]));
+  }
+
+  voiceUsage(): Map<string, VoiceUse> {
+    const rows = this.db
+      .select({
+        voice: jobs.voice,
+        total: sql<number>`count(*)`,
+        active: sql<number>`sum(${jobs.status} IN ('pending', 'running', 'waiting'))`,
+      })
+      .from(jobs)
+      .groupBy(jobs.voice)
+      .all();
+    return new Map(rows.map((r) => [r.voice.toLowerCase(), { total: r.total, active: r.active }]));
+  }
+
+  /**
+   * Як і в `voiceUsage`, без огляду на регістр: тека голосу на Windows його теж не
+   * розрізняє. Порівнюємо в JS — `lower()` у SQLite кирилиці не знає.
+   */
+  retargetVoice(oldName: string, newName: string): void {
+    const key = oldName.toLowerCase();
+    this.db.transaction((tx) => {
+      const names = tx.selectDistinct({ voice: jobs.voice }).from(jobs).all();
+      for (const { voice } of names.filter((r) => r.voice.toLowerCase() === key)) {
+        tx.update(jobs).set({ voice: newName, updatedAt: Date.now() }).where(eq(jobs.voice, voice)).run();
+      }
+    });
   }
 
   /**

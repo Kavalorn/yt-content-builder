@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { MUSIC_MODES } from "@ycb/contracts";
 import { appRel, config, STEP_KEYS, type StepMode } from "../../../../platform/config";
 import { DOCUMENT_MAX_CHARS } from "../../../../platform/documents/document-text";
 import { MusicPoolService, ThumbTemplateService } from "../../../library/public-api";
@@ -38,6 +39,8 @@ export type NewJobInput = {
    */
   researchDoc?: { name?: unknown; text?: unknown } | null;
   thumbMode?: ThumbMode;
+  /** `manual` — опис сцен дасть людина: крок «Сценарій сцен» чекатиме тексту, а не кликатиме модель. */
+  storyboardMode?: "model" | "manual";
   /**
    * Шаблон мініатюри (id). Не передано — шаблон за замовчуванням; `null` чи
    * порожньо — без свого: крок візьме той, що буде за замовчуванням тоді.
@@ -100,6 +103,10 @@ export class JobCreationService {
     const refs = References.parse(input.refs);
     if (!refs.ok) throw new JobRequestError(refs.error);
 
+    // Невідомий режим крок прочитав би як «згенерувати» — тобто як години GPU.
+    const musicMode: MusicMode = input.musicMode ?? "pick";
+    if (!MUSIC_MODES.includes(musicMode)) throw new JobRequestError(`невідомий режим музики «${String(musicMode)}»`);
+
     // Пул звіряється з каталогом: шлях далі піде просто в ffmpeg.
     const pool = await this.musicPool.known(input.musicTracks ?? this.musicPool.pool());
 
@@ -112,7 +119,7 @@ export class JobCreationService {
       description: (input.description ?? "").trim(),
       targetSec: Math.round(targetSec),
       voice: input.voice || config.tts.voice,
-      musicMode: input.musicMode ?? "pick",
+      musicMode,
       musicTrack: input.musicTrack ?? null,
       musicPool: pool,
       musicDurationSec: input.musicDurationSec ?? null,
@@ -122,13 +129,14 @@ export class JobCreationService {
       researchDoc,
       // Мініатюру вручну обіцяти нема чим: файл приносять уже на кроці.
       thumbMode,
-      modes: JobCreationService.modes(input.modes, scriptMode),
+      modes: JobCreationService.modes(input.modes, scriptMode, musicMode),
       profiles: profiles.value,
       channelId: channel?.id ?? null,
       videoApp: channel?.app ? appRel(channel.app) : null,
     });
     // Шаблон — у стан, до черги: крок мініатюри прочитає його, коли дійде.
     if (thumbTemplate) this.jobs.patchState(job.id, { thumbTemplate });
+    if (input.storyboardMode === "manual") this.jobs.patchState(job.id, { storyboardManual: true });
     if (start.value !== null) this.starts.schedule(job.id, start.value);
     else this.queue.enqueue(job.id);
     return job;
@@ -183,13 +191,15 @@ export class JobCreationService {
    * Ручний текст чекає «далі»: до озвучки його можна оцінити й виправити за
    * оцінкою. Раніше він ішов далі сам — пауза показала б людині її ж абзаци.
    */
-  private static modes(wanted: Record<string, StepMode> | undefined, scriptMode: ScriptMode) {
+  private static modes(wanted: Record<string, StepMode> | undefined, scriptMode: ScriptMode, musicMode: MusicMode) {
     const modes = { ...config.defaultStepModes };
     for (const key of STEP_KEYS) {
       const mode = wanted?.[key];
       if (mode === "auto" || mode === "confirm") modes[key] = mode;
     }
     if (scriptMode === "manual") modes.script = "confirm";
+    // Без музики кроку нема що показати — підтверджувати порожнє лише зайва зупинка.
+    if (musicMode === "none") modes.music = "auto";
     return modes;
   }
 }

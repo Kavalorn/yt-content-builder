@@ -19,7 +19,7 @@ import { artifactsOf, type MusicArtifacts } from "../model/artifacts";
 import { ContinueBar } from "./ContinueBar";
 
 /**
- * Підкладка: або вибір із того, що вже нагенеровано, або нова під довжину.
+ * Підкладка: або вибір із того, що вже нагенеровано, або нова під довжину, або відео без музики.
  *
  * Це єдиний крок із паузою *до* роботи — без відповіді людини йому нічого
  * робити, тож стан `awaiting_input` тут не помилка, а нормальний хід.
@@ -34,6 +34,7 @@ export function MusicReview({ job, step }: { job: Job; step: Step }) {
 
   return (
     <div className="grid gap-3">
+      {a.mode === "none" && <Note>без музики</Note>}
       {a.caption && <Note>{a.caption}</Note>}
       {a.durationSec && (
         <Stats>
@@ -134,6 +135,13 @@ function TrackChoice({
           }
         >
           Згенерувати під {seconds} с
+        </Button>
+        <Button
+          variant="outline"
+          disabled={approve.isPending}
+          onClick={() => approve.mutate({ step: "music", musicMode: "none" })}
+        >
+          Без музики
         </Button>
       </div>
 

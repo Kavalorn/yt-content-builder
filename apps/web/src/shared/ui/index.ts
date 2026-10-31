@@ -1,3 +1,4 @@
+export { ABPlayer, type ABTrack } from "./ab-player";
 export { ActionPanel } from "./action-panel";
 export { Alert, AlertDescription, AlertTitle } from "./alert";
 export { AudioPlayer } from "./audio-player";

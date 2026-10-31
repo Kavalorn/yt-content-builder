@@ -205,3 +205,32 @@ export async function probeDuration(file: string): Promise<number | null> {
     return null;
   }
 }
+
+/**
+ * Загальна гучність файлу за EBU R128, LUFS; `null` — ffmpeg не виміряв (тиша
+ * дає `-inf`). Число бере з підсумку фільтра `ebur128`, який той друкує в stderr.
+ */
+export async function measureLoudness(file: string, signal?: AbortSignal): Promise<number | null> {
+  return (await measureLevels(file, signal))?.lufs ?? null;
+}
+
+/**
+ * Загальна гучність (LUFS) і найвищий семпл (дБFS) за один прохід `ebur128`;
+ * `null` — ffmpeg не виміряв.
+ */
+export async function measureLevels(file: string, signal?: AbortSignal): Promise<{ lufs: number; peak: number } | null> {
+  try {
+    const { stderr } = await runOrThrow(
+      "ffmpeg",
+      ["-hide_banner", "-nostats", "-i", file, "-af", "ebur128=framelog=quiet:peak=sample", "-f", "null", "-"],
+      { signal, timeoutMs: 120_000 },
+    );
+    const summary = stderr.slice(stderr.lastIndexOf("Summary"));
+    const lufs = /Integrated loudness:\s+I:\s+(-?\d+(?:\.\d+)?) LUFS/.exec(summary);
+    const peak = /Peak:\s+(-?\d+(?:\.\d+)?|-inf) dBFS/.exec(summary);
+    if (!lufs) return null;
+    return { lufs: Number(lufs[1]), peak: peak && peak[1] !== "-inf" ? Number(peak[1]) : -120 };
+  } catch {
+    return null;
+  }
+}
