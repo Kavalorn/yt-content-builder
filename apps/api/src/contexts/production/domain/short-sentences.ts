@@ -1,3 +1,5 @@
+import { SpeechPairs } from "@ycb/contracts";
+
 /** Скорочення, крапка після яких речення не закінчує, — як у сервісі озвучки, без «No.»: у начитці це ціле речення. */
 const ABBREV = /\b(Mr|Mrs|Ms|Dr|Prof|Inc|Ltd|Fig|vs|approx|e\.g|i\.e|etc|a\.m|p\.m|U\.S)\./g;
 /**
@@ -34,14 +36,25 @@ export class ShortSentences {
 
   /** Речення блоку: абзаци — окремо, межа всередині — як у чанкера озвучки. */
   static sentences(block: string): string[] {
+    // Пара на час поділу — мітка без пробілів: крапка в `{U.S.|U S}` речення не закінчує.
+    const pairs: string[] = [];
     return block
+      .replace(SpeechPairs.pattern(), (pair) => `\u0001${pairs.push(pair) - 1}\u0002`)
       .split(/\n+/)
       .flatMap((paragraph) => paragraph.replace(ABBREV, "$1\0").split(SENTENCE_END))
-      .map((s) => s.replaceAll("\0", ".").trim())
+      .map((s) =>
+        s
+          .replaceAll("\0", ".")
+          .replace(/\u0001(\d+)\u0002/g, (_, i: string) => pairs[Number(i)]!)
+          .trim(),
+      )
       .filter(Boolean);
   }
 
+  /** Пара `{API|A P I}` рахується за тим, що прочитає голос: три слова. */
   static words(sentence: string): number {
-    return sentence.split(/\s+/).filter((w) => WORD.test(w)).length;
+    return SpeechPairs.spoken(sentence)
+      .split(/\s+/)
+      .filter((w) => WORD.test(w)).length;
   }
 }

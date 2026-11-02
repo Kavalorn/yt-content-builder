@@ -1,5 +1,6 @@
 import { CHARS_PER_SEC } from "@ycb/contracts";
 import { Timeline } from "../../domain/parse/timings";
+import { ScriptBlocks } from "../../domain/script-blocks";
 import { ScriptReviewReply, type ScriptIssue } from "../../domain/script-review";
 import { ShortSentences } from "../../domain/short-sentences";
 import { ScriptPrompt } from "./script";
@@ -32,7 +33,12 @@ function numbered(blocks: string[]): string {
   return blocks.map((b, i) => `[Block ${i + 1}]\n${b}`).join(`\n\n${Timeline.BLOCK_MARK}\n\n`);
 }
 
-const charsOf = (blocks: string[]) => blocks.reduce((n, b) => n + b.length, 0);
+/** Довжина — як у чанкера: пара важить те, що прочитає голос. */
+const charsOf = (blocks: string[]) => blocks.reduce((n, b) => n + ScriptBlocks.chars(b), 0);
+
+/** Пари в тексті — не розмітка, яку варто прибрати, а запис для голосу й субтитрів разом. */
+const PAIRS = `Curly-brace pairs {written|spoken} write one thing twice: the TTS voice reads only the
+right half, the subtitles show only the left half — {1996|nineteen ninety-six}, {API|A P I}.`;
 
 export class ScriptReviewPrompt {
   static review(b: ReviewBrief): string {
@@ -52,7 +58,7 @@ TARGET LENGTH: ${Math.round(b.targetSec / 60)} minutes; the script runs about ${
 
 The script is fed to a TTS model as is. Blocks are separated by a line ${Timeline.BLOCK_MARK}; each
 block becomes one act of the video. The block labels below are added for you and are not
-part of the text.
+part of the text. ${PAIRS} They are not a flaw to report.
 
 """
 ${numbered(b.blocks)}
@@ -136,8 +142,10 @@ Rules:
 - Add no new facts, figures, names or quotes. Rephrase, reorder, cut or reuse what the
   script already says.
 - It goes to a TTS model as is: plain prose, no headings, no markdown, no labels, no
-  bracketed notes. Numbers as words ("nineteen ninety-six"); acronyms spelled letter by
-  letter spaced out ("A P I"). No call to like, subscribe or comment anywhere.
+  bracketed notes. No call to like, subscribe or comment anywhere.
+- ${PAIRS} Keep every pair in a passage you leave alone exactly as it is. A number or a
+  spelled-out acronym you add or move goes in such a pair too: the right half in words
+  ("nineteen ninety-six", "A P I"), the left half as an article writes it.
 - No sentence you write or rewrite is shorter than ${ShortSentences.MIN_WORDS} words: fold a short beat into
   the sentence next to it rather than leaving it on its own.
 

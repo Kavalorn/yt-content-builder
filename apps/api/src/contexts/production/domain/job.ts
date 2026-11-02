@@ -1,5 +1,6 @@
 import type { JobStatus, MusicMode, ScriptMode, StepStatus, ThumbImage, ThumbMode } from "@ycb/contracts";
 import type { Profile, ProfileKey, ProviderId, StepKey, StepMode } from "../../../platform/config";
+import type { CaptionsState } from "./captions";
 
 export type { JobStatus, MusicMode, ScriptMode, StepStatus, ThumbMode } from "@ycb/contracts";
 
@@ -161,6 +162,8 @@ export type JobState = {
   publishStatus?: string;
   /** Чи доїхала мініатюра — окремий запит після відео, і він може впасти сам. */
   publishThumbOk?: boolean;
+  /** Субтитри — теж окремий запит після відео: файл, скільки реплік і чи лягли. */
+  publishCaptions?: CaptionsState;
 
   /** Коли впало через вичерпаний ліміт. */
   limitedAt?: number;

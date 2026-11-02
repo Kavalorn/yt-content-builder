@@ -19,6 +19,7 @@ import type { Job, JobState, JobStep } from "../../domain/job";
 import { JobRepository } from "../../infrastructure/persistence/job.repository";
 import { JobStepRepository } from "../../infrastructure/persistence/job-step.repository";
 import { VideoAppDirectory } from "../../infrastructure/video-apps/video-app.directory";
+import { CaptionTrackService } from "../captions/caption-track.service";
 import { JobNamingService } from "../job-naming.service";
 import { JobRequestError } from "../jobs/job-request.error";
 import { JournalService } from "../journal/journal.service";
@@ -42,6 +43,7 @@ const PUBLISHED_FIELDS = [
   "scheduledAt",
   "uploadStatus",
   "thumbOk",
+  "captions",
   "monetize",
 ];
 
@@ -56,7 +58,8 @@ export type PublishAction =
   | "channel"
   | "promote"
   | "swap"
-  | "monetized";
+  | "monetized"
+  | "captions";
 
 export type PublishCardInput = CardInput & {
   /** Канал, на який перевести відео, — для `channel`. */
@@ -111,6 +114,7 @@ export class PublishActionsService {
     private readonly naming: JobNamingService,
     private readonly files: ThumbFiles,
     private readonly thumbs: ThumbActionsService,
+    private readonly tracks: CaptionTrackService,
   ) {}
 
   async apply(jobId: string, body: PublishCardInput): Promise<void> {
@@ -137,6 +141,7 @@ export class PublishActionsService {
     if (action === "rehook") await this.rehook(ctx, body.note);
     if (action === "publish") await this.confirm(ctx);
     if (action === "reschedule") await this.reschedule(ctx);
+    if (action === "captions") await this.captions(ctx);
     if (action === "channel") this.moveToChannel(ctx, body.channel);
     if (action === "again") PublishActionsService.forget(ctx.patch);
 
@@ -378,6 +383,30 @@ export class PublishActionsService {
   }
 
   /**
+   * Субтитри до вже викладеного відео — після перепідключення каналу чи
+   * відмови Google. Невдача лягає в стан, як і на кроці: панель покаже причину.
+   */
+  private async captions({ job, state, card, patch }: CardContext): Promise<void> {
+    const videoId = state.publishVideoId;
+    if (!videoId) throw new JobRequestError("відео ще не на каналі — субтитри класти нікуди", 409);
+    if (state.publishCaptions?.at) throw new JobRequestError("субтитри вже на YouTube — правте їх у Studio", 409);
+    const channel = this.channels.channelOf(job.channel_id);
+    if (!channel) throw new JobRequestError("канал не підключено", 409);
+    if (channel.state !== "ok") throw new JobRequestError(PublishActionsService.unreachable(channel), 409);
+
+    const prepared = await this.tracks.prepare(state, this.tracks.language(channel.id));
+    if (!prepared.file) throw new JobRequestError(`субтитри не склались: ${prepared.problem ?? "невідомо чому"}`, 409);
+    const done = await this.tracks.upload(prepared, videoId, channel, { jobId: job.id, note: card.title });
+    patch.publishCaptions = done;
+    this.journal.log(
+      job.id,
+      "publish",
+      done.at ? `субтитри (${done.language}) на YouTube: реплік ${done.cues}` : `субтитри не лягли: ${done.problem}`,
+      done.at ? "info" : "warn",
+    );
+  }
+
+  /**
    * Інший канал — поки відео не поїхало; разом із ним і пошта в описі. Аппа
    * їде слідом, лише поки у відео ще нема жодного файла.
    */
@@ -404,6 +433,7 @@ export class PublishActionsService {
     const artifacts = JSON.parse(step.artifacts_json) as Record<string, unknown>;
     if (action === "again" || forgotten) for (const key of PUBLISHED_FIELDS) delete artifacts[key];
     if (action === "reschedule") artifacts.scheduledAt = fresh.publishAt ?? null;
+    if (action === "captions") artifacts.captions = fresh.publishCaptions ?? null;
     this.steps.setArtifacts(job.id, "publish", {
       ...artifacts,
       card,
@@ -427,6 +457,7 @@ export class PublishActionsService {
       publishedAt: undefined,
       publishStatus: undefined,
       publishThumbOk: undefined,
+      publishCaptions: undefined,
       publishMonetizedAt: undefined,
       publishConfirmed: false,
     });

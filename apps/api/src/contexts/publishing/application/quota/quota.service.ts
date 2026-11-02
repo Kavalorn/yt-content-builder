@@ -11,7 +11,8 @@ const DEFAULT_LIMIT = 10_000;
 const ENTRIES_LIMIT = 60;
 const HISTORY_DAYS = 7;
 const SEEDED_KEY = "youtube_quota_since";
-const UPLOAD_COST = QUOTA_COSTS["videos.insert"];
+/** Публікація цілком: відео, мініатюра й субтитри — щоб відео не лягло без них через брак квоти. */
+const UPLOAD_COST = QUOTA_COSTS["videos.insert"] + QUOTA_COSTS["thumbnails.set"] + QUOTA_COSTS["captions.insert"];
 
 /**
  * Скільки квоти лишилось на сьогодні — за власною книгою витрат, по

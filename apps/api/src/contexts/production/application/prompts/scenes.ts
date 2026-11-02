@@ -66,7 +66,11 @@ export type SceneFacts = {
    * немає (ручний сценарій, задача старша за опис), і сцени йдуть з начитки.
    */
   notes?: string;
+  /** Пари сценарію `{як пишеться|як читається}`: начитка — права половина, екран — ліва. */
+  pairs?: SpokenPair[];
 };
+
+export type SpokenPair = { written: string; spoken: string };
 
 /** Акти списком — межі з реальної озвучки, щоб було видно, який де. */
 const actRows = (acts: Act[]): string =>
@@ -137,20 +141,27 @@ const SCREEN_TEXT = `- The narration is a score for a TTS voice, not screen copy
   string that gets rendered — titles, labels, captions, chart axes, chips, lists. A
   spaced-out acronym or a spelled-out year on screen reads as a typo to every viewer.`;
 
-/** Ті самі розводки, але знайдені в НАШІЙ начитці. */
-function spelledOut(texts: string[]): string {
-  const found = new Set<string>();
+/**
+ * Ті самі розводки, але знайдені в НАШІЙ начитці. Сценарій із парами
+ * `{як пишеться|як читається}` каже екранний запис сам — його й беремо; без пар
+ * лишається здогад за розписаними літерами.
+ */
+function spelledOut(texts: string[], known: SpokenPair[] = []): string {
+  const said = texts.join("\n");
+  const found = new Map<string, string>();
+  for (const p of known) {
+    if (found.size < 24 && said.includes(p.spoken)) found.set(p.spoken, p.written);
+  }
   for (const text of texts) {
-    for (const m of text.matchAll(/\b(?:[A-Z] ){1,5}[A-Z]\b/g)) found.add(m[0]);
+    for (const m of text.matchAll(/\b(?:[A-Z] ){1,5}[A-Z]\b/g)) {
+      if (found.size < 24 && ![...found.keys()].some((s) => s.includes(m[0]))) found.set(m[0], m[0].replaceAll(" ", ""));
+    }
   }
   if (found.size === 0) return "";
 
-  const pairs = [...found]
-    .slice(0, 12)
-    .map((s) => `"${s}" → ${s.replaceAll(" ", "")}`)
-    .join(" · ");
+  const pairs = [...found].map(([spoken, written]) => `"${spoken}" → ${written}`).join(" · ");
 
-  return `The narration below spells these out for the voice. On screen they are written normally:
+  return `The narration below spells these out for the voice. On screen they are written exactly like this:
 ${pairs}`;
 }
 
@@ -535,6 +546,7 @@ export type FixRequest = {
   fileBound: string[];
   /** Файли бібліотеки, покладені для цього відео, — єдине, що можна брати з диска. */
   library: SceneAssetSet[];
+  pairs?: SpokenPair[];
 };
 
 export class ScenesPrompts {
@@ -559,7 +571,7 @@ phrases rather than over them. When something appears on screen, it appears on t
 sentence that introduces it.
 
 It is spoken text, written to be pronounced, and it is not screen copy: never paste a
-line of it into a component as it stands. ${spelledOut(facts.sentences.map((s) => s.text))}
+line of it into a component as it stands. ${spelledOut(facts.sentences.map((s) => s.text), facts.pairs)}
 
 """
 ${script}
@@ -705,7 +717,7 @@ ${FINISHED}`;
 per line, preceded by the second it starts at in the recording. Scene boundaries sit on
 these starts, so this is also the timing you need.
 
-It is spoken text and not screen copy. ${spelledOut(named.map((a) => a.text))}
+It is spoken text and not screen copy. ${spelledOut(named.map((a) => a.text), req.pairs)}
 
 """
 ${script}

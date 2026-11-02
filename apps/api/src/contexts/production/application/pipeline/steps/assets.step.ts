@@ -1,6 +1,7 @@
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
+import { SpeechPairs } from "@ycb/contracts";
 import { toMp3 } from "../../../../../platform/ffmpeg";
 import { exists, readText } from "../../../../../platform/files";
 import { BrandLogoService, type BrandLogo } from "../../../../library/public-api";
@@ -88,7 +89,8 @@ export class AssetsStep extends PipelineStep {
 
   /** Знаки — підмога, а не умова: без них сцени малюються, як малювались. */
   private async findLogos(ctx: StepContext): Promise<{ logos?: BrandLogo[]; logosError?: string }> {
-    const script = ctx.state.scriptPath ? await readText(ctx.state.scriptPath).catch(() => "") : "";
+    // Бренди називаються так, як їх пишуть: ліва половина пар `{GPT-5|G P T five}`.
+    const script = SpeechPairs.written(ctx.state.scriptPath ? await readText(ctx.state.scriptPath).catch(() => "") : "");
     if (!script.trim()) {
       ctx.log("сценарію немає — логотипи не шукались", "warn");
       return { logosError: "сценарію немає" };

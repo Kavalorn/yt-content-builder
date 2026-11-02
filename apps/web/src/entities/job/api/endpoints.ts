@@ -150,7 +150,8 @@ export type PublishInput = {
     | "channel"
     | "promote"
     | "swap"
-    | "monetized";
+    | "monetized"
+    | "captions";
 };
 
 /** Свій знак бренду: файл із диска або адреса картинки зі сторінки в браузері. */

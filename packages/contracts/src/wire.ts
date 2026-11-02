@@ -174,6 +174,8 @@ export type YouTubeChannel = {
   canAnalyze: boolean;
   /** Згода дає бачити дохід: окремий скоуп, без якого Google не віддає грошових звітів. */
   canSeeRevenue: boolean;
+  /** Згода дає класти субтитри: `captions.insert` не пускає навіть із правом правити відео. */
+  canCaption: boolean;
   connectedAt: number | null;
   /** Пошта для «Business Inquiries» в описі кожного відео каналу. `null` — блоку не буде. */
   contactEmail: string | null;

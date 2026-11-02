@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { CHARS_PER_SEC, SCRIPT_BLOCK_SPLIT } from "@ycb/contracts";
+import { CHARS_PER_SEC, SCRIPT_BLOCK_SPLIT, SpeechPairs } from "@ycb/contracts";
 import { PencilIcon } from "lucide-react";
 import { Button, CopyButton, ErrorNote, InfoTip, Label, Note, Textarea } from "@/shared/ui";
 import { fmt } from "@/shared/lib";
@@ -78,15 +78,17 @@ export function ScriptEditor({
           </span>
         </div>
         <pre className="bg-sunken max-h-96 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">
-          {text}
+          <ScriptText text={text} />
         </pre>
       </div>
     );
   }
 
-  const blocks = blocksOf(draft);
-  const chars = blocks.reduce((n, b) => n + b.length, 0);
-  const longest = blocks.reduce((max, b) => Math.max(max, b.length), 0);
+  // Довжина — як у чанкера: пара важить те, що прочитає голос.
+  const lengths = blocksOf(draft).map((b) => SpeechPairs.spoken(b).length);
+  const chars = lengths.reduce((n, l) => n + l, 0);
+  const longest = Math.max(0, ...lengths);
+  const faults = SpeechPairs.faults(draft);
   const changed = draft.trim() !== text.trim();
 
   const commit = () => {
@@ -107,13 +109,17 @@ export function ScriptEditor({
               {BLOCK_SPLIT_AT} символів, чанкер поділить навпіл — і акт уже не збігатиметься з блоком.
             </p>
             <p>
+              Пара <code>{"{GPT-5.5|G P T five point five}"}</code>: голос читає праву половину, субтитри
+              показують ліву. Символи рахуються за правою.
+            </p>
+            <p>
               Збережене лягає в той самий файл і міряється тим самим чанкером, що й після моделі. Модель при
               цьому не кличеться. Ctrl+S — зберегти.
             </p>
           </InfoTip>
         </span>
         <span className="text-muted-foreground ml-auto text-xs tabular-nums">
-          {chars} симв. ≈ {fmt.clock(Math.round(chars / CHARS_PER_SEC))} · блоків: {blocks.length}
+          {chars} симв. ≈ {fmt.clock(Math.round(chars / CHARS_PER_SEC))} · блоків: {lengths.length}
         </span>
       </div>
 
@@ -131,6 +137,21 @@ export function ScriptEditor({
           }
         }}
       />
+
+      {faults.length > 0 && (
+        <Note className="text-warning flex items-center gap-1 text-xs">
+          пар, що не склались: {faults.length}
+          <InfoTip>
+            <p>
+              Пара — <code>{"{як пишеться|як читається}"}</code>. Зайва дужка чи риска поїде в озвучку й у
+              субтитри як є:
+            </p>
+            {faults.map((f, i) => (
+              <p key={i}>«{f}»</p>
+            ))}
+          </InfoTip>
+        </Note>
+      )}
 
       {longest > BLOCK_SPLIT_AT && (
         <Note className="text-warning text-xs">
@@ -150,4 +171,25 @@ export function ScriptEditor({
       <ErrorNote error={save.error} />
     </div>
   );
+}
+
+/** Пари `{як пишеться|як читається}` — так, як їх побачить глядач; вимова — у підказці. */
+function ScriptText({ text }: { text: string }) {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(SpeechPairs.pattern())) {
+    parts.push(text.slice(last, m.index));
+    parts.push(
+      <span
+        key={m.index}
+        title={m[2]!.trim()}
+        className="decoration-primary/60 underline decoration-dotted underline-offset-2"
+      >
+        {m[1]!.trim()}
+      </span>,
+    );
+    last = m.index + m[0].length;
+  }
+  parts.push(text.slice(last));
+  return <>{parts}</>;
 }

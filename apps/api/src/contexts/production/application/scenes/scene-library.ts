@@ -1,6 +1,7 @@
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
+import { SpeechPairs } from "@ycb/contracts";
 import { exists, readText } from "../../../../platform/files";
 import { AssetLibraryService } from "../../../library/public-api";
 import type { Cue } from "../../domain/parse/toon";
@@ -30,7 +31,8 @@ export class SceneLibrary {
   }
 
   private async copy(ctx: StepContext, brief: SceneBrief, sentences: Cue[]): Promise<SceneAssetSet[]> {
-    const script = await readText(brief.scriptPath).catch(() => "");
+    // Згадки шукаються за назвами, як їх пишуть: «GPT», а не «G P T».
+    const script = SpeechPairs.written(await readText(brief.scriptPath).catch(() => ""));
     const picked = await this.library.pick("scenes", {
       title: brief.title,
       description: brief.description,

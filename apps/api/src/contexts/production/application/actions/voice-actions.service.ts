@@ -295,9 +295,9 @@ export class VoiceActionsService {
     if (SCRIPT_BLOCK_SPLIT.test(text)) {
       throw new JobRequestError(`рядок ${Timeline.BLOCK_MARK} ділить сценарій на блоки — у фрагменті його не має бути`);
     }
-    if (text.length > BLOCK_SPLIT_AT) {
+    if (ScriptBlocks.chars(text) > BLOCK_SPLIT_AT) {
       throw new JobRequestError(
-        `фрагмент довший за ${BLOCK_SPLIT_AT} символів (${text.length}) — чанкер поділить його, і номери чанків далі зсунуться`,
+        `фрагмент довший за ${BLOCK_SPLIT_AT} символів (${ScriptBlocks.chars(text)}) — чанкер поділить його, і номери чанків далі зсунуться`,
       );
     }
     return text;

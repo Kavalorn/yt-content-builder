@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
+import { SpeechPairs } from "@ycb/contracts";
 import { exists, readText, writeFile } from "../../../../../platform/files";
 import { ModelCallService } from "../../../../assistant/public-api";
 import { VideoNaming } from "../../../domain/naming";
@@ -62,7 +63,8 @@ export class StoryboardStep extends PipelineStep {
 
     ctx.progress({ done: 0, total: 1, message: "пишу опис сцен" });
     const res = await this.calls.call(ctx, "storyboard", null, {
-      prompt: StoryboardPrompt.build({ title: ctx.job.title, description: ctx.job.description, blocks }),
+      // Опис сцен — про екран: цифри й назви в ньому мають бути такими, як їх пишуть.
+      prompt: StoryboardPrompt.build({ title: ctx.job.title, description: ctx.job.description, blocks: blocks.map(SpeechPairs.written) }),
       profile: "script",
       needs: "text",
       tools: "none",

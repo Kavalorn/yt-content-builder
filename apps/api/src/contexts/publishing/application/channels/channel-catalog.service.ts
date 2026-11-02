@@ -145,6 +145,7 @@ export class ChannelCatalog {
       canManage: ChannelRecord.mayManage(tokens),
       canAnalyze: ChannelRecord.mayAnalyze(tokens),
       canSeeRevenue: ChannelRecord.maySeeRevenue(tokens),
+      canCaption: ChannelRecord.mayCaption(tokens),
       connectedAt: row.connectedAt,
       contactEmail: ChannelRecord.contact(row),
       contactInherited: ChannelRecord.contactInherited(row),

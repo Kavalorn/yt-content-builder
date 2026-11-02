@@ -20,6 +20,7 @@ import { OAuthCredentials } from "./infrastructure/google-auth/oauth-credentials
 import { AbTestRepository } from "./infrastructure/persistence/ab-test.repository";
 import { ChannelRepository } from "./infrastructure/persistence/channel.repository";
 import { QuotaLedger } from "./infrastructure/persistence/quota-ledger.repository";
+import { CaptionsApi } from "./infrastructure/youtube/captions.api";
 import { ChannelDirectoryApi } from "./infrastructure/youtube/channel-directory.api";
 import { OwnChannelApi } from "./infrastructure/youtube/own-channel.api";
 import { VideoUploadApi } from "./infrastructure/youtube/video-upload.api";
@@ -44,6 +45,7 @@ import { YouTubeController } from "./interface/http/youtube.controller";
     YouTubeApiClient,
     OwnChannelApi,
     VideoUploadApi,
+    CaptionsApi,
     YouTubeVideosApi,
     ChannelDirectoryApi,
     QuotaService,
@@ -66,6 +68,7 @@ import { YouTubeController } from "./interface/http/youtube.controller";
     ChannelDirectoryApi,
     YouTubeVideosApi,
     VideoUploadApi,
+    CaptionsApi,
     CardService,
     CardSections,
     CardSuggester,

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type PointerEvent } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDownIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
 import { cn } from "@/shared/lib";
 import {
   DropdownMenu,
@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shared/ui";
-import { GROUPS, SECTIONS, sectionOf, warmAll, warmSection, type SectionGroup } from "./sections";
+import { GROUPS, IDEAS, SECTIONS, sectionOf, warmAll, warmSection, type SectionGroup } from "./sections";
 
 /**
  * Смуга розділів у шапці.
@@ -209,6 +209,60 @@ function GroupMenu({
   );
 }
 
+/** Ім'я вкладки AFFiNE: за ним її знаходить і повторне клацання. */
+const IDEAS_TAB = "affine";
+
+/**
+ * Відкрити AFFiNE — або повернутись у вже відкритий.
+ *
+ * Посилання з `target` теж знайшло б ту саму вкладку, але завантажило б її
+ * заново з головної, і документ, у якому щойно працювали, закрився б. Тому
+ * вкладку спершу питають за іменем, нічого в ній не міняючи, а на AFFiNE ведуть
+ * лише щойно відкриту порожню. Адресу чужого сайту браузер прочитати не дає —
+ * виняток і означає, що AFFiNE там уже відкритий.
+ *
+ * Без `noopener`: з ним вкладка опинилась би окремо від нашої, і за іменем її
+ * вже не знайти — кожне клацання відкривало б нову.
+ *
+ * `false` — вікна не дали (блокувальник); тоді хай спрацює саме посилання.
+ */
+function openIdeas(): boolean {
+  const tab = window.open("", IDEAS_TAB);
+  if (!tab) return false;
+
+  let fresh: boolean;
+  try {
+    fresh = tab.location.href === "about:blank";
+  } catch {
+    fresh = false;
+  }
+  if (fresh) tab.location.href = IDEAS.href;
+  tab.focus();
+  return true;
+}
+
+/** AFFiNE у смузі: виглядає як пункт, але веде за межі застосунку. */
+function IdeasLink() {
+  const Icon = IDEAS.icon;
+
+  return (
+    <a
+      href={IDEAS.href}
+      target={IDEAS_TAB}
+      onClick={(e) => {
+        // Клацання з модифікатором — людина сама вирішила, де відкривати.
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        if (openIdeas()) e.preventDefault();
+      }}
+      className={itemClass(false)}
+    >
+      <Icon className={iconClass(false)} />
+      {IDEAS.label}
+      <ArrowUpRightIcon className="size-3.5 opacity-60" />
+    </a>
+  );
+}
+
 export function SectionNav() {
   const here = sectionOf(usePathname());
   const [aim, setAim] = useState<number | null>(null);
@@ -298,30 +352,32 @@ export function SectionNav() {
         const lit = target === i;
 
         return (
-          <Link
-            key={item.to}
-            href={item.to}
-            ref={(el) => {
-              items.current[i] = el;
-            }}
-            /*
-             * Код розділу гріється, поки на нього дивляться чи ведуть до нього
-             * палець: наведення й фокус випереджають клацання на сотні
-             * мілісекунд, а `pointerdown` — на десятки, і цього вистачає, щоб
-             * сторінка приїхала разом із переходом, а не після нього.
-             */
-            onPointerEnter={() => warmSection(i)}
-            onPointerDown={() => warmSection(i)}
-            onFocus={() => warmSection(i)}
-            // Озвучують поточну сторінку, а не ту, що їде: сказати про перехід
-            // наперед означало б збрехати, якщо він не станеться.
-            aria-current={here === i ? "page" : undefined}
-            className={itemClass(lit)}
-          >
-            <Aiming at={i} mark={setAim} />
-            <Icon className={iconClass(lit)} />
-            {item.label}
-          </Link>
+          <Fragment key={item.to}>
+            <Link
+              href={item.to}
+              ref={(el) => {
+                items.current[i] = el;
+              }}
+              /*
+               * Код розділу гріється, поки на нього дивляться чи ведуть до нього
+               * палець: наведення й фокус випереджають клацання на сотні
+               * мілісекунд, а `pointerdown` — на десятки, і цього вистачає, щоб
+               * сторінка приїхала разом із переходом, а не після нього.
+               */
+              onPointerEnter={() => warmSection(i)}
+              onPointerDown={() => warmSection(i)}
+              onFocus={() => warmSection(i)}
+              // Озвучують поточну сторінку, а не ту, що їде: сказати про перехід
+              // наперед означало б збрехати, якщо він не станеться.
+              aria-current={here === i ? "page" : undefined}
+              className={itemClass(lit)}
+            >
+              <Aiming at={i} mark={setAim} />
+              <Icon className={iconClass(lit)} />
+              {item.label}
+            </Link>
+            {item.to === IDEAS.after && <IdeasLink />}
+          </Fragment>
         );
       })}
     </nav>

@@ -207,6 +207,11 @@ function ChannelRow({
                 без переносу дати
               </Badge>
             )}
+            {channel.state === "ok" && !channel.canCaption && (
+              <Badge variant="outline" title="згода без права на субтитри — перепідключіть, щоб вони лягали з відео">
+                без субтитрів
+              </Badge>
+            )}
             {channel.state === "ok" && !channel.canAnalyze && (
               <Badge variant="outline" title="згода без YouTube Analytics — перепідключіть">
                 без аналітики

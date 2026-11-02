@@ -13,7 +13,9 @@ import {
   type Card,
   type UploadedVideo,
 } from "../../../../publishing/public-api";
+import type { CaptionsState } from "../../../domain/captions";
 import { JobRepository } from "../../../infrastructure/persistence/job.repository";
+import { CaptionTrackService } from "../../captions/caption-track.service";
 import { NeedsInput, PipelineStep, type StepContext } from "../pipeline-step";
 
 type Thumb = { file: string | null; ready: boolean };
@@ -34,6 +36,7 @@ export class PublishStep extends PipelineStep {
     private readonly uploads: VideoUploadApi,
     private readonly abTests: AbTestService,
     private readonly jobs: JobRepository,
+    private readonly tracks: CaptionTrackService,
   ) {
     super();
   }
@@ -74,12 +77,14 @@ export class PublishStep extends PipelineStep {
 
     const uploaded = await this.upload(ctx, video, card, channel);
     const thumbOk = await this.setThumbnail(ctx, uploaded, card, channel, thumb);
+    const captions = await this.addCaptions(ctx, uploaded, card, channel, preview.captions);
     ctx.patch({
       publishVideoId: uploaded.id,
       publishUrl: uploaded.url,
       publishedAt: Date.now(),
       publishStatus: uploaded.privacyStatus,
       publishThumbOk: thumbOk,
+      publishCaptions: captions,
       publishMonetizedAt: undefined,
     });
     await this.collectAbTest(ctx, uploaded, card, channel, thumb);
@@ -94,6 +99,7 @@ export class PublishStep extends PipelineStep {
       scheduledAt: uploaded.publishAt,
       uploadStatus: uploaded.uploadStatus,
       thumbOk,
+      captions,
       monetize: card.monetize ? PublishStep.monetization(uploaded.id, true, null) : null,
       problems: [],
     });
@@ -145,6 +151,8 @@ export class PublishStep extends PipelineStep {
     thumb: Thumb,
   ) {
     const status = await this.channels.status();
+    // Складається й до «Опублікувати»: файл можна відкрити й перечитати, поки відео не поїхало.
+    const captions = await this.tracks.prepare(ctx.state, this.tracks.language(channel?.id ?? ctx.job.channel_id));
     return {
       video: { path: video, bytes: fileSize(video), durationSec: ctx.state.voiceSec ?? null },
       thumb: { path: ctx.state.thumbPath ?? null, jpg: thumb.file, ready: thumb.ready },
@@ -156,6 +164,7 @@ export class PublishStep extends PipelineStep {
       titleIdeas: ctx.state.publishTitleIdeas ?? [],
       hookIdeas: ctx.state.publishHookIdeas ?? [],
       testThumbs: ctx.state.thumbTest ?? [],
+      captions,
       problems: CardRules.problems(card),
     };
   }
@@ -206,6 +215,24 @@ export class PublishStep extends PipelineStep {
       ctx.log(`мініатюру не прийнято: ${error instanceof Error ? error.message : String(error)}`, "warn");
       return false;
     }
+  }
+
+  /** Як і мініатюра — окремий ризик: відмова лишає відео без субтитрів, але на каналі. */
+  private async addCaptions(
+    ctx: StepContext,
+    uploaded: UploadedVideo,
+    card: Card,
+    channel: YouTubeChannel,
+    prepared: CaptionsState,
+  ): Promise<CaptionsState> {
+    if (!prepared.file) {
+      ctx.log(`субтитрів не буде: ${prepared.problem ?? "файл не склався"}`, "warn");
+      return prepared;
+    }
+    const done = await this.tracks.upload(prepared, uploaded.id, channel, { jobId: ctx.jobId, note: card.title }, ctx.signal);
+    if (done.at) ctx.log(`субтитри (${done.language}) на YouTube: реплік ${done.cues}`);
+    else ctx.log(`субтитри не лягли: ${done.problem}`, "warn");
+    return done;
   }
 
   /** Сам тест запускає людина в Studio — API немає; тут лише варіанти. */

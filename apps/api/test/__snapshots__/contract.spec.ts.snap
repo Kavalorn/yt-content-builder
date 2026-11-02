@@ -993,6 +993,7 @@ Business Inquiries:
             "app": "apps/video/channels/devlogic",
             "appInherited": true,
             "canAnalyze": false,
+            "canCaption": false,
             "canManage": true,
             "canSeeRevenue": false,
             "client": {
@@ -1597,6 +1598,7 @@ Business Inquiries:
             "app": "apps/video/channels/devlogic",
             "appInherited": true,
             "canAnalyze": false,
+            "canCaption": false,
             "canManage": true,
             "canSeeRevenue": false,
             "client": {
@@ -2323,46 +2325,6 @@ exports[`договір API > /api/settings 1`] = `
 }
 `;
 
-exports[`договір API > /api/settings 2`] = `
-{
-  "body": {
-    "autoResumeOnLimit": true,
-    "limited": [],
-    "logTalk": true,
-    "providers": [
-      {
-        "fromEnv": "<залежить від машини>",
-        "id": "anthropic",
-        "key": "<залежить від машини>",
-        "needsKey": false,
-        "note": "<залежить від машини>",
-        "ready": "<залежить від машини>",
-        "title": "Claude (підписка)",
-      },
-      {
-        "fromEnv": "<залежить від машини>",
-        "id": "openrouter",
-        "key": "<залежить від машини>",
-        "needsKey": true,
-        "note": "<залежить від машини>",
-        "ready": "<залежить від машини>",
-        "title": "OpenRouter",
-      },
-      {
-        "fromEnv": "<залежить від машини>",
-        "id": "groq",
-        "key": "<залежить від машини>",
-        "needsKey": true,
-        "note": "<залежить від машини>",
-        "ready": "<залежить від машини>",
-        "title": "Groq",
-      },
-    ],
-  },
-  "status": 200,
-}
-`;
-
 exports[`договір API > /api/stats 1`] = `
 {
   "body": {
@@ -2953,6 +2915,7 @@ exports[`договір API > /api/youtube 1`] = `
       "app": "apps/video/channels/devlogic",
       "appInherited": true,
       "canAnalyze": false,
+      "canCaption": false,
       "canManage": true,
       "canSeeRevenue": false,
       "client": {
@@ -3006,6 +2969,7 @@ exports[`договір API > /api/youtube 1`] = `
         "app": "apps/video/channels/devlogic",
         "appInherited": true,
         "canAnalyze": false,
+        "canCaption": false,
         "canManage": true,
         "canSeeRevenue": false,
         "client": {
@@ -3058,6 +3022,7 @@ exports[`договір API > /api/youtube 1`] = `
         "app": null,
         "appInherited": false,
         "canAnalyze": false,
+        "canCaption": false,
         "canManage": false,
         "canSeeRevenue": false,
         "client": {
@@ -3111,6 +3076,7 @@ exports[`договір API > /api/youtube 1`] = `
       "https://www.googleapis.com/auth/youtube.upload",
       "https://www.googleapis.com/auth/youtube.readonly",
       "https://www.googleapis.com/auth/youtube",
+      "https://www.googleapis.com/auth/youtube.force-ssl",
       "https://www.googleapis.com/auth/yt-analytics.readonly",
       "https://www.googleapis.com/auth/yt-analytics-monetary.readonly",
       "openid",
@@ -3162,8 +3128,8 @@ exports[`договір API > /api/youtube/quota 1`] = `
     "resetAt": 1773644400000,
     "since": 1773576000000,
     "spent": 102,
-    "uploadCost": 1600,
-    "uploadsLeft": 6,
+    "uploadCost": 2050,
+    "uploadsLeft": 4,
   },
   "status": 200,
 }

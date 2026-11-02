@@ -163,6 +163,7 @@ export class ScenesStep extends PipelineStep {
         sentences: facts.sentences,
         fileBound: facts.kit.fileBound,
         library: facts.library,
+        pairs: facts.pairs,
       },
       wanted,
     );

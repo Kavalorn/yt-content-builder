@@ -39,4 +39,13 @@ describe("короткі речення", () => {
     ]);
     expect(ShortSentences.find(["Every sentence here has at least six words in it."])).toEqual([]);
   });
+
+  it("пара `{як пишеться|як читається}` — слова її вимови, і крапка в ній речення не ділить", () => {
+    expect(ShortSentences.words("The {API|A P I} broke.")).toBe(5);
+    expect(ShortSentences.words("It shipped in {1983|nineteen eighty-three}.")).toBe(5);
+    expect(ShortSentences.sentences("Made in the {U.S.|U S} in {1983|nineteen eighty-three}. Then it spread.")).toEqual([
+      "Made in the {U.S.|U S} in {1983|nineteen eighty-three}.",
+      "Then it spread.",
+    ]);
+  });
 });

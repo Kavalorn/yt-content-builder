@@ -8,15 +8,19 @@ export const ANALYTICS_SCOPE = "https://www.googleapis.com/auth/yt-analytics.rea
  * її треба відрізняти від знятої аналітики взагалі.
  */
 export const REVENUE_SCOPE = "https://www.googleapis.com/auth/yt-analytics-monetary.readonly";
+/** Субтитри: `captions.insert` пускає лише з ним (чи з партнерським), `youtube` йому мало. */
+export const CAPTIONS_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
 
 /**
- * Вивантаження, читання каналу, правка викладеного, аналітика з доходом — і
- * пошта акаунта, щоб на згоді було видно, котрий із кількох акаунтів обрано.
+ * Вивантаження, читання каналу, правка викладеного, субтитри, аналітика з
+ * доходом — і пошта акаунта, щоб на згоді було видно, котрий із кількох
+ * акаунтів обрано.
  */
 export const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube.readonly",
   MANAGE_SCOPE,
+  CAPTIONS_SCOPE,
   ANALYTICS_SCOPE,
   REVENUE_SCOPE,
   "openid",

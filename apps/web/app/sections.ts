@@ -7,6 +7,7 @@ import {
   ImageIcon,
   LayoutListIcon,
   LibraryBigIcon,
+  LightbulbIcon,
   MusicIcon,
   SettingsIcon,
   TrendingUpIcon,
@@ -114,6 +115,24 @@ export const SECTIONS: {
   },
   { to: "/settings", label: "Налаштування", icon: SettingsIcon, load: settingsScreen },
 ];
+
+/**
+ * Ідеї й ресерч — у хмарному AFFiNE, а не в нас.
+ *
+ * Усередину застосунку його не вбудуєш: app.affine.pro забороняє показувати
+ * себе в рамці (`X-Frame-Options: SAMEORIGIN`), а кука його входу —
+ * `SameSite=lax`, тож у рамці на чужому сайті він однаково був би без входу.
+ * Тому це посилання в окрему вкладку, а не розділ: ні переходу, ні плашки, ні
+ * коду, який треба гріти.
+ *
+ * `after` — розділ, за яким воно стоїть у смузі.
+ */
+export const IDEAS = {
+  href: "https://app.affine.pro",
+  label: "Ідеї",
+  icon: LightbulbIcon,
+  after: "/trends",
+};
 
 /**
  * Екрани, у які заходять зсередини розділів, а не зі смуги.

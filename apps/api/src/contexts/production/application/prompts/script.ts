@@ -359,11 +359,27 @@ not a document:
   per second, so that is your ${b.targetSec}-second runtime. Count as you write.
 - Each block is one act: one idea, carried from a beginning to a turn.
 
-SPEAKABILITY:
+SPEAKABILITY — a TTS voice reads this file, and the same file becomes the video's English
+subtitles. Wherever the way a thing is written differs from the way it is said, write
+both at once as a pair in curly braces: {written|spoken}. The voice reads only the right
+half; the subtitles show only the left half.
 
-- Write numbers as words. "Nineteen ninety-six", not the digits.
-- Space out acronyms you want spelled letter by letter: "M I T", "A P I", "V RAM".
-  Write "zero point six billion", not "0.6B". Write "Apache two point zero".
+- Numbers are said as words: {1996|nineteen ninety-six}, {95%|ninety-five percent},
+  {0.6B|zero point six billion}, {$2.3 billion|two point three billion dollars},
+  {Apache 2.0|Apache two point zero}, {10x|ten times}.
+- Acronyms said letter by letter are spaced out: {MIT|M I T}, {API|A P I}, {VRAM|V RAM},
+  {GPUs|G P Us}. Names with versions the same way: {GPT-5.5|G P T five point five}.
+- The left half is how a careful tech article writes it: digits, symbols, the official
+  spelling of names and versions. The right half follows the two rules above.
+- A pair is one whole thing — the number with its unit, the name with its version. It
+  stays on one line, and neither half contains a brace, a vertical bar or a line break.
+  Punctuation after a pair stays outside it: {1983|nineteen eighty-three}.
+- Only where the two differ. A plain word stays plain: never {the|the}. Small numbers that
+  an article spells out anyway stay plain words: "two reasons", "one of them".
+- Every number written as words and every acronym spelled letter by letter is inside a
+  pair. Outside the braces there are no digits and no spaced-out letters.
+- Character counts in this prompt are counts of the spoken text: a pair counts as its
+  right half.
 - Punctuation is timing. A comma is a short breath, a full stop a real pause, a dash
   buys hesitation. Use it deliberately.
 - Every sentence has at least ${ShortSentences.MIN_WORDS} words. No fragments such as "Four months." or "It
@@ -398,6 +414,8 @@ conjunction, or let it carry more of what the block already says.
 
 - Change nothing else: every other sentence stays word for word, and the ${Timeline.BLOCK_MARK}
   lines stay where they are.
+- Keep every {written|spoken} pair exactly as it is. A pair counts as the words of its
+  right half: {API|A P I} is three words.
 - Add no new facts, figures or names, and no filler words just to reach the count.
 - Each block stays between ${MIN_BLOCK_CHARS} and ${MAX_BLOCK_CHARS} characters.`;
   }

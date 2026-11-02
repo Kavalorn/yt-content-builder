@@ -235,6 +235,18 @@ export type PublishArtifacts = {
   uploadStatus?: string | null;
   thumbOk?: boolean;
   /**
+   * Субтитри зі сценарію й часу озвучки. До вивантаження — що поїде, після —
+   * чи лягли (`at`). Немає — відео публікувалось раніше за субтитри.
+   */
+  captions?: {
+    file: string | null;
+    language: string;
+    cues: number;
+    at: number | null;
+    problem: string | null;
+    consent?: boolean;
+  } | null;
+  /**
    * Монетизація викладеного відео. API її не вмикає, тож тут — де вмикати в
    * Studio й чи людина позначила, що ввімкнула (`at`). `wanted: false` — для
    * цього відео від неї відмовились. Немає — не просили.

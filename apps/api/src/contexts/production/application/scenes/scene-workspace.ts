@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
+import { SpeechPairs } from "@ycb/contracts";
 import { config, type VideoApp } from "../../../../platform/config";
 import { exists, readText } from "../../../../platform/files";
 import { VideoNaming } from "../../domain/naming";
@@ -68,6 +69,7 @@ export class SceneWorkspace {
       library: [],
     };
     if (await exists(brief.toonPath)) out.sentences = ToonFormat.parse(await readText(brief.toonPath)).sentences;
+    if (await exists(brief.scriptPath)) out.pairs = SpeechPairs.list(await readText(brief.scriptPath));
     if (out.sentences.length === 0) ctx.log(`не читаються таймінги ${brief.toonPath} — модель шукатиме їх сама`, "warn");
     out.library = await this.library.stage(ctx, brief, out.sentences);
     out.notes = await SceneWorkspace.notes(brief, ctx);

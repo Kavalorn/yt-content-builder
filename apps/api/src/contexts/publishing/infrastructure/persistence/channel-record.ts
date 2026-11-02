@@ -1,7 +1,7 @@
 import { DEFAULT_PUBLISH_TIMES, type ChannelSettings } from "@ycb/contracts";
 import { config, defaultVideoApp } from "../../../../platform/config";
 import { ChannelSettingsRules, type StoredSettings } from "../../domain/channel-settings";
-import { ANALYTICS_SCOPE, MANAGE_SCOPE, REVENUE_SCOPE } from "../youtube/youtube.endpoints";
+import { ANALYTICS_SCOPE, CAPTIONS_SCOPE, MANAGE_SCOPE, REVENUE_SCOPE } from "../youtube/youtube.endpoints";
 import type { Tokens } from "../youtube/youtube.types";
 import type { youtubeChannels } from "./schema";
 
@@ -39,6 +39,10 @@ export class ChannelRecord {
 
   static maySeeRevenue(tokens: Tokens | null): boolean {
     return ChannelRecord.hasScope(tokens, REVENUE_SCOPE);
+  }
+
+  static mayCaption(tokens: Tokens | null): boolean {
+    return ChannelRecord.hasScope(tokens, CAPTIONS_SCOPE);
   }
 
   /** Монетизації в конфігу ніколи не було: канал без своєї відповіді — без неї. */

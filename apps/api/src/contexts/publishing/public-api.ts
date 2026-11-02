@@ -16,6 +16,7 @@ export { CardSuggester } from "./application/card/card-suggester";
 export { ChannelAdminService } from "./application/channels/channel-admin.service";
 export { PublishSyncService } from "./application/publish-sync.service";
 export { VideoUploadApi } from "./infrastructure/youtube/video-upload.api";
+export { CaptionsApi, type CaptionTrack } from "./infrastructure/youtube/captions.api";
 export { ChannelAuth } from "./infrastructure/google-auth/channel-auth";
 export { ChannelDirectoryApi } from "./infrastructure/youtube/channel-directory.api";
 export { YouTubeVideosApi } from "./infrastructure/youtube/youtube-videos.api";

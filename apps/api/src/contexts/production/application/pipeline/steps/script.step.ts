@@ -7,6 +7,7 @@ import { VideoNaming } from "../../../domain/naming";
 import { ScriptSources } from "../../../domain/parse/sources";
 import { Timeline } from "../../../domain/parse/timings";
 import { References, type Reference } from "../../../domain/refs";
+import { ScriptBlocks } from "../../../domain/script-blocks";
 import { ScriptFiles } from "../../../domain/script-files";
 import { JobNamingService } from "../../job-naming.service";
 import { ScriptPrompt, type Material, type ResearchFile, type ScriptBrief } from "../../prompts/script";
@@ -114,7 +115,7 @@ export class ScriptStep extends PipelineStep {
       chunks: check.chunks,
       estimatedSec: Math.round(check.estimatedSec),
       targetSec: ctx.job.target_sec,
-      blockChars: blocks.map((x) => x.length),
+      blockChars: blocks.map(ScriptBlocks.chars),
       research: brief.research ? { name: brief.research.name, chars: brief.research.chars, read: reading.research } : undefined,
       sceneNotesPath: notes ? brief.sceneNotesPath : undefined,
       sceneNotesSections: notes?.sections,
@@ -226,11 +227,19 @@ export class ScriptStep extends PipelineStep {
         "warn",
       );
     }
-    const oversized = blocks.filter((x) => x.length > BLOCK_SPLIT_AT).length;
+    const oversized = blocks.filter((x) => ScriptBlocks.chars(x) > BLOCK_SPLIT_AT).length;
     if (oversized > 0) {
       ctx.log(
         `${oversized} блок(ів) довші за ${BLOCK_SPLIT_AT} символів — чанкер поділить їх, ` +
           `і акти вже не збігатимуться з блоками сценарію`,
+        "warn",
+      );
+    }
+    const faults = blocks.flatMap(ScriptBlocks.pairFaults);
+    if (faults.length > 0) {
+      ctx.log(
+        `пар {як пишеться|як читається}, що не склались: ${faults.length} — дужки чи риска поїдуть в озвучку й у субтитри як є: ` +
+          faults.map((f) => `«${f}»`).join("; "),
         "warn",
       );
     }

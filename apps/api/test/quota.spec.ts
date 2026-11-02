@@ -3,7 +3,7 @@ import { FROZEN } from "./frozen";
 import { prepareDb } from "./harness";
 
 /**
- * Квота каналу: 10 000 одиниць на добу, публікація коштує 1600.
+ * Квота каналу: 10 000 одиниць на добу, публікація — відео, мініатюра й субтитри — 2050.
  *
  * Помилка тут коштує не виключення, а вечора: якщо рахунок розійдеться з
  * Google, готове відео не поїде, а панель показуватиме, що все гаразд. Тому
@@ -62,13 +62,13 @@ describe("доба квоти", () => {
 });
 
 describe("рахунок витрат", () => {
-  it("порожня доба — повний ліміт і шість публікацій", () => {
+  it("порожня доба — повний ліміт і чотири публікації", () => {
     const state = quota.state();
 
     expect(state.spent).toBe(0);
     expect(state.left).toBe(state.limit);
-    expect(state.uploadCost).toBe(1600);
-    expect(state.uploadsLeft).toBe(Math.floor(state.limit / 1600));
+    expect(state.uploadCost).toBe(2050);
+    expect(state.uploadsLeft).toBe(Math.floor(state.limit / 2050));
     expect(state.exhausted).toBe(false);
   });
 
@@ -90,10 +90,10 @@ describe("рахунок витрат", () => {
   it("фонова робота не займає місце, відкладене під публікацію", () => {
     const left = quota.state().left;
 
-    // Стільки ще влазить понад резерв у 1600.
-    expect(quota.affordable(left - 1600)).toBe(true);
+    // Стільки ще влазить понад резерв у 2050.
+    expect(quota.affordable(left - 2050)).toBe(true);
     // А на одиницю більше — уже за рахунок публікації.
-    expect(quota.affordable(left - 1600 + 1)).toBe(false);
+    expect(quota.affordable(left - 2050 + 1)).toBe(false);
 
     // Людині ж резерв не потрібен: вона і є та публікація.
     expect(quota.canUpload()).toBe(true);

@@ -1,4 +1,4 @@
-import { SCRIPT_BLOCK_SPLIT } from "@ycb/contracts";
+import { SCRIPT_BLOCK_SPLIT, SpeechPairs } from "@ycb/contracts";
 
 /** Та сама межа блоку, що в чанкера, — лише з дужками: `split` тоді лишає самі межі в масиві. */
 const KEEP_SPLIT = new RegExp(`(${SCRIPT_BLOCK_SPLIT.source})`, SCRIPT_BLOCK_SPLIT.flags);
@@ -17,6 +17,19 @@ export class ScriptBlocks {
       .split(SCRIPT_BLOCK_SPLIT)
       .map((b) => b.trim())
       .filter(Boolean);
+  }
+
+  /**
+   * Довжина блоку так, як її міряє чанкер: лише те, що прочитає голос. Пара
+   * `{1996|nineteen ninety-six}` важить свою праву половину.
+   */
+  static chars(block: string): number {
+    return SpeechPairs.spoken(block).length;
+  }
+
+  /** Пари `{як пишеться|як читається}`, що не склались, — по шматку тексту навколо кожної. */
+  static pairFaults(text: string): string[] {
+    return SpeechPairs.faults(text);
   }
 
   /**

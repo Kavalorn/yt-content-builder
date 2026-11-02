@@ -54,12 +54,21 @@ PRONUNCIATION = {
 _ABBREV = ["Mr", "Mrs", "Ms", "Dr", "Prof", "Inc", "Ltd", "Fig", "No", "vs",
            "approx", "min", "max", "sec", "e.g", "i.e", "etc", "a.m", "p.m", "U.S"]
 
+# Пара «як пишеться | як читається»: `{GPT-5.5|G P T five point five}`. Голосу — права
+# половина, субтитрам — ліва. Той самий шаблон — `SpeechPairs` у `packages/contracts`.
+_SPEECH_PAIR = re.compile(r"\{([^{}|\n]+)\|([^{}|\n]+)\}")
+
 _SMART = {"’": "'", "‘": "'", "“": '"', "”": '"',
           "—": " - ", "–": " - ", "…": "...", " ": " "}
 
 
 def sha1(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+
+
+def spoken(text: str) -> str:
+    """Від кожної пари — те, що читає голос."""
+    return _SPEECH_PAIR.sub(lambda m: m.group(2).strip(), text)
 
 
 @dataclass
@@ -73,8 +82,8 @@ class Chunk:
 
 
 def normalize_text(text: str, pronunciation: dict = None) -> str:
-    """Прибирає «розумну» пунктуацію і застосовує словник вимови."""
-    t = text.replace("\r\n", "\n").replace("\r", "\n")
+    """Пари → вимова, «розумна» пунктуація геть, далі словник вимови."""
+    t = spoken(text.replace("\r\n", "\n").replace("\r", "\n"))
     for a, b in _SMART.items():
         t = t.replace(a, b)
     # Тире, набране дефісами. Маркер секцій уже вирізаний у build_chunks, тож сюди

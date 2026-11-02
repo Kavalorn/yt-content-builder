@@ -328,6 +328,7 @@ export function PublishReview({ job, step }: { job: Job; step: Step }) {
               <Stat label="розмір">{fmt.megabytes(a.video.bytes)}</Stat>
               {a.video.durationSec && <Stat label="довжина">{fmt.clock(a.video.durationSec)}</Stat>}
             </Stats>
+            {a.captions && <Captions jobId={job.id} state={a.captions} channel={a.channel ?? null} />}
           </div>
         )}
 
@@ -847,6 +848,8 @@ function Published({ job, step }: { job: Job; step: Step }) {
           <Note>Вийшло {new Date(a.scheduledAt).toLocaleString("uk-UA")} — уже на каналі.</Note>
         ))}
 
+      {a.captions && <Captions jobId={job.id} state={a.captions} channel={a.channel ?? null} published />}
+
       {a.monetize && <Monetization jobId={job.id} state={a.monetize} />}
 
       {a.abTest && (
@@ -904,6 +907,77 @@ function Published({ job, step }: { job: Job; step: Step }) {
   );
 }
 
+
+/**
+ * Субтитри: `.srt` зі сценарію (ліва половина пар `{як пишеться|як читається}`)
+ * у часі слів озвучки. До вивантаження — що поїде; після — чи лягло, а як ні —
+ * повтор, коли причину прибрано (найчастіше — перепідключили канал).
+ */
+function Captions({
+  jobId,
+  state,
+  channel,
+  published = false,
+}: {
+  jobId: string;
+  state: NonNullable<PublishArtifacts["captions"]>;
+  channel: YouTubeChannel | null;
+  published?: boolean;
+}) {
+  const publish = usePublish(jobId);
+  const noConsent = channel?.state === "ok" && !channel.canCaption;
+  const badge = state.at ? (
+    <Badge variant="secondary">на YouTube {fmt.time(state.at)}</Badge>
+  ) : !state.file ? (
+    <Badge variant="outline">не буде</Badge>
+  ) : published ? (
+    <Badge variant="warning">не лягли</Badge>
+  ) : noConsent ? (
+    <Badge variant="warning">без згоди каналу</Badge>
+  ) : (
+    <Badge variant="outline">{state.language}</Badge>
+  );
+
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <span className="flex items-center gap-1">
+          <Label asChild>
+            <span>Субтитри</span>
+          </Label>
+          {badge}
+          <InfoTip>
+            {state.problem && <p>{state.problem}</p>}
+            {noConsent && !state.at && (
+              <p>У згоді каналу немає права на субтитри: перепідключіть канал у налаштуваннях.</p>
+            )}
+            <p>
+              Текст — як пишеться в сценарії, час — слів озвучки. Окремий запит після відео, 400 одиниць
+              квоти; відмова відео не скасовує.
+            </p>
+          </InfoTip>
+        </span>
+        {state.file && (
+          <a className="text-primary hover:underline" href={fileUrl(state.file)} target="_blank" rel="noreferrer">
+            реплік: {state.cues}
+          </a>
+        )}
+        {published && state.file && !state.at && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs"
+            disabled={publish.isPending || noConsent}
+            onClick={() => publish.mutate({ action: "captions" })}
+          >
+            {publish.isPending ? "заливаю…" : "Залити субтитри"}
+          </Button>
+        )}
+      </div>
+      <ErrorNote error={publish.error} />
+    </div>
+  );
+}
 
 /**
  * Монетизація викладеного відео.

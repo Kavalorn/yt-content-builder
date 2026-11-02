@@ -37,6 +37,7 @@ import { JobQueue } from "./application/queue/job-queue.service";
 import { SceneAuthor } from "./application/scenes/scene-author";
 import { SceneLibrary } from "./application/scenes/scene-library";
 import { SceneWorkspace } from "./application/scenes/scene-workspace";
+import { CaptionTrackService } from "./application/captions/caption-track.service";
 import { SceneNotesService } from "./application/script/scene-notes.service";
 import { ScriptEditService } from "./application/script/script-edit.service";
 import { ScriptMeter } from "./application/script/script-meter";
@@ -90,6 +91,7 @@ const PIPELINE = [
   ThumbCritic,
   ThumbRecipe,
   ThumbVariables,
+  CaptionTrackService,
 ];
 
 const APPLICATION = [
