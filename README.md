@@ -1,5 +1,8 @@
 # yt-content-builder
 
+> [!NOTE]
+> **Status: Archived.** This project has completed its goal as a proof-of-concept and is no longer actively maintained. The source code remains publicly available as-is for reference and exploration.
+
 Local monorepo orchestrator built as an engineering proof-of-concept to evaluate the feasibility, reliability, and operational limits of end-to-end YouTube video automation—from three inputs (title, description, target duration) to published output.
 
 Beyond core media synthesis and rendering, the system covers the full operational loop required to run a channel autonomously: niche outlier detection, pre-video news and topic-interest tracking, multi-channel quota management, Studio A/B test tracking, monetization/caption workflows, and post-publish analytics. The pipeline was developed, stress-tested, and iterated in production on [@DevLogic-3.14](https://www.youtube.com/@DevLogic-3.14).
